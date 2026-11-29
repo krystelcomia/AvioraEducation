@@ -93,7 +93,12 @@ async function apiRequest(endpoint, options = {}) {
           }
         }
       }
-      throw new Error(data.error || 'A network error occurred. Please try again.');
+      const apiErr = new Error(data.error || 'A network error occurred. Please try again.');
+      if (data && typeof data === 'object') {
+        Object.assign(apiErr, data);
+      }
+      apiErr.status = response.status;
+      throw apiErr;
     }
 
     return data;
@@ -116,6 +121,7 @@ const API = {
   linkAccount: (body) => apiRequest('/auth/link-account', { method: 'POST', body }),
   getEmailJSConfig: () => apiRequest('/auth/emailjs-config'),
   forgotPasswordRequest: (body) => apiRequest('/auth/forgot-password/request', { method: 'POST', body }),
+  forgotPasswordRelayStatus: (body) => apiRequest('/auth/forgot-password/relay-status', { method: 'POST', body }),
   forgotPasswordVerify: (body) => apiRequest('/auth/forgot-password/verify', { method: 'POST', body }),
   forgotPasswordReset: (body) => apiRequest('/auth/forgot-password/reset', { method: 'POST', body }),
   getMe: () => apiRequest('/auth/me'),
@@ -227,6 +233,9 @@ const API = {
   replyAdminWalletChat: (studentId, body) => apiRequest(`/admin/wallet-chats/${studentId}/reply`, { method: 'POST', body }),
   sendAdminAnnouncement: (body) => apiRequest('/admin/announcements', { method: 'POST', body }),
   getAdminEmailStatus: () => apiRequest('/admin/email-status'),
+  getAdminEmailJSConfig: () => apiRequest('/admin/emailjs-config'),
+  saveAdminEmailJSConfig: (body) => apiRequest('/admin/emailjs-config', { method: 'PUT', body }),
+  testAdminEmailJS: (body) => apiRequest('/admin/emailjs-test', { method: 'POST', body }),
 
   // Inquiries (Public / Student / Guest Submission)
   submitInquiry: (body) => apiRequest('/inquiries', { method: 'POST', body }),

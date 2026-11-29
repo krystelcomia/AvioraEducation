@@ -596,6 +596,18 @@ function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_password_reset_email ON password_reset_codes(email);
 
+    CREATE TABLE IF NOT EXISTS consumed_reset_nonces (
+      nonce TEXT PRIMARY KEY,
+      email TEXT,
+      consumed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS student_achievements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       tutor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

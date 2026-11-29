@@ -2089,8 +2089,10 @@ const Auth = {
       } catch (loginErr) {
         // Fallback: If login failed, check if account was registered in browser or is a permanent account
         const savedAccount = this.getSavedCreatedAccount(email);
-        const isJoshua = email.toLowerCase().trim() === 'joshuagarcia@gmail.com' && (password === 'Joshua123_' || password === 'Joshua123._');
-        const isKrystel = email.toLowerCase().trim() === 'comiakrystel65@gmail.com' && (password === 'Krystel123._' || password === 'Krystel123_');
+        const cleanFallbackEmail = email.toLowerCase().trim();
+        const passwordWasReset = typeof localStorage !== 'undefined' && localStorage.getItem(`aviora_pw_reset_${cleanFallbackEmail}`) === '1';
+        const isJoshua = !passwordWasReset && cleanFallbackEmail === 'joshuagarcia@gmail.com' && (password === 'Joshua123_' || password === 'Joshua123._');
+        const isKrystel = !passwordWasReset && cleanFallbackEmail === 'comiakrystel65@gmail.com' && (password === 'Krystel123._' || password === 'Krystel123_');
 
         if (savedAccount || isJoshua || isKrystel) {
           try {
@@ -2355,28 +2357,254 @@ const Auth = {
   forgotCountdownTimer: null,
   forgotCountdownSec: 45,
   forgotRedirectTimer: null,
+  forgotCodeLocked: false,
   emailjsConfig: null,
 
-  async getOrInitEmailJS() {
-    if (this.emailjsConfig) return this.emailjsConfig;
-    try {
-      const res = await API.getEmailJSConfig();
-      this.emailjsConfig = res || { serverManaged: true };
-    } catch (e) {
-      this.emailjsConfig = { serverManaged: true };
+  tForgot(key, fallback) {
+    if (typeof I18n !== 'undefined' && typeof I18n.t === 'function') {
+      const translated = I18n.t(key);
+      if (translated && translated !== key) return translated;
     }
+    return fallback;
+  },
+
+  getLocalEmailJSConfig() {
+    let stored = {};
+    try {
+      const raw = localStorage.getItem('aviora_emailjs_config');
+      if (raw) stored = JSON.parse(raw) || {};
+    } catch (e) {}
+    return {
+      serviceId: String(stored.serviceId || window.EMAILJS_SERVICE_ID || '').trim(),
+      templateId: String(stored.templateId || window.EMAILJS_TEMPLATE_ID || '').trim(),
+      resetTemplateId: String(stored.resetTemplateId || stored.templateId || window.EMAILJS_RESET_TEMPLATE_ID || window.EMAILJS_TEMPLATE_ID || '').trim(),
+      notificationTemplateId: String(stored.notificationTemplateId || stored.templateId || window.EMAILJS_NOTIFICATION_TEMPLATE_ID || window.EMAILJS_TEMPLATE_ID || '').trim(),
+      publicKey: String(stored.publicKey || window.EMAILJS_PUBLIC_KEY || '').trim()
+    };
+  },
+
+  saveLocalEmailJSConfig(cfg = {}) {
+    const clean = {
+      serviceId: String(cfg.serviceId || '').trim(),
+      templateId: String(cfg.templateId || cfg.resetTemplateId || '').trim(),
+      resetTemplateId: String(cfg.resetTemplateId || cfg.templateId || '').trim(),
+      notificationTemplateId: String(cfg.notificationTemplateId || cfg.templateId || '').trim(),
+      publicKey: String(cfg.publicKey || '').trim()
+    };
+    try {
+      localStorage.setItem('aviora_emailjs_config', JSON.stringify(clean));
+    } catch (e) {}
+    this.emailjsConfig = null;
+    return clean;
+  },
+
+  async getOrInitEmailJS(forceRefresh = false) {
+    if (this.emailjsConfig && !forceRefresh) return this.emailjsConfig;
+    const localCfg = this.getLocalEmailJSConfig();
+    let serverCfg = {};
+    try {
+      serverCfg = (await API.getEmailJSConfig()) || {};
+    } catch (e) {
+      serverCfg = { serverManaged: false };
+    }
+    const merged = {
+      ...serverCfg,
+      serviceId: String(serverCfg.serviceId || localCfg.serviceId || '').trim(),
+      templateId: String(serverCfg.templateId || localCfg.templateId || '').trim(),
+      resetTemplateId: String(serverCfg.resetTemplateId || serverCfg.templateId || localCfg.resetTemplateId || localCfg.templateId || '').trim(),
+      notificationTemplateId: String(serverCfg.notificationTemplateId || serverCfg.templateId || localCfg.notificationTemplateId || localCfg.templateId || '').trim(),
+      publicKey: String(serverCfg.publicKey || localCfg.publicKey || '').trim()
+    };
+    if (typeof emailjs !== 'undefined' && merged.publicKey && typeof emailjs.init === 'function') {
+      try {
+        emailjs.init({ publicKey: merged.publicKey });
+      } catch (e) {}
+    }
+    this.emailjsConfig = merged;
     return this.emailjsConfig;
   },
 
-  async sendEmailJSCode(email, _code, _userName, options = {}) {
-    const note = options.message || `If an account is associated with ${email}, a 6-digit verification code has been sent to your inbox (expires in 5 minutes).`;
-    showToast(note, 'success');
-    return true;
+  async sendEmailJSCode(email, code, userName, options = {}) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (options.serverDelivered === true || !code) {
+      const note = options.message || `If an account is associated with ${cleanEmail}, a 6-digit verification code has been sent to your inbox (expires in 5 minutes).`;
+      showToast(note, 'success');
+      return { success: true, deliveredVia: options.deliveredVia || 'server' };
+    }
+
+    const cleanName = String(userName || cleanEmail.split('@')[0] || 'Aviora Member').trim();
+    const expiryMinutes = options.expiresInMinutes || 5;
+    const cfg = await this.getOrInitEmailJS();
+    const tplId = cfg.resetTemplateId || cfg.templateId;
+    const emailSubject = options.subject || `Your Aviora Education verification code: ${code}`;
+    const emailMessage = `Hello ${cleanName},\n\nYour 6-digit verification code to reset your password is: ${code}\n\nThis code is valid for ${expiryMinutes} minutes. Never share your verification code with anyone.\n\nThank you,\nAviora Education Security Team`;
+
+    const templateParams = {
+      to_email: cleanEmail,
+      recipient_email: cleanEmail,
+      user_email: cleanEmail,
+      email: cleanEmail,
+      to_name: cleanName,
+      user_name: cleanName,
+      name: cleanName,
+      verification_code: code,
+      code: code,
+      passcode: code,
+      otp: code,
+      system_name: 'Aviora Education',
+      app_name: 'Aviora Education',
+      expiry_minutes: String(expiryMinutes),
+      subject: emailSubject,
+      title: options.title || 'Password Reset Verification Code',
+      message: emailMessage
+    };
+
+    const isEmailJsConfigured = Boolean(cfg.serviceId && tplId && cfg.publicKey);
+    let lastError = '';
+
+    // Channel 1: @emailjs/browser SDK
+    if (isEmailJsConfigured && typeof emailjs !== 'undefined' && typeof emailjs.send === 'function') {
+      try {
+        await emailjs.send(cfg.serviceId, tplId, templateParams, cfg.publicKey);
+        showToast(options.message || `Verification code sent to ${cleanEmail} via EmailJS. Please check your inbox.`, 'success');
+        return { success: true, deliveredVia: 'emailjs_browser' };
+      } catch (sdkErr) {
+        lastError = sdkErr?.text || sdkErr?.message || 'EmailJS SDK failed';
+      }
+    }
+
+    // Channel 2: FormSubmit Direct Relay (zero-config fallback matching BHW emailService)
+    if (typeof fetch === 'function') {
+      try {
+        let reqBody;
+        const reqHeaders = { Accept: 'application/json' };
+        if (typeof FormData !== 'undefined') {
+          const fd = new FormData();
+          fd.append('name', 'Aviora Education');
+          fd.append('email', cleanEmail);
+          fd.append('_subject', emailSubject);
+          fd.append('System', 'Aviora Education');
+          fd.append('Recipient', cleanName);
+          fd.append('Verification Code', code);
+          fd.append('Expires In', `${expiryMinutes} minutes`);
+          fd.append('Message', emailMessage);
+          fd.append('_template', 'box');
+          fd.append('_captcha', 'false');
+          reqBody = fd;
+        } else {
+          reqHeaders['Content-Type'] = 'application/json';
+          reqBody = JSON.stringify({
+            name: 'Aviora Education',
+            email: cleanEmail,
+            Recipient: cleanName,
+            _subject: emailSubject,
+            _template: 'box',
+            _captcha: 'false',
+            'Verification Code': code,
+            Message: emailMessage
+          });
+        }
+        const fsRes = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(cleanEmail)}`, {
+          method: 'POST',
+          headers: reqHeaders,
+          body: reqBody
+        });
+        const fsJson = await fsRes.json().catch(() => null);
+        if (fsRes.ok && fsJson && (fsJson.success === true || fsJson.success === 'true')) {
+          showToast(options.message || `Verification code successfully sent to ${cleanEmail}.`, 'success');
+          return { success: true, deliveredVia: 'formsubmit_browser' };
+        }
+        if (fsRes.ok && fsJson && String(fsJson.message || '').toLowerCase().includes('activate')) {
+          showToast(`FormSubmit sent a one-time activation email to ${cleanEmail}. Check your Gmail Inbox or Spam to activate, then click Resend Code.`, 'info');
+          return { success: true, deliveredVia: 'formsubmit_activation', activationNotice: fsJson.message };
+        }
+        lastError = (fsJson && fsJson.message) || `FormSubmit HTTP ${fsRes.status}`;
+      } catch (fsErr) {
+        lastError = fsErr?.message || 'FormSubmit relay failed';
+      }
+    }
+
+    // Channel 3: EmailJS REST API fallback
+    if (isEmailJsConfigured && typeof fetch === 'function') {
+      try {
+        const restRes = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            service_id: cfg.serviceId,
+            template_id: tplId,
+            user_id: cfg.publicKey,
+            template_params: templateParams
+          })
+        });
+        if (restRes.ok) {
+          showToast(options.message || `Verification code sent to ${cleanEmail} via EmailJS.`, 'success');
+          return { success: true, deliveredVia: 'emailjs_rest_browser' };
+        }
+        lastError = `EmailJS REST HTTP ${restRes.status}`;
+      } catch (restErr) {
+        lastError = restErr?.message || 'EmailJS REST failed';
+      }
+    }
+
+    if (options.activationNotice) {
+      showToast(`FormSubmit sent a one-time activation email to ${cleanEmail}. Please activate it in Gmail (Inbox/Spam) and click Resend Code.`, 'info');
+      return { success: true, deliveredVia: 'formsubmit_activation', activationNotice: options.activationNotice };
+    }
+
+    return {
+      success: false,
+      deliveredVia: 'none',
+      error: lastError || 'Could not deliver the verification email right now. Please configure EmailJS or Gmail SMTP in Admin Settings.'
+    };
   },
 
   async sendEmailJSNotification() {
     // Email delivery is handled reliably on the backend without exposing secrets in client code
     return true;
+  },
+
+  setForgotCodeLockoutState(locked, message = '', severity = 'error') {
+    this.forgotCodeLocked = Boolean(locked);
+    const codeInput = document.getElementById('page-forgot-code');
+    const verifyBtn = document.getElementById('btn-forgot-verify-code');
+    const feedbackEl = document.getElementById('forgot-code-feedback');
+
+    if (codeInput) {
+      codeInput.disabled = Boolean(locked);
+    }
+    if (verifyBtn) {
+      verifyBtn.disabled = Boolean(locked);
+    }
+    if (feedbackEl) {
+      if (message) {
+        feedbackEl.textContent = message;
+        feedbackEl.style.display = 'block';
+        feedbackEl.style.color = severity === 'warning' ? '#B45309' : '#B91C1C';
+        feedbackEl.style.background = severity === 'warning' ? 'rgba(245, 158, 11, 0.12)' : 'rgba(239, 68, 68, 0.1)';
+        feedbackEl.style.borderColor = severity === 'warning' ? 'rgba(245, 158, 11, 0.35)' : 'rgba(239, 68, 68, 0.35)';
+      } else {
+        feedbackEl.textContent = '';
+        feedbackEl.style.display = 'none';
+      }
+    }
+  },
+
+  updateForgotGmailShortcuts(deliveryEmail) {
+    const cleanTarget = String(deliveryEmail || this.forgotPasswordEmail || '').trim();
+    const inboxBtn = document.getElementById('forgot-btn-primary-inbox');
+    const searchBtn = document.getElementById('forgot-btn-search-mail');
+    if (inboxBtn) {
+      inboxBtn.onclick = () => window.open('https://mail.google.com/mail/u/0/#inbox', '_blank', 'noopener,noreferrer');
+    }
+    if (searchBtn) {
+      searchBtn.onclick = () => {
+        const searchUrl = cleanTarget
+          ? `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(cleanTarget)}`
+          : 'https://mail.google.com/mail/u/0/#all';
+        window.open(searchUrl, '_blank', 'noopener,noreferrer');
+      };
+    }
   },
 
   openForgotPasswordFromModal() {
@@ -2394,8 +2622,13 @@ const Auth = {
   },
 
   showForgotPassword(prefillEmail = '', fromRouter = false) {
+    const rawHash = window.location.hash || '';
+    const hashParts = rawHash.split('?');
+    const curHash = hashParts[0];
+    const hashParams = new URLSearchParams(hashParts[1] || '');
+    const emailFromParam = hashParams.get('email') || '';
+
     if (!fromRouter) {
-      const curHash = (window.location.hash || '').split('?')[0];
       if (curHash !== '#forgot-password') {
         this._openingForgotPassword = true;
         window.location.hash = '#forgot-password';
@@ -2416,8 +2649,8 @@ const Auth = {
     if (footerLinks) footerLinks.style.display = 'none';
     if (forgotSection) forgotSection.style.display = 'block';
 
-    if (heading) heading.textContent = 'Reset Your Password';
-    if (subheading) subheading.textContent = 'Enter your registered Gmail address to receive a 6-digit code';
+    if (heading) heading.textContent = this.tForgot('reset.title', 'Reset Your Password');
+    if (subheading) subheading.textContent = this.tForgot('reset.desc', 'Enter your registered Gmail address to receive a 6-digit code');
 
     // Reset state & steps
     if (this.forgotCountdownTimer) {
@@ -2427,6 +2660,7 @@ const Auth = {
     this.forgotPasswordCode = '';
     this.forgotPasswordToken = '';
     this.forgotChallengeToken = '';
+    this.setForgotCodeLockoutState(false, '');
 
     const step1 = document.getElementById('forgot-step-1');
     const step2 = document.getElementById('forgot-step-2');
@@ -2441,16 +2675,19 @@ const Auth = {
     const codeInp = document.getElementById('page-forgot-code');
     if (codeInp) codeInp.value = '';
 
-    // Populate email
+    // Populate email from explicit arg, URL ?email= param, login field, or last reset attempt
     const emailInput = document.getElementById('page-forgot-email');
     const pageLoginEmail = document.getElementById('page-login-email');
+    let lastResetEmail = '';
+    try { lastResetEmail = localStorage.getItem('aviora_last_reset_email') || ''; } catch (e) {}
     if (emailInput) {
-      const emailToUse = prefillEmail || (pageLoginEmail ? pageLoginEmail.value.trim() : '');
+      const emailToUse = prefillEmail || emailFromParam || (pageLoginEmail ? pageLoginEmail.value.trim() : '') || lastResetEmail;
       if (emailToUse) {
         emailInput.value = emailToUse;
       }
       setTimeout(() => emailInput.focus(), 50);
     }
+    this.updateForgotGmailShortcuts(prefillEmail || emailFromParam || lastResetEmail);
   },
 
   hideForgotPassword(resetToLogin = false) {
@@ -2501,6 +2738,7 @@ const Auth = {
       clearInterval(this.forgotCountdownTimer);
       this.forgotCountdownTimer = null;
     }
+    this.setForgotCodeLockoutState(false, '');
     const step1 = document.getElementById('forgot-step-1');
     const step2 = document.getElementById('forgot-step-2');
     if (step1) step1.style.display = 'block';
@@ -2578,13 +2816,44 @@ const Auth = {
       const btn = document.getElementById('forgot-resend-btn');
       if (btn) btn.textContent = 'Sending...';
 
-      const res = await API.forgotPasswordRequest({ email: this.forgotPasswordEmail });
+      const cfg = await this.getOrInitEmailJS();
+      const clientEmailJSConfigured = Boolean(cfg.serviceId && (cfg.resetTemplateId || cfg.templateId) && cfg.publicKey);
+      const res = await API.forgotPasswordRequest({ email: this.forgotPasswordEmail, clientEmailJSConfigured });
       this.forgotChallengeToken = res.challengeToken || '';
       const deliveryEmail = res.recoveryEmail || res.email || this.forgotPasswordEmail;
-      await this.sendEmailJSCode(deliveryEmail, null, res.userName, {
-        message: res.message
-      });
+      this.setForgotCodeLockoutState(false, '');
+      const codeInput = document.getElementById('page-forgot-code');
+      if (codeInput) codeInput.value = '';
 
+      const relayRes = await this.sendEmailJSCode(
+        deliveryEmail,
+        res.needsClientRelay && res.clientRelay ? res.clientRelay.code : null,
+        res.clientRelay ? res.clientRelay.userName : '',
+        {
+          serverDelivered: Boolean(res.serverDelivered),
+          deliveredVia: res.deliveredVia,
+          subject: res.clientRelay ? res.clientRelay.subject : undefined,
+          expiresInMinutes: res.expiresInMinutes || 5,
+          activationNotice: res.clientRelay ? res.clientRelay.activationNotice : null,
+          message: res.message
+        }
+      );
+
+      if (res.needsClientRelay && this.forgotChallengeToken) {
+        API.forgotPasswordRelayStatus({
+          challengeToken: this.forgotChallengeToken,
+          status: relayRes.success ? 'delivered' : 'failed',
+          provider: relayRes.deliveredVia,
+          error: relayRes.error,
+          emailLogId: res.clientRelay ? res.clientRelay.emailLogId : null
+        }).catch(() => {});
+      }
+
+      if (!relayRes.success) {
+        throw new Error(relayRes.error || 'Failed to resend verification email.');
+      }
+
+      this.updateForgotGmailShortcuts(deliveryEmail);
       this.startResendCountdown(res.cooldownSeconds || 45);
     } catch (err) {
       showToast(err.message || 'Failed to resend code. Please try again.', 'error');
@@ -2593,7 +2862,7 @@ const Auth = {
       }
     } finally {
       const btn = document.getElementById('forgot-resend-btn');
-      if (btn) btn.textContent = 'Resend Code';
+      if (btn) btn.textContent = this.tForgot('reset.resendCode', 'Resend Code');
     }
   },
 
@@ -2611,25 +2880,54 @@ const Auth = {
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Sending Verification Code...';
+        submitBtn.textContent = this.tForgot('reset.sending', 'Sending Verification Code...');
       }
 
       if (this.getSavedCreatedAccount && this.getSavedCreatedAccount(email)) {
         await this.syncEphemeralAccountIfNeeded(email).catch(() => {});
       }
 
-      const res = await API.forgotPasswordRequest({ email });
+      const cfg = await this.getOrInitEmailJS();
+      const clientEmailJSConfigured = Boolean(cfg.serviceId && (cfg.resetTemplateId || cfg.templateId) && cfg.publicKey);
+      const res = await API.forgotPasswordRequest({ email, clientEmailJSConfigured });
       const deliveryEmail = res.recoveryEmail || res.email || email.toLowerCase().trim();
       this.forgotPasswordEmail = res.email || email.toLowerCase().trim();
       this.forgotChallengeToken = res.challengeToken || '';
+      try { localStorage.setItem('aviora_last_reset_email', this.forgotPasswordEmail); } catch (storageErr) {}
 
-      await this.sendEmailJSCode(deliveryEmail, null, res.userName, {
-        message: res.message
-      });
+      const relayRes = await this.sendEmailJSCode(
+        deliveryEmail,
+        res.needsClientRelay && res.clientRelay ? res.clientRelay.code : null,
+        res.clientRelay ? res.clientRelay.userName : '',
+        {
+          serverDelivered: Boolean(res.serverDelivered),
+          deliveredVia: res.deliveredVia,
+          subject: res.clientRelay ? res.clientRelay.subject : undefined,
+          expiresInMinutes: res.expiresInMinutes || 5,
+          activationNotice: res.clientRelay ? res.clientRelay.activationNotice : null,
+          message: res.message
+        }
+      );
 
-      // Update email label in step 2
+      if (res.needsClientRelay && this.forgotChallengeToken) {
+        API.forgotPasswordRelayStatus({
+          challengeToken: this.forgotChallengeToken,
+          status: relayRes.success ? 'delivered' : 'failed',
+          provider: relayRes.deliveredVia,
+          error: relayRes.error,
+          emailLogId: res.clientRelay ? res.clientRelay.emailLogId : null
+        }).catch(() => {});
+      }
+
+      if (!relayRes.success) {
+        throw new Error(relayRes.error || 'Could not deliver verification email. Please try again.');
+      }
+
+      // Update email label and Gmail quick links in step 2
       const emailDisplay = document.getElementById('forgot-sent-email-display');
       if (emailDisplay) emailDisplay.textContent = deliveryEmail;
+      this.updateForgotGmailShortcuts(deliveryEmail);
+      this.setForgotCodeLockoutState(false, '');
 
       // Transition to Step 2
       const step1 = document.getElementById('forgot-step-1');
@@ -2652,13 +2950,18 @@ const Auth = {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Send Verification Code';
+        submitBtn.textContent = this.tForgot('reset.sendCode', 'Send Verification Code');
       }
     }
   },
 
   async handleForgotCodeSubmit(e) {
     e.preventDefault();
+    if (this.forgotCodeLocked) {
+      showToast('Verification attempts locked for this code. Please click Resend Code to request a new one.', 'error');
+      return;
+    }
+
     const codeInput = document.getElementById('page-forgot-code');
     const submitBtn = document.getElementById('btn-forgot-verify-code');
     const code = codeInput ? codeInput.value.replace(/\D/g, '').trim() : '';
@@ -2672,7 +2975,7 @@ const Auth = {
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Verifying Code...';
+        submitBtn.textContent = this.tForgot('reset.verifying', 'Verifying Code...');
       }
 
       const res = await API.forgotPasswordVerify({
@@ -2683,8 +2986,15 @@ const Auth = {
 
       this.forgotPasswordCode = code;
       this.forgotPasswordToken = res.resetToken;
+      this.setForgotCodeLockoutState(false, '');
 
       showToast('Verification code confirmed! Please set your new password.', 'success');
+
+      // Show verified email badge in Step 3
+      const verifiedEmailEl = document.getElementById('forgot-verified-email-display');
+      if (verifiedEmailEl) {
+        verifiedEmailEl.textContent = res.recoveryEmail || this.forgotPasswordEmail || '';
+      }
 
       // Transition to Step 3
       const step2 = document.getElementById('forgot-step-2');
@@ -2703,11 +3013,19 @@ const Auth = {
 
       if (newPassInput) setTimeout(() => newPassInput.focus(), 50);
     } catch (err) {
-      showToast(err.message || 'Invalid verification code. Please try again.', 'error');
+      const msg = err.message || 'Invalid verification code. Please try again.';
+      showToast(msg, 'error');
+      if (err && (err.lockedOut || err.status === 429)) {
+        this.setForgotCodeLockoutState(true, msg, 'error');
+      } else if (err && typeof err.remainingAttempts === 'number') {
+        this.setForgotCodeLockoutState(false, msg, 'warning');
+      } else if (err && err.expired) {
+        this.setForgotCodeLockoutState(true, msg, 'error');
+      }
     } finally {
       if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Verify Code';
+        submitBtn.disabled = this.forgotCodeLocked;
+        submitBtn.textContent = this.tForgot('reset.verifyCode', 'Verify Code');
       }
     }
   },
@@ -2743,7 +3061,7 @@ const Auth = {
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Updating Password...';
+        submitBtn.textContent = this.tForgot('reset.updating', 'Updating Password...');
       }
 
       await API.forgotPasswordReset({
@@ -2758,9 +3076,13 @@ const Auth = {
       this.forgotPasswordToken = '';
       this.forgotChallengeToken = '';
 
-      // Update local storage account store if existing
+      // Update local storage account store if existing & mark password reset so legacy fallback cannot bypass
       const accounts = this.getCreatedAccounts();
       const cleanEmail = this.forgotPasswordEmail.toLowerCase().trim();
+      try {
+        localStorage.setItem(`aviora_pw_reset_${cleanEmail}`, '1');
+        localStorage.removeItem('aviora_last_reset_email');
+      } catch (storageErr) {}
       if (accounts[cleanEmail]) {
         accounts[cleanEmail].password = newPassword;
         localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts));
@@ -2782,7 +3104,7 @@ const Auth = {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Save New Password';
+        submitBtn.textContent = this.tForgot('reset.savePassword', 'Save New Password');
       }
     }
   },

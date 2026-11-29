@@ -2040,13 +2040,23 @@
 
             <!-- Step 2: Enter 6-Digit Code -->
             <div id="forgot-step-2" style="display: none;">
-              <div style="background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1.25rem; display: flex; align-items: flex-start; gap: 0.65rem;">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--gold-700); flex-shrink: 0; margin-top: 2px;">
-                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                  <polyline points="22,6 12,13 2,6"></polyline>
-                </svg>
-                <div style="font-size: 0.84rem; color: var(--charcoal-800); line-height: 1.45;">
-                  If an account is associated with <strong id="forgot-sent-email-display" style="color: var(--charcoal-900);">your email</strong>, a 6-digit verification code was sent to your Gmail inbox. Enter it within <strong>5 minutes</strong>. Never share your verification code with anyone.
+              <div style="background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1.25rem; display: flex; flex-direction: column; gap: 0.65rem;">
+                <div style="display: flex; align-items: flex-start; gap: 0.65rem;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--gold-700); flex-shrink: 0; margin-top: 2px;">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                    <polyline points="22,6 12,13 2,6"></polyline>
+                  </svg>
+                  <div style="font-size: 0.84rem; color: var(--charcoal-800); line-height: 1.45;">
+                    If an account is associated with <strong id="forgot-sent-email-display" style="color: var(--charcoal-900);">your email</strong>, a 6-digit verification code was sent to your Gmail inbox. Check Primary or Spam folder and enter it within <strong>5 minutes</strong>. Never share your verification code with anyone.
+                  </div>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.45rem;">
+                  <button type="button" id="forgot-btn-primary-inbox" class="btn btn-outline-gold btn-sm" style="font-size: 0.75rem; padding: 0.3rem 0.65rem;">
+                    Primary Inbox ↗
+                  </button>
+                  <button type="button" id="forgot-btn-search-mail" class="btn btn-outline-gold btn-sm" style="font-size: 0.75rem; padding: 0.3rem 0.65rem;">
+                    Search All Mail ↗
+                  </button>
                 </div>
               </div>
 
@@ -2058,6 +2068,7 @@
                     <span id="forgot-resend-timer" style="color: var(--text-secondary);">Resend available in <strong id="forgot-countdown-sec">45</strong>s</span>
                     <a href="#" id="forgot-resend-btn" style="color: var(--gold-800); font-weight: 600; text-decoration: underline; display: none;" onclick="event.preventDefault(); Auth.resendVerificationCode();">Resend Code</a>
                   </div>
+                  <div id="forgot-code-feedback" style="display: none; margin-top: 0.65rem; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid transparent; font-size: 0.8rem; font-weight: 600; line-height: 1.4;"></div>
                 </div>
                 <button type="submit" id="btn-forgot-verify-code" class="btn btn-primary" style="width: 100%; margin-top: 1rem; padding: 0.85rem; font-weight: 700; font-size: 0.95rem;">
                   Verify Code
@@ -2075,6 +2086,10 @@
 
             <!-- Step 3: Set New Password (Strong Password Standards) -->
             <div id="forgot-step-3" style="display: none;">
+              <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px; padding: 0.75rem 0.95rem; margin-bottom: 1rem; font-size: 0.82rem; color: var(--charcoal-800);">
+                <div style="font-weight: 700; color: #047857; margin-bottom: 0.2rem;">✓ Code Verified Successfully!</div>
+                <div>Verified account: <strong id="forgot-verified-email-display" style="color: var(--charcoal-900);"></strong></div>
+              </div>
               <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 1.15rem; line-height: 1.45;">
                 Identity verified! Set your new password below. It must adhere to Aviora Education's high-security standards.
               </p>
@@ -6374,6 +6389,27 @@
                 <textarea id="admin-announcement-message" class="form-control" rows="2" placeholder="Write the announcement or system update message..." required style="background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15);"></textarea>
                 <button type="submit" id="btn-send-admin-announcement" class="btn btn-primary btn-sm" style="justify-self: start; font-weight: 700;">Broadcast Announcement (Website + Gmail)</button>
               </form>
+
+              <!-- Admin EmailJS Delivery Config & Test Panel -->
+              <div style="margin-top: 1.35rem; padding-top: 1.15rem; border-top: 1px solid rgba(255,255,255,0.12);">
+                <div style="margin-bottom: 0.75rem;">
+                  <h4 style="margin: 0; color: #FDE68A; font-size: 0.95rem;">EmailJS Configuration &amp; Verification Test</h4>
+                  <p style="margin: 0.2rem 0 0; font-size: 0.78rem; color: #94A3B8;">Configure optional EmailJS Service ID, Template ID, and Public Key for browser/server verification dispatch (FormSubmit relay acts as automatic fallback when SMTP/EmailJS is not set).</p>
+                </div>
+                <form id="admin-emailjs-config-form" style="display: grid; gap: 0.65rem;">
+                  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem;">
+                    <input type="text" id="admin-emailjs-service-id" class="form-control" placeholder="EmailJS Service ID (e.g. service_xxx)" style="background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15); font-size: 0.82rem;" />
+                    <input type="text" id="admin-emailjs-template-id" class="form-control" placeholder="EmailJS Template ID (e.g. template_xxx)" style="background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15); font-size: 0.82rem;" />
+                    <input type="text" id="admin-emailjs-public-key" class="form-control" placeholder="EmailJS Public Key" style="background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15); font-size: 0.82rem;" />
+                  </div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center;">
+                    <button type="submit" id="btn-save-emailjs-config" class="btn btn-primary btn-sm" style="font-weight: 700;">Save EmailJS Config</button>
+                    <input type="email" id="admin-emailjs-test-email" class="form-control" placeholder="Test recipient Gmail" style="max-width: 240px; background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15); font-size: 0.82rem;" />
+                    <button type="button" id="btn-test-emailjs-config" class="btn btn-outline-gold btn-sm">Send Test Code Email</button>
+                  </div>
+                </form>
+                <div id="admin-emailjs-test-status" style="display: none; margin-top: 0.6rem; font-size: 0.8rem; font-weight: 600;"></div>
+              </div>
             </div>
           </div><!-- END PANEL 1 -->
 
@@ -9141,11 +9177,12 @@
   <div class="toast-container" id="toast-container"></div>
 
   <!-- JavaScript Modules -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
   <script src="/js/icons.js?v=2.3"></script>
-  <script src="/js/api.js?v=2.7"></script>
+  <script src="/js/api.js?v=2.8"></script>
   <script src="/js/timezone-helper.js?v=2.5"></script>
-  <script src="/js/i18n.js?v=2.4"></script>
-  <script src="/js/auth.js?v=3.3"></script>
+  <script src="/js/i18n.js?v=2.5"></script>
+  <script src="/js/auth.js?v=3.4"></script>
   <script src="/js/notifications.js?v=2.6"></script>
   <script src="/js/tutors.js?v=2.5"></script>
   <script src="/js/student.js?v=2.4"></script>
@@ -9154,7 +9191,7 @@
   <script src="/js/profile.js?v=2.8"></script>
   <script src="/js/spin-wheel.js?v=2.3"></script>
   <script src="/js/teacher.js?v=2.6"></script>
-  <script src="/js/admin.js?v=2.5"></script>
+  <script src="/js/admin.js?v=2.6"></script>
   <script src="/js/buddy.js?v=2.5"></script>
   <script src="/js/virtual-room.js?v=2.3"></script>
   <script src="/js/payments.js?v=1.2"></script>

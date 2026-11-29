@@ -1025,26 +1025,68 @@ function getPublicAppBaseUrl(req = null) {
   return 'https://avioraeducation.vercel.app';
 }
 
+function getStoredEmailJsConfig() {
+  let dbCfg = {};
+  try {
+    const row = db.prepare("SELECT value FROM platform_settings WHERE key = 'emailjs_config'").get();
+    if (row && row.value) {
+      dbCfg = JSON.parse(row.value) || {};
+    }
+  } catch (e) {}
+
+  const serviceId = String(dbCfg.serviceId || process.env.EMAILJS_SERVICE_ID || '').trim();
+  const templateId = String(dbCfg.templateId || process.env.EMAILJS_TEMPLATE_ID || '').trim();
+  const resetTemplateId = String(dbCfg.resetTemplateId || dbCfg.templateId || process.env.EMAILJS_RESET_TEMPLATE_ID || process.env.EMAILJS_TEMPLATE_ID || '').trim();
+  const notificationTemplateId = String(dbCfg.notificationTemplateId || dbCfg.templateId || process.env.EMAILJS_NOTIFICATION_TEMPLATE_ID || process.env.EMAILJS_TEMPLATE_ID || '').trim();
+  const publicKey = String(dbCfg.publicKey || process.env.EMAILJS_PUBLIC_KEY || '').trim();
+
+  return {
+    serviceId,
+    templateId,
+    resetTemplateId,
+    notificationTemplateId,
+    publicKey
+  };
+}
+
+function saveStoredEmailJsConfig(rawConfig = {}) {
+  const clean = {
+    serviceId: String(rawConfig.serviceId || '').trim(),
+    templateId: String(rawConfig.templateId || rawConfig.resetTemplateId || '').trim(),
+    resetTemplateId: String(rawConfig.resetTemplateId || rawConfig.templateId || '').trim(),
+    notificationTemplateId: String(rawConfig.notificationTemplateId || rawConfig.templateId || '').trim(),
+    publicKey: String(rawConfig.publicKey || '').trim()
+  };
+  db.prepare(`
+    INSERT INTO platform_settings (key, value, updated_at)
+    VALUES ('emailjs_config', ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+  `).run(JSON.stringify(clean));
+  return getStoredEmailJsConfig();
+}
+
 function getMailTransportStatus() {
   const smtpCfg = getMailTransportConfig();
+  const ejs = getStoredEmailJsConfig();
   const resendConfigured = Boolean((process.env.RESEND_API_KEY || '').trim() && (process.env.RESEND_FROM || process.env.EMAIL_FROM || '').trim());
   const brevoConfigured = Boolean((process.env.BREVO_API_KEY || '').trim() && (process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_FROM || '').trim());
   const sendgridConfigured = Boolean((process.env.SENDGRID_API_KEY || '').trim() && (process.env.SENDGRID_FROM || process.env.EMAIL_FROM || '').trim());
+  const emailjsPublicConfigured = Boolean(ejs.serviceId && (ejs.resetTemplateId || ejs.templateId) && ejs.publicKey);
   const emailjsServerConfigured = Boolean(
-    (process.env.EMAILJS_SERVICE_ID || '').trim()
-    && (process.env.EMAILJS_RESET_TEMPLATE_ID || process.env.EMAILJS_TEMPLATE_ID || '').trim()
-    && (process.env.EMAILJS_PUBLIC_KEY || '').trim()
-    && (process.env.EMAILJS_PRIVATE_KEY || '').trim()
+    emailjsPublicConfigured && (process.env.EMAILJS_PRIVATE_KEY || '').trim()
   );
   const webhookConfigured = Boolean((process.env.GMAIL_WEBHOOK_URL || process.env.GOOGLE_SCRIPT_EMAIL_URL || '').trim());
+  const formsubmitRelay = process.env.DISABLE_EXTERNAL_EMAIL_RELAY !== 'true';
   return {
     smtp: smtpCfg.configured,
     resend: resendConfigured,
     brevo: brevoConfigured,
     sendgrid: sendgridConfigured,
     emailjsServer: emailjsServerConfigured,
+    emailjsPublic: emailjsPublicConfigured,
     gmailWebhook: webhookConfigured,
-    configured: Boolean(smtpCfg.configured || resendConfigured || brevoConfigured || sendgridConfigured || emailjsServerConfigured || webhookConfigured)
+    formsubmitRelay,
+    configured: Boolean(smtpCfg.configured || resendConfigured || brevoConfigured || sendgridConfigured || emailjsServerConfigured || emailjsPublicConfigured || webhookConfigured)
   };
 }
 
@@ -1414,13 +1456,15 @@ async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, reci
     }
 
     // 5. EmailJS Server-Side REST API (requires EMAILJS_PRIVATE_KEY kept strictly server-side)
-    const emailjsServiceId = (process.env.EMAILJS_SERVICE_ID || '').trim();
+    const ejs = getStoredEmailJsConfig();
+    const emailjsServiceId = ejs.serviceId;
     const emailjsTemplateId = code
-      ? (process.env.EMAILJS_RESET_TEMPLATE_ID || process.env.EMAILJS_TEMPLATE_ID || '').trim()
-      : (process.env.EMAILJS_NOTIFICATION_TEMPLATE_ID || process.env.EMAILJS_TEMPLATE_ID || '').trim();
-    const emailjsPublicKey = (process.env.EMAILJS_PUBLIC_KEY || '').trim();
+      ? (ejs.resetTemplateId || ejs.templateId)
+      : (ejs.notificationTemplateId || ejs.templateId);
+    const emailjsPublicKey = ejs.publicKey;
     const emailjsPrivateKey = (process.env.EMAILJS_PRIVATE_KEY || '').trim();
-    if (!delivered && emailjsServiceId && emailjsTemplateId && emailjsPublicKey && emailjsPrivateKey && typeof fetch === 'function') {
+    const hasEmailJSBase = Boolean(emailjsServiceId && emailjsTemplateId && emailjsPublicKey);
+    if (!delivered && hasEmailJSBase && emailjsPrivateKey && typeof fetch === 'function') {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
@@ -1498,6 +1542,54 @@ async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, reci
       }
     }
 
+    // Hand off directly to browser @emailjs/browser when public EmailJS keys are set without a server private key
+    const needsClientEmailJS = Boolean(!delivered && hasEmailJSBase && !emailjsPrivateKey);
+    let activationRequired = false;
+
+    // 7. FormSubmit Direct Relay Fallback (works without server SMTP/API keys, matching BHW emailService)
+    if (!delivered && !needsClientEmailJS && typeof fetch === 'function' && process.env.DISABLE_EXTERNAL_EMAIL_RELAY !== 'true') {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      try {
+        const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Origin': getPublicAppBaseUrl(),
+            'Referer': `${getPublicAppBaseUrl()}/`
+          },
+          body: JSON.stringify({
+            name: 'Aviora Education',
+            email: recipientEmail,
+            Recipient: userName || 'Aviora Member',
+            _subject: subject,
+            _template: 'box',
+            _captcha: 'false',
+            ...(code ? { 'Verification Code': code } : {}),
+            Message: textContent
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        const json = await resp.json().catch(() => null);
+        const fsOk = Boolean(resp.ok && json && (json.success === true || json.success === 'true'));
+        if (fsOk) {
+          providerUsed = 'formsubmit_relay';
+          delivered = true;
+        } else {
+          const msgStr = String((json && json.message) || `FormSubmit HTTP ${resp.status}`);
+          if (msgStr.toLowerCase().includes('activate')) {
+            activationRequired = true;
+          }
+          lastError = msgStr;
+        }
+      } catch (e) {
+        clearTimeout(timeoutId);
+        lastError = e.message;
+      }
+    }
+
     try {
       if (notificationId) {
         db.prepare(`
@@ -1516,13 +1608,13 @@ async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, reci
               last_error = ?,
               attempts = COALESCE(attempts, 0) + 1
           WHERE notification_id = ?
-        `).run(providerUsed, delivered ? 'delivered' : 'failed', delivered ? null : lastError, notificationId);
+        `).run(providerUsed, delivered ? 'delivered' : (needsClientEmailJS ? 'client_relay' : 'failed'), delivered ? null : lastError, notificationId);
       }
     } catch (e) { }
 
-    return { sent: delivered, delivered, recipientEmail, provider: providerUsed, subject, error: lastError };
+    return { sent: delivered, delivered, recipientEmail, provider: providerUsed, subject, error: lastError, needsClientEmailJS, activationRequired };
   } catch (err) {
-    return { sent: false, delivered: false, recipientEmail, provider: providerUsed, subject, error: err.message };
+    return { sent: false, delivered: false, recipientEmail, provider: providerUsed, subject, error: err.message, needsClientEmailJS: false, activationRequired: false };
   }
 }
 
@@ -3554,17 +3646,26 @@ app.post('/api/auth/sync-account', (req, res) => {
 // FORGOT PASSWORD / EMAILJS VERIFICATION CODE FLOW
 // ===================================================
 
-// Public safe mail delivery readiness indicator (NO secrets or keys ever exposed to client)
+// Public safe EmailJS / mail delivery readiness & public browser SDK keys (NEVER exposes private keys or SMTP passwords)
 app.get('/api/auth/emailjs-config', (req, res) => {
   const status = getMailTransportStatus();
+  const ejs = getStoredEmailJsConfig();
   return res.json({
-    serverManaged: true,
-    configured: status.configured
+    serverManaged: Boolean(status.smtp || status.resend || status.brevo || status.sendgrid || status.emailjsServer || status.gmailWebhook),
+    configured: status.configured,
+    formsubmitRelay: status.formsubmitRelay,
+    hasPublicEmailJS: status.emailjsPublic,
+    serviceId: ejs.serviceId,
+    templateId: ejs.templateId,
+    resetTemplateId: ejs.resetTemplateId,
+    notificationTemplateId: ejs.notificationTemplateId,
+    publicKey: ejs.publicKey
   });
 });
 
 // In-memory cache + persistent SQLite store + HMAC challenge tokens + rate limiters for password resets
 const passwordResetStore = new Map();
+const consumedResetNonces = new Set();
 const forgotRequestIpLimiter = new Map();
 const forgotRequestEmailLimiter = new Map();
 const forgotVerifyLimiter = new Map();
@@ -3719,11 +3820,13 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
       });
     }
 
-    // Check server mail configuration upfront so config state never leaks account existence
+    // Check mail delivery readiness (server transports OR public EmailJS OR zero-config FormSubmit client relay)
     const mailStatus = getMailTransportStatus();
-    if (!mailStatus.configured) {
+    const { clientEmailJSConfigured } = req.body || {};
+    const hasClientFallback = Boolean(mailStatus.emailjsPublic || clientEmailJSConfigured || mailStatus.formsubmitRelay);
+    if (!mailStatus.configured && !hasClientFallback) {
       return res.status(503).json({
-        error: 'Email delivery service is not currently configured on the server. Please configure GMAIL_USER and GMAIL_APP_PASSWORD (or SMTP/Resend/Brevo/SendGrid/EmailJS server credentials) in environment variables.',
+        error: 'Email delivery service is not currently configured on the server. Please configure GMAIL_USER and GMAIL_APP_PASSWORD (or EmailJS / SMTP credentials) in environment variables or Admin Settings.',
         code: 'EMAIL_DELIVERY_UNAVAILABLE',
         emailConfigRequired: true
       });
@@ -3819,7 +3922,7 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
       baseUrl: appBaseUrl
     });
 
-    let dispatchResult = { sent: false, delivered: false, provider: 'none', error: null };
+    let dispatchResult = { sent: false, delivered: false, provider: 'none', error: null, needsClientEmailJS: false, activationRequired: false };
     try {
       dispatchResult = await dispatchRealTimeGmailAPI({
         notificationId: null,
@@ -3841,8 +3944,11 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
       console.warn('Recovery code email relay warning:', dispatchErr.message);
     }
 
+    const needsClientRelay = !dispatchResult.delivered && hasClientFallback;
+
+    let emailLogId = null;
     try {
-      db.prepare(`
+      const logRes = db.prepare(`
         INSERT INTO email_notifications_log (
           notification_id, user_id, recipient_email, recipient_name,
           subject, message, html_content, type, link, api_provider, delivery_status, last_error
@@ -3854,35 +3960,58 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
         userName,
         emailContent.subject,
         `6-digit password reset verification code requested for ${recoveryEmail}.`,
-        dispatchResult.provider || 'none',
-        dispatchResult.delivered ? 'delivered' : 'failed',
-        dispatchResult.delivered ? null : (dispatchResult.error || 'Delivery failed')
+        dispatchResult.provider || (needsClientRelay ? 'client_relay_pending' : 'none'),
+        dispatchResult.delivered ? 'delivered' : (needsClientRelay ? 'queued' : 'failed'),
+        dispatchResult.delivered ? null : (dispatchResult.error || (needsClientRelay ? null : 'Delivery failed'))
       );
+      emailLogId = logRes.lastInsertRowid;
     } catch (logErr) { }
 
-    if (!dispatchResult.delivered) {
+    if (!dispatchResult.delivered && !needsClientRelay) {
       // Roll back un-delivered reset record so rate limits stay accurate
+      forgotRequestEmailLimiter.delete(`${cleanEmail}:last`);
       passwordResetStore.delete(cleanEmail);
+      if (recoveryEmail !== cleanEmail) passwordResetStore.delete(recoveryEmail);
       try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) { }
       return res.status(502).json({
-        error: 'We could not deliver the verification email right now. Please verify your email address or try again in a moment.',
+        error: dispatchResult.error || 'We could not deliver the verification email right now. Please verify your email address or try again in a moment.',
         code: 'EMAIL_DELIVERY_FAILED'
       });
     }
 
-    // Record in-app security trail WITHOUT sending a duplicate second email
-    sendNotification(
-      user.id,
-      'Password Reset Requested',
-      `A 6-digit password reset code was sent to ${recoveryEmail}. If this was not you, secure your account immediately.`,
-      'security',
-      '#student-settings',
-      { skipEmail: true, criticalSecurity: true, baseUrl: appBaseUrl }
-    );
+    if (dispatchResult.delivered) {
+      // Record in-app security trail WITHOUT sending a duplicate second email
+      sendNotification(
+        user.id,
+        'Password Reset Requested',
+        `A 6-digit password reset code was sent to ${recoveryEmail}. If this was not you, secure your account immediately.`,
+        'security',
+        '#student-settings',
+        { skipEmail: true, criticalSecurity: true, baseUrl: appBaseUrl }
+      );
+    }
+
+    if (isVercel) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
 
     return res.json({
       ...genericResponse,
-      challengeToken
+      challengeToken,
+      ...(dispatchResult.delivered ? { serverDelivered: true, deliveredVia: dispatchResult.provider } : {}),
+      ...(needsClientRelay ? {
+        needsClientRelay: true,
+        clientRelay: {
+          recipientEmail: recoveryEmail,
+          userName,
+          code,
+          subject: emailContent.subject,
+          expiresInMinutes,
+          expiresAt,
+          emailLogId,
+          activationNotice: dispatchResult.activationRequired ? dispatchResult.error : null
+        }
+      } : {})
     });
   } catch (error) {
     console.error('Forgot password request error:', error);
@@ -3890,8 +4019,63 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
   }
 });
 
+// 1b. Report outcome of browser-side EmailJS / FormSubmit dispatch (authenticated by challengeToken)
+app.post('/api/auth/forgot-password/relay-status', async (req, res) => {
+  try {
+    const { challengeToken, status, provider, error: relayError, emailLogId } = req.body || {};
+    if (!challengeToken) {
+      return res.status(400).json({ error: 'Challenge token required.' });
+    }
+    let decoded = null;
+    try {
+      decoded = jwt.verify(challengeToken, JWT_SECRET);
+    } catch (e) {
+      return res.status(400).json({ error: 'Invalid or expired challenge token.' });
+    }
+    if (!decoded || decoded.purpose !== 'pw_reset_challenge') {
+      return res.status(400).json({ error: 'Invalid challenge token.' });
+    }
+    const cleanEmail = String(decoded.email || '').toLowerCase().trim();
+    const recoveryEmail = String(decoded.recoveryEmail || cleanEmail).toLowerCase().trim();
+    const cleanStatus = status === 'delivered' ? 'delivered' : 'failed';
+
+    if (emailLogId) {
+      try {
+        db.prepare(`
+          UPDATE email_notifications_log
+          SET api_provider = ?, delivery_status = ?, last_error = ?, attempts = COALESCE(attempts, 0) + 1
+          WHERE id = ? AND user_id = ?
+        `).run(String(provider || 'client_relay'), cleanStatus, cleanStatus === 'delivered' ? null : String(relayError || 'Client relay failed'), emailLogId, decoded.userId);
+      } catch (e) {}
+    }
+
+    if (cleanStatus === 'delivered' && decoded.userId) {
+      sendNotification(
+        decoded.userId,
+        'Password Reset Requested',
+        `A 6-digit password reset code was sent to ${recoveryEmail}. If this was not you, secure your account immediately.`,
+        'security',
+        '#student-settings',
+        { skipEmail: true, criticalSecurity: true, baseUrl: getPublicAppBaseUrl(req) }
+      );
+    } else if (cleanStatus === 'failed') {
+      forgotRequestEmailLimiter.delete(`${cleanEmail}:last`);
+      passwordResetStore.delete(cleanEmail);
+      if (recoveryEmail !== cleanEmail) passwordResetStore.delete(recoveryEmail);
+      try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) {}
+    }
+
+    if (isVercel) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
+    return res.json({ success: true, status: cleanStatus });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to update relay status.' });
+  }
+});
+
 // 2. Verify submitted 6-digit code
-app.post('/api/auth/forgot-password/verify', (req, res) => {
+app.post('/api/auth/forgot-password/verify', async (req, res) => {
   try {
     const { email, code, challengeToken } = req.body || {};
     if (!email || !code) {
@@ -3903,7 +4087,9 @@ app.post('/api/auth/forgot-password/verify', (req, res) => {
     if (!verifyIpLimit.allowed) {
       return res.status(429).json({
         error: `Too many verification attempts. Please wait ${verifyIpLimit.retryAfterSec} seconds and request a new code.`,
-        retryAfter: verifyIpLimit.retryAfterSec
+        retryAfter: verifyIpLimit.retryAfterSec,
+        lockedOut: true,
+        remainingAttempts: 0
       });
     }
 
@@ -3934,7 +4120,7 @@ app.post('/api/auth/forgot-password/verify', (req, res) => {
         }
       } catch (jwtErr) {
         if (jwtErr.name === 'TokenExpiredError') {
-          return res.status(400).json({ error: 'Verification code has expired. Please request a new code.' });
+          return res.status(400).json({ error: 'Verification code has expired. Please request a new code.', expired: true });
         }
       }
     }
@@ -3948,32 +4134,52 @@ app.post('/api/auth/forgot-password/verify', (req, res) => {
     if (Date.now() > expiresAt) {
       passwordResetStore.delete(cleanEmail);
       try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) { }
-      return res.status(400).json({ error: 'Verification code has expired (5-minute limit). Please request a new code.' });
+      return res.status(400).json({ error: 'Verification code has expired (5-minute limit). Please request a new code.', expired: true });
     }
 
-    const attempts = dbRow ? Number(dbRow.attempts || 0) : (memRecord ? (memRecord.attempts || 0) : 0);
+    const memAttemptKey = `${cleanEmail}:attempts`;
+    const attempts = dbRow
+      ? Number(dbRow.attempts || 0)
+      : (memRecord ? (memRecord.attempts || 0) : (forgotVerifyLimiter.get(memAttemptKey) || 0));
     if (attempts >= 5) {
       passwordResetStore.delete(cleanEmail);
       try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) { }
-      return res.status(429).json({ error: 'Too many incorrect code attempts. Please request a new verification code.' });
+      return res.status(429).json({
+        error: 'Too many incorrect code attempts. Please request a new verification code.',
+        lockedOut: true,
+        remainingAttempts: 0
+      });
     }
 
     const expectedHash = (dbRow && dbRow.code_hash) || (memRecord && memRecord.codeHash) || (tokenChallenge && tokenChallenge.codeHash);
     if (!timingSafeEqualHex(expectedHash, candidateHash)) {
-      if (memRecord) memRecord.attempts = attempts + 1;
+      const nextAttempts = attempts + 1;
+      const remainingAttempts = Math.max(0, 5 - nextAttempts);
+      if (memRecord) memRecord.attempts = nextAttempts;
+      forgotVerifyLimiter.set(memAttemptKey, nextAttempts);
       if (dbRow) {
         try {
           db.prepare('UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = ?').run(dbRow.id);
         } catch (e) { }
       }
-      if (attempts + 1 >= 5) {
+      if (nextAttempts >= 5) {
         passwordResetStore.delete(cleanEmail);
+        forgotVerifyLimiter.delete(memAttemptKey);
         try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) { }
-        return res.status(429).json({ error: 'Too many incorrect code attempts. For your security, please request a new verification code.' });
+        return res.status(429).json({
+          error: 'Too many incorrect code attempts. For your security, please request a new verification code.',
+          lockedOut: true,
+          remainingAttempts: 0
+        });
       }
-      return res.status(400).json({ error: 'Incorrect verification code. Please check your Gmail inbox and enter the exact 6-digit code.' });
+      return res.status(400).json({
+        error: `Incorrect verification code. Please check your Gmail inbox and enter the exact 6-digit code (${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining).`,
+        remainingAttempts,
+        lockedOut: false
+      });
     }
 
+    forgotVerifyLimiter.delete(`${cleanEmail}:attempts`);
     const resolvedRecovery = (dbRow && dbRow.recovery_email) || (memRecord && memRecord.recoveryEmail) || (tokenChallenge && tokenChallenge.recoveryEmail) || cleanEmail;
     const resolvedUserId = (dbRow && dbRow.user_id) || (memRecord && memRecord.userId) || (tokenChallenge && tokenChallenge.userId) || null;
     const resetToken = jwt.sign(
@@ -3997,6 +4203,9 @@ app.post('/api/auth/forgot-password/verify', (req, res) => {
       try {
         db.prepare('UPDATE password_reset_codes SET verified = 1, reset_token = ? WHERE id = ?').run(resetToken, dbRow.id);
       } catch (e) { }
+    }
+    if (isVercel) {
+      await flushRemoteDbSnapshot().catch(() => {});
     }
 
     return res.json({
@@ -4040,7 +4249,20 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
       return res.status(400).json({ error: 'Verification session is invalid. Please request a new code.' });
     }
 
-    // Strict Single-Use Enforcement against DB & Memory
+    const tokenNonce = String(decodedReset.nonce || '').trim();
+    if (tokenNonce) {
+      if (consumedResetNonces.has(tokenNonce)) {
+        return res.status(400).json({ error: 'This verification code has already been used or invalidated. Please request a new code.' });
+      }
+      try {
+        const usedNonce = db.prepare('SELECT nonce FROM consumed_reset_nonces WHERE nonce = ?').get(tokenNonce);
+        if (usedNonce) {
+          return res.status(400).json({ error: 'This verification code has already been used or invalidated. Please request a new code.' });
+        }
+      } catch (e) {}
+    }
+
+    // Strict Single-Use Enforcement against DB, Memory, or verified serverless nonce
     const dbRow = db.prepare(`
       SELECT * FROM password_reset_codes
       WHERE (LOWER(email) = LOWER(?) OR LOWER(recovery_email) = LOWER(?))
@@ -4057,7 +4279,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
       if (memRecord.consumed || !memRecord.verified || memRecord.resetToken !== resetToken) {
         return res.status(400).json({ error: 'This verification code has already been used or invalidated. Please request a new code.' });
       }
-    } else {
+    } else if (!tokenNonce) {
       return res.status(400).json({ error: 'Verification code has already been consumed or expired. Please request a new code.' });
     }
 
@@ -4089,8 +4311,12 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
         db.prepare('UPDATE password_reset_codes SET consumed = 1, used_at = CURRENT_TIMESTAMP WHERE id = ?').run(dbRow.id);
       }
       db.prepare('DELETE FROM password_reset_codes WHERE (LOWER(email) = LOWER(?) OR user_id = ?) AND COALESCE(consumed, 0) = 0').run(cleanEmail, user.id);
+      if (tokenNonce) {
+        db.prepare('INSERT OR IGNORE INTO consumed_reset_nonces (nonce, email) VALUES (?, ?)').run(tokenNonce, cleanEmail);
+      }
     })();
 
+    if (tokenNonce) consumedResetNonces.add(tokenNonce);
     passwordResetStore.delete(cleanEmail);
     if (decodedReset.recoveryEmail) passwordResetStore.delete(decodedReset.recoveryEmail);
 
@@ -4105,6 +4331,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
     );
     if (isVercel) {
       await flushPendingEmails(2500);
+      await flushRemoteDbSnapshot().catch(() => {});
     }
 
     return res.json({
@@ -14175,6 +14402,107 @@ app.get('/api/admin/email-status', authenticateToken, requireRole('admin'), (req
     return res.json({ status, stats: logCounts || {} });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to fetch email delivery status.' });
+  }
+});
+
+// Admin: Get & Configure Public EmailJS Settings (stored persistently in platform_settings)
+app.get('/api/admin/emailjs-config', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    return res.json({
+      config: getStoredEmailJsConfig(),
+      status: getMailTransportStatus()
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to read EmailJS configuration.' });
+  }
+});
+
+app.put('/api/admin/emailjs-config', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const { serviceId, templateId, resetTemplateId, notificationTemplateId, publicKey } = req.body || {};
+    const saved = saveStoredEmailJsConfig({
+      serviceId,
+      templateId,
+      resetTemplateId,
+      notificationTemplateId,
+      publicKey
+    });
+    if (isVercel) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
+    return res.json({
+      success: true,
+      message: 'EmailJS configuration saved.',
+      config: saved,
+      status: getMailTransportStatus()
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to save EmailJS configuration.' });
+  }
+});
+
+// Admin: Send Test Verification Code Email (supports server SMTP/API, FormSubmit, and browser @emailjs/browser fallback)
+app.post('/api/admin/emailjs-test', authenticateToken, requireRole('admin'), async (req, res) => {
+  try {
+    const adminUser = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(req.user.id);
+    const rawEmail = (req.body && req.body.recipientEmail) || (adminUser && adminUser.email) || '';
+    const recipientEmail = String(rawEmail).trim().toLowerCase();
+    if (!recipientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid recipient email address for the test.' });
+    }
+    const userName = (adminUser && adminUser.name) || 'Aviora Administrator';
+    const testCode = String(crypto.randomInt(100000, 1000000));
+    const appBaseUrl = getPublicAppBaseUrl(req);
+    const emailContent = buildVerificationCodeEmail({
+      userName,
+      recipientEmail,
+      code: testCode,
+      expiresInMinutes: FORGOT_CODE_EXPIRY_MINUTES,
+      expiresAt: Date.now() + FORGOT_CODE_EXPIRY_MINUTES * 60 * 1000,
+      baseUrl: appBaseUrl
+    });
+
+    const dispatchResult = await dispatchRealTimeGmailAPI({
+      notificationId: null,
+      userId: req.user.id,
+      userName,
+      recipientEmail,
+      title: 'Aviora Email Delivery Test',
+      message: `Test verification code: ${testCode}. Valid for ${FORGOT_CODE_EXPIRY_MINUTES} minutes.`,
+      subject: `[Test] ${emailContent.subject}`,
+      text: emailContent.text,
+      html: emailContent.html,
+      code: testCode,
+      type: 'security',
+      link: '#admin-portal',
+      baseUrl: appBaseUrl
+    });
+
+    if (dispatchResult.delivered) {
+      return res.json({
+        success: true,
+        delivered: true,
+        provider: dispatchResult.provider,
+        message: `Test verification email delivered to ${recipientEmail} via ${dispatchResult.provider}.`
+      });
+    }
+
+    return res.json({
+      success: true,
+      delivered: false,
+      needsClientRelay: true,
+      clientRelay: {
+        recipientEmail,
+        userName,
+        code: testCode,
+        subject: `[Test] ${emailContent.subject}`,
+        expiresInMinutes: FORGOT_CODE_EXPIRY_MINUTES,
+        activationNotice: dispatchResult.activationRequired ? dispatchResult.error : null
+      },
+      message: 'Dispatching test verification email via browser EmailJS / FormSubmit relay...'
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to test email delivery.' });
   }
 });
 

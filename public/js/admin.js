@@ -221,6 +221,18 @@ const Admin = {
       announcementForm.dataset.bound = 'true';
       announcementForm.addEventListener('submit', (e) => this.handleAnnouncementSubmit(e));
     }
+
+    const emailjsForm = document.getElementById('admin-emailjs-config-form');
+    if (emailjsForm && !emailjsForm.dataset.bound) {
+      emailjsForm.dataset.bound = 'true';
+      emailjsForm.addEventListener('submit', (e) => this.handleEmailJSConfigSubmit(e));
+    }
+
+    const testEmailjsBtn = document.getElementById('btn-test-emailjs-config');
+    if (testEmailjsBtn && !testEmailjsBtn.dataset.bound) {
+      testEmailjsBtn.dataset.bound = 'true';
+      testEmailjsBtn.addEventListener('click', () => this.handleTestEmailJSDispatch());
+    }
   },
 
   switchSection(section) {
@@ -400,18 +412,148 @@ const Admin = {
       if (s.brevo) activeList.push('Brevo');
       if (s.sendgrid) activeList.push('SendGrid');
       if (s.emailjsServer) activeList.push('EmailJS Server');
+      else if (s.emailjsPublic) activeList.push('EmailJS Browser SDK');
       if (s.gmailWebhook) activeList.push('Gmail Webhook');
+      if (activeList.length === 0 && s.formsubmitRelay) activeList.push('FormSubmit Relay');
 
+      const hasAnyActive = Boolean(s.configured || s.formsubmitRelay);
       if (pill) {
-        pill.textContent = s.configured ? `Active (${activeList.join(', ')})` : 'Not Configured';
-        pill.style.background = s.configured ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)';
-        pill.style.color = s.configured ? '#34D399' : '#FCA5A5';
+        pill.textContent = hasAnyActive ? `Active (${activeList.join(', ')})` : 'Not Configured';
+        pill.style.background = hasAnyActive ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)';
+        pill.style.color = hasAnyActive ? '#34D399' : '#FCA5A5';
       }
       if (detail) {
         detail.textContent = `Delivered: ${st.delivered || 0} • Failed: ${st.failed || 0} • Queued: ${st.queued || 0}`;
       }
+      this.loadEmailJSConfig();
     } catch (e) {
       if (pill) pill.textContent = 'Unavailable';
+    }
+  },
+
+  async loadEmailJSConfig() {
+    const svcEl = document.getElementById('admin-emailjs-service-id');
+    const tplEl = document.getElementById('admin-emailjs-template-id');
+    const pubEl = document.getElementById('admin-emailjs-public-key');
+    const testEl = document.getElementById('admin-emailjs-test-email');
+    if (!svcEl && !tplEl && !pubEl) return;
+    try {
+      const res = await API.getAdminEmailJSConfig();
+      const serverCfg = res?.config || {};
+      const localCfg = (typeof Auth !== 'undefined' && Auth.getLocalEmailJSConfig) ? Auth.getLocalEmailJSConfig() : {};
+      if (svcEl) svcEl.value = serverCfg.serviceId || localCfg.serviceId || '';
+      if (tplEl) tplEl.value = serverCfg.resetTemplateId || serverCfg.templateId || localCfg.resetTemplateId || localCfg.templateId || '';
+      if (pubEl) pubEl.value = serverCfg.publicKey || localCfg.publicKey || '';
+      if (testEl && !testEl.value) {
+        testEl.value = (typeof Auth !== 'undefined' && Auth.currentUser && Auth.currentUser.email) || '';
+      }
+    } catch (e) {}
+  },
+
+  async handleEmailJSConfigSubmit(e) {
+    e.preventDefault();
+    const svcEl = document.getElementById('admin-emailjs-service-id');
+    const tplEl = document.getElementById('admin-emailjs-template-id');
+    const pubEl = document.getElementById('admin-emailjs-public-key');
+    const btn = document.getElementById('btn-save-emailjs-config');
+    const serviceId = svcEl ? svcEl.value.trim() : '';
+    const templateId = tplEl ? tplEl.value.trim() : '';
+    const publicKey = pubEl ? pubEl.value.trim() : '';
+
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Saving EmailJS...';
+      }
+      const payload = {
+        serviceId,
+        templateId,
+        resetTemplateId: templateId,
+        notificationTemplateId: templateId,
+        publicKey
+      };
+      await API.saveAdminEmailJSConfig(payload);
+      if (typeof Auth !== 'undefined' && Auth.saveLocalEmailJSConfig) {
+        Auth.saveLocalEmailJSConfig(payload);
+        await Auth.getOrInitEmailJS(true).catch(() => {});
+      }
+      showToast('EmailJS configuration saved! Password reset codes will now use your configured channel.', 'success');
+      this.loadEmailDeliveryStatus();
+    } catch (err) {
+      showToast(err.message || 'Failed to save EmailJS configuration.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Save EmailJS Config';
+      }
+    }
+  },
+
+  async handleTestEmailJSDispatch() {
+    const testEl = document.getElementById('admin-emailjs-test-email');
+    const statusEl = document.getElementById('admin-emailjs-test-status');
+    const btn = document.getElementById('btn-test-emailjs-config');
+    const recipientEmail = testEl ? testEl.value.trim() : '';
+
+    if (!recipientEmail) {
+      showToast('Please enter a Gmail address to receive the test code.', 'warning');
+      if (testEl) testEl.focus();
+      return;
+    }
+
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Sending Test...';
+      }
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = '#CBD5E1';
+        statusEl.textContent = 'Dispatching test verification email...';
+      }
+
+      const res = await API.testAdminEmailJS({ recipientEmail });
+      let finalMsg = res.message || '';
+      let isOk = Boolean(res.delivered);
+
+      if (!res.delivered && res.needsClientRelay && res.clientRelay && typeof Auth !== 'undefined' && Auth.sendEmailJSCode) {
+        const relayRes = await Auth.sendEmailJSCode(
+          res.clientRelay.recipientEmail,
+          res.clientRelay.code,
+          res.clientRelay.userName,
+          {
+            subject: res.clientRelay.subject,
+            expiresInMinutes: res.clientRelay.expiresInMinutes || 5,
+            activationNotice: res.clientRelay.activationNotice,
+            message: `Test verification code dispatched to ${recipientEmail}.`
+          }
+        );
+        isOk = relayRes.success;
+        if (!relayRes.success) {
+          throw new Error(relayRes.error || 'Client EmailJS / FormSubmit test dispatch failed.');
+        }
+        finalMsg = relayRes.deliveredVia === 'formsubmit_activation'
+          ? `FormSubmit activation email sent to ${recipientEmail}. Check Inbox/Spam to activate one-time delivery.`
+          : `Test email dispatched to ${recipientEmail} via ${relayRes.deliveredVia}.`;
+      }
+
+      if (statusEl) {
+        statusEl.style.color = isOk ? '#34D399' : '#FCD34D';
+        statusEl.textContent = finalMsg;
+      }
+      this.loadEmailDeliveryStatus();
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = '#FCA5A5';
+        statusEl.textContent = err.message || 'Test dispatch failed.';
+      }
+      showToast(err.message || 'Failed to send test verification email.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Send Test Code Email';
+      }
     }
   },
 

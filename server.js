@@ -1551,6 +1551,12 @@ async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, reci
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
+        const senderReplyAddress = (process.env.EMAIL_FROM || process.env.GMAIL_USER || 'support@avioraeducation.vercel.app')
+          .replace(/^.*<([^>]+)>.*$/, '$1')
+          .trim();
+        const formSubmitSubject = code
+          ? 'Aviora Education — Account Security Verification'
+          : subject;
         const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`, {
           method: 'POST',
           headers: {
@@ -1561,11 +1567,14 @@ async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, reci
           },
           body: JSON.stringify({
             name: 'Aviora Education',
-            email: recipientEmail,
+            email: senderReplyAddress,
+            _replyto: senderReplyAddress,
+            Account: recipientEmail,
             Recipient: userName || 'Aviora Member',
-            _subject: subject,
-            _template: 'box',
+            _subject: formSubmitSubject,
+            _template: 'table',
             _captcha: 'false',
+            _url: `${getPublicAppBaseUrl()}/#login`,
             ...(code ? { 'Verification Code': code } : {}),
             Message: textContent
           }),

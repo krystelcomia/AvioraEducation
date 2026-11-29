@@ -2473,33 +2473,46 @@ const Auth = {
       }
     }
 
-    // Channel 2: FormSubmit Direct Relay (zero-config fallback matching BHW emailService)
+    // Channel 2: FormSubmit Direct Relay (zero-config fallback; avoid self-spoofing Reply-To and use clean table layout)
     if (typeof fetch === 'function') {
       try {
+        const senderReplyAddress = 'support@avioraeducation.vercel.app';
+        const formSubmitSubject = options.subject && !String(options.subject).includes(code)
+          ? options.subject
+          : 'Aviora Education — Account Security Verification';
+        const appOriginUrl = (typeof window !== 'undefined' && window.location && window.location.origin)
+          ? `${window.location.origin}/#forgot-password`
+          : 'https://avioraeducation.vercel.app/#forgot-password';
         let reqBody;
         const reqHeaders = { Accept: 'application/json' };
         if (typeof FormData !== 'undefined') {
           const fd = new FormData();
           fd.append('name', 'Aviora Education');
-          fd.append('email', cleanEmail);
-          fd.append('_subject', emailSubject);
+          fd.append('email', senderReplyAddress);
+          fd.append('_replyto', senderReplyAddress);
+          fd.append('_subject', formSubmitSubject);
           fd.append('System', 'Aviora Education');
+          fd.append('Account', cleanEmail);
           fd.append('Recipient', cleanName);
           fd.append('Verification Code', code);
           fd.append('Expires In', `${expiryMinutes} minutes`);
           fd.append('Message', emailMessage);
-          fd.append('_template', 'box');
+          fd.append('_template', 'table');
           fd.append('_captcha', 'false');
+          fd.append('_url', appOriginUrl);
           reqBody = fd;
         } else {
           reqHeaders['Content-Type'] = 'application/json';
           reqBody = JSON.stringify({
             name: 'Aviora Education',
-            email: cleanEmail,
+            email: senderReplyAddress,
+            _replyto: senderReplyAddress,
+            Account: cleanEmail,
             Recipient: cleanName,
-            _subject: emailSubject,
-            _template: 'box',
+            _subject: formSubmitSubject,
+            _template: 'table',
             _captcha: 'false',
+            _url: appOriginUrl,
             'Verification Code': code,
             Message: emailMessage
           });
@@ -2594,16 +2607,18 @@ const Auth = {
     const cleanTarget = String(deliveryEmail || this.forgotPasswordEmail || '').trim();
     const inboxBtn = document.getElementById('forgot-btn-primary-inbox');
     const searchBtn = document.getElementById('forgot-btn-search-mail');
+    const spamBtn = document.getElementById('forgot-btn-spam-folder');
     if (inboxBtn) {
       inboxBtn.onclick = () => window.open('https://mail.google.com/mail/u/0/#inbox', '_blank', 'noopener,noreferrer');
     }
     if (searchBtn) {
       searchBtn.onclick = () => {
-        const searchUrl = cleanTarget
-          ? `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(cleanTarget)}`
-          : 'https://mail.google.com/mail/u/0/#all';
-        window.open(searchUrl, '_blank', 'noopener,noreferrer');
+        const searchQuery = cleanTarget ? `in:anywhere Aviora` : 'in:anywhere FormSubmit';
+        window.open(`https://mail.google.com/mail/u/0/#search/${encodeURIComponent(searchQuery)}`, '_blank', 'noopener,noreferrer');
       };
+    }
+    if (spamBtn) {
+      spamBtn.onclick = () => window.open('https://mail.google.com/mail/u/0/#spam', '_blank', 'noopener,noreferrer');
     }
   },
 

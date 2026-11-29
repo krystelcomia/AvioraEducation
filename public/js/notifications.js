@@ -419,6 +419,20 @@ const NotificationsUI = {
       }
     }
 
+    // 2b. Aviora Buddy (must precede generic session=/booking check)
+    if (notif?.type === 'buddy' || link.includes('aviora-buddy') || link.includes('buddy') || title.includes('buddy')) {
+      const targetBuddyHash = (link && link.includes('aviora-buddy'))
+        ? link.replace(/^\//, '')
+        : '#aviora-buddy';
+      if (window.location.hash.startsWith('#aviora-buddy') && typeof AvioraBuddy !== 'undefined' && AvioraBuddy.handleNotificationLink) {
+        window.location.hash = targetBuddyHash;
+        AvioraBuddy.handleNotificationLink(targetBuddyHash);
+      } else {
+        window.location.hash = targetBuddyHash;
+      }
+      return;
+    }
+
     // 3. Lesson reminder or session booking
     if (link.includes('session=') || title.includes('reminder') || title.includes('session') || title.includes('booking')) {
       const match = link.match(/session=(\d+)/);
@@ -514,8 +528,8 @@ const NotificationsUI = {
     }
 
     // 8. Buddy
-    if (title.includes('buddy')) {
-      window.location.hash = '#aviora-buddy';
+    if (title.includes('buddy') || link.includes('aviora-buddy')) {
+      window.location.hash = (link && link.includes('aviora-buddy')) ? link.replace(/^\//, '') : '#aviora-buddy';
       return;
     }
 

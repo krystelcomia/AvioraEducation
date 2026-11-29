@@ -624,6 +624,19 @@ function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_student_achievements_status ON student_achievements(status);
     CREATE INDEX IF NOT EXISTS idx_student_achievements_tutor ON student_achievements(tutor_id);
+
+    CREATE TABLE IF NOT EXISTS buddy_ratings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES buddy_sessions(id) ON DELETE CASCADE,
+      reviewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reviewed_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+      comment TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(session_id, reviewer_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_buddy_ratings_session ON buddy_ratings(session_id);
+    CREATE INDEX IF NOT EXISTS idx_buddy_ratings_reviewed ON buddy_ratings(reviewed_user_id);
   `);
 
   // Ensure existing payment_settings tables have PayPal email & GCash columns

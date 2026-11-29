@@ -4081,7 +4081,7 @@
                   <span>⚡ Book Aviora Buddy ($6)</span>
                   <span>→</span>
                 </button>
-                <button type="button" class="btn btn-secondary" onclick="AvioraBuddy.openJoinCodeModal()" style="font-weight: 700; padding: 0.85rem 1.15rem; background: #FFFFFF; border-color: rgba(0,0,0,0.15);">
+                <button type="button" id="btn-buddy-open-join-code" class="btn btn-secondary" onclick="AvioraBuddy.openJoinCodeModal()" style="font-weight: 700; padding: 0.85rem 1.15rem; background: #FFFFFF; border-color: rgba(0,0,0,0.15);">
                   <span>🔑 Join with Code</span>
                 </button>
               </div>
@@ -4167,7 +4167,10 @@
                   <span class="badge-gold" id="buddy-arena-code-badge" style="font-size: 0.72rem; font-weight: 800;">Code: BUDDY-7482 • Limited to 2 People</span>
                   <span id="buddy-arena-schedule-badge" style="font-size: 0.74rem; background: rgba(255,255,255,0.12); padding: 0.2rem 0.55rem; border-radius: 4px; color: #E5E7EB; font-weight: 600;">📅 Date &amp; Time Confirmed (30m)</span>
                   <span id="buddy-arena-call-timer" style="font-size: 0.74rem; background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 4px;">⏱️ 30:00 (30m Call)</span>
-                  <span style="font-size: 0.78rem; color: #10B981; font-weight: 700;">● Live 30-Min Call Arena</span>
+                  <span id="buddy-arena-live-status" style="font-size: 0.78rem; color: #10B981; font-weight: 700;">● Live 30-Min Call Arena</span>
+                  <button type="button" id="btn-buddy-finish-session" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.handleFinishOrRateClick()" style="display: none; font-size: 0.74rem; padding: 0.22rem 0.65rem; font-weight: 700;">
+                    ✓ Complete Session &amp; Rate Buddy
+                  </button>
                 </div>
                 <h3 id="buddy-arena-title" style="font-family: var(--font-heading); font-size: 1.35rem; font-weight: 800; color: #FFFFFF; margin: 0;">
                   AP Calculus BC &amp; Quiz Bee Duel
@@ -4177,6 +4180,8 @@
                 </div>
                 <!-- Dynamic Attendance & Refund Status Bar -->
                 <div id="buddy-arena-attendance-banner" style="margin-top: 0.65rem;"></div>
+                <!-- Dynamic Post-Session Rating Banner -->
+                <div id="buddy-arena-post-session-banner" style="margin-top: 0.65rem;"></div>
               </div>
 
             <!-- Scoreboard -->
@@ -4333,7 +4338,7 @@
               <div style="font-size: 1.5rem; margin-bottom: 0.4rem;">💬</div>
               <h4 style="font-weight: 700; color: var(--charcoal-900); font-size: 1rem; margin-bottom: 0.35rem;">Conversational Discussion Questions</h4>
               <p style="font-size: 0.84rem; color: var(--text-secondary); line-height: 1.55; margin: 0;">
-                Engage in guided dialogues on scientific frontiers, study habits, ethical AI, and thought experiments to build strong communication and analytical debating skills.
+                Engage in guided dialogues on lifestyle, daily routines, and career growth to build strong communication, habits, and self-reflection skills.
               </p>
             </div>
           </div>
@@ -8756,6 +8761,51 @@
     </div>
   </div>
 
+  <!-- Modal 4: Post-Session Peer Rating -->
+  <div class="modal-overlay" id="modal-rate-buddy-partner">
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #FAF7F2 0%, #F5EFE6 100%); border-bottom: 1px solid rgba(198, 138, 40, 0.2); padding: 1.25rem 1.75rem;">
+        <div>
+          <span class="badge-gold" style="font-size: 0.72rem; font-weight: 800;">Post-Session Experience</span>
+          <h3 class="modal-title text-gold" style="font-size: 1.25rem; margin-top: 0.25rem;" id="buddy-rate-modal-title">Rate Your Aviora Buddy</h3>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="AvioraBuddy.closeModal('modal-rate-buddy-partner')">✕</button>
+      </div>
+      <div class="modal-body" style="padding: 1.5rem 1.75rem;">
+        <p style="color: var(--charcoal-800); font-size: 0.9rem; margin-bottom: 1rem; line-height: 1.5;" id="buddy-rate-modal-subtitle">
+          Share your experience from this Aviora Buddy session. Your rating will be delivered directly to your partner via notifications.
+        </p>
+
+        <form id="buddy-rate-partner-form" onsubmit="event.preventDefault(); AvioraBuddy.submitPartnerRating();">
+          <input type="hidden" id="buddy-rate-session-id" />
+          <input type="hidden" id="buddy-rate-score" value="5" />
+
+          <div class="form-group" style="text-align: center; margin-bottom: 1.15rem;">
+            <label class="form-label" style="display: block; margin-bottom: 0.5rem; font-weight: 700;">Overall Buddy Experience Rating</label>
+            <div id="buddy-rate-stars-row" style="display: inline-flex; gap: 0.5rem; align-items: center;">
+              <button type="button" class="buddy-star-btn" data-star="1" onclick="AvioraBuddy.setPartnerRatingStar(1)" style="background: none; border: none; font-size: 2rem; cursor: pointer; line-height: 1; color: #F59E0B;">★</button>
+              <button type="button" class="buddy-star-btn" data-star="2" onclick="AvioraBuddy.setPartnerRatingStar(2)" style="background: none; border: none; font-size: 2rem; cursor: pointer; line-height: 1; color: #F59E0B;">★</button>
+              <button type="button" class="buddy-star-btn" data-star="3" onclick="AvioraBuddy.setPartnerRatingStar(3)" style="background: none; border: none; font-size: 2rem; cursor: pointer; line-height: 1; color: #F59E0B;">★</button>
+              <button type="button" class="buddy-star-btn" data-star="4" onclick="AvioraBuddy.setPartnerRatingStar(4)" style="background: none; border: none; font-size: 2rem; cursor: pointer; line-height: 1; color: #F59E0B;">★</button>
+              <button type="button" class="buddy-star-btn" data-star="5" onclick="AvioraBuddy.setPartnerRatingStar(5)" style="background: none; border: none; font-size: 2rem; cursor: pointer; line-height: 1; color: #F59E0B;">★</button>
+            </div>
+            <div id="buddy-rate-stars-label" style="font-size: 0.8rem; color: var(--gold-800); font-weight: 700; margin-top: 0.35rem;">5 / 5 Stars — Outstanding Partner</div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="buddy-rate-comment">Experience Comments (Optional)</label>
+            <textarea id="buddy-rate-comment" class="form-control" rows="3" maxlength="1000" placeholder="Share what you appreciated about working together, communication, or discussion prompts..."></textarea>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 0.65rem; margin-top: 1.25rem;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.closeModal('modal-rate-buddy-partner')">Cancel</button>
+            <button type="submit" id="btn-submit-buddy-rating" class="btn btn-primary btn-sm" style="font-weight: 700;">Send Rating &amp; Notify Partner →</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
 
     <!-- =========================================
        MODAL: TUTOR ASSIGN TASK
@@ -9020,11 +9070,11 @@
 
   <!-- JavaScript Modules -->
   <script src="/js/icons.js?v=2.3"></script>
-  <script src="/js/api.js?v=2.5"></script>
+  <script src="/js/api.js?v=2.6"></script>
   <script src="/js/timezone-helper.js?v=2.5"></script>
   <script src="/js/i18n.js?v=2.4"></script>
   <script src="/js/auth.js?v=3.2"></script>
-  <script src="/js/notifications.js?v=2.5"></script>
+  <script src="/js/notifications.js?v=2.6"></script>
   <script src="/js/tutors.js?v=2.5"></script>
   <script src="/js/student.js?v=2.4"></script>
   <script src="/js/book-lesson.js?v=2.4"></script>
@@ -9033,7 +9083,7 @@
   <script src="/js/spin-wheel.js?v=2.3"></script>
   <script src="/js/teacher.js?v=2.6"></script>
   <script src="/js/admin.js?v=2.5"></script>
-  <script src="/js/buddy.js?v=2.3"></script>
+  <script src="/js/buddy.js?v=2.4"></script>
   <script src="/js/virtual-room.js?v=2.3"></script>
   <script src="/js/payments.js?v=1.2"></script>
   <script src="/js/main.js?v=2.6"></script>

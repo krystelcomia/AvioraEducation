@@ -271,5 +271,9 @@ const API = {
   submitTeacherAchievement: (formData) => apiRequest('/teacher/achievements', { method: 'POST', body: formData }),
   getAdminAchievements: (status = 'all') => apiRequest(`/admin/achievements?status=${encodeURIComponent(status)}`),
   reviewAdminAchievement: (id, body) => apiRequest(`/admin/achievements/${id}/review`, { method: 'POST', body }),
-  deleteAdminAchievement: (id) => apiRequest(`/admin/achievements/${id}`, { method: 'DELETE' })
+  deleteAdminAchievement: (id) => apiRequest(`/admin/achievements/${id}`, { method: 'DELETE' }),
+
+  // Aviora Buddy Completion & Post-Session Peer Ratings
+  completeBuddySession: (id) => apiRequest(`/buddy/session/${id}/complete`, { method: 'POST' }),
+  rateBuddyPartner: (id, body) => apiRequest(`/buddy/session/${id}/rate`, { method: 'POST', body })
 };

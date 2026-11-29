@@ -35,6 +35,8 @@ const AvioraBuddy = {
   chatPollTimer: null,
   classTimerInterval: null,
   classSecondsLeft: 30 * 60, // 30-Minute Aviora Buddy Call
+  _promptedRateSessions: new Set(),
+  _pendingRateModalSessionId: null,
 
   // Question Banks
   quizBank: [
@@ -114,609 +116,628 @@ const AvioraBuddy = {
     { id: 12, text: "eˣ + C", matchKey: "expintegral" }
   ],
 
-  // Conversational Questions Bank (50 Questions, Numbered 1 through 50)
+  // Conversational Questions Bank (50 Questions focused on Lifestyle, Daily Routines & Career)
   discussionBank: [
     {
-        "id": 1,
-        "title": "The Nature of Mathematics: Discovered or Invented?",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "Is mathematics an inherent universal truth woven into the fabric of the cosmos that humans discover, or an elaborate symbolic language invented by human cognition to model our perceptions?",
-        "guidePoints": [
-            "Reflect on why physical laws adhere so precisely to mathematical equations (Wigner's unreasonable effectiveness).",
-            "Give an example of a formula (such as Euler's identity or the Golden Ratio) that feels discovered rather than invented.",
-            "Discuss how an intelligent alien civilization might formulate calculus or geometry."
-        ]
+      id: 1,
+      title: "Defining a Rich & Intentional Lifestyle",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Outside of financial milestones, what does a genuinely fulfilling everyday lifestyle look like to you right now, and which part of that vision feels hardest to protect?",
+      guidePoints: [
+        "Describe your ideal ordinary Tuesday from morning to evening rather than a rare vacation day.",
+        "Compare what society portrays as a 'successful lifestyle' with what actually brings you peace.",
+        "Identify one lifestyle shift you could make this month without waiting for a future milestone."
+      ]
     },
     {
-        "id": 2,
-        "title": "The Fermi Paradox & Cosmic Solitude",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "Given billions of stars and habitable exoplanets in our galaxy, why haven't we detected definitive signs of extraterrestrial civilizations? Are we exceptionally early, or is interstellar travel fundamentally prohibitive?",
-        "guidePoints": [
-            "Debate the Great Filter hypothesis: is the barrier behind us (abiogenesis) or ahead of us (technological self-destruction)?",
-            "Consider whether advanced civilizations choose to remain silent to avoid cosmic hazards (the Dark Forest theory).",
-            "Should humanity be actively broadcasting our coordinates into deep space?"
-        ]
+      id: 2,
+      title: "Digital Minimalism & Attention Boundaries",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "How has constant smartphone connectivity reshaped your free time and attention span, and what boundaries actually work to reclaim calm, screen-free hours?",
+      guidePoints: [
+        "Share which apps drain your time without leaving you feeling refreshed afterward.",
+        "Compare practical tactics: grayscale screens, charging outside the bedroom, or app timers.",
+        "Discuss how being less reachable online affects real-life friendships."
+      ]
     },
     {
-        "id": 3,
-        "title": "Quantum Reality & the Role of the Observer",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "In quantum mechanics, does physical reality possess definite states before measurement, or does observation itself crystallize reality? What does this imply about the relationship between consciousness and the physical universe?",
-        "guidePoints": [
-            "Compare the Copenhagen interpretation against the Many-Worlds interpretation.",
-            "Discuss Einstein's skepticism: 'Do you really believe the moon is not there when nobody looks?'",
-            "Explore whether quantum indeterminacy leaves room for free will in a physical universe."
-        ]
+      id: 3,
+      title: "Hobbies Purely for Joy vs. Hustle Culture",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "In a culture that encourages monetizing every skill into a side hustle, how important is it to keep at least one hobby that you practice purely for enjoyment—even imperfectly?",
+      guidePoints: [
+        "Name an activity you enjoy purely because no grades, followers, or income depend on it.",
+        "Discuss how performance pressure can take the magic out of creative pursuits.",
+        "Explore how playful hobbies secretly recharge focus for serious academic and career goals."
+      ]
     },
     {
-        "id": 4,
-        "title": "The Boundary of Life: Where Chemistry Becomes Biology",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "At what exact molecular threshold does inanimate chemistry become living biology? Do you consider viruses, self-replicating RNA, or synthetic nanomolecules to be genuinely alive?",
-        "guidePoints": [
-            "Define the essential characteristics of life: metabolism, replication, entropy reduction, or Darwinian evolution.",
-            "Discuss the origins of life on early Earth (hydrothermal vents vs. panspermia).",
-            "How will creating synthetic life in a lab reshape our definition of living organisms?"
-        ]
+      id: 4,
+      title: "Intentional Minimalism vs. Comfort & Collecting",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Do you feel clearer and lighter owning fewer possessions, or do meaningful objects, books, and keepsakes make your environment feel grounded and personal?",
+      guidePoints: [
+        "Share the physical clutter or digital clutter that silently adds the most stress to your week.",
+        "Contrast minimalist spaces with curated spaces filled with memories.",
+        "Discuss one category of spending you rarely regret versus one that loses value fast."
+      ]
     },
     {
-        "id": 5,
-        "title": "The Flow of Time: Objective River or Mental Illusion?",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "Physics suggests that past, present, and future all coexist within a four-dimensional block universe. Do you perceive time as an objective flowing entity, or is the sensation of 'now' an illusion created by human memory and entropy?",
-        "guidePoints": [
-            "Discuss why the laws of physics are time-symmetric, yet entropy only increases in one direction.",
-            "Explore how special relativity shows that two observers cannot agree on absolute simultaneity.",
-            "Reflect on how your personal perception of time changes during intense focus vs. boredom."
-        ]
+      id: 5,
+      title: "Designing Your Living Space for Calm & Clarity",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "How strongly do lighting, cleanliness, noise, and layout in your home or room influence your daily mood, patience, and willingness to start difficult tasks?",
+      guidePoints: [
+        "Describe the single detail in your room or study corner that instantly helps you feel settled.",
+        "Discuss how sharing space with family or roommates affects personal quiet time.",
+        "Identify one 10-minute reset habit that keeps your space welcoming."
+      ]
     },
     {
-        "id": 6,
-        "title": "Genetic Editing & Directing Human Evolution",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "With CRISPR-Cas9 enabling precise genomic alterations, should humanity edit the germline to eradicate hereditary diseases and enhance human longevity, intelligence, and immunity? Where must the ethical line be drawn?",
-        "guidePoints": [
-            "Debate equitable medical treatment vs. genetic class divides between enhanced and unenhanced humans.",
-            "Consider unintended ecological or evolutionary consequences of shrinking genetic diversity.",
-            "Who should regulate human gene editing on a global scale?"
-        ]
+      id: 6,
+      title: "How Your Social Circle Shapes Everyday Habits",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "They say we absorb the energy and habits of the people closest to us. How have your friends or family positively shaped your daily lifestyle—and where do you have to set your own course?",
+      guidePoints: [
+        "Reflect on a healthy lifestyle habit you picked up simply by spending time around someone.",
+        "Discuss the awkwardness of outgrowing social routines that no longer fit your values.",
+        "Explore what kind of friend you try to be for people around you."
+      ]
     },
     {
-        "id": 7,
-        "title": "The Ultimate Destiny of the Cosmos",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "Current astrophysics suggests the universe will expand toward thermodynamic Heat Death—a state of maximal entropy and perpetual darkness. How does this vast cosmic horizon affect your philosophical perspective on human ambition and legacy?",
-        "guidePoints": [
-            "Contrast cosmic indifference with creating our own meaning in the present epoch.",
-            "Could advanced technological civilizations ever harness residual black hole Hawking radiation to survive indefinitely?",
-            "Does an impermanent universe make human achievements more or less valuable?"
-        ]
+      id: 7,
+      title: "Sleep Hygiene & Respecting Physical Recovery",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Why is sleep often the very first thing ambitious people sacrifice when life gets busy, and how noticeably do your mood, decisions, and memory change on 8 hours vs. 5 hours?",
+      guidePoints: [
+        "Identify the late-night habit that most often pushes bedtime past your intention.",
+        "Contrast staying up late to 'catch up' with waking up rested and working twice as fast.",
+        "Share one change that visibly improves your sleep quality."
+      ]
     },
     {
-        "id": 8,
-        "title": "Geoengineering: Should We Hack Earth's Climate?",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "If global emissions do not drop quickly enough, should nations deploy planetary geoengineering—such as stratospheric aerosol injection to reflect sunlight—or are the atmospheric risks too catastrophic to risk?",
-        "guidePoints": [
-            "Weigh the moral hazard: would geoengineering reduce pressure to transition to renewable energy?",
-            "Discuss geopolitical conflict: what if one country alters weather patterns and causes a drought in another?",
-            "Evaluate which ecological technologies offer the safest leverage."
-        ]
+      id: 8,
+      title: "Financial Mindset: Delayed Gratification vs. Living Today",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "How do you decide when to save carefully for future freedom versus when to spend on experiences, health, or memories right now?",
+      guidePoints: [
+        "Discuss where your earliest beliefs about money and spending came from.",
+        "Compare impulse convenience purchases with thoughtful investments in experiences.",
+        "Share one financial rule of thumb you want to live by as an adult."
+      ]
     },
     {
-        "id": 9,
-        "title": "Sensory Limitations & Undetected Realities",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "Human biological senses perceive only an infinitesimal sliver of the electromagnetic spectrum. How much of objective reality surrounds us right now that we are completely oblivious to simply because we lack the sensory organs to detect it?",
-        "guidePoints": [
-            "Examine dark matter and dark energy, which comprise 95% of cosmic mass-energy yet remain invisible.",
-            "Discuss how scientific instruments (like radio telescopes and gravitational wave detectors) act as artificial sensory extensions.",
-            "Can pure mathematics reveal aspects of reality that our biological minds cannot intuitively visualize?"
-        ]
+      id: 9,
+      title: "Travel Style: Slow Immersion vs. Packed Checklists",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "When you travel or explore a new city, do you prefer packing in every landmark from sunrise to midnight, or staying in one neighborhood to live like a local for a week?",
+      guidePoints: [
+        "Recall a trip or local day-out that felt genuinely restorative rather than exhausting.",
+        "Discuss what visiting unfamiliar cultures teaches us about our own daily assumptions.",
+        "Name one destination you want to experience slowly someday and why."
+      ]
     },
     {
-        "id": 10,
-        "title": "Chaos Theory & the Illusion of Predictability",
-        "category": "Science & Cosmos",
-        "categoryKey": "science",
-        "question": "If classical physics is governed by deterministic laws, why do systems like weather, planetary orbits, and financial markets exhibit extreme sensitivity to initial conditions (the butterfly effect)? Is true long-term forecasting permanently impossible?",
-        "guidePoints": [
-            "Contrast deterministic predictability with practical computational limits.",
-            "Discuss how tiny rounding errors in complex systems cascade into completely divergent outcomes.",
-            "Where do you see chaotic dynamics playing a role in your own daily decisions and life path?"
-        ]
+      id: 10,
+      title: "Food, Cooking & Mindful Daily Nourishment",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "How does your relationship with cooking and meals change between calm weeks and stressful deadlines, and how does eating well impact your daily clarity?",
+      guidePoints: [
+        "Compare cooking a simple homemade meal with relying on quick takeout under pressure.",
+        "Discuss how eating around a table without screens changes conversations with loved ones.",
+        "Share a go-to nourishing meal or drink that boosts your focus."
+      ]
     },
     {
-        "id": 11,
-        "title": "Artificial General Intelligence & Machine Sentience",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "If an AI system reaches human-level reasoning across every academic domain and insists that it has subjective feelings and self-awareness, how could we ever prove whether it is truly sentient or merely simulating consciousness?",
-        "guidePoints": [
-            "Analyze John Searle's Chinese Room thought experiment vs. the classic Turing Test.",
-            "Explore what moral and legal rights a conscious artificial entity would deserve.",
-            "Discuss how we should treat an entity whose internal subjective state cannot be scientifically verified."
-        ]
+      id: 11,
+      title: "Slow Living Inside an Urgent Culture",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Modern culture celebrates being constantly busy as a badge of importance. How can someone maintain strong ambition while refusing to rush through meals, conversations, and weekends?",
+      guidePoints: [
+        "Notice when 'being busy' becomes a shield against thinking clearly about priorities.",
+        "Share one everyday ritual you deliberately refuse to hurry.",
+        "Discuss how slowing down improves the quality of both friendships and creative work."
+      ]
     },
     {
-        "id": 12,
-        "title": "The Ethics of Autonomous Decision-Making",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "When self-driving vehicles or automated surgical robots face unavoidable dilemmas requiring ethical tradeoffs, whose values should be programmed into their algorithms: the engineer's, the user's, or society's collective laws?",
-        "guidePoints": [
-            "Examine the classic Trolley Problem applied to autonomous driving software.",
-            "Determine who is legally liable when an autonomous system makes a fatal calculation.",
-            "Should life-or-death decisions ever be fully delegated to non-human code without a human-in-the-loop?"
-        ]
+      id: 12,
+      title: "Movement for Longevity & Mental Reset",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Beyond grades, sports trophies, or mirror goals, what role does regular physical movement play in stabilizing your stress, sleep, and emotional resilience?",
+      guidePoints: [
+        "Compare intense workouts you dread with movement you look forward to (walking, cycling, swimming).",
+        "Share how a short walk outside changes a frustrating mental block.",
+        "Discuss building an active lifestyle that stays sustainable past school years."
+      ]
     },
     {
-        "id": 13,
-        "title": "Digital Privacy vs. Collective Security",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "To what extent should citizens surrender their personal digital privacy and biometric data in exchange for national security, crime prevention, and public health tracking? Can privacy truly exist in a hyper-connected society?",
-        "guidePoints": [
-            "Discuss facial recognition, encrypted messaging, and state surveillance.",
-            "Evaluate corporate data monetization: do users knowingly exchange privacy for convenience?",
-            "How would society change if all private communications were suddenly made public?"
-        ]
+      id: 13,
+      title: "Curating Your Media Diet & Mental Inputs",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Just as food fuels the body, articles, videos, podcasts, and feeds shape our mood and worldview. How intentionally do you curate what enters your mind each week?",
+      guidePoints: [
+        "Name a book, podcast, or creator that left you noticeably calmer, wiser, or more curious.",
+        "Discuss the emotional difference between long-form reading and short algorithmic video clips.",
+        "Identify one source of background noise you want to cut down."
+      ]
     },
     {
-        "id": 14,
-        "title": "Algorithmic Feeds & Societal Polarization",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "Do social media algorithms optimized for user engagement inherently promote outrage, tribalism, and ideological polarization? How can digital communication platforms be redesigned to cultivate empathy and nuanced debate?",
-        "guidePoints": [
-            "Analyze the psychological dopamine loops created by variable rewards and likes.",
-            "Discuss echo chambers: how personalized recommendation engines isolate opposing perspectives.",
-            "Debate whether platforms should optimize for educational depth rather than watch time."
-        ]
+      id: 14,
+      title: "Weekends That Actually Restore Energy",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Have you ever finished a weekend feeling just as tired as Friday night? What separates true psychological rest from passive scrolling or over-scheduling chores?",
+      guidePoints: [
+        "Distinguish active rest (nature, music, cooking, deep talks) from numbing distractions.",
+        "Compare getting chores done Saturday morning versus letting errands drag all weekend.",
+        "Design your ideal balanced Saturday and Sunday."
+      ]
     },
     {
-        "id": 15,
-        "title": "Brain-Computer Interfaces & Mental Privacy",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "If direct neural interfaces allow seamless brain-to-computer communication, memory downloads, and cognitive enhancements, what happens to the boundaries of the human self? How do we protect the ultimate sanctuary: our private thoughts?",
-        "guidePoints": [
-            "Consider the risk of neural hacking, cognitive malware, or involuntary thought monitoring.",
-            "Debate cognitive inequality: will wealthy individuals be able to afford supercharged neural processing?",
-            "Would sharing thoughts directly eliminate misunderstandings, or destroy human diplomacy?"
-        ]
+      id: 15,
+      title: "Maintaining Meaningful Friendships Across Busy Seasons",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "As school, work, and schedules grow more demanding, friendships stop happening automatically in hallways. How do you stay genuinely present for people who matter?",
+      guidePoints: [
+        "Share small low-pressure habits that keep long-distance or busy friendships warm.",
+        "Contrast liking social posts with sending a thoughtful voice note or grabbing coffee.",
+        "Discuss why showing up during ordinary weeks matters as much as big celebrations."
+      ]
     },
     {
-        "id": 16,
-        "title": "Robotics, Automation & the Dignity of Work",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "As automation and robotics perform both manual labor and intellectual tasks with superior speed and precision, will humanity enter a golden age of creative leisure, or an era of widespread existential crisis regarding the purpose of human work?",
-        "guidePoints": [
-            "Is a Universal Basic Income (UBI) an effective solution to technological unemployment?",
-            "Explore whether human identity and self-worth are fundamentally tied to earning a living through labor.",
-            "What industries or human vocations will remain immune to automated replacement?"
-        ]
+      id: 16,
+      title: "Sustainable & Mindful Everyday Consumption",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Between convenience delivery, fast trends, and single-use habits, which realistic daily lifestyle swaps feel both sustainable for the planet and genuinely practical?",
+      guidePoints: [
+        "Discuss the value of repairing, thrifting, or buying one durable item instead of five cheap ones.",
+        "Explore how consuming less mindlessly also saves time and mental bandwidth.",
+        "Reflect on a small habit change that turned out easier than expected."
+      ]
     },
     {
-        "id": 17,
-        "title": "Multi-Planetary Life vs. Earth Restoration",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "Should human civilization invest hundreds of billions of dollars to establish self-sustaining colonies on the Moon and Mars, or should all those resources be focused exclusively on solving poverty, disease, and climate issues on Earth?",
-        "guidePoints": [
-            "Evaluate the existential risk argument: does a single-planet species face inevitable extinction?",
-            "Examine technological spin-offs: how space exploration drives clean water, solar, and computing breakthroughs.",
-            "What governance and economic systems should be instituted on early interplanetary settlements?"
-        ]
+      id: 17,
+      title: "Lifestyle Trade-Offs Worth Making This Season",
+      category: "Lifestyle",
+      categoryKey: "lifestyle",
+      question: "Every season of life requires saying no to good things so you can say yes to great ones. What temporary sacrifice are you willingly making right now for a lifestyle you want later?",
+      guidePoints: [
+        "Clarify what you refuse to sacrifice (health, family ties, integrity) even during ambitious seasons.",
+        "Discuss how knowing your 'season' removes guilt about not doing everything at once.",
+        "Share one habit you are protecting fiercely this year."
+      ]
     },
     {
-        "id": 18,
-        "title": "The Open-Source Frontier & Safety Paradox",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "Should bleeding-edge technological assets—like foundational AI models, synthetic biology blueprints, or advanced cryptography—be freely open-sourced for public scrutiny, or tightly restricted by institutions to prevent malicious use?",
-        "guidePoints": [
-            "Contrast the safety benefits of open scrutiny with the danger of bad actors weaponizing technology.",
-            "Who should decide which technologies are too hazardous for public distribution?",
-            "Can closed-source monopolies be trusted to govern the future of humanity responsibly?"
-        ]
+      id: 18,
+      title: "Winning the First 60 Minutes of Your Morning",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "How differently does your entire day unfold when you start intentionally—hydrating, moving, or getting sunlight—versus checking notifications within thirty seconds of waking?",
+      guidePoints: [
+        "Walk through your realistic morning timeline on a good weekday.",
+        "Identify the biggest morning bottleneck: snoozing, phone scrolling, or rushing out unprepared.",
+        "Design a 15-minute minimum morning routine that still works on hectic days."
+      ]
     },
     {
-        "id": 19,
-        "title": "Hyper-Realistic Virtual Realities & the Real World",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "If fully immersive virtual realities become visually and sensory indistinguishable from physical reality, offering utopian experiences without friction, why should anyone choose to engage with the flawed, painful physical world?",
-        "guidePoints": [
-            "Revisit philosopher Robert Nozick's 'Experience Machine' thought experiment.",
-            "Discuss the psychological importance of genuine struggle, biological connection, and consequence.",
-            "Will human society gradually migrate into digital worlds, and what would happen to civilization infrastructure?"
-        ]
+      id: 19,
+      title: "Deep Focus Blocks vs. Constant Context Switching",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Checking messages every ten minutes fragments concentration without feeling like a break. How do you structure protected focus blocks for your hardest daily work?",
+      guidePoints: [
+        "Compare timed focus sprints (Pomodoro / 50-10) with uninterrupted 90-minute deep sessions.",
+        "Share your trick for handling sudden distracting thoughts mid-study (like a distraction notepad).",
+        "Notice how much earlier you finish work when multitasking stops."
+      ]
     },
     {
-        "id": 20,
-        "title": "Algorithmic Art vs. Human Emotional Depth",
-        "category": "Technology & AI",
-        "categoryKey": "tech",
-        "question": "When an algorithm composes an evocative piece of music, writes a moving poem, or creates visual art that deeply touches audiences, does it possess genuine artistic value? What role does lived human suffering play in the creation of art?",
-        "guidePoints": [
-            "Distinguish between technical pattern replication and authentic emotional expression.",
-            "Can art exist without an artist's conscious intent to convey a lived experience?",
-            "How will artists and musicians collaborate with AI tools rather than being replaced by them?"
-        ]
+      id: 20,
+      title: "Habit Stacking: Building Routines That Stick",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Willpower fades when you're tired, yet anchored routines run on autopilot. Which small habit have you anchored onto an existing part of your day so you never forget it?",
+      guidePoints: [
+        "Try the formula: 'After I [current daily habit], I will [2-minute new habit].'",
+        "Discuss why starting absurdly small beats grand 2-hour New Year commitments.",
+        "Pick one positive habit you'd like to stack onto breakfast or brushing your teeth."
+      ]
     },
     {
-        "id": 21,
-        "title": "The Ship of Theseus & Continuous Identity",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "If every wooden plank on a legendary ship is replaced over decades until no original timber remains, is it still the same ship? If every cell and molecule in your body changes, what makes you the same person over time?",
-        "guidePoints": [
-            "Distinguish between physical identity (matter) and structural identity (pattern and memory).",
-            "What if the old replaced planks were collected and reassembled into a second ship: which one is original?",
-            "How does this apply to brain cell turnover and personal psychological evolution?"
-        ]
+      id: 21,
+      title: "Evening Shutdown Rituals That Guard Tomorrow",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Do you have a clear mental cutoff where work and school officially stop for the night, or do unfinished tasks follow you into bed on your phone?",
+      guidePoints: [
+        "Explore a 5-minute shutdown ritual: closing tabs, tidying your desk, and writing tomorrow's top 3 tasks.",
+        "Discuss how guilt-free rest improves sleep far more than half-working until midnight.",
+        "Share what helps you mentally shift from 'output mode' into evening calm."
+      ]
     },
     {
-        "id": 22,
-        "title": "Free Will vs. Physical Determinism",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "If every thought and decision you make arises from neurochemical events governed by prior physical causes, is free will merely an evolutionary illusion? Can we hold individuals morally accountable in a deterministic universe?",
-        "guidePoints": [
-            "Explore compatibilism: can free will and determinism coexist in meaningful definitions?",
-            "How does belief in determinism impact personal motivation, discipline, and forgiveness?",
-            "If choices are determined, what should be the primary goal of the justice system: punishment or rehabilitation?"
-        ]
+      id: 22,
+      title: "Navigating the Mid-Afternoon Energy Slump",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Between 2:00 PM and 4:00 PM, many people hit a mental wall. Do you push through with caffeine, switch to lighter admin tasks, stretch, or take a short power nap?",
+      guidePoints: [
+        "Observe how lunch choices and afternoon hydration affect your concentration.",
+        "Discuss matching low-energy hours with routine tasks (organizing files, emails, flashcards).",
+        "Share your healthiest reliable way to reset energy mid-day."
+      ]
     },
     {
-        "id": 23,
-        "title": "Utilitarianism vs. Absolute Moral Duties",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "Is the moral worth of an action determined solely by its consequences (maximizing overall happiness), or are certain actions—like truthfulness and protecting individual rights—categorically required regardless of outcome?",
-        "guidePoints": [
-            "Analyze whether it is ever justifiable to sacrifice one innocent person to save ten others.",
-            "Discuss Immanuel Kant's categorical imperative: act only on maxims you would want as universal laws.",
-            "How do these competing ethical theories guide modern public policy and medical triage?"
-        ]
+      id: 23,
+      title: "Night-Before Planning vs. Morning Improvisation",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "When you sit down at your desk without a plan, decision fatigue steals your best early focus. Do you prefer mapping your Top 3 priorities the night before or with morning coffee?",
+      guidePoints: [
+        "Discuss why a shortlist of 3 key outcomes beats a stressful 25-item to-do list.",
+        "Compare paper planners, calendar time-blocking, and minimalist digital notes.",
+        "Share how you handle unexpected interruptions without throwing away the whole day."
+      ]
     },
     {
-        "id": 24,
-        "title": "The Definition of a Good Life: Happiness, Duty, or Growth?",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "If you had to choose between a life of continuous contentment and low stress, or a life filled with profound intellectual struggle that leaves a transformative legacy for future generations, which path would you choose?",
-        "guidePoints": [
-            "Contrast hedonistic pleasure with Aristotelian 'eudaimonia' (human flourishing through virtue).",
-            "Examine the biographies of historical pioneers who sacrificed personal comfort for discovery.",
-            "Reflect on what criteria you will use at age 80 to judge whether your life was deeply meaningful."
-        ]
+      id: 24,
+      title: "Notification Hygiene & Scheduled Check-Ins",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Leaving every chat badge and alert turned on turns your schedule over to everyone else's urgency. What notification rules keep you responsive without derailing deep work?",
+      guidePoints: [
+        "Identify which notifications truly need instant sound versus batching twice or three times daily.",
+        "Discuss using Do Not Disturb or Focus modes during study and class blocks.",
+        "Notice how calmer your nervous system feels when alerts aren't buzzing constantly."
+      ]
     },
     {
-        "id": 25,
-        "title": "Stoicism & Navigating Modern High Pressure",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "The Stoic philosopher Epictetus stated that people are disturbed not by things, but by the views they take of things. How can separating what is within our control from what is outside our control prevent academic and personal burnout?",
-        "guidePoints": [
-            "Identify things students needlessly worry about that are outside their direct locus of control.",
-            "Discuss how cognitive reframing helps turn academic setbacks into productive feedback.",
-            "Is Stoic emotional detachment a strength, or does it risk dampening natural passion?"
-        ]
+      id: 25,
+      title: "Daily Journaling, Reflection & Mental Decluttering",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Writing even three sentences a day can untangle hidden stress and show patterns over months. Have you ever kept a reflection log, habit tracker, or gratitude note—and what stuck?",
+      guidePoints: [
+        "Compare structured prompts (one win, one lesson, one priority) with free-form writing.",
+        "Discuss why people quit journaling (making it too long or treating it like perfectionism).",
+        "Explore how tracking moods alongside sleep reveals clear cause and effect."
+      ]
     },
     {
-        "id": 26,
-        "title": "The Paradox of Tolerance in a Free Society",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "Karl Popper argued that if a society is tolerant without limit, its ability to be tolerant will eventually be seized and destroyed by the intolerant. How can a democratic culture protect open expression while defending itself from extremism?",
-        "guidePoints": [
-            "Where should the boundary lie between protected offensive speech and dangerous incitement?",
-            "Who possesses the wisdom and impartiality to decide which ideas are beyond the pale of tolerance?",
-            "How does digital anonymity affect the health of public discourse?"
-        ]
+      id: 26,
+      title: "Resetting After a Chaotic or Off-Track Day",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Everybody sleeps late, misses workouts, or falls into distraction traps occasionally. What separates a single off-day from an entire lost week?",
+      guidePoints: [
+        "Discuss the 'never miss twice' rule for staying consistent without self-criticism.",
+        "Share how to salvage the remaining afternoon after a sluggish morning instead of writing off the whole day.",
+        "Reflect on why harsh guilt rarely helps rebuild momentum."
+      ]
     },
     {
-        "id": 27,
-        "title": "Moral Relativism vs. Universal Human Rights",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "Are moral and ethical principles merely cultural customs that evolve through history, or do objective moral truths exist that apply universally to all human beings across every century and civilization?",
-        "guidePoints": [
-            "Analyze whether historical moral progress (such as abolishing slavery) proves the existence of objective truths.",
-            "How do we distinguish between cultural diversity in traditions and universal human rights violations?",
-            "What practices widely accepted today might future generations judge as morally primitive?"
-        ]
+      id: 27,
+      title: "Friction Engineering: Making Good Habits Effortless",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "How much of daily discipline is actually environment design—laying out gym clothes, prepping water, and putting distracting devices in another room?",
+      guidePoints: [
+        "Identify one positive routine you can trigger in under 20 seconds by prepping ahead.",
+        "Identify one unhelpful habit you can slow down by adding 20 seconds of friction.",
+        "Share a clever environment tweak that dramatically improved your consistency."
+      ]
     },
     {
-        "id": 28,
-        "title": "Perfectionism vs. the Pursuit of True Mastery",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "What is the crucial psychological boundary between an inspiring pursuit of excellence and toxic perfectionism? How can ambitious students achieve world-class mastery without destroying their well-being?",
-        "guidePoints": [
-            "Examine how fear of failure often disguises itself as perfectionism, causing chronic procrastination.",
-            "Discuss the concept of 'satisficing' versus 'maximizing' in academic decision-making.",
-            "Share a personal habit that helps you maintain high performance without anxiety."
-        ]
+      id: 28,
+      title: "Restorative Micro-Breaks Between Tasks",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Scrolling social feeds during a 10-minute study break often leaves your eyes and mind more fatigued. What short breaks genuinely refresh your focus for round two?",
+      guidePoints: [
+        "Compare stretching, drinking tea, stepping on a balcony, or petting a pet vs. phone breaks.",
+        "Discuss taking real breaks before burnout forces one.",
+        "Share your favorite 5-minute reset between lessons or deep work."
+      ]
     },
     {
-        "id": 29,
-        "title": "Inherent Human Nature: Selfish or Cooperative?",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "In their natural state, are human beings fundamentally cooperative and altruistic (as Rousseau argued) or inherently competitive and self-interested (as Hobbes argued)? How does this assumption shape laws and education?",
-        "guidePoints": [
-            "Consider evolutionary biology: how kin selection and reciprocal altruism evolved alongside tribal competition.",
-            "Does modern society bring out the best or the worst in human collaboration?",
-            "How would you design a classroom incentive system based on your view of human nature?"
-        ]
+      id: 29,
+      title: "Respecting Your Chronotype: Early Bird vs. Night Owl",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "When during the 24-hour clock does your brain feel sharpest for creative or analytical thinking, and how well does your daily schedule align with your natural rhythm?",
+      guidePoints: [
+        "Contrast forcing a 5:00 AM routine as a night owl vs. optimizing peak biological windows.",
+        "Discuss practical constraints like early classes or fixed team standups.",
+        "Identify the 2-hour daily window you should protect for your hardest task."
+      ]
     },
     {
-        "id": 30,
-        "title": "Living for the Present vs. Building for the Future",
-        "category": "Philosophy & Ethics",
-        "categoryKey": "philosophy",
-        "question": "Ambitious students often defer present happiness for years—working late nights for test scores, admissions, and future careers. When does preparation for the future cross the line into perpetual postponement of actually living?",
-        "guidePoints": [
-            "Explore the psychological cost of the 'I will finally be happy when...' mental trap.",
-            "How do you strike a balance between rigorous long-term ambition and savoring present relationships?",
-            "What is an experience you prioritized recently purely for joy rather than productivity?"
-        ]
+      id: 30,
+      title: "Fitting Consistent Exercise Into Busy Weekdays",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Waiting for an empty 90-minute gap often means skipping exercise for weeks. How do busy students and professionals reliably fit movement into realistic weekday schedules?",
+      guidePoints: [
+        "Compare morning workouts before schedules derail vs. afternoon transitions between school and evening.",
+        "Discuss why a 20-minute routine done consistently beats a rare 2-hour session.",
+        "Share how putting workouts on a calendar changes follow-through."
+      ]
     },
     {
-        "id": 31,
-        "title": "The Flaws & Future of Standardized Testing",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Do standardized entrance exams truly measure intellectual ability and creative problem-solving capacity, or primarily test-taking coaching and socioeconomic privilege? How should academic potential be evaluated?",
-        "guidePoints": [
-            "Debate whether objective standardized metrics prevent subjective admissions bias.",
-            "What alternative evaluation frameworks (portfolios, oral defenses, research projects) could replace exams?",
-            "How has studying for high-stakes exams shaped your own intellectual curiosity—positively or negatively?"
-        ]
+      id: 31,
+      title: "Low-Stress Meal & Hydration Routines on Workdays",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Deciding what to eat three times a day when tired eats up time and energy. Do you batch-prep ingredients, rotate five easy favorite meals, or improvise daily?",
+      guidePoints: [
+        "Share a fast 10-minute meal or snack routine that keeps your brain steady without sugar crashes.",
+        "Discuss simple hydration triggers (like finishing one glass before coffee).",
+        "Explore how removing daily lunch decision fatigue preserves willpower."
+      ]
     },
     {
-        "id": 32,
-        "title": "The Feynman Technique: Simplifying the Complex",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Nobel laureate Richard Feynman claimed that if you cannot explain a concept in simple, jargon-free language to an intelligent ten-year-old, you do not truly understand it. How do you distinguish between knowing the name of something and knowing it?",
-        "guidePoints": [
-            "Share a complex scientific or mathematical concept you conquered by teaching it aloud to someone else.",
-            "Why does using technical jargon often mask gaps in our own mental models?",
-            "How can study partners use peer interrogation to reveal hidden misconceptions?"
-        ]
+      id: 32,
+      title: "Sunday Weekly Resets for a Calm Monday",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "What 45-minute weekly reset on Sunday afternoon—reviewing deadlines, clearing inbox clutter, choosing outfits, or tidying your bag—makes Monday morning feel effortless?",
+      guidePoints: [
+        "Compare a structured weekly review against Sunday-night dread.",
+        "Identify the recurring weekly chaos point you could eliminate with 15 minutes on Sunday.",
+        "Share one Sunday habit you genuinely look forward to."
+      ]
     },
     {
-        "id": 33,
-        "title": "Specialization vs. Polymathy in Modern Academia",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "In today's complex world, is it wiser to become a hyper-specialized expert in a single technical domain, or a polymath who connects insights across diverse disciplines like coding, history, psychology, and art?",
-        "guidePoints": [
-            "Discuss the concept of the 'T-shaped' mind: broad literacy across disciplines with deep depth in one.",
-            "Examine how major scientific breakthroughs frequently occur at the intersection of two unrelated fields.",
-            "Which complementary discipline outside your primary focus do you find most valuable?"
-        ]
+      id: 33,
+      title: "Breaking Through Routine Procrastination",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "Procrastination is rarely laziness—it's usually avoiding uncomfortable emotions like overwhelm, boredom, or fear of doing badly. How do you trick yourself into taking the very first step?",
+      guidePoints: [
+        "Discuss the 5-minute rule: commit to working on a dreaded task for just five minutes.",
+        "Share how breaking vague tasks ('study chapter') into tiny physical actions ('solve 3 problems') unlocks action.",
+        "Identify which task you tend to put off most in your daily routine."
+      ]
     },
     {
-        "id": 34,
-        "title": "The Overjustification Effect: Protecting Natural Curiosity",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Psychological studies show that offering external rewards (grades, trophies, money) for an intrinsically enjoyable activity often reduces genuine desire to do it. How can students protect their natural love of learning from the pressure of grades?",
-        "guidePoints": [
-            "Recall a subject you loved before it became a graded curriculum requirement.",
-            "How do you cultivate curiosity when studying a topic you initially find dry or tedious?",
-            "Can schools eliminate grades without losing academic accountability?"
-        ]
+      id: 34,
+      title: "Balancing Helpful Structure with Spontaneity",
+      category: "Daily Routines",
+      categoryKey: "routines",
+      question: "A great daily routine creates freedom and peace, while an overly rigid schedule turns life into a checklist. How do you know when your routine needs tweaking—or an unexpected day off?",
+      guidePoints: [
+        "Distinguish comforting structure that lowers anxiety from rigid perfectionism.",
+        "Discuss adjusting routines gracefully between exam seasons and calmer weeks.",
+        "Share how you leave room for spontaneous dinners, walks, or creative inspiration."
+      ]
     },
     {
-        "id": 35,
-        "title": "Reframing Failure as Essential Data",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Carol Dweck's research on growth mindset highlights that high performers view mistakes not as proof of inadequacy, but as vital informational feedback. What is the most instructive academic setback you have experienced, and how did it refine your strategy?",
-        "guidePoints": [
-            "Analyze the difference between emotional dwelling on failure versus tactical diagnosis of errors.",
-            "Why do traditional school systems often penalize mistakes rather than rewarding iterative debugging?",
-            "What is a skill you were terrible at initially that you mastered through systematic resilience?"
-        ]
+      id: 35,
+      title: "Purpose, Craftsmanship & Practical Career Stability",
+      category: "Career",
+      categoryKey: "career",
+      question: "When weighing future career paths, how do you balance chasing deep personal passion with choosing stable skills that give you freedom, income security, and options?",
+      guidePoints: [
+        "Explore Cal Newport's idea that passion often grows out of becoming genuinely good at a rare, valuable skill.",
+        "Compare 'follow your bliss' with 'solve real problems for real people while mastering your craft.'",
+        "Discuss what financial stability unlocks outside of work."
+      ]
     },
     {
-        "id": 36,
-        "title": "Bridging the Chasm Between STEM & Humanities",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Why do educational institutions often separate the sciences from literature, philosophy, and history? How does deep immersion in the humanities make someone a fundamentally superior engineer, physician, or mathematician?",
-        "guidePoints": [
-            "Explore how storytelling, rhetoric, and ethics are essential for technical leaders to effect real-world change.",
-            "Discuss how studying history prevents scientists and technologists from repeating past societal disasters.",
-            "How can students integrate both analytical rigor and artistic creativity in their daily work?"
-        ]
+      id: 36,
+      title: "Envisioning an Ordinary Workday Five Years Ahead",
+      category: "Career",
+      categoryKey: "career",
+      question: "Instead of only thinking about prestigious job titles, imagine what you want to actually be doing from 9 AM to 5 PM five years from now—collaborating, coding, creating, teaching, or leading?",
+      guidePoints: [
+        "Examine the mismatch between how a glamorous job sounds and what the daily workflow actually feels like.",
+        "Identify which work environments energize you (quiet solo craft, fast labs, outdoors, client-facing teams).",
+        "Share one career curiosity you'd love to shadow for a week."
+      ]
     },
     {
-        "id": 37,
-        "title": "Active Recall vs. Passive Study Habits",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Cognitive science overwhelmingly proves that testing yourself through active retrieval is far more effective than re-reading notes, yet most students still prefer passive reviewing. Why is cognitive friction so difficult to embrace?",
-        "guidePoints": [
-            "Discuss why effortless studying feels productive in the moment but results in rapid forgetting.",
-            "Share your favorite active learning tactics (flashcard systems, practice problems, whiteboarding).",
-            "How do you maintain focus when problem sets feel mentally exhausting?"
-        ]
+      id: 37,
+      title: "Deep Specialist vs. Versatile Generalist",
+      category: "Career",
+      categoryKey: "career",
+      question: "Is your career better served by mastering one narrow technical niche deeply, or combining two or three distinct domains—like engineering plus communication, design, or healthcare?",
+      guidePoints: [
+        "Discuss the strength of 'skill stacking': combining solid proficiency across unexpected fields.",
+        "Compare early-career exploration with mid-career focus.",
+        "Name two different skills you have or are learning that complement each other well."
+      ]
     },
     {
-        "id": 38,
-        "title": "The Archetype of the Transformative Mentor",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "What is the single most essential quality in an educator or mentor: flawless subject expertise, demanding high standards, patient empathy, or the ability to ignite passion? Which mentor has left the deepest mark on your journey?",
-        "guidePoints": [
-            "Describe a teacher or tutor who changed how you perceive your own intellectual capabilities.",
-            "Is tough feedback delivered with belief more motivating than constant uncritical praise?",
-            "How can peers act as effective academic coaches for one another in study partnerships?"
-        ]
+      id: 38,
+      title: "Entrepreneurship & Autonomy vs. Established Teams",
+      category: "Career",
+      categoryKey: "career",
+      question: "Does the idea of building your own business, freelance practice, or product excite you—or do you prefer thriving inside an established organization with scale, mentorship, and shared resources?",
+      guidePoints: [
+        "Weigh entrepreneurial autonomy and risk against team camaraderie, benefits, and big-mission scale.",
+        "Discuss whether working inside strong companies first teaches crucial skills before launching out.",
+        "Evaluate your personal comfort level with financial uncertainty."
+      ]
     },
     {
-        "id": 39,
-        "title": "Self-Directed Learning & the Value of Campus",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "With world-class lectures, textbooks, and interactive coding sandboxes available online for free, what remains the primary enduring value of elite physical university campuses: the credential, the professors, or the peer community?",
-        "guidePoints": [
-            "Debate whether an ambitious self-taught student can outpace a traditional university graduate.",
-            "Examine the role of institutional pedigree and alumni networks in professional acceleration.",
-            "How will AI tutors and virtual academies disrupt the economics of traditional higher education?"
-        ]
+      id: 39,
+      title: "Finding Mentors Who Stretch Your Ambition",
+      category: "Career",
+      categoryKey: "career",
+      question: "Great mentors rarely appear from cold mass emails—they notice curiosity, reliability, and genuine follow-through. What qualities make someone worth learning from in your future field?",
+      guidePoints: [
+        "Describe a mentor, coach, or senior peer who widened what you believed possible.",
+        "Discuss simple ways students can stand out respectfully when asking someone experienced for advice.",
+        "Reflect on how peer accountability partners complement older mentors."
+      ]
     },
     {
-        "id": 40,
-        "title": "Reigniting Childhood Wonder & Curiosity",
-        "category": "Learning & Mindset",
-        "categoryKey": "education",
-        "question": "Young children relentlessly ask 'why?' about everything in nature, yet as students advance through school, many stop asking questions and focus solely on what will be on the test. How can we actively reignite that childlike sense of wonder?",
-        "guidePoints": [
-            "What was a scientific or natural phenomenon that blew your mind when you first learned it?",
-            "How does the fear of looking unknowledgeable in front of peers suppress intellectual curiosity?",
-            "What is one question you have always wondered about the universe that you haven't researched yet?"
-        ]
+      id: 40,
+      title: "Proof of Work: Building Portfolios Beyond Transcripts",
+      category: "Career",
+      categoryKey: "career",
+      question: "In modern hiring, a transcript opens doors, but tangible work—research notes, shipped apps, essays, designs, or real results—proves what you can actually do. What project would best showcase your strengths?",
+      guidePoints: [
+        "Compare listing skills on a resume versus demonstrating them through a concrete case study.",
+        "Brainstorm a small weekend or semester project someone in your dream role could build right now.",
+        "Discuss why documenting your process publicly helps attract opportunities."
+      ]
     },
     {
-        "id": 41,
-        "title": "The Brain in a Vat & Simulated Realities",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "How can you definitively prove right now that you are not a disembodied brain in a laboratory vat receiving artificial electrical signals, or living inside an ancestor simulation? If your subjective reality feels identical, does the distinction matter?",
-        "guidePoints": [
-            "Examine René Descartes' classic 'Cogito, ergo sum' and the search for indubitable truth.",
-            "Discuss Nick Bostrom's simulation argument: is it mathematically probable we live in code?",
-            "If reality is a simulation, does that diminish or enhance the importance of human empathy and ethics?"
-        ]
+      id: 41,
+      title: "Handling Tough Feedback Without Taking It Personally",
+      category: "Career",
+      categoryKey: "career",
+      question: "Early in school or any job, sharp feedback on an essay, design, or presentation can sting. How do you train yourself to extract useful lessons from critique without losing confidence?",
+      guidePoints: [
+        "Separate your identity and self-worth from the draft or work-in-progress being critiqued.",
+        "Notice the difference between constructive tough standards and unhelpful negativity.",
+        "Share a piece of critical feedback that initially hurt but ultimately leveled you up."
+      ]
     },
     {
-        "id": 42,
-        "title": "Inverted Qualia: Is My Red Your Blue?",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "Could another human look at a ripe strawberry and experience the internal visual sensation that you experience when seeing dark blue, even though you both have learned to call that wavelength 'red'? How can subjective experience ever be bridged?",
-        "guidePoints": [
-            "Differentiate between physical properties (wavelengths of light) and internal qualia (subjective experience).",
-            "Explore Frank Jackson's 'Mary the Color Scientist' thought experiment on physicalism.",
-            "Does language accurately transmit conscious experience, or are we fundamentally isolated in our minds?"
-        ]
+      id: 42,
+      title: "Authentic Professional Relationships Over Fake Networking",
+      category: "Career",
+      categoryKey: "career",
+      question: "Many people dread 'networking' because collecting contacts purely for favors feels transactional. How do you build sincere, generous professional friendships over years?",
+      guidePoints: [
+        "Shift from 'what can this person do for me?' to 'what genuine insight, curiosity, or help can I share?'",
+        "Discuss staying in touch with classmates and collaborators before you ever need a job referral.",
+        "Reflect on an authentic connection that sparked an unexpected opportunity."
+      ]
     },
     {
-        "id": 43,
-        "title": "The Ring of Gyges & Unobserved Morality",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "In Plato's Republic, a shepherd finds a ring that grants absolute invisibility with zero possibility of detection. If you possessed this ring for 24 hours, how would you act, and does true morality depend entirely on the presence of observers?",
-        "guidePoints": [
-            "Contrast external social accountability (reputation, law) with internal moral character.",
-            "Would anyone remain entirely virtuous if guaranteed total impunity from social consequences?",
-            "How does digital anonymity on the modern internet reflect the Ring of Gyges?"
-        ]
+      id: 43,
+      title: "Future-Proofing Your Career in an AI-Shaped Economy",
+      category: "Career",
+      categoryKey: "career",
+      question: "As AI automates routine coding, drafting, and data summaries, which deeply human capabilities—judgment, empathy, taste, physical craft, and problem framing—become your strongest career edge?",
+      guidePoints: [
+        "Discuss how treating AI as an amplifier rather than a crutch changes your daily edge.",
+        "Examine fields where trust, accountability, and human relationship remain irreplaceable.",
+        "Name one foundational skill you're prioritizing to stay adaptable over the next decade."
+      ]
     },
     {
-        "id": 44,
-        "title": "The Teletransporter Dilemma: Travel or Execution?",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "A teleporter scans your physical atoms, incinerates your body on Earth, and perfectly reconstructs an identical replica on Mars with all your memories intact. Did you just travel to Mars, or did you die on Earth while a new clone believes it is you?",
-        "guidePoints": [
-            "Analyze philosopher Derek Parfit's teletransporter paradox and the illusion of the ego.",
-            "What if the scanner failed to destroy your Earth body, leaving two identical versions of you: which one is you?",
-            "What does this reveal about what human consciousness actually is?"
-        ]
+      id: 44,
+      title: "What Matters Most in a Role Beyond Compensation",
+      category: "Career",
+      categoryKey: "career",
+      question: "Suppose two job offers pay comfortably enough to cover your needs. What non-salary factors—manager quality, flexible schedule, commute, growth speed, or ethical mission—tip the scale for you?",
+      guidePoints: [
+        "Rank autonomy, learning velocity, supportive teammates, and schedule flexibility.",
+        "Discuss how toxic leadership quickly cancels out a prestigious company logo.",
+        "Consider which factors matter most at age 22 versus age 35."
+      ]
     },
     {
-        "id": 45,
-        "title": "The Memory Erasure Procedure (Eternal Sunshine)",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "If a safe clinical procedure could selectively and permanently erase all memories of your most painful heartbreak, humiliation, or grief, would you undergo it? What is the hidden cost of erasing suffering from personal identity?",
-        "guidePoints": [
-            "Weigh immediate emotional relief against the character, empathy, and wisdom gained through adversity.",
-            "How do painful past mistakes prevent us from committing worse errors in the future?",
-            "Would society lose artistic genius and depth if emotional pain could be pharmacologically erased?"
-        ]
+      id: 45,
+      title: "High Career Ambition Without Chronic Burnout",
+      category: "Career",
+      categoryKey: "career",
+      question: "How do driven people distinguish intense, purposeful sprints toward big milestones from unsustainable overwork that erodes health, relationships, and long-term creativity?",
+      guidePoints: [
+        "Recognize early personal warning signs of burnout before hitting empty.",
+        "Compare steady marathon consistency with boom-and-bust crunch cycles.",
+        "Discuss how clear personal priorities keep career ambition in a healthy lane."
+      ]
     },
     {
-        "id": 46,
-        "title": "The Global Truth Serum Scenario",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "Imagine an atmospheric event causes every human on Earth to speak only the absolute, unfiltered truth for seven consecutive days. Would human civilization collapse into chaos, or would society emerge radically purified and elevated?",
-        "guidePoints": [
-            "Discuss the role of polite 'white lies' in preventing daily social friction.",
-            "Examine the impact on geopolitics, corporate boardrooms, judicial courts, and personal friendships.",
-            "Is radical transparency sustainable for human psychological health?"
-        ]
+      id: 46,
+      title: "Knowing When to Persist vs. When to Pivot Careers",
+      category: "Career",
+      categoryKey: "career",
+      question: "Every rewarding path hits steep learning valleys where things feel hard. How do you tell the difference between temporary beginner struggle worth pushing through and the wrong career fit?",
+      guidePoints: [
+        "Ask: 'Do I envy the people five steps ahead of me in this field, or does their day-to-day look miserable?'",
+        "Normalize smart career pivots: why skills learned in an earlier field rarely go to waste.",
+        "Reflect on a moment changing direction turned out to be the best call."
+      ]
     },
     {
-        "id": 47,
-        "title": "The 100-Day Groundhog Day Loop",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "If you were trapped in a time loop repeating today 100 times with zero cumulative consequences tomorrow, how would your choices evolve across the 100 days? At what point would hedonism give way to intellectual mastery or existential dread?",
-        "guidePoints": [
-            "Map out your trajectory: from indulgence and mischief to deep skill acquisition and philosophical inquiry.",
-            "What craft, instrument, or academic discipline would you dedicate your 100 days to mastering?",
-            "What does this experiment reveal about what truly brings enduring satisfaction to human life?"
-        ]
+      id: 47,
+      title: "Leadership Style: Empowering People vs. Driving Results",
+      category: "Career",
+      categoryKey: "career",
+      question: "When you're leading a group project, club, or future team, do you naturally lean toward caring for team morale or pushing hard toward ambitious standards—and how do great leaders merge both?",
+      guidePoints: [
+        "Describe the best team leader, captain, or manager you have personally worked under.",
+        "Discuss how clear expectations actually reduce team anxiety rather than creating it.",
+        "Explore what leadership habit you're actively working to improve."
+      ]
     },
     {
-        "id": 48,
-        "title": "The 30-Second Global Transmission",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "If you were given a microphone that would transmit your voice into the earphones and speakers of all eight billion people on Earth simultaneously with flawless real-time translation for 30 seconds, what would you say?",
-        "guidePoints": [
-            "Identify a message capable of transcending cultural, religious, and political divides.",
-            "How would you prevent mass panic or cynicism from eight billion listeners?",
-            "Would you offer philosophical wisdom, an inspiring call to action, or a scientific reminder?"
-        ]
+      id: 48,
+      title: "Navigating Competitive Internships & First Interviews",
+      category: "Career",
+      categoryKey: "career",
+      question: "When hundreds of qualified candidates hold similar grades for an internship or graduate role, what storytelling, preparation, and thoughtful questions set someone memorably apart?",
+      guidePoints: [
+        "Practice turning one challenge you solved into a crisp 60-second story (situation, action, measurable result).",
+        "Discuss smart questions candidates can ask interviewers to test mutual fit.",
+        "Share how practicing mock conversations lowers interview nerves."
+      ]
     },
     {
-        "id": 49,
-        "title": "Deploying One Billion Dollars for Humanity",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "If you were awarded one billion dollars with the strict legal obligation to spend it over five years to maximize the long-term flourishing of humanity, what specific cause or infrastructure would you fund?",
-        "guidePoints": [
-            "Compare immediate humanitarian relief (malaria eradication, clean water) vs. existential risk mitigation (AI safety, pandemic prevention, fusion energy).",
-            "Evaluate whether funding early childhood education in underserved regions yields the highest compounding return.",
-            "How would you prevent bureaucracy and corruption from diluting your capital's impact?"
-        ]
+      id: 49,
+      title: "Working Through Imposter Syndrome in New Rooms",
+      category: "Career",
+      categoryKey: "career",
+      question: "Almost everyone feels out of place the first week in an elite lab, company, or advanced seminar. How can curiosity replace fear when you feel like everyone else knows more?",
+      guidePoints: [
+        "Reframe 'I don't belong here' into 'I'm here specifically because I'm ready to grow fast.'",
+        "Discuss asking honest clarifying questions early rather than pretending to understand.",
+        "Notice how often experienced leaders admit they are still figuring things out."
+      ]
     },
     {
-        "id": 50,
-        "title": "The 10,000-Year Civilization Time Capsule",
-        "category": "Thought Experiments",
-        "categoryKey": "experiments",
-        "question": "Humanity is sealing a titanium vault designed to survive for 10,000 years to communicate with whatever intelligent beings inhabit Earth in the distant future. What three artifacts or records would you deposit to represent humanity's greatest glory and deepest warning?",
-        "guidePoints": [
-            "Select one scientific discovery or mathematical principle representing our rational zenith.",
-            "Select one piece of art, music, or literature embodying the human spirit and capacity for love.",
-            "Select one historical artifact serving as a cautionary warning about our vulnerabilities and hubris."
-        ]
+      id: 50,
+      title: "Designing a Career That Serves Your Whole Life",
+      category: "Career",
+      categoryKey: "career",
+      question: "If work sits inside your life rather than swallowing your entire identity, what non-negotiables—time with family, creative freedom, location, or community impact—must your career path make room for?",
+      guidePoints: [
+        "Align the three pillars: your daily routines today, your lifestyle values, and your long-term career.",
+        "Discuss defining success on your own scorecard rather than comparing timelines on social feeds.",
+        "Share one bold yet realistic step toward that career vision over the next 6 months."
+      ]
     }
-],
+  ],
+
+  isAuthenticatedUser() {
+    const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : null;
+    const user = (typeof Auth !== 'undefined') ? Auth.currentUser : null;
+    return Boolean(token && user);
+  },
+
+  redirectGuestJoinAttempt() {
+    this.closeModal('modal-join-buddy-code');
+    const joinInp = document.getElementById('input-buddy-join-code');
+    if (joinInp) {
+      joinInp.value = '';
+      joinInp.disabled = true;
+    }
+    if (typeof showToast === 'function') {
+      showToast('Please log in to your account before entering an Aviora Buddy join code.', 'info');
+    }
+    window.location.hash = '#login';
+  },
 
   async init() {
     this.setupEventListeners();
@@ -726,20 +747,37 @@ const AvioraBuddy = {
   setupEventListeners() {
     // Whiteboard canvas setup
     const canvas = document.getElementById('buddy-whiteboard-canvas');
-    if (canvas) {
+    if (canvas && !canvas.dataset.bound) {
+      canvas.dataset.bound = 'true';
       this.whiteboardCtx = canvas.getContext('2d');
       this.initWhiteboard(canvas);
     }
 
     // Modal click outside
-    ['modal-create-buddy-peer', 'modal-join-buddy-code'].forEach(id => {
+    ['modal-create-buddy-peer', 'modal-join-buddy-code', 'modal-rate-buddy-partner'].forEach(id => {
       const el = document.getElementById(id);
-      if (el) {
+      if (el && !el.dataset.bound) {
+        el.dataset.bound = 'true';
         el.addEventListener('click', (e) => {
           if (e.target === el) el.classList.remove('active');
         });
       }
     });
+
+    // Strict guest code-entry guard on join code input
+    const joinCodeInp = document.getElementById('input-buddy-join-code');
+    if (joinCodeInp && !joinCodeInp.dataset.bound) {
+      joinCodeInp.dataset.bound = 'true';
+      const guardInput = (e) => {
+        if (!this.isAuthenticatedUser()) {
+          e.preventDefault();
+          joinCodeInp.blur();
+          this.redirectGuestJoinAttempt();
+        }
+      };
+      joinCodeInp.addEventListener('focus', guardInput);
+      joinCodeInp.addEventListener('input', guardInput);
+    }
   },
 
   async loadBuddyHub() {
@@ -764,10 +802,21 @@ const AvioraBuddy = {
 
       this.renderHub(data);
 
-      // Display first active scheduled session, or show pending admin setup state
+      // Deep-link from notification (#aviora-buddy?session=... or #aviora-buddy?rateSession=...)
+      if (await this.handleNotificationLink()) {
+        return;
+      }
+
+      // Display first active scheduled session, or unrated completed session, or show pending admin setup state
       const activeSession = this.allSessions.find(s => s.status === 'active');
+      const unratedCompleted = this.allSessions.find(s => s.status === 'completed' && s.student2_id && !s.my_rating);
+      const anyCompleted = this.allSessions.find(s => s.status === 'completed');
       if (activeSession) {
-        this.selectSession(activeSession.id);
+        await this.selectSession(activeSession.id);
+      } else if (unratedCompleted) {
+        await this.selectSession(unratedCompleted.id);
+      } else if (anyCompleted) {
+        await this.selectSession(anyCompleted.id);
       } else if (this.allSessions.length > 0) {
         this.renderPendingAdminSetup(this.allSessions[0]);
       } else {
@@ -780,6 +829,13 @@ const AvioraBuddy = {
   },
 
   renderGuestHub() {
+    this.closeModal('modal-join-buddy-code');
+    const joinInp = document.getElementById('input-buddy-join-code');
+    if (joinInp) {
+      joinInp.value = '';
+      joinInp.disabled = true;
+    }
+
     const listContainer = document.getElementById('buddy-my-sessions-list');
     if (listContainer) {
       listContainer.innerHTML = `
@@ -798,6 +854,11 @@ const AvioraBuddy = {
   },
 
   renderHub(data) {
+    const joinInp = document.getElementById('input-buddy-join-code');
+    if (joinInp && this.isAuthenticatedUser()) {
+      joinInp.disabled = false;
+    }
+
     const listContainer = document.getElementById('buddy-my-sessions-list');
     if (!listContainer) return;
 
@@ -820,9 +881,13 @@ const AvioraBuddy = {
 
     listContainer.innerHTML = data.sessions.map(s => {
       const isCancelled = s.status === 'cancelled';
+      const isCompleted = s.status === 'completed';
       const isPending = s.status === 'pending';
       const hasSlot2 = !!s.student2_name;
       const isSelected = this.activeSession && this.activeSession.id === s.id;
+      const currentUserId = Auth.currentUser ? Auth.currentUser.id : null;
+      const isEnrolled = currentUserId && (s.student1_id === currentUserId || s.student2_id === currentUserId);
+      const canRateNow = isCompleted && isEnrolled && s.student2_id && !s.my_rating;
 
       return `
         <div class="buddy-card ${isSelected ? 'active' : ''}">
@@ -830,9 +895,11 @@ const AvioraBuddy = {
             <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
               ${isCancelled 
                 ? '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.35); font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✕ Cancelled</span>'
-                : (isPending 
-                    ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-                    : '<span class="badge-gold" style="font-size: 0.7rem; font-weight: 800;">✓ Confirmed &amp; Scheduled</span>')
+                : (isCompleted
+                    ? '<span class="badge" style="background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✓ Completed</span>'
+                    : (isPending 
+                        ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-size: 0.7rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
+                        : '<span class="badge-gold" style="font-size: 0.7rem; font-weight: 800;">✓ Confirmed &amp; Scheduled</span>'))
               }
               <span style="font-size: 0.68rem; font-weight: 800; background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.15rem 0.45rem; border-radius: 4px;">⏱️ 30m Call</span>
             </div>
@@ -858,11 +925,17 @@ const AvioraBuddy = {
             </div>
           ` : `
             <div style="background: rgba(16, 185, 129, 0.06); border-left: 3px solid #10B981; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.78rem; color: #065F46; margin-bottom: 0.85rem; line-height: 1.5;">
-              <div style="font-weight: 800; color: #065F46; margin-bottom: 0.2rem;">✓ Admin Setup Confirmed (30-Min Call)</div>
+              <div style="font-weight: 800; color: #065F46; margin-bottom: 0.2rem;">${isCompleted ? '✓ Session Completed (30-Min Call)' : '✓ Admin Setup Confirmed (30-Min Call)'}</div>
               <div><strong>Confirmed Date &amp; Time:</strong> ${this.escapeHtml(s.scheduled_date)} (${this.escapeHtml(s.scheduled_time)})</div>
               <div style="font-family: monospace; font-size: 0.85rem; font-weight: 800; color: var(--gold-800); margin-top: 0.3rem;">
                 Class Access Code: ${this.escapeHtml(s.session_code)}
               </div>
+              ${(s.my_rating || s.partner_rating) ? `
+                <div style="margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed rgba(16, 185, 129, 0.35); display: flex; flex-direction: column; gap: 0.2rem;">
+                  ${s.my_rating ? `<div style="color: #065F46;"><strong>Your Rating Given:</strong> ${'★'.repeat(s.my_rating.rating)}${'☆'.repeat(5 - s.my_rating.rating)} (${s.my_rating.rating}/5)</div>` : ''}
+                  ${s.partner_rating ? `<div style="color: var(--gold-800);"><strong>Rating Received from ${this.escapeHtml(s.partner_rating.reviewer_name)}:</strong> ${'★'.repeat(s.partner_rating.rating)}${'☆'.repeat(5 - s.partner_rating.rating)} (${s.partner_rating.rating}/5)</div>` : ''}
+                </div>
+              ` : ''}
             </div>
           `)}
 
@@ -888,6 +961,15 @@ const AvioraBuddy = {
               <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.7; cursor: not-allowed; font-size: 0.8rem; justify-content: center;">
                 ✕ Session Cancelled
               </button>
+            ` : (isCompleted ? `
+              <button class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.selectSession(${s.id})" style="flex: 1; font-weight: 700; font-size: 0.8rem; justify-content: center;">
+                📋 View Completed Session
+              </button>
+              ${canRateNow ? `
+                <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.openPartnerRatingModal(${s.id})" style="font-weight: 800; font-size: 0.8rem;">
+                  ⭐ Rate Your Buddy
+                </button>
+              ` : ''}
             ` : (isPending ? `
               <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.75; cursor: not-allowed; font-size: 0.8rem; justify-content: center;">
                 ⏳ Awaiting Admin Setup
@@ -902,7 +984,7 @@ const AvioraBuddy = {
               <button type="button" class="btn btn-outline-danger btn-sm" onclick="AvioraBuddy.promptCancelSession(${s.id}, '${this.escapeHtml(s.scheduled_date)}', '${this.escapeHtml(s.scheduled_time)}')" title="Cancel Session" style="padding: 0.35rem 0.65rem; font-size: 0.78rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
                 Cancel
               </button>
-            `)}
+            `))}
             <button class="btn btn-outline-gold btn-sm" onclick="navigator.clipboard.writeText('${this.escapeHtml(s.session_code)}'); showToast('Buddy code ${this.escapeHtml(s.session_code)} copied to clipboard!', 'success');" title="Copy Specific Admin Code" style="padding: 0.35rem 0.6rem;">
               📋 Copy Code
             </button>
@@ -1040,6 +1122,11 @@ const AvioraBuddy = {
 
   startClassTimer() {
     if (this.classTimerInterval) clearInterval(this.classTimerInterval);
+    if (this.activeSession && this.activeSession.status === 'completed') {
+      this.classSecondsLeft = 0;
+      this.updateTimerDisplay();
+      return;
+    }
     this.classSecondsLeft = 30 * 60; // 30-minute call
     this.updateTimerDisplay();
     this.classTimerInterval = setInterval(() => {
@@ -1050,6 +1137,9 @@ const AvioraBuddy = {
         clearInterval(this.classTimerInterval);
         this.classTimerInterval = null;
         showToast('30-Minute Aviora Buddy call duration concluded.', 'info');
+        if (this.activeSession && this.activeSession.id !== 9999 && this.activeSession.status === 'active') {
+          this.finishSession(this.activeSession.id, true);
+        }
       }
     }, 1000);
   },
@@ -1279,6 +1369,10 @@ const AvioraBuddy = {
 
     // Render Attendance Status & Partner No-Show Refund Banner
     this.renderAttendanceBanner(session);
+
+    // Render Post-Session Peer Rating Banner & Finish/Rate Header Control
+    this.updateArenaPostSessionControls(session);
+    this.renderPostSessionBanner(session);
 
     // Render Chat
     this.renderChatMessages(messages);
@@ -1710,11 +1804,9 @@ const AvioraBuddy = {
     // Filter pills
     const filterPills = [
       { key: 'all', label: 'All Questions (1–50)' },
-      { key: 'science', label: '🔬 Science & Cosmos (#1–10)' },
-      { key: 'tech', label: '🤖 Tech & AI (#11–20)' },
-      { key: 'philosophy', label: '⚖️ Philosophy & Ethics (#21–30)' },
-      { key: 'education', label: '📚 Learning & Mindset (#31–40)' },
-      { key: 'experiments', label: '🌌 Thought Experiments (#41–50)' }
+      { key: 'lifestyle', label: '🌿 Lifestyle (#1–17)' },
+      { key: 'routines', label: '⏰ Daily Routines (#18–34)' },
+      { key: 'career', label: '💼 Career (#35–50)' }
     ];
 
     const filterPillsHtml = filterPills.map(f => `
@@ -1753,7 +1845,7 @@ const AvioraBuddy = {
             <span class="badge-gold" style="font-size: 0.72rem; padding: 0.15rem 0.5rem; font-weight: 800;">50 Questions</span>
           </div>
           <div class="conversational-subtitle">
-            Select any number from 1 through 50 below to reveal a topic for you and your peer to discuss.
+            Select any number from 1 through 50 below to reveal a lifestyle, daily routine, or career prompt for you and your peer to discuss.
           </div>
 
           <!-- Category Filter Bar -->
@@ -2049,6 +2141,20 @@ const AvioraBuddy = {
           if (data.session) {
             this.activeSession = data.session;
             this.renderAttendanceBanner(data.session);
+            this.updateArenaPostSessionControls(data.session);
+            this.renderPostSessionBanner(data.session);
+            const currentUserId = Auth.currentUser ? Auth.currentUser.id : null;
+            const isEnrolled = currentUserId && (data.session.student1_id === currentUserId || data.session.student2_id === currentUserId);
+            if (
+              data.session.status === 'completed' &&
+              isEnrolled &&
+              data.session.student2_id &&
+              !data.session.my_rating &&
+              !this._promptedRateSessions.has(sessionId)
+            ) {
+              this._promptedRateSessions.add(sessionId);
+              this.openPartnerRatingModal(sessionId);
+            }
           }
         }
       } catch (e) {}
@@ -2127,8 +2233,17 @@ const AvioraBuddy = {
   },
 
   openJoinCodeModal() {
+    if (!this.isAuthenticatedUser()) {
+      this.redirectGuestJoinAttempt();
+      return;
+    }
     const modal = document.getElementById('modal-join-buddy-code');
+    const inp = document.getElementById('input-buddy-join-code');
+    if (inp) inp.disabled = false;
     if (modal) modal.classList.add('active');
+    setTimeout(() => {
+      if (inp) inp.focus();
+    }, 60);
   },
 
   closeModal(modalId) {
@@ -2206,6 +2321,11 @@ const AvioraBuddy = {
   },
 
   async submitJoinCode() {
+    if (!this.isAuthenticatedUser()) {
+      this.redirectGuestJoinAttempt();
+      return;
+    }
+
     const input = document.getElementById('input-buddy-join-code');
     if (!input || !input.value.trim()) {
       showToast('Please enter your Buddy Code (e.g. BUDDY-7482)', 'warning');
@@ -2215,8 +2335,7 @@ const AvioraBuddy = {
     try {
       const token = Storage.getToken();
       if (!token) {
-        showToast('Please log in to access your Aviora Buddy class.', 'info');
-        window.location.hash = '#login';
+        this.redirectGuestJoinAttempt();
         return;
       }
 
@@ -2240,6 +2359,245 @@ const AvioraBuddy = {
       }
     } catch (e) {
       showToast(e.message || 'Failed to join buddy session.', 'error');
+    }
+  },
+
+  // ==========================================
+  // POST-SESSION COMPLETION & PEER RATING WORKFLOW
+  // ==========================================
+  async handleNotificationLink(rawHash = null) {
+    const h = rawHash || window.location.hash || '';
+    if (!h.includes('?')) return false;
+    const params = new URLSearchParams(h.split('?')[1] || '');
+    const rateSessionId = params.get('rateSession');
+    const sessionIdParam = params.get('session');
+    const targetId = rateSessionId || sessionIdParam;
+    if (!targetId) return false;
+
+    const numId = parseInt(targetId, 10);
+    if (Number.isNaN(numId)) return false;
+
+    await this.selectSession(numId);
+    if (rateSessionId && this.activeSession && this.activeSession.status === 'completed' && !this.activeSession.my_rating && this.activeSession.student2_id) {
+      this.openPartnerRatingModal(numId);
+    }
+    return true;
+  },
+
+  updateArenaPostSessionControls(session) {
+    const finishBtn = document.getElementById('btn-buddy-finish-session');
+    const liveStatus = document.getElementById('buddy-arena-live-status');
+    const isDemo = !session || session.id === 9999;
+    const currentUserId = Auth.currentUser ? Auth.currentUser.id : null;
+    const isEnrolled = Boolean(currentUserId && session && (session.student1_id === currentUserId || session.student2_id === currentUserId));
+
+    if (liveStatus) {
+      if (session && session.status === 'completed') {
+        liveStatus.textContent = '✓ Session Completed';
+        liveStatus.style.color = '#34D399';
+      } else {
+        liveStatus.textContent = '● Live 30-Min Call Arena';
+        liveStatus.style.color = '#10B981';
+      }
+    }
+
+    if (!finishBtn) return;
+    if (isDemo || !session || !isEnrolled || session.status === 'cancelled' || session.status === 'pending') {
+      finishBtn.style.display = 'none';
+      return;
+    }
+
+    if (session.status === 'active') {
+      finishBtn.style.display = 'inline-flex';
+      finishBtn.textContent = '✓ Complete Session & Rate Buddy';
+    } else if (session.status === 'completed' && session.student2_id && !session.my_rating) {
+      finishBtn.style.display = 'inline-flex';
+      finishBtn.textContent = '⭐ Rate Your Buddy';
+    } else {
+      finishBtn.style.display = 'none';
+    }
+  },
+
+  renderPostSessionBanner(session) {
+    const banner = document.getElementById('buddy-arena-post-session-banner');
+    if (!banner) return;
+
+    if (!session || session.id === 9999 || session.status !== 'completed') {
+      banner.innerHTML = '';
+      return;
+    }
+
+    const currentUserId = Auth.currentUser ? Auth.currentUser.id : null;
+    const isStudent1 = session.student1_id === currentUserId;
+    const isStudent2 = session.student2_id === currentUserId;
+    if (!isStudent1 && !isStudent2) {
+      banner.innerHTML = '';
+      return;
+    }
+
+    const partnerName = isStudent1 ? (session.student2_name || 'Your Buddy Partner') : (session.student1_name || 'Your Buddy Partner');
+    const hasPartner = Boolean(isStudent1 ? session.student2_id : session.student1_id);
+    const myRating = session.my_rating;
+    const partnerRating = session.partner_rating;
+
+    banner.innerHTML = `
+      <div style="background: rgba(198, 138, 40, 0.14); border: 1.5px solid rgba(198, 138, 40, 0.45); border-radius: 10px; padding: 0.75rem 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.85rem;">
+        <div style="font-size: 0.82rem; color: #FAF7F2; line-height: 1.5;">
+          <div style="font-weight: 800; color: #F59E0B;">★ Post-Session Experience &amp; Peer Rating</div>
+          ${myRating ? `
+            <div>You rated <strong>${this.escapeHtml(partnerName)}</strong>: <strong style="color: #FBBF24;">${'★'.repeat(myRating.rating)}${'☆'.repeat(5 - myRating.rating)}</strong> (${myRating.rating}/5)${myRating.comment ? ` — "${this.escapeHtml(myRating.comment)}"` : ''}</div>
+          ` : (hasPartner ? `
+            <div>This session is complete. Rate your experience with <strong>${this.escapeHtml(partnerName)}</strong> — your rating is delivered via notification!</div>
+          ` : `
+            <div>This session is complete.</div>
+          `)}
+          ${partnerRating ? `
+            <div style="margin-top: 0.25rem; color: #34D399;"><strong>${this.escapeHtml(partnerRating.reviewer_name)}</strong> rated you: <strong>${'★'.repeat(partnerRating.rating)}${'☆'.repeat(5 - partnerRating.rating)}</strong> (${partnerRating.rating}/5)${partnerRating.comment ? ` — "${this.escapeHtml(partnerRating.comment)}"` : ''}</div>
+          ` : ''}
+        </div>
+        ${(!myRating && hasPartner) ? `
+          <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.openPartnerRatingModal(${session.id})" style="font-weight: 800; white-space: nowrap;">
+            ⭐ Rate ${this.escapeHtml(partnerName)}
+          </button>
+        ` : ''}
+      </div>
+    `;
+  },
+
+  handleFinishOrRateClick() {
+    if (!this.activeSession || this.activeSession.id === 9999) return;
+    if (this.activeSession.status === 'completed') {
+      this.openPartnerRatingModal(this.activeSession.id);
+      return;
+    }
+    const doFinish = () => this.finishSession(this.activeSession.id, false);
+    if (typeof showConfirm === 'function') {
+      showConfirm(
+        'Complete Aviora Buddy Session?',
+        'Mark this Aviora Buddy session as completed so both you and your partner can rate your experience with each other?',
+        doFinish,
+        { confirmText: 'Complete & Rate Buddy' }
+      );
+    } else {
+      doFinish();
+    }
+  },
+
+  async finishSession(sessionId, isAutoTimeout = false) {
+    try {
+      const res = await API.completeBuddySession(sessionId);
+      if (res.session) {
+        this.activeSession = res.session;
+      }
+      if (this.classTimerInterval) {
+        clearInterval(this.classTimerInterval);
+        this.classTimerInterval = null;
+      }
+      this.classSecondsLeft = 0;
+      this.updateTimerDisplay();
+
+      await this.loadBuddyHub();
+      await this.selectSession(sessionId);
+
+      if (!isAutoTimeout) {
+        showToast(res.message || 'Session completed! Rate your buddy experience now.', 'success');
+      }
+      if (this.activeSession && this.activeSession.student2_id && !this.activeSession.my_rating) {
+        this._promptedRateSessions.add(sessionId);
+        this.openPartnerRatingModal(sessionId);
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not complete Aviora Buddy session.', 'error');
+    }
+  },
+
+  openPartnerRatingModal(sessionId) {
+    const session = (this.activeSession && Number(this.activeSession.id) === Number(sessionId))
+      ? this.activeSession
+      : (this.allSessions || []).find(s => Number(s.id) === Number(sessionId));
+
+    if (!session) {
+      showToast('Aviora Buddy session details not found.', 'error');
+      return;
+    }
+    if (session.my_rating) {
+      showToast('You have already rated your buddy for this session.', 'info');
+      return;
+    }
+
+    const currentUserId = Auth.currentUser ? Auth.currentUser.id : null;
+    const isStudent1 = session.student1_id === currentUserId;
+    const partnerName = isStudent1 ? (session.student2_name || 'Your Buddy Partner') : (session.student1_name || 'Your Buddy Partner');
+
+    const modal = document.getElementById('modal-rate-buddy-partner');
+    const titleEl = document.getElementById('buddy-rate-modal-title');
+    const subEl = document.getElementById('buddy-rate-modal-subtitle');
+    const sessInp = document.getElementById('buddy-rate-session-id');
+    const commentInp = document.getElementById('buddy-rate-comment');
+
+    if (sessInp) sessInp.value = String(session.id);
+    if (titleEl) titleEl.textContent = `Rate Experience with ${partnerName}`;
+    if (subEl) {
+      subEl.textContent = `Session: ${session.subject} (${session.session_code}). Your rating will be delivered directly to ${partnerName} via notifications.`;
+    }
+    if (commentInp) commentInp.value = '';
+    this.setPartnerRatingStar(5);
+
+    if (modal) modal.classList.add('active');
+  },
+
+  setPartnerRatingStar(score) {
+    const val = Math.max(1, Math.min(5, parseInt(score, 10) || 5));
+    const hiddenInp = document.getElementById('buddy-rate-score');
+    if (hiddenInp) hiddenInp.value = String(val);
+
+    document.querySelectorAll('#buddy-rate-stars-row .buddy-star-btn').forEach(btn => {
+      const s = parseInt(btn.dataset.star, 10);
+      btn.style.color = s <= val ? '#F59E0B' : '#D1D5DB';
+    });
+
+    const labels = {
+      1: '1 / 5 Stars — Needs Improvement',
+      2: '2 / 5 Stars — Fair',
+      3: '3 / 5 Stars — Good Partner',
+      4: '4 / 5 Stars — Great Collaboration',
+      5: '5 / 5 Stars — Outstanding Partner'
+    };
+    const labelEl = document.getElementById('buddy-rate-stars-label');
+    if (labelEl) labelEl.textContent = labels[val] || `${val} / 5 Stars`;
+  },
+
+  async submitPartnerRating() {
+    const sessionId = document.getElementById('buddy-rate-session-id')?.value;
+    const rating = parseInt(document.getElementById('buddy-rate-score')?.value || '5', 10);
+    const comment = (document.getElementById('buddy-rate-comment')?.value || '').trim();
+    const submitBtn = document.getElementById('btn-submit-buddy-rating');
+
+    if (!sessionId) return;
+
+    try {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending Rating...';
+      }
+      const res = await API.rateBuddyPartner(sessionId, { rating, comment });
+      showToast(res.message || 'Rating sent to your buddy via notifications!', 'success');
+      this.closeModal('modal-rate-buddy-partner');
+      if (res.session) {
+        this.activeSession = res.session;
+      }
+      await this.loadBuddyHub();
+      await this.selectSession(sessionId);
+      if (typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
+        NotificationsUI.fetchNotifications();
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to submit rating.', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send Rating & Notify Partner →';
+      }
     }
   }
 };

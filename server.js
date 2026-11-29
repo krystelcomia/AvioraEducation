@@ -11495,6 +11495,47 @@ app.get('/api/sessions/:id/transcript', authenticateToken, (req, res) => {
 // AVIORA BUDDY API ROUTES (2-STUDENT CO-LEARNING & BATTLE STUDIO - $6)
 // ==========================================
 
+function enrichBuddySessionsWithRatings(sessions, userId) {
+  if (!Array.isArray(sessions) || sessions.length === 0) return sessions || [];
+  try {
+    const sessionIds = sessions.map(s => Number(s.id)).filter(id => !Number.isNaN(id) && id > 0);
+    if (sessionIds.length === 0) return sessions;
+
+    const placeholders = sessionIds.map(() => '?').join(',');
+    const ratingsRows = db.prepare(`
+      SELECT br.*, u.name as reviewer_name
+      FROM buddy_ratings br
+      LEFT JOIN users u ON br.reviewer_id = u.id
+      WHERE br.session_id IN (${placeholders})
+    `).all(...sessionIds);
+
+    return sessions.map(s => {
+      const sRatings = ratingsRows.filter(r => Number(r.session_id) === Number(s.id));
+      const myRating = sRatings.find(r => Number(r.reviewer_id) === Number(userId)) || null;
+      const partnerRating = sRatings.find(r => Number(r.reviewed_user_id) === Number(userId)) || null;
+      return {
+        ...s,
+        my_rating: myRating ? {
+          id: myRating.id,
+          rating: myRating.rating,
+          comment: myRating.comment || '',
+          created_at: myRating.created_at
+        } : null,
+        partner_rating: partnerRating ? {
+          id: partnerRating.id,
+          rating: partnerRating.rating,
+          comment: partnerRating.comment || '',
+          reviewer_name: partnerRating.reviewer_name || 'Buddy Partner',
+          created_at: partnerRating.created_at
+        } : null,
+        ratings_count: sRatings.length
+      };
+    });
+  } catch (e) {
+    return sessions;
+  }
+}
+
 // Get All Buddy Sessions for Current User & Available Peers (No Tutors Involved)
 app.get('/api/buddy/sessions', authenticateToken, (req, res) => {
   try {
@@ -11513,6 +11554,8 @@ app.get('/api/buddy/sessions', authenticateToken, (req, res) => {
       ORDER BY bs.id DESC
     `).all(userId, userId);
 
+    const enrichedSessions = enrichBuddySessionsWithRatings(sessions, userId);
+
     // List of student peers for buddy matchmaking
     const peers = db.prepare(`
       SELECT u.id, u.name, u.avatar_url, sp.grade_level, sp.target_subjects
@@ -11525,7 +11568,7 @@ app.get('/api/buddy/sessions', authenticateToken, (req, res) => {
 
     res.json({
       success: true,
-      sessions,
+      sessions: enrichedSessions,
       peers,
       buddy_fee_per_student: 6.00
     });
@@ -11686,6 +11729,10 @@ app.post('/api/buddy/join', authenticateToken, (req, res) => {
       return res.status(404).json({ error: `Buddy session code "${code}" not found.` });
     }
 
+    if (session.status === 'cancelled') {
+      return res.status(400).json({ error: 'This Aviora Buddy session has been cancelled.' });
+    }
+
     // Require that the session has been set up and scheduled by the admin
     if (session.status === 'pending' || !session.scheduled_date || session.scheduled_date === 'Pending Admin Scheduling') {
       return res.status(400).json({
@@ -11693,8 +11740,13 @@ app.post('/api/buddy/join', authenticateToken, (req, res) => {
       });
     }
 
+    const isEnrolledParticipant = session.student1_id === userId || session.student2_id === userId || (session.tutor_id && session.tutor_id === userId);
+    if (session.status === 'completed' && !isEnrolledParticipant) {
+      return res.status(400).json({ error: 'This Aviora Buddy session has already concluded.' });
+    }
+
     // Check if user is already one of the 2 enrolled participants
-    if (session.student1_id === userId || session.student2_id === userId || (session.tutor_id && session.tutor_id === userId)) {
+    if (isEnrolledParticipant) {
       if (session.student1_id === userId) {
         db.prepare('UPDATE buddy_sessions SET student1_attended = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(session.id);
       } else if (session.student2_id === userId) {
@@ -11792,10 +11844,11 @@ app.get('/api/buddy/session/:id', authenticateToken, (req, res) => {
     `).all(sessionId);
 
     const isPending = (session.status === 'pending' || !session.scheduled_date || session.scheduled_date === 'Pending Admin Scheduling');
+    const [enrichedSession] = enrichBuddySessionsWithRatings([session], req.user.id);
 
     res.json({
       success: true,
-      session,
+      session: enrichedSession || session,
       is_pending_setup: isPending,
       messages
     });
@@ -12095,6 +12148,201 @@ app.post('/api/buddy/session/:id/cancel', authenticateToken, (req, res) => {
   } catch (error) {
     console.error('Cancel buddy session error:', error);
     res.status(500).json({ error: 'Failed to cancel Aviora Buddy session.' });
+  }
+});
+
+// Mark an Aviora Buddy Session as Completed so Both Participants Can Rate Each Other
+app.post('/api/buddy/session/:id/complete', authenticateToken, (req, res) => {
+  try {
+    const sessionId = req.params.id;
+    const userId = req.user.id;
+
+    const session = db.prepare(`
+      SELECT
+        bs.*,
+        s1.name as student1_name, s1.avatar_url as student1_avatar,
+        s2.name as student2_name, s2.avatar_url as student2_avatar
+      FROM buddy_sessions bs
+      LEFT JOIN users s1 ON bs.student1_id = s1.id
+      LEFT JOIN users s2 ON bs.student2_id = s2.id
+      WHERE bs.id = ?
+    `).get(sessionId);
+
+    if (!session) {
+      return res.status(404).json({ error: 'Aviora Buddy session not found.' });
+    }
+
+    const isParticipant = (session.student1_id === userId || session.student2_id === userId);
+    if (!isParticipant && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Only enrolled Aviora Buddy participants can complete this session.' });
+    }
+
+    if (session.status === 'cancelled') {
+      return res.status(400).json({ error: 'Cancelled sessions cannot be completed.' });
+    }
+    if (session.status === 'pending') {
+      return res.status(400).json({ error: 'Pending sessions must be scheduled by Admin before completion.' });
+    }
+
+    const wasNotCompleted = session.status !== 'completed';
+    if (wasNotCompleted) {
+      db.prepare(`
+        UPDATE buddy_sessions
+        SET status = 'completed',
+            room_status = 'ended',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(sessionId);
+
+      db.prepare(`
+        INSERT INTO buddy_messages (session_id, sender_id, sender_name, sender_role, message)
+        VALUES (?, ?, 'Aviora System', 'system', ?)
+      `).run(
+        sessionId,
+        userId,
+        `${req.user.name} marked the Aviora Buddy session as completed. Both participants can now rate their experience with each other!`
+      );
+
+      if (session.student1_id) {
+        const partnerLabel = session.student2_name || 'your study buddy';
+        sendNotification(
+          session.student1_id,
+          'Aviora Buddy Session Completed — Rate Your Partner',
+          `Your Aviora Buddy session "${session.subject}" (${session.session_code}) has finished! Click to rate your experience with ${partnerLabel}.`,
+          'buddy',
+          `#aviora-buddy?rateSession=${session.id}`
+        );
+      }
+
+      if (session.student2_id && session.student2_id !== session.student1_id) {
+        const partnerLabel = session.student1_name || 'your study buddy';
+        sendNotification(
+          session.student2_id,
+          'Aviora Buddy Session Completed — Rate Your Partner',
+          `Your Aviora Buddy session "${session.subject}" (${session.session_code}) has finished! Click to rate your experience with ${partnerLabel}.`,
+          'buddy',
+          `#aviora-buddy?rateSession=${session.id}`
+        );
+      }
+    }
+
+    const updated = db.prepare(`
+      SELECT
+        bs.*,
+        s1.name as student1_name, s1.avatar_url as student1_avatar,
+        s2.name as student2_name, s2.avatar_url as student2_avatar
+      FROM buddy_sessions bs
+      LEFT JOIN users s1 ON bs.student1_id = s1.id
+      LEFT JOIN users s2 ON bs.student2_id = s2.id
+      WHERE bs.id = ?
+    `).get(sessionId);
+
+    const [enriched] = enrichBuddySessionsWithRatings([updated], userId);
+    res.json({
+      success: true,
+      message: 'Session marked as completed. You can now rate your Aviora Buddy experience!',
+      session: enriched || updated
+    });
+  } catch (error) {
+    console.error('Complete buddy session error:', error);
+    res.status(500).json({ error: 'Failed to complete Aviora Buddy session.' });
+  }
+});
+
+// Post-Session Peer Rating Between Aviora Buddy Participants (Delivered via Notifications)
+app.post('/api/buddy/session/:id/rate', authenticateToken, (req, res) => {
+  try {
+    const sessionId = req.params.id;
+    const reviewerId = req.user.id;
+    const ratingVal = parseInt(req.body?.rating, 10);
+    const cleanComment = req.body?.comment ? String(req.body.comment).trim().slice(0, 1000) : '';
+
+    if (Number.isNaN(ratingVal) || ratingVal < 1 || ratingVal > 5) {
+      return res.status(400).json({ error: 'Please select a star rating between 1 and 5.' });
+    }
+
+    const session = db.prepare(`
+      SELECT
+        bs.*,
+        s1.name as student1_name,
+        s2.name as student2_name
+      FROM buddy_sessions bs
+      LEFT JOIN users s1 ON bs.student1_id = s1.id
+      LEFT JOIN users s2 ON bs.student2_id = s2.id
+      WHERE bs.id = ?
+    `).get(sessionId);
+
+    if (!session) {
+      return res.status(404).json({ error: 'Aviora Buddy session not found.' });
+    }
+
+    const isStudent1 = session.student1_id === reviewerId;
+    const isStudent2 = session.student2_id === reviewerId;
+    if (!isStudent1 && !isStudent2) {
+      return res.status(403).json({ error: 'Only participants enrolled in this Aviora Buddy session can rate each other.' });
+    }
+
+    const reviewedUserId = isStudent1 ? session.student2_id : session.student1_id;
+    if (!reviewedUserId) {
+      return res.status(400).json({ error: 'This Aviora Buddy session does not have a paired second participant to rate yet.' });
+    }
+
+    if (session.status === 'cancelled') {
+      return res.status(400).json({ error: 'Cancelled sessions cannot be rated.' });
+    }
+    if (session.status === 'pending') {
+      return res.status(400).json({ error: 'Pending sessions must take place before participants can rate each other.' });
+    }
+    if (session.status !== 'completed' && session.room_status !== 'ended') {
+      return res.status(400).json({ error: 'Please complete or end the session before rating your buddy.' });
+    }
+
+    const existing = db.prepare('SELECT id FROM buddy_ratings WHERE session_id = ? AND reviewer_id = ?').get(sessionId, reviewerId);
+    if (existing) {
+      return res.status(400).json({ error: 'You have already submitted a rating for your buddy in this session.' });
+    }
+
+    const result = db.prepare(`
+      INSERT INTO buddy_ratings (session_id, reviewer_id, reviewed_user_id, rating, comment)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(sessionId, reviewerId, reviewedUserId, ratingVal, cleanComment || null);
+
+    const reviewerUser = db.prepare('SELECT name FROM users WHERE id = ?').get(reviewerId);
+    const reviewerName = reviewerUser?.name || req.user.name || 'Your Aviora Buddy';
+    const stars = '★'.repeat(ratingVal) + '☆'.repeat(5 - ratingVal);
+    const commentSuffix = cleanComment ? ` Feedback: "${cleanComment}"` : '';
+
+    // Deliver rating directly to the rated participant via Notifications (in-app & Gmail email pipeline)
+    sendNotification(
+      reviewedUserId,
+      `Aviora Buddy Rating Received (${ratingVal}/5 ★)`,
+      `${reviewerName} rated their Aviora Buddy experience with you for "${session.subject}" (${session.session_code}): ${ratingVal}/5 (${stars}).${commentSuffix}`,
+      'buddy',
+      `#aviora-buddy?session=${session.id}`
+    );
+
+    const createdRating = db.prepare('SELECT * FROM buddy_ratings WHERE id = ?').get(result.lastInsertRowid);
+    const updated = db.prepare(`
+      SELECT
+        bs.*,
+        s1.name as student1_name, s1.avatar_url as student1_avatar,
+        s2.name as student2_name, s2.avatar_url as student2_avatar
+      FROM buddy_sessions bs
+      LEFT JOIN users s1 ON bs.student1_id = s1.id
+      LEFT JOIN users s2 ON bs.student2_id = s2.id
+      WHERE bs.id = ?
+    `).get(sessionId);
+    const [enriched] = enrichBuddySessionsWithRatings([updated], reviewerId);
+
+    res.status(201).json({
+      success: true,
+      message: 'Your rating has been submitted and delivered to your buddy via notifications!',
+      rating: createdRating,
+      session: enriched || updated
+    });
+  } catch (error) {
+    console.error('Rate buddy partner error:', error);
+    res.status(500).json({ error: 'Failed to submit Aviora Buddy partner rating.' });
   }
 });
 

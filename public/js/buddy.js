@@ -830,6 +830,7 @@ const AvioraBuddy = {
 
   renderGuestHub() {
     this.closeModal('modal-join-buddy-code');
+    this.closeModal('modal-create-buddy-peer');
     const joinInp = document.getElementById('input-buddy-join-code');
     if (joinInp) {
       joinInp.value = '';
@@ -2165,6 +2166,15 @@ const AvioraBuddy = {
   // MODAL CREATION WORKFLOWS ($6)
   // ==========================================
   openPeerModal() {
+    if (!this.isAuthenticatedUser()) {
+      this.closeModal('modal-create-buddy-peer');
+      if (typeof showToast === 'function') {
+        showToast('Please log in to your account to book Aviora Buddy and proceed with transactions.', 'info');
+      }
+      window.location.hash = '#login';
+      return;
+    }
+
     const modal = document.getElementById('modal-create-buddy-peer');
     if (!modal) return;
 

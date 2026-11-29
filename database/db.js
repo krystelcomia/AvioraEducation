@@ -595,6 +595,35 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_password_reset_email ON password_reset_codes(email);
+
+    CREATE TABLE IF NOT EXISTS student_achievements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tutor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      student_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL CHECK(category IN ('drawing', 'craft')),
+      category_label TEXT NOT NULL,
+      award TEXT NOT NULL DEFAULT 'Aviora Student Showcase',
+      student_name TEXT NOT NULL,
+      student_grade TEXT NOT NULL,
+      student_avatar TEXT NOT NULL,
+      mentor_name TEXT NOT NULL,
+      mentor_specialty TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      reflection TEXT NOT NULL,
+      materials TEXT NOT NULL,
+      image_data TEXT NOT NULL,
+      image_mime TEXT DEFAULT 'image/png',
+      image_filename TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+      admin_notes TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_student_achievements_status ON student_achievements(status);
+    CREATE INDEX IF NOT EXISTS idx_student_achievements_tutor ON student_achievements(tutor_id);
   `);
 
   // Ensure existing payment_settings tables have PayPal email & GCash columns

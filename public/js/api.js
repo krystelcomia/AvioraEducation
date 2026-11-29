@@ -264,5 +264,12 @@ const API = {
   rejectAdminPayment: (paymentId, body = {}) => apiRequest(`/admin/payments/${paymentId}/reject`, { method: 'POST', body }),
   requestAdminPaymentVerification: (paymentId, body = {}) => apiRequest(`/admin/payments/${paymentId}/request-verification`, { method: 'POST', body }),
   updateAdminPaymentSettings: (body) => apiRequest('/admin/payment-settings', { method: 'PUT', body }),
-  uploadAdminPayPalQR: (formData) => apiRequest('/admin/payment-settings/qr', { method: 'POST', body: formData })
+  uploadAdminPayPalQR: (formData) => apiRequest('/admin/payment-settings/qr', { method: 'POST', body: formData }),
+
+  // Student's Achievement Showcase (Tutor Requests & Admin Approvals)
+  getTeacherAchievements: () => apiRequest('/teacher/achievements'),
+  submitTeacherAchievement: (formData) => apiRequest('/teacher/achievements', { method: 'POST', body: formData }),
+  getAdminAchievements: (status = 'all') => apiRequest(`/admin/achievements?status=${encodeURIComponent(status)}`),
+  reviewAdminAchievement: (id, body) => apiRequest(`/admin/achievements/${id}/review`, { method: 'POST', body }),
+  deleteAdminAchievement: (id) => apiRequest(`/admin/achievements/${id}`, { method: 'DELETE' })
 };

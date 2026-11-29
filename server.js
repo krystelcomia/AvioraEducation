@@ -6353,7 +6353,37 @@ app.get('/api/public/student-work', (req, res) => {
       }
     ];
 
-    res.json(works);
+    let approvedSubmissions = [];
+    try {
+      const rows = db.prepare(`
+        SELECT *
+        FROM student_achievements
+        WHERE status = 'approved'
+        ORDER BY COALESCE(reviewed_at, updated_at, created_at) DESC, id DESC
+      `).all();
+      approvedSubmissions = rows.map(r => ({
+        id: `sw-db-${r.id}`,
+        dbId: r.id,
+        title: r.title,
+        category: r.category,
+        categoryLabel: r.category_label,
+        studentName: r.student_name,
+        studentGrade: r.student_grade,
+        studentAvatar: r.student_avatar,
+        mentorName: r.mentor_name,
+        mentorSpecialty: r.mentor_specialty,
+        image: r.image_data,
+        summary: r.summary,
+        reflection: r.reflection,
+        materials: r.materials,
+        award: r.award || 'Aviora Student Showcase',
+        isSubmitted: true
+      }));
+    } catch (dbErr) {
+      console.warn('Could not load approved student achievements:', dbErr.message);
+    }
+
+    res.json([...approvedSubmissions, ...works]);
   } catch (error) {
     console.error('Student work error:', error);
     res.status(500).json({ error: 'Failed to fetch student showcase' });
@@ -9977,6 +10007,177 @@ app.get('/api/teacher/students', authenticateToken, requireRole('teacher'), (req
   }
 });
 
+function computeStudentAvatarInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'AS';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+// Teacher: Get Student's Achievement Feature Requests & Defaults
+app.get('/api/teacher/achievements', authenticateToken, requireRole('teacher'), (req, res) => {
+  try {
+    const teacherId = req.user.id;
+    const appRecord = db.prepare('SELECT status, headline, subjects FROM teacher_applications WHERE user_id = ?').get(teacherId);
+    const profileRecord = db.prepare('SELECT headline, subjects FROM tutor_profiles WHERE user_id = ?').get(teacherId);
+    const userRecord = db.prepare('SELECT name FROM users WHERE id = ?').get(teacherId);
+
+    const parsedSubjects = safeParseArray(profileRecord?.subjects || appRecord?.subjects);
+    const defaultSpecialty = profileRecord?.headline || appRecord?.headline || parsedSubjects.slice(0, 2).join(' & ') || 'Academic Mentorship';
+
+    const students = db.prepare(`
+      SELECT DISTINCT
+        u.id as student_id,
+        u.name as student_name,
+        sp.grade_level as student_grade
+      FROM users u
+      LEFT JOIN tutoring_requests tr ON tr.student_id = u.id AND tr.tutor_id = ?
+      LEFT JOIN student_profiles sp ON sp.user_id = u.id
+      WHERE u.role = 'student'
+        AND (
+          tr.tutor_id = ?
+          OR u.id IN (SELECT sender_id FROM messages WHERE receiver_id = ?)
+          OR u.id IN (SELECT receiver_id FROM messages WHERE sender_id = ?)
+        )
+      ORDER BY u.name ASC
+    `).all(teacherId, teacherId, teacherId, teacherId);
+
+    const achievements = db.prepare(`
+      SELECT sa.*, ru.name as reviewer_name
+      FROM student_achievements sa
+      LEFT JOIN users ru ON sa.reviewed_by = ru.id
+      WHERE sa.tutor_id = ?
+      ORDER BY sa.created_at DESC, sa.id DESC
+    `).all(teacherId);
+
+    res.json({
+      isApproved: Boolean(appRecord && appRecord.status === 'approved'),
+      applicationStatus: appRecord ? appRecord.status : 'not_submitted',
+      tutorDefaults: {
+        mentor_name: userRecord?.name || req.user.name || '',
+        mentor_specialty: defaultSpecialty
+      },
+      students,
+      achievements
+    });
+  } catch (error) {
+    console.error('Get teacher achievements error:', error);
+    res.status(500).json({ error: "Failed to load Student's Achievement requests." });
+  }
+});
+
+// Teacher: Request Featuring a Student's Work on Homepage "Student's Achievement"
+app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'), (req, res) => {
+  paypalImageUpload.single('image')(req, res, (uploadErr) => {
+    if (uploadErr) {
+      return res.status(400).json({ error: uploadErr.message || 'Invalid image upload.' });
+    }
+    try {
+      const teacherId = req.user.id;
+      const appRecord = db.prepare('SELECT status, headline FROM teacher_applications WHERE user_id = ?').get(teacherId);
+      if (!appRecord || appRecord.status !== 'approved') {
+        return res.status(403).json({
+          error: "Your account is currently under review. Submitting Student's Achievement requests will unlock once approved by the administrator."
+        });
+      }
+
+      const imgCheck = validateUploadedImageBuffer(req.file);
+      if (!imgCheck.valid) {
+        return res.status(400).json({ error: 'Please upload a valid JPG, JPEG, or PNG photo of the student achievement piece.' });
+      }
+
+      const rawBody = req.body || {};
+      const category = String(rawBody.category || '').trim().toLowerCase();
+      if (!['drawing', 'craft'].includes(category)) {
+        return res.status(400).json({ error: 'Please select a valid category (Drawing or Handmade Craft).' });
+      }
+
+      const title = String(rawBody.title || '').trim();
+      const categoryLabel = String(rawBody.category_label || '').trim()
+        || (category === 'drawing' ? 'Fine Art & Drawing' : 'Handmade Craft & Model');
+      const award = String(rawBody.award || '').trim() || 'Aviora Student Showcase';
+      const studentName = String(rawBody.student_name || '').trim();
+      const studentGrade = String(rawBody.student_grade || '').trim();
+      const summary = String(rawBody.summary || '').trim();
+      const reflection = String(rawBody.reflection || '').trim();
+      const materials = String(rawBody.materials || '').trim();
+      const tutorUser = db.prepare('SELECT name FROM users WHERE id = ?').get(teacherId);
+      const profileRecord = db.prepare('SELECT headline FROM tutor_profiles WHERE user_id = ?').get(teacherId);
+      const mentorName = String(rawBody.mentor_name || '').trim() || tutorUser?.name || req.user.name;
+      const mentorSpecialty = String(rawBody.mentor_specialty || '').trim() || profileRecord?.headline || appRecord.headline || 'Academic Mentorship';
+
+      if (!title || !studentName || !studentGrade || !summary || !reflection || !materials || !mentorName || !mentorSpecialty) {
+        return res.status(400).json({ error: 'Please fill in all required Student Achievement details before submitting.' });
+      }
+
+      let studentId = null;
+      if (rawBody.student_id && String(rawBody.student_id).trim()) {
+        const parsedStudentId = parseInt(rawBody.student_id, 10);
+        if (!Number.isNaN(parsedStudentId) && parsedStudentId > 0) {
+          const foundStudent = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'student'").get(parsedStudentId);
+          if (foundStudent) {
+            studentId = foundStudent.id;
+          }
+        }
+      }
+
+      const avatarRaw = String(rawBody.student_avatar || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const studentAvatar = avatarRaw.length >= 1 ? avatarRaw.slice(0, 3) : computeStudentAvatarInitials(studentName);
+
+      const imageDataUrl = `data:${imgCheck.mimeType};base64,${req.file.buffer.toString('base64')}`;
+      const imageFilename = String(req.file.originalname || 'student-achievement.png').slice(0, 180);
+
+      const result = db.prepare(`
+        INSERT INTO student_achievements (
+          tutor_id, student_id, title, category, category_label, award,
+          student_name, student_grade, student_avatar, mentor_name, mentor_specialty,
+          summary, reflection, materials, image_data, image_mime, image_filename, status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+      `).run(
+        teacherId,
+        studentId,
+        title.slice(0, 180),
+        category,
+        categoryLabel.slice(0, 120),
+        award.slice(0, 160),
+        studentName.slice(0, 120),
+        studentGrade.slice(0, 80),
+        studentAvatar,
+        mentorName.slice(0, 120),
+        mentorSpecialty.slice(0, 160),
+        summary.slice(0, 1200),
+        reflection.slice(0, 1000),
+        materials.slice(0, 400),
+        imageDataUrl,
+        imgCheck.mimeType,
+        imageFilename
+      );
+
+      const created = db.prepare('SELECT * FROM student_achievements WHERE id = ?').get(result.lastInsertRowid);
+
+      const admins = db.prepare("SELECT id FROM users WHERE role = 'admin'").all();
+      admins.forEach(a => {
+        sendNotification(
+          a.id,
+          "New Student's Achievement Request",
+          `${mentorName} requested to upload "${title}" by ${studentName} (${studentGrade}) to the Homepage.`,
+          'info',
+          '#admin-portal?section=achievements'
+        );
+      });
+
+      res.status(201).json({
+        message: "Student's Achievement request submitted to the Administrator for homepage approval!",
+        achievement: created
+      });
+    } catch (error) {
+      console.error('Submit teacher achievement error:', error);
+      res.status(500).json({ error: "Failed to submit Student's Achievement request." });
+    }
+  });
+});
+
 // Teacher Tasks List
 app.get('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, res) => {
   try {
@@ -11970,6 +12171,10 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
     const pendingInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries WHERE status = 'pending'").get().count;
     const respondedInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries WHERE status = 'responded'").get().count;
     const unreadWalletChats = db.prepare("SELECT COUNT(*) as count FROM wallet_support_messages WHERE sender_role = 'student' AND is_read = 0").get().count;
+    let pendingAchievements = 0;
+    try {
+      pendingAchievements = db.prepare("SELECT COUNT(*) as count FROM student_achievements WHERE status = 'pending'").get().count;
+    } catch (e) {}
 
     // Recent platform activity (Accounts, Applications, Requests, Inquiries)
     const recentActivity = db.prepare(`
@@ -12004,7 +12209,8 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
         totalInquiries,
         pendingInquiries,
         respondedInquiries,
-        unreadWalletChats
+        unreadWalletChats,
+        pendingAchievements
       },
       charts: {
         analytics: analyticsTimeSeries,
@@ -14916,6 +15122,159 @@ app.post('/api/admin/payment-settings/qr', authenticateToken, requireRole('admin
       return res.status(500).json({ error: 'Failed to save PayPal QR code.' });
     }
   });
+});
+
+// Admin: Get Tutor Requests for Homepage "Student's Achievement"
+app.get('/api/admin/achievements', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const status = String(req.query.status || 'all').trim().toLowerCase();
+    let query = `
+      SELECT
+        sa.*,
+        tu.name as tutor_account_name,
+        tu.email as tutor_email,
+        su.email as student_email,
+        ru.name as reviewer_name
+      FROM student_achievements sa
+      JOIN users tu ON sa.tutor_id = tu.id
+      LEFT JOIN users su ON sa.student_id = su.id
+      LEFT JOIN users ru ON sa.reviewed_by = ru.id
+    `;
+    const params = [];
+    if (['pending', 'approved', 'rejected'].includes(status)) {
+      query += ` WHERE sa.status = ?`;
+      params.push(status);
+    }
+    query += `
+      ORDER BY
+        CASE
+          WHEN sa.status = 'pending' THEN 0
+          WHEN sa.status = 'approved' THEN 1
+          ELSE 2
+        END,
+        sa.created_at DESC,
+        sa.id DESC
+    `;
+
+    const achievements = db.prepare(query).all(...params);
+    const countsRow = db.prepare(`
+      SELECT
+        COUNT(*) as all_count,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_count,
+        SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved_count,
+        SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected_count
+      FROM student_achievements
+    `).get() || {};
+
+    res.json({
+      achievements,
+      counts: {
+        all: Number(countsRow.all_count || 0),
+        pending: Number(countsRow.pending_count || 0),
+        approved: Number(countsRow.approved_count || 0),
+        rejected: Number(countsRow.rejected_count || 0)
+      }
+    });
+  } catch (error) {
+    console.error('Admin get achievements error:', error);
+    res.status(500).json({ error: "Failed to load Student's Achievement requests." });
+  }
+});
+
+// Admin: Approve or Decline a Tutor's Student's Achievement Showcase Request
+app.post('/api/admin/achievements/:id/review', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const achievementId = req.params.id;
+    const rawAction = String(req.body?.action || req.body?.status || '').trim().toLowerCase();
+    const adminNotes = req.body?.admin_notes ? String(req.body.admin_notes).trim() : null;
+
+    let newStatus = null;
+    if (rawAction === 'approve' || rawAction === 'approved') newStatus = 'approved';
+    if (rawAction === 'reject' || rawAction === 'rejected' || rawAction === 'decline') newStatus = 'rejected';
+
+    if (!newStatus) {
+      return res.status(400).json({ error: "Please specify a valid review decision ('approved' or 'rejected')." });
+    }
+
+    const existing = db.prepare('SELECT * FROM student_achievements WHERE id = ?').get(achievementId);
+    if (!existing) {
+      return res.status(404).json({ error: "Student's Achievement request not found." });
+    }
+
+    db.prepare(`
+      UPDATE student_achievements
+      SET status = ?,
+          admin_notes = ?,
+          reviewed_by = ?,
+          reviewed_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(newStatus, adminNotes, req.user.id, achievementId);
+
+    const updated = db.prepare(`
+      SELECT
+        sa.*,
+        tu.name as tutor_account_name,
+        tu.email as tutor_email,
+        ru.name as reviewer_name
+      FROM student_achievements sa
+      JOIN users tu ON sa.tutor_id = tu.id
+      LEFT JOIN users ru ON sa.reviewed_by = ru.id
+      WHERE sa.id = ?
+    `).get(achievementId);
+
+    if (newStatus === 'approved') {
+      sendNotification(
+        existing.tutor_id,
+        "Student's Achievement Approved!",
+        `Your homepage showcase request "${existing.title}" (${existing.student_name}) has been approved and is now live under Student's Achievement.${adminNotes ? ' Admin Note: ' + adminNotes : ''}`,
+        'success',
+        '#teacher-achievements'
+      );
+      if (existing.student_id) {
+        sendNotification(
+          existing.student_id,
+          "Your Work Is Featured on Aviora!",
+          `Congratulations ${existing.student_name}! Your piece "${existing.title}" mentored by ${existing.mentor_name} is now showcased on the Aviora Homepage.`,
+          'success',
+          '#home'
+        );
+      }
+    } else {
+      sendNotification(
+        existing.tutor_id,
+        "Student's Achievement Request Declined",
+        `Your homepage showcase request "${existing.title}" (${existing.student_name}) was not approved.${adminNotes ? ' Admin Feedback: ' + adminNotes : ''}`,
+        'warning',
+        '#teacher-achievements'
+      );
+    }
+
+    res.json({
+      message: newStatus === 'approved'
+        ? "Approved! This student's work is now published on the Homepage under Student's Achievement."
+        : "Request declined and feedback sent to the tutor.",
+      achievement: updated
+    });
+  } catch (error) {
+    console.error('Admin review achievement error:', error);
+    res.status(500).json({ error: "Failed to review Student's Achievement request." });
+  }
+});
+
+// Admin: Delete a Student's Achievement Showcase Entry
+app.delete('/api/admin/achievements/:id', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const existing = db.prepare('SELECT id, title FROM student_achievements WHERE id = ?').get(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: "Student's Achievement entry not found." });
+    }
+    db.prepare('DELETE FROM student_achievements WHERE id = ?').run(req.params.id);
+    res.json({ message: `Removed "${existing.title}" from Student's Achievement requests.` });
+  } catch (error) {
+    console.error('Admin delete achievement error:', error);
+    res.status(500).json({ error: "Failed to remove Student's Achievement entry." });
+  }
 });
 
 // Catch-all for SPA client routing (Express 5 compatible)

@@ -3455,6 +3455,7 @@ const Auth = {
             <li><a href="#teacher-students" class="nav-link" id="nav-link-teacher-students">Students</a></li>
             <li><a href="#teacher-schedule" class="nav-link" id="nav-link-teacher-schedule">Schedule</a></li>
             <li><a href="#teacher-ratings" class="nav-link" id="nav-link-teacher-ratings">Ratings</a></li>
+            <li><a href="#teacher-achievements" class="nav-link" id="nav-link-teacher-achievements">Student's Achievement</a></li>
             <li><a href="#teacher-dashboard" class="nav-link" id="nav-link-teacher-dashboard">Dashboard</a></li>
           `;
         } else if (user.role === 'admin') {
@@ -3494,6 +3495,12 @@ const Auth = {
 
     if (typeof AvioraCurrency !== 'undefined' && typeof AvioraCurrency.updateDOM === 'function') {
       AvioraCurrency.updateDOM();
+    }
+
+    const tutorHomeAchieveCta = document.getElementById('tutor-homepage-achievement-cta');
+    if (tutorHomeAchieveCta) {
+      const isTutorUser = Boolean(user && (user.role === 'teacher' || user.role === 'tutor'));
+      tutorHomeAchieveCta.style.display = isTutorUser ? 'inline-flex' : 'none';
     }
 
     if (user && user.id && typeof I18n !== 'undefined' && typeof I18n.applyLanguage === 'function') {

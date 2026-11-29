@@ -26,6 +26,9 @@ const Teacher = {
   calListenersAttached: false,
   buddySessions: [],
   dashboardData: null,
+  achievements: [],
+  achievementStudents: [],
+  _taAvatarManual: false,
   currentTab: 'dashboard',
   viewingDashboard: false,
   classFilter: 'all',
@@ -65,6 +68,7 @@ const Teacher = {
     }
 
     this.initBackupPreviewModal();
+    this.bindAchievementListeners();
 
     // Close modals on overlay click or Escape key
     ['modal-teacher-assign-task', 'modal-teacher-grade-task', 'modal-teacher-instant-class', 'modal-teacher-class-record'].forEach(id => {
@@ -1104,6 +1108,8 @@ const Teacher = {
       await this.loadSchedulePage();
     } else if (currentHash === '#teacher-ratings' || currentHash === '#teacher-reviews') {
       await this.loadRatingsPage();
+    } else if (currentHash === '#teacher-achievements') {
+      await this.loadAchievementsPage();
     } else if (currentHash === '#teacher-messages') {
       window.location.hash = '#teacher-students';
       return;
@@ -1124,6 +1130,7 @@ const Teacher = {
     else if (tabId === 'students') window.location.hash = '#teacher-students';
     else if (tabId === 'schedule') window.location.hash = '#teacher-schedule';
     else if (tabId === 'ratings' || tabId === 'reviews') window.location.hash = '#teacher-ratings';
+    else if (tabId === 'achievements') window.location.hash = '#teacher-achievements';
     else if (tabId === 'messages') window.location.hash = '#teacher-students';
     else if (tabId === 'profile') window.location.hash = '#teacher-profile';
     else {
@@ -7519,6 +7526,302 @@ const Teacher = {
         setTimeout(() => banner.classList.remove('highlight-pulse'), 3000);
       }
     }, 250);
+  },
+
+  // ==============================================================
+  // STUDENT'S ACHIEVEMENT SHOWCASE REQUESTS (TUTOR WORKFLOW)
+  // ==============================================================
+  computeAchievementInitials(name) {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'AS';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  },
+
+  bindAchievementListeners() {
+    const form = document.getElementById('teacher-achievement-form');
+    if (form && !form.dataset.bound) {
+      form.dataset.bound = 'true';
+      form.addEventListener('submit', (e) => this.handleAchievementSubmit(e));
+    }
+
+    const studentSelect = document.getElementById('ta-student-select');
+    if (studentSelect && !studentSelect.dataset.bound) {
+      studentSelect.dataset.bound = 'true';
+      studentSelect.addEventListener('change', (e) => this.onAchievementStudentSelect(e.target.value));
+    }
+
+    const nameInput = document.getElementById('ta-student-name');
+    const avatarInput = document.getElementById('ta-student-avatar');
+    if (avatarInput && !avatarInput.dataset.bound) {
+      avatarInput.dataset.bound = 'true';
+      avatarInput.addEventListener('input', () => {
+        this._taAvatarManual = Boolean(avatarInput.value.trim());
+      });
+    }
+    if (nameInput && !nameInput.dataset.bound) {
+      nameInput.dataset.bound = 'true';
+      nameInput.addEventListener('input', () => {
+        if (!this._taAvatarManual && avatarInput) {
+          avatarInput.value = nameInput.value.trim() ? this.computeAchievementInitials(nameInput.value) : '';
+        }
+      });
+    }
+
+    const imgInput = document.getElementById('ta-image-input');
+    if (imgInput && !imgInput.dataset.bound) {
+      imgInput.dataset.bound = 'true';
+      imgInput.addEventListener('change', () => this.previewAchievementImage(imgInput));
+    }
+  },
+
+  async loadAchievementsPage() {
+    this.currentTab = 'achievements';
+    this.bindAchievementListeners();
+    await this.ensureTeacherStatus();
+    this.renderStatusBanner('teacher-banner-achievements');
+
+    const listEl = document.getElementById('teacher-achievements-list');
+    if (listEl) {
+      listEl.innerHTML = `<p style="color: var(--text-secondary); font-size: 0.88rem; text-align: center; padding: 1.5rem 0;">Loading Student's Achievement requests...</p>`;
+    }
+
+    try {
+      const res = await API.getTeacherAchievements();
+      this.achievements = Array.isArray(res.achievements) ? res.achievements : [];
+      this.achievementStudents = Array.isArray(res.students) ? res.students : [];
+      const defaults = res.tutorDefaults || {};
+
+      const selectEl = document.getElementById('ta-student-select');
+      if (selectEl) {
+        const previousVal = selectEl.value;
+        const studentOpts = this.achievementStudents.map(s =>
+          `<option value="${s.student_id}">${this.escapeHtml(s.student_name)}${s.student_grade ? ` (${this.escapeHtml(s.student_grade)})` : ''}</option>`
+        ).join('');
+        selectEl.innerHTML = `${studentOpts}<option value="__custom__">Manual Entry / Custom Student Attribution</option>`;
+        if (previousVal && Array.from(selectEl.options).some(o => o.value === previousVal)) {
+          selectEl.value = previousVal;
+        } else if (this.achievementStudents.length > 0 && !(document.getElementById('ta-student-name')?.value || '').trim()) {
+          selectEl.value = String(this.achievementStudents[0].student_id);
+          this.onAchievementStudentSelect(selectEl.value);
+        }
+      }
+
+      const mentorNameInput = document.getElementById('ta-mentor-name');
+      const mentorSpecInput = document.getElementById('ta-mentor-specialty');
+      if (mentorNameInput && !mentorNameInput.value.trim()) {
+        mentorNameInput.value = defaults.mentor_name || Auth.currentUser?.name || '';
+      }
+      if (mentorSpecInput && !mentorSpecInput.value.trim()) {
+        mentorSpecInput.value = defaults.mentor_specialty || '';
+      }
+
+      // Enforce Tutor operational lock until credential approval
+      const isApprovedTutor = Boolean(res.isApproved && this.isApproved());
+      const lockNotice = document.getElementById('ta-lock-notice');
+      const form = document.getElementById('teacher-achievement-form');
+      if (lockNotice) {
+        lockNotice.style.display = isApprovedTutor ? 'none' : 'block';
+      }
+      if (form) {
+        form.querySelectorAll('input, select, textarea, button[type="submit"]').forEach(el => {
+          el.disabled = !isApprovedTutor;
+        });
+      }
+
+      this.renderAchievementSubmissions();
+    } catch (err) {
+      if (listEl) {
+        listEl.innerHTML = `<div style="padding: 1rem; border-radius: 10px; background: rgba(239,68,68,0.08); color: #DC2626; font-size: 0.86rem;">Failed to load requests: ${this.escapeHtml(err.message || 'Unknown error')}</div>`;
+      }
+    }
+  },
+
+  onAchievementStudentSelect(val) {
+    const nameInput = document.getElementById('ta-student-name');
+    const gradeInput = document.getElementById('ta-student-grade');
+    const avatarInput = document.getElementById('ta-student-avatar');
+
+    if (!val || val === '__custom__') {
+      this._taAvatarManual = false;
+      return;
+    }
+
+    const match = this.achievementStudents.find(s => String(s.student_id) === String(val));
+    if (match) {
+      if (nameInput) nameInput.value = match.student_name || '';
+      if (gradeInput && match.student_grade) gradeInput.value = match.student_grade;
+      if (avatarInput) {
+        avatarInput.value = this.computeAchievementInitials(match.student_name);
+        this._taAvatarManual = false;
+      }
+    }
+  },
+
+  previewAchievementImage(input) {
+    const wrap = document.getElementById('ta-image-preview-wrap');
+    const imgEl = document.getElementById('ta-image-preview');
+    const metaEl = document.getElementById('ta-image-meta');
+    const file = input && input.files ? input.files[0] : null;
+
+    if (!file) {
+      if (wrap) wrap.style.display = 'none';
+      if (imgEl) imgEl.src = '';
+      return;
+    }
+
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowed.includes(file.type) && !/\.(jpe?g|png)$/i.test(file.name)) {
+      showToast('Only JPG, JPEG, and PNG images are allowed.', 'error');
+      input.value = '';
+      if (wrap) wrap.style.display = 'none';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Artwork image size must not exceed 5MB.', 'error');
+      input.value = '';
+      if (wrap) wrap.style.display = 'none';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (imgEl) imgEl.src = ev.target.result;
+      if (metaEl) metaEl.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      if (wrap) wrap.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  },
+
+  async handleAchievementSubmit(e) {
+    e.preventDefault();
+    if (!this.isApproved()) {
+      showToast("Submitting Student's Achievement requests unlocks once your tutor account is approved by the administrator.", 'warning');
+      return;
+    }
+
+    const submitBtn = document.getElementById('ta-submit-btn');
+    const selectEl = document.getElementById('ta-student-select');
+    const studentName = (document.getElementById('ta-student-name')?.value || '').trim();
+    const studentGrade = (document.getElementById('ta-student-grade')?.value || '').trim();
+    const studentAvatar = (document.getElementById('ta-student-avatar')?.value || '').trim();
+    const category = (document.getElementById('ta-category')?.value || '').trim();
+    const categoryLabel = (document.getElementById('ta-category-label')?.value || '').trim();
+    const award = (document.getElementById('ta-award')?.value || '').trim();
+    const title = (document.getElementById('ta-title')?.value || '').trim();
+    const summary = (document.getElementById('ta-summary')?.value || '').trim();
+    const reflection = (document.getElementById('ta-reflection')?.value || '').trim();
+    const materials = (document.getElementById('ta-materials')?.value || '').trim();
+    const mentorName = (document.getElementById('ta-mentor-name')?.value || '').trim();
+    const mentorSpecialty = (document.getElementById('ta-mentor-specialty')?.value || '').trim();
+    const fileInput = document.getElementById('ta-image-input');
+    const imageFile = fileInput && fileInput.files ? fileInput.files[0] : null;
+
+    if (!studentName || !studentGrade || !category || !categoryLabel || !award || !title || !summary || !reflection || !materials || !mentorName || !mentorSpecialty) {
+      showToast("Please complete all Student's Achievement details before submitting.", 'warning');
+      return;
+    }
+    if (!imageFile) {
+      showToast('Please upload a JPG, JPEG, or PNG photo of the student work.', 'warning');
+      return;
+    }
+
+    const formData = new FormData();
+    if (selectEl && selectEl.value && selectEl.value !== '__custom__') {
+      formData.append('student_id', selectEl.value);
+    }
+    formData.append('student_name', studentName);
+    formData.append('student_grade', studentGrade);
+    if (studentAvatar) formData.append('student_avatar', studentAvatar);
+    formData.append('category', category);
+    formData.append('category_label', categoryLabel);
+    formData.append('award', award);
+    formData.append('title', title);
+    formData.append('summary', summary);
+    formData.append('reflection', reflection);
+    formData.append('materials', materials);
+    formData.append('mentor_name', mentorName);
+    formData.append('mentor_specialty', mentorSpecialty);
+    formData.append('image', imageFile);
+
+    try {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting to Admin...';
+      }
+      const res = await API.submitTeacherAchievement(formData);
+      showToast(res.message || "Student's Achievement request sent to Admin!", 'success');
+
+      // Reset work-specific inputs while keeping mentor attribution ready
+      ['ta-title', 'ta-summary', 'ta-reflection', 'ta-materials', 'ta-category-label'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      if (fileInput) fileInput.value = '';
+      const wrap = document.getElementById('ta-image-preview-wrap');
+      if (wrap) wrap.style.display = 'none';
+      this._taAvatarManual = false;
+
+      await this.loadAchievementsPage();
+    } catch (err) {
+      showToast(err.message || "Failed to submit Student's Achievement request.", 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = !this.isApproved();
+        submitBtn.textContent = 'Submit Request to Admin →';
+      }
+    }
+  },
+
+  renderAchievementSubmissions() {
+    const listEl = document.getElementById('teacher-achievements-list');
+    if (!listEl) return;
+
+    if (!this.achievements || this.achievements.length === 0) {
+      listEl.innerHTML = `
+        <div style="text-align: center; padding: 2rem 1rem; border: 1.5px dashed var(--border-color); border-radius: 12px; color: var(--text-secondary); font-size: 0.88rem;">
+          You have not submitted any Student's Achievement requests yet.<br />
+          Use the form on the left to nominate an exemplary student project for Homepage showcase review.
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = this.achievements.map(item => {
+      const statusMap = {
+        approved: { label: '✓ Approved & Live on Homepage', bg: 'rgba(16, 185, 129, 0.14)', color: '#059669', border: 'rgba(16, 185, 129, 0.35)' },
+        rejected: { label: '✕ Declined by Admin', bg: 'rgba(239, 68, 68, 0.12)', color: '#DC2626', border: 'rgba(239, 68, 68, 0.3)' },
+        pending: { label: '⏳ Pending Admin Review', bg: 'rgba(245, 158, 11, 0.14)', color: '#B45309', border: 'rgba(245, 158, 11, 0.35)' }
+      };
+      const st = statusMap[item.status] || statusMap.pending;
+      const catBadge = item.category === 'craft' ? 'HANDMADE CRAFT' : 'DRAWING';
+      const dateStr = item.created_at ? new Date(item.created_at + (String(item.created_at).includes('Z') ? '' : 'Z')).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+      return `
+        <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem; background: rgba(198, 138, 40, 0.03); display: flex; flex-direction: column; gap: 0.7rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <span style="font-size: 0.72rem; font-weight: 800; padding: 0.22rem 0.6rem; border-radius: 999px; background: ${st.bg}; color: ${st.color}; border: 1px solid ${st.border};">${st.label}</span>
+            <span style="font-size: 0.74rem; color: var(--text-secondary);">${this.escapeHtml(dateStr)}</span>
+          </div>
+
+          <div style="display: flex; gap: 0.85rem; align-items: flex-start;">
+            <img src="${this.escapeHtml(item.image_data)}" alt="${this.escapeHtml(item.title)}" style="width: 78px; height: 78px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-color); flex-shrink: 0;" />
+            <div style="min-width: 0; flex: 1;">
+              <div style="font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; color: var(--gold-700); text-transform: uppercase;">${catBadge} • ${this.escapeHtml(item.category_label)}</div>
+              <div style="font-weight: 800; font-size: 0.96rem; color: var(--text-primary); margin: 0.15rem 0;">${this.escapeHtml(item.title)}</div>
+              <div style="font-size: 0.8rem; color: var(--text-secondary);">By <strong>${this.escapeHtml(item.student_name)}</strong> (${this.escapeHtml(item.student_grade)})</div>
+              <div style="font-size: 0.76rem; color: var(--gold-700); margin-top: 0.15rem;">${this.escapeHtml(item.award)}</div>
+            </div>
+          </div>
+
+          ${item.admin_notes ? `
+            <div style="font-size: 0.8rem; padding: 0.6rem 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.04); border-left: 3px solid ${st.color}; color: var(--text-primary);">
+              <strong>Admin Feedback:</strong> ${this.escapeHtml(item.admin_notes)}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
   }
 };
 

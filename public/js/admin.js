@@ -26,6 +26,9 @@ const Admin = {
   pendingWalletChatStudentId: null,
   walletChatPollTimer: null,
   _walletChatLastMsgSignature: '',
+  achievements: [],
+  achievementCounts: { all: 0, pending: 0, approved: 0, rejected: 0 },
+  currentAchievementFilter: 'all',
 
   async init() {
     this.setupEventListeners();
@@ -203,6 +206,16 @@ const Admin = {
       });
     }
 
+    // Student's Achievement Showcase Filter Buttons
+    document.querySelectorAll('.achievement-admin-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.achievement-admin-filter').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.currentAchievementFilter = btn.dataset.status || 'all';
+        this.loadAchievements(this.currentAchievementFilter);
+      });
+    });
+
     const announcementForm = document.getElementById('admin-announcement-form');
     if (announcementForm && !announcementForm.dataset.bound) {
       announcementForm.dataset.bound = 'true';
@@ -255,6 +268,8 @@ const Admin = {
       if (typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPaymentSettings) {
         AvioraPayments.loadAdminPaymentSettings();
       }
+    } else if (section === 'achievements') {
+      this.loadAchievements(this.currentAchievementFilter || 'all');
     }
   },
 
@@ -311,6 +326,16 @@ const Admin = {
 
       const pendingInquiriesEl = document.getElementById('m-pending-inquiries');
       if (pendingInquiriesEl) pendingInquiriesEl.textContent = m.pendingInquiries || 0;
+
+      const achievementsBadge = document.getElementById('admin-achievements-badge');
+      if (achievementsBadge) {
+        if (m.pendingAchievements > 0) {
+          achievementsBadge.textContent = m.pendingAchievements;
+          achievementsBadge.style.display = 'inline-block';
+        } else {
+          achievementsBadge.style.display = 'none';
+        }
+      }
 
       const inqBadge = document.getElementById('admin-inquiries-badge');
       if (inqBadge) {
@@ -2354,5 +2379,230 @@ const Admin = {
         submitBtn.textContent = 'Send Accurate Reply';
       }
     }
+  },
+
+  // ==============================================================
+  // STUDENT'S ACHIEVEMENT HOMEPAGE CURATION & APPROVAL
+  // ==============================================================
+  escapeAchievementHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  async loadAchievements(status = null) {
+    const activeStatus = status || this.currentAchievementFilter || 'all';
+    this.currentAchievementFilter = activeStatus;
+
+    const container = document.getElementById('admin-achievements-list');
+    if (container) {
+      container.innerHTML = `<div class="card" style="padding: 2rem; text-align: center; color: var(--charcoal-400);">Loading Student's Achievement requests...</div>`;
+    }
+
+    try {
+      const res = await API.getAdminAchievements(activeStatus);
+      this.achievements = Array.isArray(res.achievements) ? res.achievements : [];
+      this.achievementCounts = res.counts || { all: 0, pending: 0, approved: 0, rejected: 0 };
+
+      const c = this.achievementCounts;
+      const setCount = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val || 0); };
+      setCount('admin-ach-count-all', c.all);
+      setCount('admin-ach-count-pending', c.pending);
+      setCount('admin-ach-count-approved', c.approved);
+      setCount('admin-ach-count-rejected', c.rejected);
+
+      const badge = document.getElementById('admin-achievements-badge');
+      if (badge) {
+        if (c.pending > 0) {
+          badge.textContent = c.pending;
+          badge.style.display = 'inline-block';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+
+      this.renderAchievements();
+    } catch (err) {
+      if (container) {
+        container.innerHTML = `<div class="card" style="padding: 1.5rem; color: #EF4444;">Failed to load requests: ${this.escapeAchievementHtml(err.message || 'Unknown error')}</div>`;
+      }
+    }
+  },
+
+  renderAchievements() {
+    const container = document.getElementById('admin-achievements-list');
+    if (!container) return;
+
+    if (!this.achievements || this.achievements.length === 0) {
+      container.innerHTML = `
+        <div class="card" style="padding: 2.5rem; text-align: center;">
+          <p style="color: var(--charcoal-500); margin: 0; font-size: 0.95rem;">No Student's Achievement requests match this filter yet.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = this.achievements.map(item => {
+      const statusBadgeMap = {
+        pending: `<span class="badge-gold" style="background: rgba(245, 158, 11, 0.16); color: #D97706; border-color: rgba(245, 158, 11, 0.4);">⏳ Pending Approval</span>`,
+        approved: `<span class="badge-gold" style="background: rgba(16, 185, 129, 0.16); color: #059669; border-color: rgba(16, 185, 129, 0.4);">✓ Approved &amp; Live on Homepage</span>`,
+        rejected: `<span class="badge-gold" style="background: rgba(239, 68, 68, 0.14); color: #DC2626; border-color: rgba(239, 68, 68, 0.35);">✕ Declined</span>`
+      };
+      const statusBadge = statusBadgeMap[item.status] || statusBadgeMap.pending;
+      const catLabel = item.category === 'craft' ? 'HANDMADE CRAFT' : 'DRAWING';
+      const createdStr = item.created_at ? new Date(item.created_at + (String(item.created_at).includes('Z') ? '' : 'Z')).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+
+      return `
+        <div class="card" style="padding: 1.5rem; border-radius: 14px; border: 1px solid var(--border-color); background: var(--bg-surface, #ffffff);">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--border-light);">
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              ${statusBadge}
+              <span class="badge-gold" style="font-size: 0.72rem;">${catLabel}</span>
+              <span style="font-size: 0.78rem; font-weight: 700; padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px solid var(--gold-300); color: var(--gold-800); background: rgba(198, 138, 40, 0.08);">${this.escapeAchievementHtml(item.category_label)}</span>
+              <span style="font-size: 0.78rem; font-weight: 600; color: var(--gold-700);">${this.escapeAchievementHtml(item.award)}</span>
+            </div>
+            <div style="font-size: 0.78rem; color: var(--text-secondary);">
+              Submitted ${this.escapeAchievementHtml(createdStr)} by <strong>${this.escapeAchievementHtml(item.tutor_account_name || item.mentor_name)}</strong>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.35rem; align-items: start;">
+            <!-- Artwork Preview -->
+            <div>
+              <div style="border-radius: 10px; overflow: hidden; border: 1px solid var(--border-color); background: rgba(0,0,0,0.03);">
+                <img src="${this.escapeAchievementHtml(item.image_data)}" alt="${this.escapeAchievementHtml(item.title)}" style="width: 100%; height: 180px; object-fit: cover; display: block; cursor: pointer;" onclick="Admin.previewAchievementModal(${item.id})" />
+              </div>
+              <button type="button" class="btn btn-outline-gold btn-sm" onclick="Admin.previewAchievementModal(${item.id})" style="width: 100%; margin-top: 0.6rem; font-weight: 700;">
+                👁 Preview Exhibition Modal
+              </button>
+            </div>
+
+            <!-- Metadata matching Student's Achievement Details -->
+            <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+              <div style="display: flex; align-items: center; gap: 0.65rem;">
+                <span style="width: 34px; height: 34px; border-radius: 50%; background: rgba(198, 138, 40, 0.16); color: var(--gold-800); font-weight: 800; font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">${this.escapeAchievementHtml(item.student_avatar)}</span>
+                <div>
+                  <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-primary);">Created by ${this.escapeAchievementHtml(item.student_name)}</div>
+                  <div style="font-size: 0.78rem; color: var(--text-secondary);">${this.escapeAchievementHtml(item.student_grade)} • Student Contributor</div>
+                </div>
+              </div>
+
+              <h3 style="margin: 0.15rem 0 0 0; font-size: 1.2rem; color: var(--text-primary);">${this.escapeAchievementHtml(item.title)}</h3>
+              <p style="margin: 0; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.55;">${this.escapeAchievementHtml(item.summary)}</p>
+
+              <div style="padding: 0.7rem 0.9rem; border-left: 3px solid var(--gold-500); background: rgba(198, 138, 40, 0.06); border-radius: 0 8px 8px 0;">
+                <div style="font-size: 0.68rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--gold-700); margin-bottom: 0.2rem;">Student Reflection</div>
+                <div style="font-size: 0.84rem; font-style: italic; color: var(--text-primary);">"${this.escapeAchievementHtml(item.reflection)}"</div>
+              </div>
+
+              <div style="font-size: 0.83rem; color: var(--text-secondary);">
+                <strong style="color: var(--text-primary);">Medium / Materials:</strong> ${this.escapeAchievementHtml(item.materials)}
+              </div>
+              <div style="font-size: 0.83rem; color: var(--text-secondary);">
+                <strong style="color: var(--text-primary);">Academic Mentor:</strong> ${this.escapeAchievementHtml(item.mentor_name)} (${this.escapeAchievementHtml(item.mentor_specialty)})
+              </div>
+
+              <!-- Admin Feedback & Actions -->
+              <div style="margin-top: 0.4rem; padding-top: 0.8rem; border-top: 1px dashed var(--border-color); display: flex; flex-direction: column; gap: 0.65rem;">
+                <div>
+                  <label for="admin-ach-notes-${item.id}" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.25rem;">Admin Review Notes / Feedback for Tutor</label>
+                  <textarea id="admin-ach-notes-${item.id}" class="form-control" rows="2" placeholder="Optional approval note or revision feedback..." style="font-size: 0.84rem;">${this.escapeAchievementHtml(item.admin_notes || '')}</textarea>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                  ${item.status !== 'approved' ? `
+                    <button type="button" class="btn btn-primary btn-sm" onclick="Admin.reviewAchievement(${item.id}, 'approved')" style="background: #059669; border-color: #059669; color: #FFFFFF; font-weight: 700;">
+                      ✓ Approve &amp; Display on Homepage
+                    </button>
+                  ` : ''}
+                  ${item.status !== 'rejected' ? `
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="Admin.reviewAchievement(${item.id}, 'rejected')" style="color: #DC2626; border-color: rgba(239, 68, 68, 0.35); font-weight: 700;">
+                      ✕ ${item.status === 'approved' ? 'Decline & Unpublish' : 'Decline Request'}
+                    </button>
+                  ` : ''}
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Admin.deleteAchievement(${item.id})" style="font-size: 0.78rem;">
+                    🗑 Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  previewAchievementModal(id) {
+    const item = this.achievements.find(a => a.id === id);
+    if (!item) return;
+
+    const modal = document.getElementById('student-work-modal');
+    if (!modal) return;
+
+    const setTxt = (elId, txt) => { const el = document.getElementById(elId); if (el) el.textContent = txt; };
+    setTxt('sw-modal-category', item.category_label || (item.category === 'drawing' ? 'Drawing' : 'Craft & Model'));
+    setTxt('sw-modal-award', item.award || 'Aviora Student Showcase');
+    const imgEl = document.getElementById('sw-modal-img');
+    if (imgEl) {
+      imgEl.src = item.image_data;
+      imgEl.alt = item.title;
+    }
+    setTxt('sw-modal-avatar', item.student_avatar || 'AS');
+    setTxt('sw-modal-student-name', `Created by ${item.student_name}`);
+    setTxt('sw-modal-student-grade', `${item.student_grade} • Student Contributor`);
+    setTxt('sw-modal-title', item.title);
+    setTxt('sw-modal-summary', item.summary);
+    setTxt('sw-modal-reflection', item.reflection || '');
+    setTxt('sw-modal-materials', item.materials || 'Bespoke mixed media');
+    setTxt('sw-modal-mentor', `${item.mentor_name} (${item.mentor_specialty || 'Faculty Mentor'})`);
+
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  },
+
+  async reviewAchievement(id, decision) {
+    const notesEl = document.getElementById(`admin-ach-notes-${id}`);
+    const adminNotes = notesEl ? notesEl.value.trim() : '';
+
+    try {
+      const res = await API.reviewAdminAchievement(id, {
+        action: decision,
+        admin_notes: adminNotes
+      });
+      showToast(res.message || 'Review updated.', decision === 'approved' ? 'success' : 'info');
+      if (typeof refreshStudentWorkShowcase === 'function') {
+        refreshStudentWorkShowcase();
+      }
+      await this.loadAchievements(this.currentAchievementFilter || 'all');
+      await this.loadDashboardMetrics();
+    } catch (err) {
+      showToast(err.message || 'Failed to update review decision.', 'error');
+    }
+  },
+
+  async deleteAchievement(id) {
+    const item = this.achievements.find(a => a.id === id);
+    showConfirm(
+      "Remove Student's Achievement Request?",
+      `Are you sure you want to remove "${item ? item.title : 'this item'}"? If currently approved, it will also be removed from the Homepage showcase.`,
+      async () => {
+        try {
+          const res = await API.deleteAdminAchievement(id);
+          showToast(res.message || 'Removed successfully.', 'info');
+          if (typeof refreshStudentWorkShowcase === 'function') {
+            refreshStudentWorkShowcase();
+          }
+          await this.loadAchievements(this.currentAchievementFilter || 'all');
+          await this.loadDashboardMetrics();
+        } catch (err) {
+          showToast(err.message || 'Failed to delete entry.', 'error');
+        }
+      },
+      { confirmText: 'Remove', confirmBtnClass: 'btn btn-secondary btn-sm' }
+    );
   }
 };

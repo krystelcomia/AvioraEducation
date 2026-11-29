@@ -113,7 +113,7 @@ function showConfirm(title, message, onConfirm, options = {}) {
 
 // Router
 const Router = {
-  routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-application', '#admin-portal', '#admin-profile'],
+  routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-achievements', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-application', '#admin-portal', '#admin-profile'],
 
   init() {
     if (!this._subNavResetBound) {
@@ -163,6 +163,9 @@ const Router = {
         isActive = true;
       }
       if (!isActive && (href === '#teacher-ratings' || href === '#teacher-reviews' || link.id === 'nav-link-teacher-ratings') && (hash === '#teacher-ratings' || hash === '#teacher-reviews')) {
+        isActive = true;
+      }
+      if (!isActive && (href === '#teacher-achievements' || link.id === 'nav-link-teacher-achievements') && hash === '#teacher-achievements') {
         isActive = true;
       }
       if (!isActive && (href === '#teacher-messages' || link.id === 'nav-link-teacher-messages') && hash === '#teacher-messages') {
@@ -262,6 +265,10 @@ const Router = {
 
     // Update Nav Active state
     this.updateActiveNav();
+
+    if ((hash === '#home' || hash === '') && typeof refreshStudentWorkShowcase === 'function') {
+      refreshStudentWorkShowcase();
+    }
 
     // Show appropriate page view directly
     if (hash === '#about') {
@@ -539,6 +546,13 @@ const Router = {
       window.scrollTo(0, 0);
       if (typeof Teacher !== 'undefined' && Teacher.loadRatingsPage) {
         await Teacher.loadRatingsPage();
+      }
+    } else if (hash === '#teacher-achievements') {
+      const view = document.getElementById('view-teacher-achievements');
+      if (view) view.style.display = 'block';
+      window.scrollTo(0, 0);
+      if (typeof Teacher !== 'undefined' && Teacher.loadAchievementsPage) {
+        await Teacher.loadAchievementsPage();
       }
     } else if (hash === '#teacher-messages') {
       window.location.hash = '#teacher-students';
@@ -1048,16 +1062,24 @@ async function initRealTimeAnalytics() {
 // =========================================
 let allStudentWorks = [];
 
+async function refreshStudentWorkShowcase() {
+  const grid = document.getElementById('student-works-grid');
+  if (!grid) return;
+  try {
+    allStudentWorks = await API.getStudentWork();
+    const activeBtn = document.querySelector('.work-filter-btn.active');
+    const activeFilter = activeBtn ? (activeBtn.dataset.filter || 'all') : 'all';
+    renderStudentWorks(activeFilter);
+  } catch (e) {
+    console.warn('Error fetching student work:', e);
+  }
+}
+
 async function initStudentWorkShowcase() {
   const grid = document.getElementById('student-works-grid');
   if (!grid) return;
 
-  try {
-    allStudentWorks = await API.getStudentWork();
-    renderStudentWorks('all');
-  } catch (e) {
-    console.warn('Error fetching student work:', e);
-  }
+  await refreshStudentWorkShowcase();
 
   // Filter Buttons
   const filterBtns = document.querySelectorAll('.work-filter-btn');
@@ -1087,6 +1109,16 @@ async function initStudentWorkShowcase() {
   }
 }
 
+function escapeShowcaseHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderStudentWorks(filter = 'all') {
   const grid = document.getElementById('student-works-grid');
   if (!grid) return;
@@ -1101,29 +1133,29 @@ function renderStudentWorks(filter = 'all') {
   }
 
   grid.innerHTML = filtered.map(work => `
-    <div class="student-work-card" onclick="openStudentWorkModal('${work.id}')">
+    <div class="student-work-card" onclick="openStudentWorkModal('${escapeShowcaseHtml(work.id)}')">
       <div class="work-image-container">
         <span class="work-category-badge ${work.category === 'drawing' ? 'badge-drawing' : 'badge-craft'}" style="display: inline-flex; align-items: center; gap: 0.35rem;">
           ${work.category === 'drawing' ? Icons.pencil(13) + ' Drawing' : Icons.palette(13) + ' Handmade Craft'}
         </span>
-        <img src="${work.image}" alt="${work.title}" loading="lazy" />
+        <img src="${escapeShowcaseHtml(work.image)}" alt="${escapeShowcaseHtml(work.title)}" loading="lazy" />
       </div>
 
       <div class="work-card-content">
         <!-- Prominent Student Attribution Tag -->
         <div class="student-creator-tag">
-          <span class="student-creator-avatar" style="font-weight: 700; font-size: 0.8rem; letter-spacing: 0.05em; display: inline-flex; align-items: center; justify-content: center;">${work.studentAvatar || Icons.graduationCap(16)}</span>
+          <span class="student-creator-avatar" style="font-weight: 700; font-size: 0.8rem; letter-spacing: 0.05em; display: inline-flex; align-items: center; justify-content: center;">${escapeShowcaseHtml(work.studentAvatar) || Icons.graduationCap(16)}</span>
           <div class="student-creator-info">
-            <span class="student-creator-name">Created by ${work.studentName}</span>
-            <span class="student-creator-grade">${work.studentGrade}</span>
+            <span class="student-creator-name">Created by ${escapeShowcaseHtml(work.studentName)}</span>
+            <span class="student-creator-grade">${escapeShowcaseHtml(work.studentGrade)}</span>
           </div>
         </div>
 
-        <h3 class="work-title-h3">${work.title}</h3>
-        <p class="work-materials-desc">${work.summary}</p>
+        <h3 class="work-title-h3">${escapeShowcaseHtml(work.title)}</h3>
+        <p class="work-materials-desc">${escapeShowcaseHtml(work.summary)}</p>
 
         <div class="work-footer-info">
-          <span class="work-mentor-tag">Mentored by <strong>${work.mentorName}</strong></span>
+          <span class="work-mentor-tag">Mentored by <strong>${escapeShowcaseHtml(work.mentorName)}</strong></span>
           <button class="work-inspect-btn">Inspect Piece →</button>
         </div>
       </div>

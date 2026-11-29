@@ -3059,9 +3059,25 @@ app.post('/api/auth/register', async (req, res) => {
 
     const { country: userCountry, timezone: userTimezone, language: userLanguage } = resolveLocationPreferences(country, timezone, language);
 
+    let oauthSignupMeta = null;
+    if (req.body.oauth_signup_token) {
+      try {
+        const decodedOAuth = jwt.verify(String(req.body.oauth_signup_token), JWT_SECRET);
+        if (decodedOAuth && decodedOAuth.purpose === 'oauth_signup' && ['google', 'facebook'].includes(decodedOAuth.provider)) {
+          oauthSignupMeta = decodedOAuth;
+        }
+      } catch (e) {
+        return res.status(400).json({ error: 'Your Google/Facebook sign-up session expired. Please click the icon and select your account again.' });
+      }
+    }
+
+    const authProviderVal = oauthSignupMeta ? oauthSignupMeta.provider : 'local';
+    const oauthIdVal = oauthSignupMeta ? (oauthSignupMeta.oauthId || cleanEmail) : null;
+    const resolvedAvatar = (oauthSignupMeta && oauthSignupMeta.avatar) ? oauthSignupMeta.avatar : defaultAvatar;
+
     const insertUser = db.prepare(`
-      INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
+      INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, auth_provider, oauth_id, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
     `);
 
     const result = insertUser.run(
@@ -3070,11 +3086,36 @@ app.post('/api/auth/register', async (req, res) => {
       passwordHash,
       designatedRole,
       phone || null,
-      defaultAvatar,
-      userCountry
+      resolvedAvatar,
+      userCountry,
+      authProviderVal,
+      oauthIdVal
     );
 
     const userId = result.lastInsertRowid;
+
+    if (oauthSignupMeta) {
+      try {
+        const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : name.trim();
+        const providerUserId = String(oauthSignupMeta.oauthId || (oauthSignupMeta.provider === 'facebook' ? `fb_${userId}` : cleanEmail));
+        db.prepare(`
+          INSERT INTO oauth_linked_accounts (user_id, provider, provider_user_id, email, name, avatar_url)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(provider, email) DO UPDATE SET
+            user_id = excluded.user_id,
+            provider_user_id = excluded.provider_user_id,
+            name = excluded.name,
+            avatar_url = excluded.avatar_url,
+            linked_at = CURRENT_TIMESTAMP
+        `).run(userId, oauthSignupMeta.provider, providerUserId, cleanEmail, linkedName, resolvedAvatar);
+
+        if (oauthSignupMeta.provider === 'facebook') {
+          setFacebookAppSession(res, { fbId: providerUserId, name: linkedName, avatar: resolvedAvatar });
+        }
+      } catch (linkErr) {
+        console.warn('OAuth signup link warning:', linkErr.message);
+      }
+    }
 
     let studentProfile = null;
     let tutorDraftProfile = null;
@@ -3185,7 +3226,8 @@ app.post('/api/auth/register', async (req, res) => {
       email: cleanEmail,
       role: designatedRole,
       phone: (phone && String(phone).trim()) || null,
-      avatar_url: defaultAvatar,
+      avatar_url: resolvedAvatar,
+      auth_provider: authProviderVal,
       country: userCountry,
       timezone: userTimezone,
       language: userLanguage,
@@ -4099,6 +4141,145 @@ function escapeHtmlAttr(str) {
     .replace(/'/g, '&#39;');
 }
 
+function parseCookiesHeader(req) {
+  const out = {};
+  const raw = req && req.headers ? req.headers.cookie : '';
+  if (!raw) return out;
+  String(raw).split(';').forEach(part => {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch (e) {
+        out[k] = v;
+      }
+    }
+  });
+  return out;
+}
+
+function getFacebookAppSession(req) {
+  try {
+    const cookies = parseCookiesHeader(req);
+    const tok = cookies['aviora_fb_app_session'];
+    if (!tok) return null;
+    const decoded = jwt.verify(tok, JWT_SECRET);
+    if (decoded && decoded.purpose === 'fb_app_session' && decoded.name) {
+      return {
+        fbId: String(decoded.fbId || ''),
+        name: String(decoded.name).trim(),
+        avatar: decoded.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80'
+      };
+    }
+  } catch (e) { }
+  return null;
+}
+
+function setFacebookAppSession(res, fbProfile = {}) {
+  try {
+    if (!res || typeof res.cookie !== 'function' || !fbProfile.name) return;
+    const fbId = String(fbProfile.fbId || ('fb_' + crypto.createHash('sha256').update(String(fbProfile.name).toLowerCase().trim()).digest('hex').slice(0, 16)));
+    const token = jwt.sign({
+      purpose: 'fb_app_session',
+      fbId,
+      name: String(fbProfile.name).trim(),
+      avatar: fbProfile.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80'
+    }, JWT_SECRET, { expiresIn: '30d' });
+    res.cookie('aviora_fb_app_session', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60 * 1000
+    });
+  } catch (e) { }
+}
+
+function issueOAuthSignupToken({ provider, name, email, avatar, oauthId, role }) {
+  return jwt.sign({
+    purpose: 'oauth_signup',
+    provider,
+    name: String(name || '').trim(),
+    email: email ? String(email).toLowerCase().trim() : null,
+    avatar: avatar || '',
+    oauthId: String(oauthId || ''),
+    role: role || 'student'
+  }, JWT_SECRET, { expiresIn: '20m' });
+}
+
+function issueOAuthLoginConfirmToken({ provider, user, providerEmail, providerName, avatar }) {
+  return jwt.sign({
+    purpose: 'oauth_login_confirm',
+    provider,
+    userId: user.id,
+    registeredEmail: user.email,
+    registeredName: user.name,
+    role: user.role,
+    providerEmail: providerEmail || null,
+    providerName: providerName || user.name,
+    avatar: avatar || user.avatar_url || ''
+  }, JWT_SECRET, { expiresIn: '10m' });
+}
+
+function findRegisteredOAuthUser(provider, profile = {}) {
+  const cleanEmail = profile?.email ? String(profile.email).toLowerCase().trim() : '';
+  const cleanId = profile?.id ? String(profile.id).trim() : '';
+  const cleanName = profile?.name ? String(profile.name).trim() : '';
+
+  let userRow = null;
+
+  if (cleanEmail && cleanEmail.includes('@')) {
+    const foundByEmail = findUserByEmailOrLinkedGoogle(cleanEmail);
+    if (foundByEmail && foundByEmail.id) {
+      userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(foundByEmail.id) || null;
+    }
+  }
+
+  if (!userRow && cleanId) {
+    try {
+      const linkedById = db.prepare(`
+        SELECT u.* FROM oauth_linked_accounts ola
+        JOIN users u ON u.id = ola.user_id
+        WHERE ola.provider = ? AND ola.provider_user_id = ?
+        ORDER BY ola.linked_at DESC LIMIT 1
+      `).get(provider, cleanId);
+      if (linkedById) userRow = linkedById;
+    } catch (e) { }
+  }
+
+  if (!userRow && cleanId) {
+    try {
+      const userByOAuthId = db.prepare('SELECT * FROM users WHERE oauth_id = ? AND auth_provider = ? LIMIT 1').get(cleanId, provider);
+      if (userByOAuthId) userRow = userByOAuthId;
+    } catch (e) { }
+  }
+
+  if (!userRow && provider === 'facebook' && cleanName) {
+    try {
+      const norm = normalizePersonName(cleanName);
+      const fbLinks = db.prepare(`
+        SELECT u.*, ola.name as linked_name FROM oauth_linked_accounts ola
+        JOIN users u ON u.id = ola.user_id
+        WHERE ola.provider = 'facebook'
+        ORDER BY ola.linked_at DESC
+      `).all();
+      const matchedLink = fbLinks.find(r =>
+        normalizePersonName(r.linked_name) === norm || normalizePersonName(r.name) === norm
+      );
+      if (matchedLink) {
+        userRow = matchedLink;
+      } else {
+        const fbUsers = db.prepare("SELECT * FROM users WHERE auth_provider = 'facebook'").all();
+        const matchedUser = fbUsers.find(u => normalizePersonName(u.name) === norm);
+        if (matchedUser) userRow = matchedUser;
+      }
+    } catch (e) { }
+  }
+
+  return userRow || null;
+}
+
 function linkOrRegisterOAuthUser(provider, profile) {
   const email = profile?.email ? profile.email.toLowerCase().trim() : null;
   const name = profile?.name ? profile.name.trim() : (provider === 'google' ? 'Google Scholar' : 'Facebook Scholar');
@@ -4559,7 +4740,7 @@ app.get('/api/auth/google', (req, res) => {
 
         <div class="another-form" id="another-form">
           <form action="/api/auth/google/callback" method="GET">
-            <input type="hidden" name="state" value="${state}">
+            <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
             <div class="form-group">
               <label for="custom-name">Your Full Name</label>
               <input type="text" id="custom-name" name="name" placeholder="First & Last Name" required>
@@ -4574,7 +4755,9 @@ app.get('/api/auth/google', (req, res) => {
       </div>
 
       <p class="notice-text">
-        To continue, Google will share your name, email address, language preference, and profile picture with Aviora Education. Before using this app, you can review Aviora Education's privacy policy and terms of service.
+        ${mode === 'signup'
+          ? 'To continue creating your account, select your Google email below. On Aviora Education, you will confirm your profile and set your password for future logins.'
+          : 'Select a Google account below. Aviora Education will verify that the account is registered and ask you to confirm before signing in.'}
       </p>
 
       <div class="actions-row">
@@ -4653,23 +4836,57 @@ app.all('/api/auth/google/callback', async (req, res) => {
       }
     }
 
-    const email = (q.email || profile?.email || `google.user.${Date.now().toString().slice(-6)}@gmail.com`).toLowerCase().trim();
-    const name = q.name || profile?.name || `Google Scholar ${Date.now().toString().slice(-4)}`;
+    const email = (q.email || profile?.email || '').toLowerCase().trim();
+    const name = String(q.name || profile?.name || '').trim() || (email ? email.split('@')[0] : 'Google Scholar');
     const avatar = q.avatar || profile?.picture || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
     const role = parsedState.role || 'student';
+    const oauthId = String(profile?.sub || q.oauth_id || email);
 
-    const user = linkOrRegisterOAuthUser('google', {
-      email,
-      name,
-      avatar,
-      id: profile?.sub || email,
-      role
+    if (!email || !email.includes('@')) {
+      return res.redirect(`/#${parsedState.mode === 'signup' ? 'signup' : 'login'}?oauth_error=${encodeURIComponent('Google did not return a valid email address. Please try again.')}`);
+    }
+
+    if (parsedState.mode === 'signup') {
+      const existingUser = findRegisteredOAuthUser('google', { email, id: oauthId, name });
+      if (existingUser) {
+        const confirmToken = issueOAuthLoginConfirmToken({
+          provider: 'google',
+          user: existingUser,
+          providerEmail: email,
+          providerName: name,
+          avatar
+        });
+        return res.redirect(`/#login?oauth_confirm=1&already_registered=1&confirmToken=${encodeURIComponent(confirmToken)}&oauth_notice=${encodeURIComponent(`An account for ${email} is already registered on Aviora Education. Please confirm sign in below.`)}`);
+      }
+
+      const signupToken = issueOAuthSignupToken({
+        provider: 'google',
+        name,
+        email,
+        avatar,
+        oauthId,
+        role
+      });
+      return res.redirect(`/#signup?oauth_signup=1&provider=google&signupToken=${encodeURIComponent(signupToken)}&name=${encodeURIComponent(name)}&email=${encodeURIComponent(email)}&role=${encodeURIComponent(role)}&avatar=${encodeURIComponent(avatar)}`);
+    }
+
+    // Login mode: STRICTLY verify selected Google account is registered on Aviora Education; NEVER auto-register or skip confirmation
+    const registeredUser = findRegisteredOAuthUser('google', { email, id: oauthId, name });
+    if (!registeredUser) {
+      return res.redirect(`/#login?oauth_error=${encodeURIComponent(`The Google account (${email}) is not registered on Aviora Education yet. Please create an account first.`)}`);
+    }
+    if (registeredUser.status !== 'active') {
+      return res.redirect(`/#login?oauth_error=${encodeURIComponent('This account has been deactivated or suspended.')}`);
+    }
+
+    const confirmToken = issueOAuthLoginConfirmToken({
+      provider: 'google',
+      user: registeredUser,
+      providerEmail: email,
+      providerName: name,
+      avatar
     });
-
-    const googlePrefs = getUserPreferences(user.id);
-    const token = signUserToken(user, googlePrefs);
-
-    return res.redirect(`/#auth-success?token=${token}&userId=${encodeURIComponent(user.id)}&provider=google&name=${encodeURIComponent(user.name)}&email=${encodeURIComponent(user.email)}&linkedGmail=${encodeURIComponent(email)}&role=${user.role}&avatar=${encodeURIComponent(user.avatar_url || '')}`);
+    return res.redirect(`/#login?oauth_confirm=1&confirmToken=${encodeURIComponent(confirmToken)}`);
   } catch (err) {
     console.error('Google callback error:', err);
     return res.redirect(`/#login?error=${encodeURIComponent(err.message || 'Failed to complete Google authentication.')}`);
@@ -4694,13 +4911,16 @@ app.get('/api/auth/facebook', (req, res) => {
         client_id: FACEBOOK_APP_ID,
         redirect_uri: callbackUrl,
         response_type: 'code',
-        scope: 'email,public_profile',
+        scope: 'public_profile',
         state
       }).toString();
     return res.redirect(fbAuthUrl);
   }
 
-  // Authentic Facebook Login / Account Dialog
+  const activeFbSession = req.query.switch === '1' ? null : getFacebookAppSession(req);
+  const firstFbName = activeFbSession ? activeFbSession.name.split(/\s+/)[0] : '';
+
+  // Authentic Facebook App Login / Public Profile Name Dialog (retrieves ONLY name; uses active Facebook app session)
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -4880,47 +5100,60 @@ app.get('/api/auth/facebook', (req, res) => {
         <span>facebook</span>
       </div>
 
-      <h1>Log in to Aviora Education</h1>
-      <p class="subhead">Aviora Education will receive access to your public profile and email address.</p>
+      <h1>${mode === 'signup' ? 'Continue with Facebook' : 'Log in with Facebook'}</h1>
+      <p class="subhead">
+        ${mode === 'signup'
+          ? 'Aviora Education will retrieve <strong>only your name</strong> from Facebook. You will provide your email address and password on Aviora Education.'
+          : 'Facebook will use the account currently logged into the Facebook app and verify your registration with Aviora Education.'}
+      </p>
 
       <div class="permissions-box">
-        <div class="perm-title">This allows Aviora Education to:</div>
+        <div class="perm-title">This allows Aviora Education to receive:</div>
         <div class="perm-item">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
             <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
           </svg>
-          <span>Verify your name &amp; profile identity</span>
-        </div>
-        <div class="perm-item">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-          </svg>
-          <span>Link email address (<strong>comiakrystel65@gmail.com</strong>)</span>
+          <span><strong>Name &amp; public profile only</strong> (no email or password shared from Facebook)</span>
         </div>
       </div>
 
-      <form action="/api/auth/facebook/callback" method="GET">
-        <input type="hidden" name="state" value="${state}">
-        <input type="hidden" name="name" value="Krystel Comia">
-        <input type="hidden" name="email" value="comiakrystel65@gmail.com">
-        <input type="hidden" name="avatar" value="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80">
-        <button type="submit" class="primary-btn">Continue as Krystel</button>
-      </form>
-
-      <button type="button" class="secondary-btn" onclick="toggleFbAnother()">Log in with another account</button>
+      ${activeFbSession ? `
+        <div style="background: #f0f2f5; border: 1px solid #d8dadf; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; display: flex; align-items: center; gap: 10px;">
+          <div style="width: 36px; height: 36px; border-radius: 50%; background: #1877f2; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+            ${escapeHtmlAttr(firstFbName.charAt(0).toUpperCase() || 'F')}
+          </div>
+          <div style="min-width: 0; flex: 1;">
+            <div style="font-size: 13px; font-weight: 700; color: #1c1e21;">${escapeHtmlAttr(activeFbSession.name)}</div>
+            <div style="font-size: 11px; color: #606770;">Currently logged into the Facebook app</div>
+          </div>
+        </div>
+        <form action="/api/auth/facebook/callback" method="GET">
+          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
+          <input type="hidden" name="oauth_id" value="${escapeHtmlAttr(activeFbSession.fbId)}">
+          <input type="hidden" name="name" value="${escapeHtmlAttr(activeFbSession.name)}">
+          <input type="hidden" name="avatar" value="${escapeHtmlAttr(activeFbSession.avatar)}">
+          <button type="submit" class="primary-btn">Continue as ${escapeHtmlAttr(firstFbName || activeFbSession.name)}</button>
+        </form>
+        <button type="button" class="secondary-btn" onclick="toggleFbAnother()">Use another Facebook account</button>
+      ` : `
+        <form action="/api/auth/facebook/callback" method="GET">
+          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
+          <div class="form-group">
+            <label for="fb-login-name">Facebook Profile Name</label>
+            <input type="text" id="fb-login-name" name="name" placeholder="Enter your Facebook Full Name" required autofocus>
+          </div>
+          <button type="submit" class="primary-btn" style="margin-top: 8px;">Continue with Facebook</button>
+        </form>
+      `}
 
       <div class="another-form" id="fb-another-form">
         <form action="/api/auth/facebook/callback" method="GET">
-          <input type="hidden" name="state" value="${state}">
+          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
           <div class="form-group">
-            <label for="fb-name">Full Name</label>
+            <label for="fb-name">Facebook Profile Name</label>
             <input type="text" id="fb-name" name="name" placeholder="First & Last Name" required>
           </div>
-          <div class="form-group">
-            <label for="fb-email">Facebook Email</label>
-            <input type="email" id="fb-email" name="email" placeholder="you@example.com" required>
-          </div>
-          <button type="submit" class="primary-btn" style="margin-top: 8px;">Log In</button>
+          <button type="submit" class="primary-btn" style="margin-top: 8px;">Continue as This Profile</button>
         </form>
       </div>
 
@@ -4983,7 +5216,8 @@ app.all('/api/auth/facebook/callback', async (req, res) => {
         const tokenData = await tokenRes.json();
 
         if (tokenData.access_token) {
-          const userUrl = `https://graph.facebook.com/me?fields=id,name,email,picture.type(large)&access_token=${tokenData.access_token}`;
+          // Retrieve ONLY public profile name, id, and picture from Facebook (never email)
+          const userUrl = `https://graph.facebook.com/me?fields=id,name,picture.type(large)&access_token=${tokenData.access_token}`;
           const userRes = await fetch(userUrl);
           profile = await userRes.json();
         }
@@ -4992,38 +5226,245 @@ app.all('/api/auth/facebook/callback', async (req, res) => {
       }
     }
 
-    const email = (q.email || profile?.email || `facebook.user.${Date.now().toString().slice(-6)}@facebook.com`).toLowerCase().trim();
-    const name = q.name || profile?.name || 'Krystel Comia';
-    const avatar = q.avatar || profile?.picture?.data?.url || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80';
+    const fbSessionCookie = getFacebookAppSession(req);
+    const fbName = String(q.name || profile?.name || fbSessionCookie?.name || '').trim();
     const role = parsedState.role || 'student';
 
-    const user = linkOrRegisterOAuthUser('facebook', {
-      email,
-      name,
-      avatar,
-      id: profile?.id || email,
-      role
+    if (!fbName) {
+      return res.redirect(`/#${parsedState.mode === 'signup' ? 'signup' : 'login'}?oauth_error=${encodeURIComponent('Facebook profile name could not be retrieved. Please try again.')}`);
+    }
+
+    const avatar = q.avatar || profile?.picture?.data?.url || fbSessionCookie?.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80';
+    const fbId = String(profile?.id || q.oauth_id || fbSessionCookie?.fbId || ('fb_' + crypto.createHash('sha256').update(fbName.toLowerCase()).digest('hex').slice(0, 16))).trim();
+
+    // Persist the currently logged-in Facebook app account in session cookie
+    setFacebookAppSession(res, { fbId, name: fbName, avatar });
+
+    if (parsedState.mode === 'signup') {
+      // Facebook retrieves ONLY user's name; user must provide Email & Password on Create Account page
+      const signupToken = issueOAuthSignupToken({
+        provider: 'facebook',
+        name: fbName,
+        email: null,
+        avatar,
+        oauthId: fbId,
+        role
+      });
+      return res.redirect(`/#signup?oauth_signup=1&provider=facebook&signupToken=${encodeURIComponent(signupToken)}&name=${encodeURIComponent(fbName)}&role=${encodeURIComponent(role)}&avatar=${encodeURIComponent(avatar)}`);
+    }
+
+    // Login mode: MUST match a registered Aviora Education user & require explicit account confirmation (no auto-redirect)
+    const registeredUser = findRegisteredOAuthUser('facebook', { id: fbId, name: fbName });
+    if (!registeredUser) {
+      return res.redirect(`/#login?oauth_error=${encodeURIComponent(`Your Facebook account (${fbName}) is not registered on Aviora Education yet. Please create an account on Sign Up first.`)}`);
+    }
+    if (registeredUser.status !== 'active') {
+      return res.redirect(`/#login?oauth_error=${encodeURIComponent('This account has been deactivated or suspended.')}`);
+    }
+
+    const confirmToken = issueOAuthLoginConfirmToken({
+      provider: 'facebook',
+      user: registeredUser,
+      providerEmail: null,
+      providerName: fbName,
+      avatar
     });
-
-    const googlePrefs = getUserPreferences(user.id);
-    const token = signUserToken(user, googlePrefs);
-
-    return res.redirect(`/#auth-success?token=${token}&provider=facebook&name=${encodeURIComponent(user.name)}&email=${encodeURIComponent(user.email)}&role=${user.role}&avatar=${encodeURIComponent(user.avatar_url || '')}`);
+    return res.redirect(`/#login?oauth_confirm=1&confirmToken=${encodeURIComponent(confirmToken)}`);
   } catch (err) {
     console.error('Facebook callback error:', err);
     return res.redirect(`/#login?error=${encodeURIComponent(err.message || 'Failed to complete Facebook authentication.')}`);
   }
 });
 
-// 5. JSON OAuth Endpoint (Direct API integration & 1-Click Login)
-app.post('/api/auth/oauth', (req, res) => {
+// Active Facebook App session helper for Login flow
+app.get('/api/auth/facebook/app-session', (req, res) => {
+  const active = getFacebookAppSession(req);
+  if (!active) {
+    return res.json({ loggedIn: false });
+  }
+  const registered = findRegisteredOAuthUser('facebook', { id: active.fbId, name: active.name });
+  return res.json({
+    loggedIn: true,
+    fbId: active.fbId,
+    name: active.name,
+    avatar: active.avatar,
+    isRegistered: Boolean(registered && registered.status === 'active')
+  });
+});
+
+// Verify a linked Google / Facebook account exists on Aviora and issue confirmation token (no instant login)
+app.post('/api/auth/oauth/verify-linked', (req, res) => {
   try {
-    const { provider, profile } = req.body;
+    const { provider, email, name, id } = req.body || {};
     if (!['google', 'facebook'].includes(provider)) {
       return res.status(400).json({ error: 'Unsupported social authentication provider.' });
     }
 
-    const user = linkOrRegisterOAuthUser(provider, profile);
+    let lookupProfile = { email, name, id };
+    if (provider === 'facebook') {
+      const fbSession = getFacebookAppSession(req);
+      if (fbSession) {
+        lookupProfile = {
+          id: fbSession.fbId,
+          name: fbSession.name,
+          avatar: fbSession.avatar
+        };
+      }
+    }
+
+    const user = findRegisteredOAuthUser(provider, lookupProfile);
+    if (!user) {
+      return res.status(404).json({
+        registered: false,
+        error: provider === 'facebook'
+          ? `The Facebook account${lookupProfile.name ? ` (${lookupProfile.name})` : ''} is not registered on Aviora Education yet. Please create an account first.`
+          : `The Google account${lookupProfile.email ? ` (${lookupProfile.email})` : ''} is not registered on Aviora Education yet. Please create an account first.`
+      });
+    }
+    if (user.status !== 'active') {
+      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
+    }
+
+    const confirmToken = issueOAuthLoginConfirmToken({
+      provider,
+      user,
+      providerEmail: lookupProfile.email || null,
+      providerName: lookupProfile.name || user.name,
+      avatar: lookupProfile.avatar || user.avatar_url
+    });
+
+    return res.json({
+      registered: true,
+      confirmToken,
+      account: {
+        provider,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar_url: user.avatar_url || '',
+        providerName: lookupProfile.name || user.name
+      }
+    });
+  } catch (err) {
+    console.error('OAuth verify-linked error:', err);
+    return res.status(500).json({ error: 'Failed to verify linked account registration.' });
+  }
+});
+
+// Read pending confirmation details safely for Login Confirmation Prompt
+app.get('/api/auth/oauth/confirm-info', (req, res) => {
+  try {
+    const token = String(req.query.confirmToken || '').trim();
+    if (!token) {
+      return res.status(400).json({ error: 'Confirmation token is missing.' });
+    }
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (!decoded || decoded.purpose !== 'oauth_login_confirm' || !decoded.userId) {
+      return res.status(400).json({ error: 'Invalid or expired account confirmation token.' });
+    }
+    const user = db.prepare('SELECT id, name, email, role, avatar_url, status FROM users WHERE id = ?').get(decoded.userId);
+    if (!user) {
+      return res.status(404).json({ error: 'This account is no longer registered on Aviora Education.' });
+    }
+    if (user.status !== 'active') {
+      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
+    }
+    return res.json({
+      provider: decoded.provider,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      avatar_url: user.avatar_url || decoded.avatar || '',
+      providerName: decoded.providerName || user.name
+    });
+  } catch (err) {
+    return res.status(400).json({ error: 'Confirmation session expired. Please select your account again.' });
+  }
+});
+
+// Complete Sign-In AFTER explicit user confirmation on Login Page
+app.post('/api/auth/oauth/confirm', (req, res) => {
+  try {
+    const { confirmToken } = req.body || {};
+    if (!confirmToken) {
+      return res.status(400).json({ error: 'Confirmation token is required.' });
+    }
+    let decoded;
+    try {
+      decoded = jwt.verify(String(confirmToken), JWT_SECRET);
+    } catch (e) {
+      return res.status(400).json({ error: 'Confirmation session expired. Please choose your account again.' });
+    }
+    if (!decoded || decoded.purpose !== 'oauth_login_confirm' || !decoded.userId) {
+      return res.status(400).json({ error: 'Invalid account confirmation request.' });
+    }
+
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(decoded.userId);
+    if (!user) {
+      return res.status(404).json({ error: 'Selected account is not registered on Aviora Education.' });
+    }
+    if (user.status !== 'active') {
+      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
+    }
+
+    const oauthPrefs = getUserPreferences(user.id);
+    const token = signUserToken(user, oauthPrefs);
+    let linkedAccounts = [];
+    try {
+      linkedAccounts = db.prepare('SELECT provider, email, name, avatar_url, linked_at FROM oauth_linked_accounts WHERE user_id = ?').all(user.id);
+    } catch (e) { }
+
+    if (decoded.provider === 'facebook') {
+      setFacebookAppSession(res, { fbId: user.oauth_id || decoded.userId, name: decoded.providerName || user.name, avatar: user.avatar_url });
+    }
+
+    const sanitizedUser = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      phone: user.phone || null,
+      avatar_url: user.avatar_url,
+      country: user.country || oauthPrefs?.country || 'United States',
+      timezone: oauthPrefs?.timezone || 'America/New_York',
+      language: oauthPrefs?.language || 'en-US',
+      status: user.status,
+      auth_provider: decoded.provider || user.auth_provider || 'local',
+      linked_accounts: linkedAccounts
+    };
+
+    return res.json({
+      message: `Confirmed sign in as ${user.name}!`,
+      token,
+      user: sanitizedUser,
+      preferences: oauthPrefs,
+      linkedAccounts
+    });
+  } catch (err) {
+    console.error('OAuth confirm error:', err);
+    return res.status(500).json({ error: 'Failed to confirm social sign in.' });
+  }
+});
+
+// 5. JSON OAuth Endpoint (Enforces registered-account verification on login; never silent signup during login)
+app.post('/api/auth/oauth', (req, res) => {
+  try {
+    const { provider, profile, mode } = req.body || {};
+    if (!['google', 'facebook'].includes(provider)) {
+      return res.status(400).json({ error: 'Unsupported social authentication provider.' });
+    }
+
+    let user;
+    if (mode === 'signup') {
+      user = linkOrRegisterOAuthUser(provider, profile);
+    } else {
+      user = findRegisteredOAuthUser(provider, profile || {});
+      if (!user) {
+        return res.status(404).json({
+          error: 'This linked account is not registered on Aviora Education yet. Please create an account on Sign Up first.'
+        });
+      }
+    }
 
     if (user.status !== 'active') {
       return res.status(403).json({ error: 'This account has been deactivated or suspended.' });

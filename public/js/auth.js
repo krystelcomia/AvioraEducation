@@ -852,8 +852,12 @@ const Auth = {
     }
 
     window.addEventListener('hashchange', () => {
-      if (window.location.hash !== '#signup') {
+      const baseHash = (window.location.hash || '').split('?')[0];
+      if (baseHash !== '#signup') {
         this.resetSignupFlow();
+        this.pendingOAuthSignup = null;
+        const banner = document.getElementById('page-signup-oauth-banner');
+        if (banner) banner.style.display = 'none';
       }
     });
 
@@ -1129,9 +1133,10 @@ const Auth = {
     this.redirectToProvider(provider, 'login');
   },
 
-  redirectToProvider(provider, mode = 'login') {
+  redirectToProvider(provider, mode = 'login', opts = {}) {
     let role = 'student';
-    if (mode === 'signup' || window.location.hash === '#signup') {
+    const baseHash = (window.location.hash || '').split('?')[0];
+    if (mode === 'signup' || baseHash === '#signup') {
       const roleRadio = document.querySelector('input[name="page_register_role"]:checked');
       if (roleRadio) role = roleRadio.value;
     }
@@ -1139,7 +1144,7 @@ const Auth = {
     if (provider === 'google') {
       showToast('Redirecting to Google to select your account...', 'info');
     } else {
-      showToast('Redirecting to Facebook...', 'info');
+      showToast('Connecting with your Facebook app account...', 'info');
     }
 
     let extraParams = '';
@@ -1152,36 +1157,265 @@ const Auth = {
           extraParams = `&known=${encodeURIComponent(encodedKnown)}`;
         } catch (e) {}
       }
+    } else if (provider === 'facebook' && opts && opts.fbSwitch) {
+      extraParams = '&switch=1';
     }
 
     // Direct platform OAuth redirection
     window.location.href = `/api/auth/${provider}?mode=${encodeURIComponent(mode)}&role=${encodeURIComponent(role)}${extraParams}`;
   },
 
-  handleSocialAuthClick(provider, mode = 'login') {
-    // On Sign-Up page: Always redirect to the platform for registration
-    if (mode === 'signup' || window.location.hash === '#signup') {
+  async handleSocialAuthClick(provider, mode = 'login') {
+    const baseHash = (window.location.hash || '').split('?')[0];
+    // On Sign-Up / Create Account page: Always redirect to Google or Facebook
+    if (mode === 'signup' || baseHash === '#signup') {
       this.redirectToProvider(provider, 'signup');
       return;
     }
 
-    // On Login page: Check if an account was already created/linked
-    const linked = this.getLinkedAccount(provider);
-    if (linked && linked.email) {
-      // 1-Click Instant Login for returning linked account
-      showToast(`Signing in with linked ${provider === 'google' ? 'Google' : 'Facebook'} account (${linked.name})...`, 'info');
-      this.loginWithOAuth(provider, {
-        name: linked.name,
-        email: linked.email,
-        picture: linked.avatar || linked.picture,
-        id: linked.id || linked.provider_user_id,
-        role: linked.role || 'student'
-      }, { isInstant: true });
+    // On Login page:
+    // - Never auto-redirect immediately to dashboard
+    // - Always verify the account is registered on Aviora Education and prompt explicit confirmation
+    // - For Facebook, check the account currently logged into the Facebook app
+    if (provider === 'facebook') {
+      try {
+        const fbApp = await API.getFacebookAppSession();
+        if (fbApp && fbApp.loggedIn) {
+          if (!fbApp.isRegistered) {
+            showToast(
+              `Your currently logged-in Facebook account (${fbApp.name}) is not registered on Aviora Education yet. Please create an account on Sign Up first.`,
+              'error'
+            );
+            return;
+          }
+          const verifyRes = await API.oauthVerifyLinked({
+            provider: 'facebook',
+            name: fbApp.name,
+            id: fbApp.fbId
+          });
+          if (verifyRes && verifyRes.confirmToken && verifyRes.account) {
+            this.closeModal();
+            this.openOAuthConfirmModal(
+              verifyRes.confirmToken,
+              verifyRes.account,
+              `Using the account currently logged into the Facebook app (${fbApp.name}).`
+            );
+            return;
+          }
+        }
+      } catch (fbErr) {
+        if (fbErr && fbErr.message && fbErr.message.includes('not registered')) {
+          showToast(fbErr.message, 'error');
+          return;
+        }
+      }
+      this.redirectToProvider('facebook', 'login');
       return;
     }
 
-    // If not linked yet, direct user to platform sign-in
-    this.redirectToProvider(provider, 'login');
+    // Google on Login page: redirect to Google account chooser, then verify registration & prompt confirmation on return
+    this.redirectToProvider('google', 'login');
+  },
+
+  pendingOAuthSignup: null,
+  pendingOAuthConfirmToken: null,
+  pendingOAuthConfirmProvider: null,
+
+  applyOAuthSignupPrefill(params) {
+    try {
+      const provider = params.get('provider') || 'google';
+      const signupToken = params.get('signupToken') || '';
+      const rawName = params.get('name') || '';
+      const rawEmail = params.get('email') || '';
+      const rawRole = params.get('role') || 'student';
+      const rawAvatar = params.get('avatar') || '';
+
+      const name = decodeURIComponent(rawName).trim();
+      const email = provider === 'facebook' ? '' : decodeURIComponent(rawEmail).trim().toLowerCase();
+      const avatar = decodeURIComponent(rawAvatar);
+      const roleVal = (rawRole === 'tutor' || rawRole === 'teacher') ? 'tutor' : 'student';
+
+      this.resetSignupFlow();
+      this.pendingOAuthSignup = {
+        provider,
+        signupToken,
+        name,
+        email,
+        avatar
+      };
+
+      const roleRadio = document.querySelector(`input[name="page_register_role"][value="${roleVal}"]`);
+      if (roleRadio) {
+        roleRadio.checked = true;
+        this.togglePageRoleFields(roleVal);
+      }
+
+      const nameEl = document.getElementById('page-reg-name');
+      const emailEl = document.getElementById('page-reg-email');
+      const passEl = document.getElementById('page-reg-password');
+      const confirmEl = document.getElementById('page-reg-confirm');
+      const bannerEl = document.getElementById('page-signup-oauth-banner');
+
+      if (nameEl) nameEl.value = name;
+      if (emailEl) emailEl.value = email;
+      if (passEl) {
+        passEl.value = '';
+        PasswordValidator.updateUI('page', '');
+      }
+      if (confirmEl) confirmEl.value = '';
+
+      if (bannerEl) {
+        const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        bannerEl.style.display = 'block';
+        if (provider === 'facebook') {
+          bannerEl.innerHTML = `<strong>✓ Facebook Profile Connected (${esc(name || 'Verified')}):</strong> Facebook shared only your name. Please provide your <strong>Email Address</strong> and create a <strong>Password</strong> below—these credentials will be used for future logins.`;
+        } else {
+          bannerEl.innerHTML = `<strong>✓ Google Account Selected (${esc(email || name)}):</strong> Your email is selected. Create a strong <strong>Password</strong> below so you can use this email &amp; password for future logins.`;
+        }
+      }
+
+      if (provider === 'facebook') {
+        if (emailEl) setTimeout(() => emailEl.focus(), 80);
+      } else {
+        if (passEl) setTimeout(() => passEl.focus(), 80);
+      }
+
+      try {
+        history.replaceState(null, '', '#signup');
+      } catch (e) {}
+    } catch (err) {
+      console.warn('OAuth signup prefill error:', err);
+    }
+  },
+
+  async handleOAuthConfirmParam(confirmToken, noticeText = '') {
+    try {
+      const info = await API.oauthConfirmInfo(confirmToken);
+      if (info && info.email) {
+        this.openOAuthConfirmModal(confirmToken, info, noticeText);
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not verify selected linked account.', 'error');
+    } finally {
+      try {
+        if ((window.location.hash || '').includes('oauth_confirm=')) {
+          history.replaceState(null, '', '#login');
+        }
+      } catch (e) {}
+    }
+  },
+
+  openOAuthConfirmModal(confirmToken, account, noticeText = '') {
+    const modal = document.getElementById('oauth-confirm-modal');
+    if (!modal || !account) return;
+
+    this.pendingOAuthConfirmToken = confirmToken;
+    this.pendingOAuthConfirmProvider = account.provider || 'google';
+
+    const pillEl = document.getElementById('oauth-confirm-provider-pill');
+    const noticeEl = document.getElementById('oauth-confirm-status-notice');
+    const avatarEl = document.getElementById('oauth-confirm-avatar');
+    const nameEl = document.getElementById('oauth-confirm-name');
+    const emailEl = document.getElementById('oauth-confirm-email');
+    const roleEl = document.getElementById('oauth-confirm-role');
+    const qEl = document.getElementById('oauth-confirm-question');
+    const switchBtn = document.getElementById('oauth-confirm-switch-btn');
+
+    const isFb = account.provider === 'facebook';
+    if (pillEl) pillEl.textContent = isFb ? 'Facebook App Account Verification' : 'Google Account Verification';
+    if (noticeEl) {
+      if (noticeText) {
+        noticeEl.textContent = noticeText;
+        noticeEl.style.display = 'block';
+      } else {
+        noticeEl.style.display = 'none';
+      }
+    }
+    if (avatarEl) avatarEl.src = account.avatar_url || '/assets/favicon.png';
+    if (nameEl) nameEl.textContent = account.name || 'Aviora User';
+    if (emailEl) emailEl.textContent = account.email || '';
+    if (roleEl) {
+      const rLabel = account.role === 'admin' ? 'Administrator' : ((account.role === 'tutor' || account.role === 'teacher') ? 'Prospective / Verified Tutor' : 'Student');
+      roleEl.textContent = rLabel;
+    }
+    if (qEl) {
+      qEl.textContent = isFb
+        ? `Confirm signing in to your registered Aviora Education account (${account.email}) linked with Facebook (${account.providerName || account.name})?`
+        : `Confirm signing in to your registered Aviora Education account (${account.email}) linked with Google?`;
+    }
+    if (switchBtn) {
+      switchBtn.textContent = isFb ? 'Switch Facebook Account' : 'Choose Another Account';
+    }
+
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  },
+
+  closeOAuthConfirmModal() {
+    const modal = document.getElementById('oauth-confirm-modal');
+    if (modal) {
+      modal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+    this.pendingOAuthConfirmToken = null;
+    this.pendingOAuthConfirmProvider = null;
+  },
+
+  async confirmOAuthLogin() {
+    if (!this.pendingOAuthConfirmToken) {
+      this.closeOAuthConfirmModal();
+      return;
+    }
+    const proceedBtn = document.getElementById('oauth-confirm-proceed-btn');
+    const tokenToConfirm = this.pendingOAuthConfirmToken;
+    const provider = this.pendingOAuthConfirmProvider || 'google';
+
+    try {
+      if (proceedBtn) {
+        proceedBtn.disabled = true;
+        proceedBtn.textContent = 'Signing in...';
+      }
+      const res = await API.oauthConfirm(tokenToConfirm);
+      const merged = this.mergeSavedProfileState(res.user);
+      res.user = merged.user;
+
+      this.saveLinkedAccount(provider, {
+        name: res.user.name,
+        email: res.user.email,
+        avatar: res.user.avatar_url,
+        role: res.user.role,
+        id: res.user.id
+      });
+
+      Storage.setToken(res.token);
+      Storage.setUser(res.user);
+      this.currentUser = res.user;
+      if (merged.needsServerHeal) {
+        this.healServerProfileIfNeeded(merged.healPayload, res.user);
+      }
+      if (res.preferences) {
+        this.syncUserPreferences(res.preferences);
+      }
+
+      this.closeOAuthConfirmModal();
+      this.closeModal();
+      this.updateNavUI(res.user);
+      if (res.user && res.user.role === 'student') {
+        this.refreshWallet();
+      }
+
+      showToast(`Confirmed! Welcome back, ${res.user.name}.`, 'success');
+      await this.handlePostAuthRedirect(res.user);
+      this.updateLinkedAccountBadges();
+    } catch (err) {
+      showToast(err.message || 'Account confirmation failed. Please try again.', 'error');
+      this.closeOAuthConfirmModal();
+    } finally {
+      if (proceedBtn) {
+        proceedBtn.disabled = false;
+        proceedBtn.textContent = 'Confirm & Sign In to Dashboard →';
+      }
+    }
   },
 
   async handleOAuthCallbackHash() {
@@ -1292,7 +1526,8 @@ const Auth = {
     if (modalGoogleBtn) {
       modalGoogleBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        this.handleSocialAuthClick('google', 'login');
+        const isModalRegister = Boolean(document.getElementById('tab-btn-register')?.classList.contains('active'));
+        this.handleSocialAuthClick('google', isModalRegister ? 'signup' : 'login');
       });
     }
 
@@ -1316,7 +1551,8 @@ const Auth = {
     if (modalFbBtn) {
       modalFbBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        this.handleSocialAuthClick('facebook', 'login');
+        const isModalRegister = Boolean(document.getElementById('tab-btn-register')?.classList.contains('active'));
+        this.handleSocialAuthClick('facebook', isModalRegister ? 'signup' : 'login');
       });
     }
 
@@ -1334,6 +1570,40 @@ const Auth = {
       loginToSignup.addEventListener('click', (e) => {
         e.preventDefault();
         window.location.hash = '#signup';
+      });
+    }
+
+    // Confirm Linked Account Modal Controls
+    const confirmProceedBtn = document.getElementById('oauth-confirm-proceed-btn');
+    const confirmSwitchBtn = document.getElementById('oauth-confirm-switch-btn');
+    const confirmCancelBtn = document.getElementById('oauth-confirm-cancel-btn');
+    const confirmCloseBtn = document.getElementById('oauth-confirm-close-btn');
+    const confirmOverlay = document.getElementById('oauth-confirm-modal');
+
+    if (confirmProceedBtn && !confirmProceedBtn.dataset.bound) {
+      confirmProceedBtn.dataset.bound = 'true';
+      confirmProceedBtn.addEventListener('click', () => this.confirmOAuthLogin());
+    }
+    if (confirmSwitchBtn && !confirmSwitchBtn.dataset.bound) {
+      confirmSwitchBtn.dataset.bound = 'true';
+      confirmSwitchBtn.addEventListener('click', () => {
+        const prov = this.pendingOAuthConfirmProvider || 'google';
+        this.closeOAuthConfirmModal();
+        this.redirectToProvider(prov, 'login', { fbSwitch: prov === 'facebook' });
+      });
+    }
+    if (confirmCancelBtn && !confirmCancelBtn.dataset.bound) {
+      confirmCancelBtn.dataset.bound = 'true';
+      confirmCancelBtn.addEventListener('click', () => this.closeOAuthConfirmModal());
+    }
+    if (confirmCloseBtn && !confirmCloseBtn.dataset.bound) {
+      confirmCloseBtn.dataset.bound = 'true';
+      confirmCloseBtn.addEventListener('click', () => this.closeOAuthConfirmModal());
+    }
+    if (confirmOverlay && !confirmOverlay.dataset.bound) {
+      confirmOverlay.dataset.bound = 'true';
+      confirmOverlay.addEventListener('click', (e) => {
+        if (e.target === confirmOverlay) this.closeOAuthConfirmModal();
       });
     }
 
@@ -1951,6 +2221,10 @@ const Auth = {
 
     const payload = { name, email, password, role, phone };
 
+    if (isPage && this.pendingOAuthSignup && this.pendingOAuthSignup.signupToken) {
+      payload.oauth_signup_token = this.pendingOAuthSignup.signupToken;
+    }
+
     if (isPage) {
       const countryEl = document.getElementById('page-reg-country');
       const tzEl = document.getElementById('page-reg-timezone');
@@ -1998,6 +2272,19 @@ const Auth = {
         avatar_url: res.user?.avatar_url,
         ...(res.user?.phone ? { phone: res.user.phone } : {})
       });
+
+      if (isPage && this.pendingOAuthSignup && this.pendingOAuthSignup.provider) {
+        this.saveLinkedAccount(this.pendingOAuthSignup.provider, {
+          name: res.user?.name || name,
+          email: res.user?.email || email,
+          avatar: res.user?.avatar_url || this.pendingOAuthSignup.avatar || '',
+          role: res.user?.role || role,
+          id: res.user?.id
+        });
+        this.pendingOAuthSignup = null;
+        const oauthBanner = document.getElementById('page-signup-oauth-banner');
+        if (oauthBanner) oauthBanner.style.display = 'none';
+      }
 
       Storage.setToken(res.token);
       Storage.setUser(res.user);

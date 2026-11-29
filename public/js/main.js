@@ -338,10 +338,19 @@ const Router = {
           Auth.hideForgotPassword(false);
         }
       }
-      const queryStr = hash.includes('?') ? hash.split('?')[1] : '';
+      const queryStr = hash.includes('?') ? hash.split('?')[1] : (rawHash.includes('?') ? rawHash.split('?')[1] : '');
       const params = new URLSearchParams(queryStr);
-      if (params.get('error')) {
-        showToast(decodeURIComponent(params.get('error')), 'error');
+      if (params.get('error') || params.get('oauth_error')) {
+        showToast(decodeURIComponent(params.get('oauth_error') || params.get('error')), 'error');
+      } else if (params.get('oauth_notice') && !params.get('oauth_confirm')) {
+        showToast(decodeURIComponent(params.get('oauth_notice')), 'info');
+      }
+      if (params.get('prefill_email')) {
+        const prefillInp = document.getElementById('page-login-email');
+        if (prefillInp) prefillInp.value = decodeURIComponent(params.get('prefill_email'));
+      }
+      if (params.get('oauth_confirm') === '1' && params.get('confirmToken') && typeof Auth !== 'undefined' && Auth.handleOAuthConfirmParam) {
+        await Auth.handleOAuthConfirmParam(params.get('confirmToken'), params.get('oauth_notice') ? decodeURIComponent(params.get('oauth_notice')) : '');
       }
       if (typeof Auth !== 'undefined' && Auth.updateLinkedAccountBadges) {
         Auth.updateLinkedAccountBadges();
@@ -350,6 +359,11 @@ const Router = {
       const view = document.getElementById('view-signup');
       if (view) view.style.display = 'block';
       window.scrollTo(0, 0);
+      if (params.get('oauth_error')) {
+        showToast(decodeURIComponent(params.get('oauth_error')), 'error');
+      } else if (params.get('oauth_signup') === '1' && typeof Auth !== 'undefined' && Auth.applyOAuthSignupPrefill) {
+        Auth.applyOAuthSignupPrefill(params);
+      }
       if (typeof Auth !== 'undefined' && Auth.updateLinkedAccountBadges) {
         Auth.updateLinkedAccountBadges();
       }

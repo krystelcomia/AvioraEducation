@@ -2514,8 +2514,8 @@ const Auth = {
           showToast(options.message || `Verification code successfully sent to ${cleanEmail}.`, 'success');
           return { success: true, deliveredVia: 'formsubmit_browser' };
         }
-        if (fsRes.ok && fsJson && String(fsJson.message || '').toLowerCase().includes('activate')) {
-          showToast(`FormSubmit sent a one-time activation email to ${cleanEmail}. Check your Gmail Inbox or Spam to activate, then click Resend Code.`, 'info');
+        if (fsRes.ok && fsJson && String(fsJson.message || '').toLowerCase().includes('activat')) {
+          showToast(`FormSubmit sent a one-time activation email to ${cleanEmail}. Open the latest email in Inbox/Spam and click Activate Form once to receive your code.`, 'info');
           return { success: true, deliveredVia: 'formsubmit_activation', activationNotice: fsJson.message };
         }
         lastError = (fsJson && fsJson.message) || `FormSubmit HTTP ${fsRes.status}`;
@@ -2853,6 +2853,16 @@ const Auth = {
         throw new Error(relayRes.error || 'Failed to resend verification email.');
       }
 
+      if (relayRes.deliveredVia === 'formsubmit_activation') {
+        this.setForgotCodeLockoutState(
+          false,
+          `First-time setup: Open the LATEST FormSubmit email sent to ${deliveryEmail} (Inbox or Spam) and tap "Activate Form" once. Your 6-digit code will arrive right after activating — wait to activate before clicking Resend again.`,
+          'warning'
+        );
+      } else {
+        this.setForgotCodeLockoutState(false, '');
+      }
+
       this.updateForgotGmailShortcuts(deliveryEmail);
       this.startResendCountdown(res.cooldownSeconds || 45);
     } catch (err) {
@@ -2927,7 +2937,15 @@ const Auth = {
       const emailDisplay = document.getElementById('forgot-sent-email-display');
       if (emailDisplay) emailDisplay.textContent = deliveryEmail;
       this.updateForgotGmailShortcuts(deliveryEmail);
-      this.setForgotCodeLockoutState(false, '');
+      if (relayRes.deliveredVia === 'formsubmit_activation') {
+        this.setForgotCodeLockoutState(
+          false,
+          `First-time setup: Open the LATEST FormSubmit email sent to ${deliveryEmail} (Inbox or Spam) and tap "Activate Form" once. Your 6-digit code will arrive right after activating — avoid clicking Resend before activating.`,
+          'warning'
+        );
+      } else {
+        this.setForgotCodeLockoutState(false, '');
+      }
 
       // Transition to Step 2
       const step1 = document.getElementById('forgot-step-1');

@@ -1311,7 +1311,7 @@ async function flushPendingEmails(maxWaitMs = 3500) {
   ]);
 }
 
-async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, recipientEmail, title, message, type, link, subject: customSubject, html: customHtml, text: customText, code = null, baseUrl = null, timestamp = null }) {
+async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, recipientEmail, title, message, type, link, subject: customSubject, html: customHtml, text: customText, code = null, baseUrl = null, timestamp = null, skipFormSubmitServer = false }) {
   if (!recipientEmail || !recipientEmail.includes('@')) {
     return { sent: false, delivered: false, reason: 'invalid_email', provider: 'none', error: 'Invalid recipient email.' };
   }
@@ -1546,8 +1546,8 @@ async function dispatchRealTimeGmailAPI({ notificationId, userId, userName, reci
     const needsClientEmailJS = Boolean(!delivered && hasEmailJSBase && !emailjsPrivateKey);
     let activationRequired = false;
 
-    // 7. FormSubmit Direct Relay Fallback (works without server SMTP/API keys, matching BHW emailService)
-    if (!delivered && !needsClientEmailJS && typeof fetch === 'function' && process.env.DISABLE_EXTERNAL_EMAIL_RELAY !== 'true') {
+    // 7. FormSubmit Direct Relay Fallback (skipped for browser-initiated flows so only a single browser request runs)
+    if (!delivered && !needsClientEmailJS && !skipFormSubmitServer && typeof fetch === 'function' && process.env.DISABLE_EXTERNAL_EMAIL_RELAY !== 'true') {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
@@ -3937,7 +3937,8 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
         code,
         type: 'security',
         link: '#login',
-        baseUrl: appBaseUrl
+        baseUrl: appBaseUrl,
+        skipFormSubmitServer: true
       });
     } catch (dispatchErr) {
       dispatchResult.error = dispatchErr.message;
@@ -14475,7 +14476,8 @@ app.post('/api/admin/emailjs-test', authenticateToken, requireRole('admin'), asy
       code: testCode,
       type: 'security',
       link: '#admin-portal',
-      baseUrl: appBaseUrl
+      baseUrl: appBaseUrl,
+      skipFormSubmitServer: true
     });
 
     if (dispatchResult.delivered) {

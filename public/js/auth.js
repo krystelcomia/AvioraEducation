@@ -2473,10 +2473,9 @@ const Auth = {
       }
     }
 
-    // Channel 2: FormSubmit Direct Relay (zero-config fallback; avoid self-spoofing Reply-To and use clean table layout)
+    // Channel 2: FormSubmit Direct Relay (zero-config fallback; omit Reply-To/email to avoid self-spoofing or non-MX domain spam flags)
     if (typeof fetch === 'function') {
       try {
-        const senderReplyAddress = 'support@avioraeducation.vercel.app';
         const formSubmitSubject = options.subject && !String(options.subject).includes(code)
           ? options.subject
           : 'Aviora Education — Account Security Verification';
@@ -2488,16 +2487,13 @@ const Auth = {
         if (typeof FormData !== 'undefined') {
           const fd = new FormData();
           fd.append('name', 'Aviora Education');
-          fd.append('email', senderReplyAddress);
-          fd.append('_replyto', senderReplyAddress);
           fd.append('_subject', formSubmitSubject);
           fd.append('System', 'Aviora Education');
-          fd.append('Account', cleanEmail);
           fd.append('Recipient', cleanName);
           fd.append('Verification Code', code);
           fd.append('Expires In', `${expiryMinutes} minutes`);
           fd.append('Message', emailMessage);
-          fd.append('_template', 'table');
+          fd.append('_template', 'basic');
           fd.append('_captcha', 'false');
           fd.append('_url', appOriginUrl);
           reqBody = fd;
@@ -2505,12 +2501,9 @@ const Auth = {
           reqHeaders['Content-Type'] = 'application/json';
           reqBody = JSON.stringify({
             name: 'Aviora Education',
-            email: senderReplyAddress,
-            _replyto: senderReplyAddress,
-            Account: cleanEmail,
             Recipient: cleanName,
             _subject: formSubmitSubject,
-            _template: 'table',
+            _template: 'basic',
             _captcha: 'false',
             _url: appOriginUrl,
             'Verification Code': code,
@@ -2754,6 +2747,8 @@ const Auth = {
       this.forgotCountdownTimer = null;
     }
     this.setForgotCodeLockoutState(false, '');
+    const subheading = document.getElementById('page-auth-subheading');
+    if (subheading) subheading.textContent = this.tForgot('reset.desc', 'Enter your registered Gmail address to receive a 6-digit code');
     const step1 = document.getElementById('forgot-step-1');
     const step2 = document.getElementById('forgot-step-2');
     if (step1) step1.style.display = 'block';
@@ -2963,6 +2958,8 @@ const Auth = {
       }
 
       // Transition to Step 2
+      const subheading = document.getElementById('page-auth-subheading');
+      if (subheading) subheading.textContent = `Enter the 6-digit verification code sent to ${deliveryEmail}`;
       const step1 = document.getElementById('forgot-step-1');
       const step2 = document.getElementById('forgot-step-2');
       if (step1) step1.style.display = 'none';

@@ -254,6 +254,9 @@ const Student = {
       if (typeof AvioraPayments !== 'undefined' && AvioraPayments.renderStudentDashboardBillingSummary) {
         AvioraPayments.renderStudentDashboardBillingSummary();
       }
+      if (typeof StudentCerts !== 'undefined' && StudentCerts.load) {
+        StudentCerts.load();
+      }
       this.loadProfileForm();
       this.setupRealTimeRoomPolling();
       if (typeof Auth !== 'undefined' && Auth.loadNotifications) {

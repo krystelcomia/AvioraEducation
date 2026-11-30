@@ -25,6 +25,8 @@ const {
   flushRemoteDbSnapshot
 } = require('./database/db');
 const { inspectDocument } = require('./utils/documentDetector');
+const createAdminModulesRouter = require('./routes/adminModules');
+let adminModulesHooks = null;
 
 try {
   if (typeof process.loadEnvFile === 'function') {
@@ -3436,6 +3438,9 @@ app.post('/api/auth/login', (req, res) => {
 
     const userPrefs = getUserPreferences(user.id);
     const loginTrialUsed = hasStudentUtilizedTrial(user.id);
+    const empMeta = (user.role === 'employee' || user.role === 'admin') && adminModulesHooks?.getEmployeeRecordForUser
+      ? adminModulesHooks.getEmployeeRecordForUser(user.id)
+      : null;
     const sanitizedUser = {
       id: user.id,
       name: user.name,
@@ -3447,7 +3452,14 @@ app.post('/api/auth/login', (req, res) => {
       timezone: userPrefs?.timezone || getCountryDefaults(user.country).timezone || 'America/New_York',
       language: userPrefs?.language || getCountryDefaults(user.country).language || 'en-US',
       trial_used: loginTrialUsed,
-      status: user.status
+      status: user.status,
+      employee_profile: empMeta ? {
+        employee_code: empMeta.employee_code,
+        department: empMeta.department,
+        position_title: empMeta.position_title,
+        employee_role: empMeta.employee_role,
+        permissions: empMeta.permissions || []
+      } : null
     };
 
     const token = signUserToken(sanitizedUser, userPrefs);
@@ -5853,6 +5865,10 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       ? hasStudentUtilizedTrial(userId)
       : Boolean(req.user.trial_used);
 
+    const meEmpMeta = (req.user.role === 'employee' || req.user.role === 'admin') && adminModulesHooks?.getEmployeeRecordForUser
+      ? adminModulesHooks.getEmployeeRecordForUser(userId)
+      : null;
+
     return res.json({
       user: {
         ...req.user,
@@ -5861,7 +5877,14 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
         timezone: userPrefs?.timezone || 'America/New_York',
         language: userPrefs?.language || 'en-US',
         linked_accounts: linkedAccounts,
-        linked_google_email: extra.linkedGoogleEmail
+        linked_google_email: extra.linkedGoogleEmail,
+        employee_profile: meEmpMeta ? {
+          employee_code: meEmpMeta.employee_code,
+          department: meEmpMeta.department,
+          position_title: meEmpMeta.position_title,
+          employee_role: meEmpMeta.employee_role,
+          permissions: meEmpMeta.permissions || []
+        } : null
       },
       trialUsed: meTrialUsed,
       ...(req._rehydratedUser ? { rehydrated: true } : {}),
@@ -7036,6 +7059,8 @@ app.get('/api/public/student-work', (req, res) => {
         SELECT *
         FROM student_achievements
         WHERE status = 'approved'
+          AND COALESCE(image_data, '') != ''
+          AND (COALESCE(source_type, 'tutor_showcase') = 'tutor_showcase' OR COALESCE(is_featured, 0) = 1)
         ORDER BY COALESCE(reviewed_at, updated_at, created_at) DESC, id DESC
       `).all();
       approvedSubmissions = rows.map(r => ({
@@ -8162,6 +8187,21 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
     };
 
     let selectedPkg = packageMap[package_key];
+    try {
+      const dbPlan = db.prepare('SELECT * FROM subscription_plans WHERE plan_key = ?').get(String(package_key || '').trim());
+      if (dbPlan && (!selectedPkg || dbPlan.updated_at)) {
+        selectedPkg = {
+          key: dbPlan.plan_key,
+          name: dbPlan.is_trial ? `Trial Lesson (${resolvedTrialDuration}-Min)` : dbPlan.name,
+          lessons: Number(dbPlan.lessons_count) || 1,
+          price: Number(dbPlan.price_usd) || 0,
+          days: Number(dbPlan.duration_days) || 30,
+          is_trial: Number(dbPlan.is_trial) === 1 ? 1 : 0,
+          duration_minutes: dbPlan.is_trial ? resolvedTrialDuration : (Number(dbPlan.duration_minutes) || 50),
+          commission_rate: Number(dbPlan.commission_rate) || 0.30
+        };
+      }
+    } catch (e) {}
     if (!selectedPkg) {
       const match = String(package_key || '').match(/^(\d+)(_lessons)?$/);
       if (match) {
@@ -13655,18 +13695,20 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
 // Submit Send Inquiry (Public / Student / Guest) -> strictly routed to Admin
 app.post('/api/inquiries', (req, res) => {
   try {
-    const { name, email, role, subject, message } = req.body;
+    const { name, email, role, category, subject, message, priority } = req.body;
     if (!name || !name.trim() || !email || !email.trim() || !message || !message.trim()) {
       return res.status(400).json({ error: 'Please provide your full name, email address, and message/question.' });
     }
 
     const finalRole = role && role.trim() ? role.trim() : 'Student';
+    const finalCategory = category && String(category).trim() ? String(category).trim() : 'General';
     const finalSubject = subject && subject.trim() ? subject.trim() : 'General Mentorship Inquiry';
+    const finalPriority = priority === 'urgent' ? 'urgent' : 'normal';
 
     const result = db.prepare(`
-      INSERT INTO inquiries (name, email, role, subject, message, status)
-      VALUES (?, ?, ?, ?, ?, 'pending')
-    `).run(name.trim(), email.trim(), finalRole, finalSubject, message.trim());
+      INSERT INTO inquiries (name, email, role, category, subject, message, status, priority)
+      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+    `).run(name.trim(), email.trim(), finalRole, finalCategory, finalSubject, message.trim(), finalPriority);
 
     const inquiryId = result.lastInsertRowid;
 
@@ -13675,10 +13717,10 @@ app.post('/api/inquiries', (req, res) => {
     for (const adm of admins) {
       sendNotification(
         adm.id,
-        'New User Inquiry (Admin Only)',
+        `New ${finalCategory} Inquiry (Admin Only)`,
         `New inquiry from ${name.trim()} (${finalRole}): "${finalSubject}". Review and respond in Admin Console.`,
         'inquiry',
-        '#admin-portal'
+        '#admin-portal?section=inquiries'
       );
     }
 
@@ -14314,9 +14356,14 @@ app.post('/api/student/schedule/toggle-slot', authenticateToken, requireRole('st
 // NOTIFICATIONS API
 // ==========================================
 
-app.get('/api/notifications', authenticateToken, (req, res) => {
+app.get('/api/notifications', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
+    if (adminModulesHooks?.dispatchDueScheduledAnnouncements) {
+      try {
+        await adminModulesHooks.dispatchDueScheduledAnnouncements(getPublicAppBaseUrl(req));
+      } catch (e) {}
+    }
     if (req.user && req.user.role === 'student') {
       dispatchClassAboutToBeginReminders(userId);
     }
@@ -14574,9 +14621,9 @@ app.post('/api/notifications/mark-read', authenticateToken, (req, res) => {
     const userId = req.user.id;
     const { id } = req.body || {};
     if (id) {
-      db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id = ?').run(userId, id);
+      db.prepare('UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE user_id = ? AND id = ?').run(userId, id);
     } else {
-      db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ?').run(userId);
+      db.prepare('UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE user_id = ?').run(userId);
     }
     const unreadCount = db.prepare('SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = 0').get(userId).count;
     res.json({ message: 'Notifications marked as read.', unreadCount });
@@ -14590,7 +14637,7 @@ app.post('/api/notifications/:id/read', authenticateToken, (req, res) => {
   try {
     const userId = req.user.id;
     const notifId = req.params.id;
-    db.prepare('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id = ?').run(userId, notifId);
+    db.prepare('UPDATE notifications SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE user_id = ? AND id = ?').run(userId, notifId);
     const unreadCount = db.prepare('SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = 0').get(userId).count;
     res.json({ message: 'Notification marked as read.', unreadCount });
   } catch (error) {
@@ -16163,7 +16210,7 @@ app.get('/api/admin/achievements', authenticateToken, requireRole('admin'), (req
         su.email as student_email,
         ru.name as reviewer_name
       FROM student_achievements sa
-      JOIN users tu ON sa.tutor_id = tu.id
+      LEFT JOIN users tu ON sa.tutor_id = tu.id
       LEFT JOIN users su ON sa.student_id = su.id
       LEFT JOIN users ru ON sa.reviewed_by = ru.id
     `;
@@ -16245,7 +16292,7 @@ app.post('/api/admin/achievements/:id/review', authenticateToken, requireRole('a
         tu.email as tutor_email,
         ru.name as reviewer_name
       FROM student_achievements sa
-      JOIN users tu ON sa.tutor_id = tu.id
+      LEFT JOIN users tu ON sa.tutor_id = tu.id
       LEFT JOIN users ru ON sa.reviewed_by = ru.id
       WHERE sa.id = ?
     `).get(achievementId);
@@ -16303,6 +16350,33 @@ app.delete('/api/admin/achievements/:id', authenticateToken, requireRole('admin'
     res.status(500).json({ error: "Failed to remove Student's Achievement entry." });
   }
 });
+
+// ==========================================
+// ADMIN SIDEBAR MODULES ROUTER (10 MODULES + PUBLIC/STUDENT HOOKS)
+// ==========================================
+adminModulesHooks = createAdminModulesRouter({
+  db,
+  bcrypt,
+  fs,
+  path,
+  uploadsDir,
+  upload,
+  authenticateToken,
+  requireRole,
+  sendNotification,
+  flushPendingEmails,
+  isUserOnline,
+  getPublicAppBaseUrl,
+  isVercel
+});
+app.use(adminModulesHooks.router);
+
+// Scheduled notification periodic dispatcher (non-serverless background tick)
+if (!isVercel && typeof adminModulesHooks.dispatchDueScheduledAnnouncements === 'function') {
+  setInterval(() => {
+    adminModulesHooks.dispatchDueScheduledAnnouncements().catch(() => {});
+  }, 30000);
+}
 
 // Catch-all for SPA client routing (Express 5 compatible)
 app.use((req, res, next) => {

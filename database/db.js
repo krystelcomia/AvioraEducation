@@ -1252,6 +1252,327 @@ function initSchema() {
     if (false) {
     }
   } catch (e) {}
+
+  // ==========================================
+  // ADMIN MODULES SCHEMA & SAFE MIGRATIONS
+  // ==========================================
+  function safeRecreateTablePreserveColumns(tableName, needsMigrationFn, newTableSql, postCreateIndexSql = '') {
+    try {
+      const tbl = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
+      if (!tbl || !tbl.sql || !needsMigrationFn(tbl.sql)) return;
+      const cols = db.prepare(`PRAGMA table_info(${tableName})`).all().map(c => c.name);
+      if (cols.length === 0) return;
+      const tmpName = `${tableName}_migrated_${Date.now()}`;
+      const colList = cols.map(c => `"${c}"`).join(', ');
+      db.pragma('foreign_keys = OFF');
+      try {
+        db.transaction(() => {
+          db.exec(newTableSql.replace(new RegExp(`CREATE TABLE\\s+${tableName}\\b`, 'i'), `CREATE TABLE ${tmpName}`));
+          const newCols = db.prepare(`PRAGMA table_info(${tmpName})`).all().map(c => c.name);
+          const sharedCols = cols.filter(c => newCols.includes(c));
+          const sharedList = sharedCols.map(c => `"${c}"`).join(', ');
+          db.exec(`INSERT INTO ${tmpName} (${sharedList}) SELECT ${sharedList} FROM ${tableName};`);
+          db.exec(`DROP TABLE ${tableName};`);
+          db.exec(`ALTER TABLE ${tmpName} RENAME TO ${tableName};`);
+          if (postCreateIndexSql) db.exec(postCreateIndexSql);
+        })();
+      } finally {
+        db.pragma('foreign_keys = ON');
+      }
+    } catch (err) {
+      console.warn(`Migration notice for ${tableName}:`, err.message);
+    }
+  }
+
+  // 1. Allow 'employee' role & 'restricted' status in users table cleanly
+  safeRecreateTablePreserveColumns(
+    'users',
+    (sql) => !sql.includes("'employee'") || !sql.includes("'restricted'"),
+    `CREATE TABLE users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'admin', 'employee')),
+      phone TEXT,
+      avatar_url TEXT,
+      country TEXT DEFAULT 'United States',
+      wallet_balance REAL DEFAULT 0.00,
+      wallet_tutor_id INTEGER REFERENCES users(id),
+      trial_used INTEGER DEFAULT 0,
+      trial_used_at DATETIME,
+      status TEXT DEFAULT 'active' CHECK(status IN ('active', 'inactive', 'suspended', 'restricted')),
+      auth_provider TEXT DEFAULT 'local',
+      oauth_id TEXT,
+      is_online INTEGER DEFAULT 0,
+      last_active_at DATETIME,
+      wallet_credited_at DATETIME,
+      wallet_expiry_warned_at DATETIME,
+      wallet_forfeited_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE);`
+  );
+
+  // 2. Allow expanded workflow statuses in inquiries + add category, priority, internal_notes
+  safeRecreateTablePreserveColumns(
+    'inquiries',
+    (sql) => !sql.includes("'in_progress'") || !sql.includes("'closed'"),
+    `CREATE TABLE inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT DEFAULT 'Student',
+      category TEXT DEFAULT 'General',
+      subject TEXT,
+      message TEXT NOT NULL,
+      status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'new', 'in_progress', 'responded', 'resolved', 'closed', 'archived')),
+      priority TEXT DEFAULT 'normal',
+      admin_response TEXT,
+      internal_notes TEXT,
+      responded_at DATETIME,
+      responded_by INTEGER REFERENCES users(id),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`
+  );
+  try {
+    const inqCols = db.prepare("PRAGMA table_info(inquiries)").all();
+    if (inqCols.length > 0) {
+      if (!inqCols.some(c => c.name === 'category')) db.prepare("ALTER TABLE inquiries ADD COLUMN category TEXT DEFAULT 'General'").run();
+      if (!inqCols.some(c => c.name === 'priority')) db.prepare("ALTER TABLE inquiries ADD COLUMN priority TEXT DEFAULT 'normal'").run();
+      if (!inqCols.some(c => c.name === 'internal_notes')) db.prepare("ALTER TABLE inquiries ADD COLUMN internal_notes TEXT").run();
+    }
+  } catch (e) {}
+
+  // 3. Allow dynamic categories & admin-awarded achievements in student_achievements
+  safeRecreateTablePreserveColumns(
+    'student_achievements',
+    (sql) => sql.includes("CHECK(category IN ('drawing', 'craft'))") || sql.includes("tutor_id INTEGER NOT NULL"),
+    `CREATE TABLE student_achievements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tutor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      student_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'drawing',
+      category_label TEXT NOT NULL DEFAULT 'Drawing & Illustration',
+      award TEXT NOT NULL DEFAULT 'Aviora Student Showcase',
+      student_name TEXT NOT NULL,
+      student_grade TEXT NOT NULL DEFAULT 'Student Scholar',
+      student_avatar TEXT NOT NULL DEFAULT '/assets/favicon.png',
+      mentor_name TEXT NOT NULL DEFAULT 'Aviora Academic Board',
+      mentor_specialty TEXT NOT NULL DEFAULT 'Faculty Mentor',
+      summary TEXT NOT NULL,
+      reflection TEXT NOT NULL DEFAULT '',
+      materials TEXT NOT NULL DEFAULT '',
+      image_data TEXT NOT NULL DEFAULT '',
+      image_mime TEXT DEFAULT 'image/png',
+      image_filename TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+      admin_notes TEXT,
+      criteria_met TEXT,
+      source_type TEXT DEFAULT 'tutor_showcase',
+      is_featured INTEGER DEFAULT 0,
+      supporting_doc_url TEXT,
+      supporting_doc_name TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_student_achievements_status ON student_achievements(status);
+     CREATE INDEX IF NOT EXISTS idx_student_achievements_tutor ON student_achievements(tutor_id);`
+  );
+  try {
+    const achCols = db.prepare("PRAGMA table_info(student_achievements)").all();
+    if (achCols.length > 0) {
+      if (!achCols.some(c => c.name === 'criteria_met')) db.prepare("ALTER TABLE student_achievements ADD COLUMN criteria_met TEXT").run();
+      if (!achCols.some(c => c.name === 'source_type')) db.prepare("ALTER TABLE student_achievements ADD COLUMN source_type TEXT DEFAULT 'tutor_showcase'").run();
+      if (!achCols.some(c => c.name === 'is_featured')) db.prepare("ALTER TABLE student_achievements ADD COLUMN is_featured INTEGER DEFAULT 0").run();
+      if (!achCols.some(c => c.name === 'supporting_doc_url')) db.prepare("ALTER TABLE student_achievements ADD COLUMN supporting_doc_url TEXT").run();
+      if (!achCols.some(c => c.name === 'supporting_doc_name')) db.prepare("ALTER TABLE student_achievements ADD COLUMN supporting_doc_name TEXT").run();
+    }
+  } catch (e) {}
+
+  // 4. Allow 'pending', 'cancelled', 'overdue' statuses on student_subscriptions cleanly
+  safeRecreateTablePreserveColumns(
+    'student_subscriptions',
+    (sql) => !sql.includes("'cancelled'") || !sql.includes("'overdue'"),
+    `CREATE TABLE student_subscriptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      plan_name TEXT NOT NULL,
+      plan_key TEXT,
+      lessons_total INTEGER NOT NULL,
+      lessons_remaining INTEGER NOT NULL,
+      price_paid REAL NOT NULL,
+      purchase_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      expires_at DATETIME NOT NULL,
+      status TEXT DEFAULT 'active' CHECK(status IN ('active', 'expired', 'exhausted', 'pending', 'cancelled', 'overdue')),
+      is_trial INTEGER DEFAULT 0,
+      voucher_code TEXT,
+      discount_percent REAL DEFAULT 0,
+      discount_amount REAL DEFAULT 0,
+      original_price REAL,
+      expired_at DATETIME,
+      invoice_id INTEGER,
+      cancelled_by INTEGER,
+      cancellation_reason TEXT,
+      cancelled_at DATETIME,
+      updated_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON student_subscriptions(user_id);`
+  );
+  try {
+    const subCols2 = db.prepare("PRAGMA table_info(student_subscriptions)").all();
+    if (subCols2.length > 0) {
+      if (!subCols2.some(c => c.name === 'plan_key')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN plan_key TEXT").run();
+      if (!subCols2.some(c => c.name === 'invoice_id')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN invoice_id INTEGER").run();
+      if (!subCols2.some(c => c.name === 'cancelled_by')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancelled_by INTEGER").run();
+      if (!subCols2.some(c => c.name === 'cancellation_reason')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancellation_reason TEXT").run();
+      if (!subCols2.some(c => c.name === 'cancelled_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancelled_at DATETIME").run();
+    }
+  } catch (e) {}
+
+  // 5. Notifications campaign tracking column
+  try {
+    const nCols = db.prepare("PRAGMA table_info(notifications)").all();
+    if (nCols.length > 0 && !nCols.some(c => c.name === 'campaign_id')) {
+      db.prepare("ALTER TABLE notifications ADD COLUMN campaign_id INTEGER").run();
+    }
+    if (nCols.length > 0 && !nCols.some(c => c.name === 'read_at')) {
+      db.prepare("ALTER TABLE notifications ADD COLUMN read_at DATETIME").run();
+    }
+  } catch (e) {}
+
+  // 6. Create dedicated Admin Module tables
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS employees (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      employee_code TEXT UNIQUE NOT NULL,
+      department TEXT DEFAULT 'Operations',
+      position_title TEXT NOT NULL DEFAULT 'Academic Operations Specialist',
+      employee_role TEXT NOT NULL DEFAULT 'staff',
+      permissions_json TEXT DEFAULT '[]',
+      notes TEXT,
+      last_password_reset_at DATETIME,
+      created_by INTEGER REFERENCES users(id),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_employees_user ON employees(user_id);
+
+    CREATE TABLE IF NOT EXISTS admin_activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      actor_name TEXT,
+      actor_email TEXT,
+      actor_role TEXT,
+      module TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id TEXT,
+      details TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_activity_actor ON admin_activity_logs(actor_id);
+    CREATE INDEX IF NOT EXISTS idx_admin_activity_module ON admin_activity_logs(module);
+
+    CREATE TABLE IF NOT EXISTS admin_conversation_states (
+      peer_user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      is_archived INTEGER DEFAULT 0,
+      archived_by INTEGER REFERENCES users(id),
+      archived_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS student_certifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      certificate_code TEXT UNIQUE NOT NULL,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      course_title TEXT NOT NULL,
+      program_type TEXT DEFAULT 'Course Completion',
+      completion_date TEXT,
+      issued_at DATETIME,
+      issuer_name TEXT DEFAULT 'Aviora Education Academic Board',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'issued', 'rejected', 'revoked')),
+      request_source TEXT DEFAULT 'student' CHECK(request_source IN ('student', 'admin', 'auto')),
+      admin_notes TEXT,
+      revocation_reason TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_certifications_student ON student_certifications(student_id);
+    CREATE INDEX IF NOT EXISTS idx_certifications_status ON student_certifications(status);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_certifications_code ON student_certifications(certificate_code);
+
+    CREATE TABLE IF NOT EXISTS admin_announcements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      category TEXT DEFAULT 'announcement',
+      target_role TEXT DEFAULT 'all',
+      link TEXT DEFAULT '#home',
+      status TEXT NOT NULL DEFAULT 'sent' CHECK(status IN ('scheduled', 'sent', 'cancelled')),
+      scheduled_for DATETIME,
+      sent_at DATETIME,
+      target_count INTEGER DEFAULT 0,
+      delivered_count INTEGER DEFAULT 0,
+      created_by INTEGER REFERENCES users(id),
+      created_by_name TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS inquiry_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      inquiry_id INTEGER NOT NULL REFERENCES inquiries(id) ON DELETE CASCADE,
+      sender_role TEXT NOT NULL DEFAULT 'admin',
+      sender_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      sender_name TEXT NOT NULL,
+      message TEXT NOT NULL,
+      is_internal INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_inquiry_messages_inq ON inquiry_messages(inquiry_id);
+
+    CREATE TABLE IF NOT EXISTS achievement_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT,
+      criteria TEXT,
+      badge_icon TEXT DEFAULT '🏆',
+      is_active INTEGER DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS subscription_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      plan_key TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      tier_label TEXT,
+      description TEXT,
+      lessons_count INTEGER NOT NULL DEFAULT 1,
+      duration_days INTEGER NOT NULL DEFAULT 30,
+      duration_minutes INTEGER NOT NULL DEFAULT 50,
+      price_usd REAL NOT NULL DEFAULT 0,
+      commission_rate REAL DEFAULT 0.30,
+      features_json TEXT DEFAULT '[]',
+      is_trial INTEGER DEFAULT 0,
+      is_popular INTEGER DEFAULT 0,
+      is_suggested INTEGER DEFAULT 0,
+      is_active INTEGER DEFAULT 1,
+      sort_order INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
 }
 
 function seedData() {
@@ -2701,6 +3022,120 @@ function ensurePaymentSettings() {
   }
 }
 
+function ensureAdminModulesSeedData() {
+  try {
+    // 1. Seed default Aviora Set-up configuration (idempotent - preserves edits)
+    const existingSetup = db.prepare("SELECT value FROM platform_settings WHERE key = 'aviora_setup_config'").get();
+    if (!existingSetup) {
+      const defaultSetup = {
+        siteName: 'Aviora Education',
+        tagline: 'Your Potential. Your Path. Your Future.',
+        description: 'Aviora Education is a next-generation academic mentorship platform dedicated to student excellence, personalized tutoring, and educator empowerment.',
+        logoUrl: '/assets/logo.png?v=3',
+        wordmarkUrl: '/assets/wordmark.png?v=1',
+        contactEmail: 'avioracompany28@gmail.com',
+        supportPhone: '+1 (800) 555-AVIO',
+        officeAddress: 'Global Online Campus & Academic Center',
+        instagramHandle: 'avioraeducationph',
+        facebookName: 'Aviora Education',
+        xHandle: 'AvioraEducation',
+        tiktokHandle: 'avioraeducation',
+        announcementEnabled: false,
+        announcementText: 'Welcome to Aviora Education 2026! Explore verified 1-on-1 tutors, Aviora Buddy co-learning, and flexible subscription plans.',
+        announcementType: 'info',
+        defaultTimezone: 'America/New_York',
+        defaultCurrency: 'USD',
+        allowStudentSignup: true,
+        allowTutorSignup: true,
+        trialEnabled: true,
+        maintenanceMode: false,
+        learningCategories: [
+          'STEM & Mathematics',
+          'Sciences & Pre-Med',
+          'Computer Science & AI',
+          'Humanities & Writing',
+          'Languages & ESL',
+          'Arts & Creative Studio',
+          'Test Preparation'
+        ],
+        subjects: [
+          'AP Calculus AB/BC',
+          'Physics Mechanics',
+          'Organic Chemistry',
+          'Python Programming',
+          'College Admissions Essays',
+          'Algebra & Geometry',
+          'Biology & Life Sciences',
+          'English & Literature'
+        ],
+        termsTitle: 'Aviora Education Terms of Service',
+        termsContent: 'Academic Integrity\nAviora Education provides conceptual tutoring, exam preparation, and mentoring. Tutors and students agree to adhere to strict institutional honor codes and academic integrity standards.\n\nVerification & Directory Rules\nOnly educators whose academic credentials and background have been formally vetted and approved by our Academic Board will be listed publicly on the Aviora tutor directory.\n\nCancellation & Rescheduling\nStudents and tutors may reschedule or cancel upcoming tutoring sessions up to 3 hours prior to scheduled start times without penalty.\n\nClass Duration\nAll subjects are a maximum of 50 minutes of class per session to optimize student focus and academic retention.',
+        privacyTitle: 'Aviora Education Privacy Policy',
+        privacyContent: 'Data Protection & Trust\nAt Aviora Education, privacy and security are fundamental principles. We collect and process user data solely to facilitate academic matching, session scheduling, and secure communication between verified tutors and students.\n\nCredential Security\nAll educator credentials, academic degrees, and verification documents are stored securely on encrypted servers. Only authorized academic directors have permission to audit educator background records.\n\nCookies & Session Management\nAuthentication tokens are managed strictly via industry standard JWT protocols. We do not sell personal student or tutor information to third-party advertisers.'
+      };
+      db.prepare("INSERT OR IGNORE INTO platform_settings (key, value) VALUES ('aviora_setup_config', ?)").run(JSON.stringify(defaultSetup));
+    }
+
+    // 2. Seed Achievement Categories (idempotent)
+    const defaultCategories = [
+      ['drawing', 'Drawing & Illustration', 'Visual artwork, fine arts, digital sketching, and illustration portfolios.', 'Original student artwork verified by a faculty mentor or administrator.', '🎨'],
+      ['craft', 'Craft & DIY Studio', 'Physical models, origami, mixed media, sculpture, and creative builds.', 'Completed hands-on project with reflection notes and photo proof.', '✂️'],
+      ['academic_excellence', 'Academic Excellence', 'Honors distinction for outstanding performance and mastery across lessons.', 'Completion of coursework with consistently high mentor feedback.', '🏅'],
+      ['course_milestone', 'Course Completion Milestone', 'Recognition for completing a structured subject milestone or full module.', 'Completion of assigned lessons and submitted capstone activities.', '🎓'],
+      ['stem_mastery', 'STEM Research & Mastery', 'Problem-solving distinction in mathematics, physics, coding, or laboratory sciences.', 'Verified mastery in analytical STEM tasks or assessments.', '🔬'],
+      ['consistent_learner', 'Consistent Learning Streak', 'Recognition for steady weekly attendance, punctuality, and active class participation.', 'Sustained lesson attendance without unexcused absences.', '🔥']
+    ];
+    const insertCat = db.prepare(`
+      INSERT OR IGNORE INTO achievement_categories (slug, name, description, criteria, badge_icon, is_active)
+      VALUES (?, ?, ?, ?, ?, 1)
+    `);
+    for (const c of defaultCategories) {
+      insertCat.run(...c);
+    }
+
+    // 3. Seed Subscription Plans matching current Aviora plans (idempotent)
+    const defaultPlans = [
+      ['trial', 'Trial Lesson', '1-Time Trial', 'Introductory 1-on-1 lesson (25 or 50 min) to meet your tutor, discuss goals, preview the live classroom, and receive post-class written feedback.', 1, 60, 25, 0.00, 0.50, ['1 Trial Lesson (strictly 1-time use per account)', 'Valid for 60 Days from purchase (resets after expiry)', 'Choose 25-Min or 50-Min class duration', 'Pick your tutor, subject topic, date & time (3h+ notice)', 'Live HD video, screen share & in-class chat', 'Written post-class tutor feedback & lesson review'], 1, 0, 0, 1, 1],
+      ['4_lessons', '4 Lessons Package', 'Starter', 'Focused 30-day starter package for homework help, topic revision, or upcoming quiz prep across 4 50-minute 1-on-1 live video lessons.', 4, 30, 50, 220.00, 0.30, ['4 1-on-1 Live Lessons (up to 50m each)', 'Valid for 30 Days from purchase (resets after expiry)', 'Pick dates, times & per-lesson topics flexibly', 'Upfront payment; reschedule with 3h+ advance notice', 'Live HD video, screen share, chat & voice transcripts', 'Post-class tutor feedback, lesson logs & direct messaging'], 0, 0, 0, 1, 2],
+      ['8_lessons', '8 Lessons Package', 'Most Popular', 'Structured bi-weekly or twice-weekly mastery track with 8 live 50-minute lessons to elevate grades and build subject confidence within 30 days.', 8, 30, 50, 399.00, 0.30, ['8 1-on-1 Live Lessons (up to 50m each)', 'Valid for 30 Days from purchase (resets after expiry)', 'Assign custom topics, tutors & schedules per class', 'Priority calendar selection & AI transcript archiving', 'Includes full live classroom suite & interactive tools', 'Priority tutor messaging & progress milestone notes'], 0, 1, 0, 1, 3],
+      ['12_lessons', '12 Lessons Package', 'Honors', 'Comprehensive 60-day semester acceleration package across 12 live 50-minute classes with full calendar flexibility and voucher eligibility.', 12, 60, 50, 540.00, 0.30, ['12 1-on-1 Live Lessons (up to 50m each)', 'Valid for 60 Days from purchase (resets after expiry)', 'Voucher & Spin-Wheel discount eligible at checkout', 'Flexible rescheduling up to 3 hours prior to session', 'Full session transcripts, written tutor feedback & logs', 'Ideal for AP, IB, SAT/ACT, or full-term honors courses'], 0, 0, 0, 1, 4],
+      ['16_lessons', '16 Lessons Package', 'Elite Scholar', 'Intensive 60-day multi-subject academic mentorship spanning 16 live 50-minute lessons for accelerated STEM, humanities, or exam mastery.', 16, 60, 50, 720.00, 0.30, ['16 1-on-1 Live Lessons (up to 50m each)', 'Valid for 60 Days from purchase (resets after expiry)', 'Multi-tutor & multi-subject lesson allocation', 'Voucher & Spin-Wheel discount eligible at checkout', 'Live HD video, recordings/transcripts & coursework tasks', 'Comprehensive tutor progress reports & priority support'], 0, 0, 0, 1, 5],
+      ['20_lessons', '20 Lessons Package', 'Suggested', 'Capstone 60-day premier academic mentorship experience with 20 customized 50-minute 1-on-1 sessions, priority booking, and full-term support.', 20, 60, 50, 900.00, 0.30, ['20 1-on-1 Live Lessons (up to 50m each)', 'Valid for 60 Days from purchase (resets after expiry)', 'Full calendar & tutor selection across all subjects', 'Maximum value & capstone progress tracking', 'Voucher & Spin-Wheel discount eligible at checkout', 'Priority administrative support & milestone certification readiness'], 0, 0, 1, 1, 6]
+    ];
+    const insertPlan = db.prepare(`
+      INSERT OR IGNORE INTO subscription_plans
+      (plan_key, name, tier_label, description, lessons_count, duration_days, duration_minutes, price_usd, commission_rate, features_json, is_trial, is_popular, is_suggested, is_active, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const p of defaultPlans) {
+      insertPlan.run(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], JSON.stringify(p[9]), p[10], p[11], p[12], p[13], p[14]);
+    }
+
+    // 4. Sync existing admin account into employees table cleanly (idempotent)
+    const admins = db.prepare("SELECT id, name, email, avatar_url, created_at FROM users WHERE role = 'admin'").all();
+    const insertEmp = db.prepare(`
+      INSERT OR IGNORE INTO employees
+      (user_id, employee_code, department, position_title, employee_role, permissions_json, notes, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const adm of admins) {
+      const code = `EMP-ADM-${String(adm.id).padStart(3, '0')}`;
+      insertEmp.run(
+        adm.id,
+        code,
+        'Executive Administration',
+        'Principal Platform Administrator',
+        'super_admin',
+        JSON.stringify(['messages', 'setup', 'employees', 'students', 'certifications', 'notifications', 'inquiries', 'finance', 'achievements', 'subscriptions', 'tutors', 'payments']),
+        'Primary platform administrator account.',
+        adm.id
+      );
+    }
+  } catch (err) {
+    console.warn('ensureAdminModulesSeedData warning:', err.message);
+  }
+}
+
 // Automatically ensure account and seed data on startup
 ensureAdminAccount();
 ensureKrystelAccount();
@@ -2710,6 +3145,7 @@ ensureInquirySeedData();
 ensureTutorSeedData();
 ensureTutorLocations();
 ensurePaymentSettings();
+ensureAdminModulesSeedData();
 
 function ensureTutorLocations() {
   try {
@@ -2896,6 +3332,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureTutorSeedData();
   ensureTutorLocations();
   ensurePaymentSettings();
+  ensureAdminModulesSeedData();
   try {
     _db.pragma('wal_checkpoint(TRUNCATE)');
   } catch (e) {}
@@ -2988,6 +3425,7 @@ module.exports = {
   ensureInquirySeedData,
   ensureTutorSeedData,
   ensurePaymentSettings,
+  ensureAdminModulesSeedData,
   getUserPreferences,
   saveUserPreferences,
   isRemoteDbSyncConfigured,

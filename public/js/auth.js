@@ -1715,7 +1715,7 @@ const Auth = {
     }
 
     // 3. Default smart dashboard redirect
-    if (user.role === 'admin') {
+    if (user.role === 'admin' || user.role === 'employee') {
       window.location.hash = '#admin-portal';
       Router.handleRoute();
     } else if (user.role === 'teacher' || user.role === 'tutor') {
@@ -4097,13 +4097,13 @@ const Auth = {
             <li><a href="#teacher-achievements" class="nav-link" id="nav-link-teacher-achievements">Student's Achievement</a></li>
             <li><a href="#teacher-dashboard" class="nav-link" id="nav-link-teacher-dashboard">Dashboard</a></li>
           `;
-        } else if (user.role === 'admin') {
+        } else if (user.role === 'admin' || user.role === 'employee') {
           mainNavLinks.innerHTML = `
             <li><a href="#home" class="nav-link" id="nav-link-home">Home</a></li>
             <li><a href="#about" class="nav-link" id="nav-link-about">About</a></li>
             <li><a href="#tutors" class="nav-link" id="nav-link-tutors">Tutors</a></li>
             <li><a href="#aviora-buddy" class="nav-link" id="nav-link-buddy">Aviora Buddy</a></li>
-            <li><a href="#admin-portal" class="nav-link" id="nav-link-admin-portal">Admin Console</a></li>
+            <li><a href="#admin-portal" class="nav-link" id="nav-link-admin-portal">${user.role === 'employee' ? 'Operations Console' : 'Admin Console'}</a></li>
           `;
         }
       }

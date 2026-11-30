@@ -684,3 +684,284 @@ input:checked + .slider:before {
 [data-theme="dark"] .app-status-desc {
   color: rgba(255, 255, 255, 0.55);
 }
+
+/* ========================================================
+   ADMIN SIDEBAR 10 MODULES UI EXTENSIONS (AVIORA GOLD/CREAM)
+   ======================================================== */
+.admin-module-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+}
+
+.admin-module-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  padding: 1.35rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-module-card h3,
+.admin-module-card h4 {
+  color: var(--charcoal-900);
+  margin: 0 0 0.65rem;
+}
+
+.admin-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.admin-kpi-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-kpi-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.admin-kpi-value {
+  font-family: var(--font-heading);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--charcoal-950);
+  margin-top: 0.2rem;
+}
+
+.admin-kpi-sub {
+  font-size: 0.74rem;
+  color: var(--gold-800);
+  margin-top: 0.15rem;
+  font-weight: 600;
+}
+
+/* Messaging Split Pane */
+.admin-msg-split {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  min-height: 580px;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-msg-list-col {
+  border-right: 1px solid var(--border-light);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-main);
+}
+
+.admin-msg-list-scroll {
+  overflow-y: auto;
+  max-height: 470px;
+  flex: 1;
+}
+
+.admin-msg-thread-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border-light);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.admin-msg-thread-item:hover {
+  background: rgba(198, 138, 40, 0.06);
+}
+
+.admin-msg-thread-item.active {
+  background: rgba(198, 138, 40, 0.14);
+  border-left: 3px solid var(--gold-500);
+}
+
+.admin-msg-chat-col {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+}
+
+.admin-msg-chat-body {
+  flex: 1;
+  overflow-y: auto;
+  max-height: 410px;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  background: var(--bg-main);
+}
+
+.admin-msg-bubble-row {
+  display: flex;
+  flex-direction: column;
+  max-width: 78%;
+}
+
+.admin-msg-bubble-row.from-admin {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.admin-msg-bubble-row.from-peer {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.admin-msg-bubble {
+  padding: 0.7rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.admin-msg-bubble-row.from-admin .admin-msg-bubble {
+  background: linear-gradient(135deg, #C68A28, #9C6912);
+  color: #FFFFFF;
+  border-bottom-right-radius: 3px;
+}
+
+.admin-msg-bubble-row.from-peer .admin-msg-bubble {
+  background: var(--bg-surface);
+  color: var(--charcoal-900);
+  border: 1px solid var(--border-light);
+  border-bottom-left-radius: 3px;
+}
+
+/* Branded Certificate Card & Preview */
+.aviora-cert-sheet {
+  background: linear-gradient(180deg, #FAF7F2 0%, #FFFFFF 50%, #FAF7F2 100%);
+  border: 4px solid #C68A28;
+  outline: 2px solid #7A4F05;
+  outline-offset: -10px;
+  border-radius: 8px;
+  padding: 2.25rem 2.5rem;
+  text-align: center;
+  color: #1C2029;
+  position: relative;
+}
+
+.aviora-cert-code-pill {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(198, 138, 40, 0.14);
+  color: #7A4F05;
+  font-family: monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid rgba(198, 138, 40, 0.35);
+}
+
+.admin-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(198, 138, 40, 0.12);
+  border: 1px solid rgba(198, 138, 40, 0.3);
+  color: var(--gold-800);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.admin-tag-chip button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  font-weight: 800;
+  padding: 0;
+  line-height: 1;
+}
+
+.admin-filter-row {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 1.15rem;
+}
+
+.admin-chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  height: 165px;
+  padding: 0.85rem 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.admin-chart-bar-col {
+  flex: 1;
+  min-width: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 0.35rem;
+}
+
+.admin-chart-bar-fill {
+  width: 100%;
+  max-width: 44px;
+  background: var(--gradient-gold);
+  border-radius: 6px 6px 2px 2px;
+  min-height: 6px;
+  transition: height 0.25s ease;
+}
+
+[data-theme="dark"] .admin-module-card,
+[data-theme="dark"] .admin-kpi-box,
+[data-theme="dark"] .admin-msg-split,
+[data-theme="dark"] .admin-msg-chat-col {
+  background: #141821;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .admin-msg-list-col,
+[data-theme="dark"] .admin-msg-chat-body {
+  background: #0F1219;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .admin-module-card h3,
+[data-theme="dark"] .admin-module-card h4,
+[data-theme="dark"] .admin-kpi-value {
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .admin-msg-bubble-row.from-peer .admin-msg-bubble {
+  background: #1B202C;
+  color: #F3F4F6;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+@media (max-width: 900px) {
+  .admin-msg-split {
+    grid-template-columns: 1fr;
+  }
+  .admin-msg-list-col {
+    border-right: none;
+    border-bottom: 1px solid var(--border-light);
+    max-height: 260px;
+  }
+}

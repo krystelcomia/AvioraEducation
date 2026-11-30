@@ -748,6 +748,23 @@ const StudentSub = {
       '16_lessons': { key: '16_lessons', name: '16 Lessons Package', lessons: 16, validityDays: 60, validityLabel: '60 Days', duration: 50, durationLabel: '50-Min Class', isTrial: false, commissionRate: 0.30 },
       '20_lessons': { key: '20_lessons', name: '20 Lessons Package', lessons: 20, validityDays: 60, validityLabel: '60 Days', duration: 50, durationLabel: '50-Min Class', isTrial: false, isSuggested: true, commissionRate: 0.30 }
     };
+    if (typeof AvioraSiteSetup !== 'undefined' && Array.isArray(AvioraSiteSetup.currentPlans)) {
+      const dbMatch = AvioraSiteSetup.currentPlans.find(p => p.plan_key === packageKey);
+      if (dbMatch) {
+        return {
+          key: dbMatch.plan_key,
+          name: dbMatch.name,
+          lessons: Number(dbMatch.lessons_count) || 1,
+          validityDays: Number(dbMatch.duration_days) || 30,
+          validityLabel: `${Number(dbMatch.duration_days) || 30} Days`,
+          duration: dbMatch.is_trial ? tDur : (Number(dbMatch.duration_minutes) || 50),
+          durationLabel: dbMatch.is_trial ? `${tDur}-Min Trial` : `${Number(dbMatch.duration_minutes) || 50}-Min Class`,
+          isTrial: Boolean(dbMatch.is_trial),
+          isSuggested: Boolean(dbMatch.is_suggested),
+          commissionRate: Number(dbMatch.commission_rate) || 0.30
+        };
+      }
+    }
     if (plans[packageKey]) return plans[packageKey];
 
     const match = String(packageKey || '').match(/^(\d+)(_lessons)?$/);

@@ -288,5 +288,92 @@ const API = {
 
   // Aviora Buddy Completion & Post-Session Peer Ratings
   completeBuddySession: (id) => apiRequest(`/buddy/session/${id}/complete`, { method: 'POST' }),
-  rateBuddyPartner: (id, body) => apiRequest(`/buddy/session/${id}/rate`, { method: 'POST', body })
+  rateBuddyPartner: (id, body) => apiRequest(`/buddy/session/${id}/rate`, { method: 'POST', body }),
+
+  // Admin Sidebar 10 Modules + Public/Student Integrations
+  getPublicSetup: () => apiRequest('/public/setup'),
+  getPublicSubscriptionPlans: () => apiRequest('/public/subscription-plans'),
+  verifyCertificateCode: (code) => apiRequest(`/certifications/verify/${encodeURIComponent(code)}`),
+  getStudentCertifications: () => apiRequest('/student/certifications'),
+  requestStudentCertification: (body) => apiRequest('/student/certifications/request', { method: 'POST', body }),
+
+  // Module 1: Message
+  getAdminMessageConversations: (role = 'all', search = '') => apiRequest(`/admin/modules/messages/conversations?role=${encodeURIComponent(role)}&search=${encodeURIComponent(search)}`),
+  getAdminMessageThread: (peerId, markRead = true) => apiRequest(`/admin/modules/messages/thread/${peerId}?mark_read=${markRead ? '1' : '0'}`),
+  sendAdminDirectMessage: (body) => apiRequest('/admin/modules/messages/send', { method: 'POST', body }),
+  archiveAdminConversation: (peerId, archived = true) => apiRequest(`/admin/modules/messages/${peerId}/archive`, { method: 'POST', body: { archived } }),
+
+  // Module 2: Aviora Set-up
+  getAdminSetup: () => apiRequest('/admin/modules/setup'),
+  saveAdminSetup: (body) => apiRequest('/admin/modules/setup', { method: 'PUT', body }),
+  uploadAdminSetupLogo: (formData) => apiRequest('/admin/modules/setup/logo', { method: 'POST', body: formData }),
+
+  // Module 3: Employees
+  getAdminEmployees: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/employees${q ? '?' + q : ''}`);
+  },
+  getAdminEmployeeDetail: (id) => apiRequest(`/admin/modules/employees/${id}`),
+  createAdminEmployee: (body) => apiRequest('/admin/modules/employees', { method: 'POST', body }),
+  updateAdminEmployee: (id, body) => apiRequest(`/admin/modules/employees/${id}`, { method: 'PUT', body }),
+  updateAdminEmployeeStatus: (id, status) => apiRequest(`/admin/modules/employees/${id}/status`, { method: 'POST', body: { status } }),
+  resetAdminEmployeePassword: (id, newPassword = '') => apiRequest(`/admin/modules/employees/${id}/reset-password`, { method: 'POST', body: { new_password: newPassword } }),
+  deleteAdminEmployee: (id) => apiRequest(`/admin/modules/employees/${id}`, { method: 'DELETE', body: { confirm: true } }),
+
+  // Module 4: Enhanced Students
+  getAdminModuleStudents: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/students${q ? '?' + q : ''}`);
+  },
+  getAdminStudentProfile: (id) => apiRequest(`/admin/modules/students/${id}`),
+  updateAdminStudentProfile: (id, body) => apiRequest(`/admin/modules/students/${id}`, { method: 'PUT', body }),
+  updateAdminStudentStatus: (id, status, reason = '') => apiRequest(`/admin/modules/students/${id}/status`, { method: 'POST', body: { status, reason } }),
+
+  // Module 5: Certifications
+  getAdminCertifications: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/certifications${q ? '?' + q : ''}`);
+  },
+  createAdminCertification: (body) => apiRequest('/admin/modules/certifications', { method: 'POST', body }),
+  approveAdminCertification: (id, body = {}) => apiRequest(`/admin/modules/certifications/${id}/approve`, { method: 'POST', body }),
+  rejectAdminCertification: (id, body = {}) => apiRequest(`/admin/modules/certifications/${id}/reject`, { method: 'POST', body }),
+  revokeAdminCertification: (id, body = {}) => apiRequest(`/admin/modules/certifications/${id}/revoke`, { method: 'POST', body }),
+
+  // Module 6: Notifications
+  getAdminNotificationsCenter: () => apiRequest('/admin/modules/notifications'),
+  createAdminNotificationCampaign: (body) => apiRequest('/admin/modules/notifications', { method: 'POST', body }),
+  updateAdminNotificationCampaign: (id, body) => apiRequest(`/admin/modules/notifications/${id}`, { method: 'PUT', body }),
+  sendAdminNotificationNow: (id) => apiRequest(`/admin/modules/notifications/${id}/send-now`, { method: 'POST' }),
+  deleteAdminNotificationCampaign: (id) => apiRequest(`/admin/modules/notifications/${id}`, { method: 'DELETE' }),
+
+  // Module 7: Enhanced Inquiry
+  getAdminModuleInquiries: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/inquiries${q ? '?' + q : ''}`);
+  },
+  updateAdminInquiryMeta: (id, body) => apiRequest(`/admin/modules/inquiries/${id}`, { method: 'PATCH', body }),
+  replyAdminModuleInquiry: (id, body) => apiRequest(`/admin/modules/inquiries/${id}/reply`, { method: 'POST', body }),
+
+  // Module 8: Finance
+  getAdminFinance: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/finance${q ? '?' + q : ''}`);
+  },
+
+  // Module 9: Enhanced Students Achievements
+  getAdminModuleAchievements: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/achievements${q ? '?' + q : ''}`);
+  },
+  saveAdminAchievementCategory: (body) => apiRequest('/admin/modules/achievements/categories', { method: 'POST', body }),
+  awardAdminAchievement: (body) => apiRequest('/admin/modules/achievements/award', { method: 'POST', body }),
+
+  // Module 10: Subscriptions
+  getAdminModuleSubscriptions: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return apiRequest(`/admin/modules/subscriptions${q ? '?' + q : ''}`);
+  },
+  createAdminSubscriptionPlan: (body) => apiRequest('/admin/modules/subscriptions/plans', { method: 'POST', body }),
+  updateAdminSubscriptionPlan: (id, body) => apiRequest(`/admin/modules/subscriptions/plans/${id}`, { method: 'PUT', body }),
+  updateAdminStudentSubscriptionStatus: (id, body) => apiRequest(`/admin/modules/subscriptions/student/${id}/status`, { method: 'POST', body })
 };

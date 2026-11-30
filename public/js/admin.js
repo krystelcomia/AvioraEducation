@@ -254,6 +254,7 @@ const Admin = {
     }
 
     // Load section specific data
+    const hasModules = typeof AdminModules !== 'undefined';
     if (section === 'buddy') {
       this.loadBuddySessions(this.currentBuddyFilter || 'all');
     } else if (section === 'overview') {
@@ -265,11 +266,13 @@ const Admin = {
     } else if (section === 'tutors') {
       this.loadTutors();
     } else if (section === 'students') {
-      this.loadStudents();
+      if (hasModules) AdminModules.loadStudentsModule();
+      else this.loadStudents();
     } else if (section === 'requests') {
       this.loadRequests();
     } else if (section === 'inquiries') {
-      this.loadInquiries(this.currentInquiryFilter || 'all');
+      if (hasModules) AdminModules.loadInquiriesModule();
+      else this.loadInquiries(this.currentInquiryFilter || 'all');
     } else if (section === 'wallet-chats') {
       this.loadWalletChats(true);
     } else if (section === 'paypal-payments') {
@@ -281,13 +284,32 @@ const Admin = {
         AvioraPayments.loadAdminPaymentSettings();
       }
     } else if (section === 'achievements') {
-      this.loadAchievements(this.currentAchievementFilter || 'all');
+      if (hasModules) AdminModules.loadAchievementsModule();
+      else this.loadAchievements(this.currentAchievementFilter || 'all');
+    } else if (section === 'messages' && hasModules) {
+      AdminModules.loadMessagesModule();
+    } else if (section === 'setup' && hasModules) {
+      AdminModules.loadSetupModule();
+    } else if (section === 'employees' && hasModules) {
+      AdminModules.loadEmployeesModule();
+    } else if (section === 'certifications' && hasModules) {
+      AdminModules.loadCertificationsModule();
+    } else if (section === 'notifications' && hasModules) {
+      AdminModules.loadNotificationsModule();
+    } else if (section === 'finance' && hasModules) {
+      AdminModules.loadFinanceModule();
+    } else if (section === 'subscriptions' && hasModules) {
+      AdminModules.loadSubscriptionsModule();
     }
   },
 
   async loadDashboardMetrics() {
     const user = Auth.currentUser;
-    if (!user || user.role !== 'admin') return;
+    if (!user || (user.role !== 'admin' && user.role !== 'employee')) return;
+    if (typeof AdminModules !== 'undefined' && AdminModules.applyEmployeeSidebarRestrictions) {
+      AdminModules.applyEmployeeSidebarRestrictions(user);
+    }
+    if (user.role === 'employee') return;
 
     try {
       const data = await API.getAdminDashboard();

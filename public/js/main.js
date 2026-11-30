@@ -593,13 +593,24 @@ const Router = {
       window.scrollTo(0, 0);
       await Teacher.loadDashboardPage();
     } else if (hash === '#admin-portal') {
+      const user = typeof Auth !== 'undefined' ? Auth.currentUser : null;
+      if (!user || (user.role !== 'admin' && user.role !== 'employee')) {
+        window.location.hash = user ? '#home' : '#login';
+        return;
+      }
       const view = document.getElementById('view-admin-portal');
       if (view) view.style.display = 'block';
       window.scrollTo(0, 0);
+      if (typeof AdminModules !== 'undefined' && AdminModules.applyEmployeeSidebarRestrictions) {
+        AdminModules.applyEmployeeSidebarRestrictions(user);
+      }
       await Admin.loadDashboardMetrics();
       const targetAdminSection = params.get('section');
       if (targetAdminSection && typeof Admin !== 'undefined' && Admin.switchSection) {
         Admin.switchSection(targetAdminSection);
+      } else if (user.role === 'employee') {
+        const firstPerm = (user.employee_profile?.permissions || []).find(p => p !== 'all') || 'messages';
+        Admin.switchSection(firstPerm);
       }
     } else {
       // Default to Home
@@ -766,6 +777,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   Student.init();
   Teacher.init();
   Admin.init();
+  if (typeof AvioraSiteSetup !== 'undefined' && AvioraSiteSetup.init) {
+    AvioraSiteSetup.init();
+  }
   if (typeof BookLesson !== 'undefined' && BookLesson.setupEventListeners) {
     BookLesson.setupEventListeners();
   }
@@ -1212,46 +1226,69 @@ function openPolicyModal(type) {
   const modal = document.getElementById('policy-modal');
   const title = document.getElementById('policy-modal-title');
   const body = document.getElementById('policy-modal-content');
+  const setupCfg = (typeof AvioraSiteSetup !== 'undefined') ? AvioraSiteSetup.currentSetup : null;
+
+  const renderStructuredPolicy = (rawText) => {
+    const blocks = String(rawText || '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+    return blocks.map(block => {
+      const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+      if (lines.length >= 2) {
+        const heading = lines[0].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const rest = lines.slice(1).join(' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">${heading}</h4><p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">${rest}</p>`;
+      }
+      const single = block.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return `<p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">${single}</p>`;
+    }).join('');
+  };
 
   if (type === 'privacy') {
-    if (title) title.textContent = 'Aviora Education Privacy Policy';
+    if (title) title.textContent = setupCfg?.privacyTitle || 'Aviora Education Privacy Policy';
     if (body) {
-      body.innerHTML = `
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Data Protection & Trust</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
-          At Aviora Education, privacy and security are fundamental principles. We collect and process user data solely to facilitate academic matching, session scheduling, and secure communication between verified tutors and students.
-        </p>
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Credential Security</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
-          All educator credentials, academic degrees, and verification documents are stored securely on encrypted servers. Only authorized academic directors have permission to audit educator background records.
-        </p>
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Cookies & Session Management</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;">
-          Authentication tokens are managed strictly via industry standard JWT protocols. We do not sell personal student or tutor information to third-party advertisers.
-        </p>
-      `;
+      if (setupCfg?.privacyContent && setupCfg.privacyContent.trim()) {
+        body.innerHTML = renderStructuredPolicy(setupCfg.privacyContent);
+      } else {
+        body.innerHTML = `
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Data Protection & Trust</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+            At Aviora Education, privacy and security are fundamental principles. We collect and process user data solely to facilitate academic matching, session scheduling, and secure communication between verified tutors and students.
+          </p>
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Credential Security</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+            All educator credentials, academic degrees, and verification documents are stored securely on encrypted servers. Only authorized academic directors have permission to audit educator background records.
+          </p>
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Cookies & Session Management</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;">
+            Authentication tokens are managed strictly via industry standard JWT protocols. We do not sell personal student or tutor information to third-party advertisers.
+          </p>
+        `;
+      }
     }
   } else {
-    if (title) title.textContent = 'Aviora Education Terms of Service';
+    if (title) title.textContent = setupCfg?.termsTitle || 'Aviora Education Terms of Service';
     if (body) {
-      body.innerHTML = `
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Academic Integrity</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
-          Aviora Education provides conceptual tutoring, exam preparation, and mentoring. Tutors and students agree to adhere to strict institutional honor codes and academic integrity standards.
-        </p>
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Verification & Directory Rules</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
-          Only educators whose academic credentials and background have been formally vetted and approved by our Academic Board will be listed publicly on the Aviora tutor directory.
-        </p>
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Cancellation & Rescheduling</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
-          Students and tutors may reschedule or cancel upcoming tutoring sessions up to 3 hours prior to scheduled start times without penalty.
-        </p>
-        <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Class Duration</h4>
-        <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;">
-          All subjects are a maximum of 50 minutes of class per session to optimize student focus and academic retention.
-        </p>
-      `;
+      if (setupCfg?.termsContent && setupCfg.termsContent.trim()) {
+        body.innerHTML = renderStructuredPolicy(setupCfg.termsContent);
+      } else {
+        body.innerHTML = `
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Academic Integrity</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+            Aviora Education provides conceptual tutoring, exam preparation, and mentoring. Tutors and students agree to adhere to strict institutional honor codes and academic integrity standards.
+          </p>
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Verification & Directory Rules</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+            Only educators whose academic credentials and background have been formally vetted and approved by our Academic Board will be listed publicly on the Aviora tutor directory.
+          </p>
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Cancellation & Rescheduling</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+            Students and tutors may reschedule or cancel upcoming tutoring sessions up to 3 hours prior to scheduled start times without penalty.
+          </p>
+          <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Class Duration</h4>
+          <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;">
+            All subjects are a maximum of 50 minutes of class per session to optimize student focus and academic retention.
+          </p>
+        `;
+      }
     }
   }
 

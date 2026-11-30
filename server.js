@@ -2890,12 +2890,32 @@ function authenticateToken(req, res, next) {
     if (!user) {
       return res.status(404).json({ error: 'User account not found.' });
     }
-    if (user.status !== 'active') {
-      return res.status(403).json({ error: 'Your account is inactive or suspended. Please contact administration.' });
-    }
-
     req.user = user;
     markUserActive(user.id);
+
+    if (user.status !== 'active') {
+      const method = String(req.method || 'GET').toUpperCase();
+      const fullPath = String(req.baseUrl || '') + String(req.path || '');
+      const allowedWhileSuspended =
+        method === 'GET' ||
+        method === 'HEAD' ||
+        method === 'OPTIONS' ||
+        fullPath === '/api/user/heartbeat' ||
+        fullPath === '/api/user/offline' ||
+        fullPath === '/api/inquiries' ||
+        fullPath.startsWith('/api/notifications') ||
+        fullPath.startsWith('/api/student/messages/admin') ||
+        fullPath.startsWith('/api/student/wallet/chat');
+
+      if (!allowedWhileSuspended) {
+        const statusLabel = user.status === 'restricted' ? 'restricted' : (user.status === 'inactive' ? 'deactivated' : 'suspended');
+        return res.status(403).json({
+          error: `Your account is currently ${statusLabel}. You can view your account, but active operations are disabled while ${statusLabel}.`,
+          accountStatus: user.status
+        });
+      }
+    }
+
     next();
   });
 }
@@ -3426,10 +3446,6 @@ app.post('/api/auth/login', (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password. Please verify your credentials and try again.' });
     }
 
-    if (user.status !== 'active') {
-      return res.status(403).json({ error: 'Your account is deactivated or suspended. Please contact Aviora support.' });
-    }
-
     // Strict bcrypt password verification so reset passwords immediately invalidate prior passwords
     const validPassword = bcrypt.compareSync(password, user.password_hash);
     if (!validPassword) {
@@ -3573,9 +3589,6 @@ app.post('/api/auth/sync-account', (req, res) => {
       // Never overwrite an existing user's password_hash, status, or role; require matching password
       if (!user.password_hash || !bcrypt.compareSync(password, user.password_hash)) {
         return res.status(401).json({ error: 'Invalid email or password. Please verify your credentials and try again.' });
-      }
-      if (user.status !== 'active') {
-        return res.status(403).json({ error: 'Your account is deactivated or suspended. Please contact Aviora support.' });
       }
       const existingUpdates = [];
       const existingParams = [];
@@ -5123,9 +5136,6 @@ app.all('/api/auth/google/callback', async (req, res) => {
     if (!registeredUser) {
       return res.redirect(`/#login?oauth_error=${encodeURIComponent(`The Google account (${email}) is not registered on Aviora Education yet. Please create an account first.`)}`);
     }
-    if (registeredUser.status !== 'active') {
-      return res.redirect(`/#login?oauth_error=${encodeURIComponent('This account has been deactivated or suspended.')}`);
-    }
 
     const confirmToken = issueOAuthLoginConfirmToken({
       provider: 'google',
@@ -5506,9 +5516,6 @@ app.all('/api/auth/facebook/callback', async (req, res) => {
     if (!registeredUser) {
       return res.redirect(`/#login?oauth_error=${encodeURIComponent(`Your Facebook account (${fbName}) is not registered on Aviora Education yet. Please create an account on Sign Up first.`)}`);
     }
-    if (registeredUser.status !== 'active') {
-      return res.redirect(`/#login?oauth_error=${encodeURIComponent('This account has been deactivated or suspended.')}`);
-    }
 
     const confirmToken = issueOAuthLoginConfirmToken({
       provider: 'facebook',
@@ -5536,7 +5543,7 @@ app.get('/api/auth/facebook/app-session', (req, res) => {
     fbId: active.fbId,
     name: active.name,
     avatar: active.avatar,
-    isRegistered: Boolean(registered && registered.status === 'active')
+    isRegistered: Boolean(registered)
   });
 });
 
@@ -5568,9 +5575,6 @@ app.post('/api/auth/oauth/verify-linked', (req, res) => {
           ? `The Facebook account${lookupProfile.name ? ` (${lookupProfile.name})` : ''} is not registered on Aviora Education yet. Please create an account first.`
           : `The Google account${lookupProfile.email ? ` (${lookupProfile.email})` : ''} is not registered on Aviora Education yet. Please create an account first.`
       });
-    }
-    if (user.status !== 'active') {
-      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
     }
 
     const confirmToken = issueOAuthLoginConfirmToken({
@@ -5614,14 +5618,12 @@ app.get('/api/auth/oauth/confirm-info', (req, res) => {
     if (!user) {
       return res.status(404).json({ error: 'This account is no longer registered on Aviora Education.' });
     }
-    if (user.status !== 'active') {
-      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
-    }
     return res.json({
       provider: decoded.provider,
       name: user.name,
       email: user.email,
       role: user.role,
+      status: user.status,
       avatar_url: user.avatar_url || decoded.avatar || '',
       providerName: decoded.providerName || user.name
     });
@@ -5650,9 +5652,6 @@ app.post('/api/auth/oauth/confirm', (req, res) => {
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(decoded.userId);
     if (!user) {
       return res.status(404).json({ error: 'Selected account is not registered on Aviora Education.' });
-    }
-    if (user.status !== 'active') {
-      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
     }
 
     const oauthPrefs = getUserPreferences(user.id);
@@ -5712,10 +5711,6 @@ app.post('/api/auth/oauth', (req, res) => {
           error: 'This linked account is not registered on Aviora Education yet. Please create an account on Sign Up first.'
         });
       }
-    }
-
-    if (user.status !== 'active') {
-      return res.status(403).json({ error: 'This account has been deactivated or suspended.' });
     }
 
     const oauthPrefs = getUserPreferences(user.id);
@@ -7325,7 +7320,7 @@ app.get('/api/users/presence', (req, res) => {
 app.post('/api/user/heartbeat', authenticateToken, (req, res) => {
   try {
     markUserActive(req.user.id);
-    res.json({ success: true, online: true });
+    res.json({ success: true, online: true, status: req.user.status || 'active' });
   } catch (err) {
     res.status(500).json({ error: 'Heartbeat error.' });
   }
@@ -13719,7 +13714,7 @@ app.post('/api/admin/users/:id/status', authenticateToken, requireRole('admin'),
       return res.status(400).json({ error: 'Invalid user status.' });
     }
 
-    const targetUser = db.prepare('SELECT id, role FROM users WHERE id = ?').get(userId);
+    const targetUser = db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(userId);
     if (!targetUser) {
       return res.status(404).json({ error: 'User not found.' });
     }
@@ -13730,7 +13725,22 @@ app.post('/api/admin/users/:id/status', authenticateToken, requireRole('admin'),
 
     db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, userId);
 
-    res.json({ message: `User account status updated to ${status}.` });
+    const targetLink = targetUser.role === 'student'
+      ? '#student-portal'
+      : (targetUser.role === 'employee' ? '#admin-portal' : '#teacher-dashboard');
+    const notifTitle = status === 'active'
+      ? 'Account Reactivated'
+      : (status === 'inactive' ? 'Account Deactivated' : 'Account Suspended');
+    const notifBody = status === 'active'
+      ? 'Your Aviora Education account has been reactivated by an administrator. Full access has been restored.'
+      : `Your Aviora Education account status has been set to ${status} by an administrator. You may still view your account, while active operations remain restricted.`;
+    try {
+      sendNotification(targetUser.id, notifTitle, notifBody, status === 'active' ? 'success' : 'warning', targetLink);
+    } catch (notifErr) {
+      console.warn('User status notification notice:', notifErr.message);
+    }
+
+    res.json({ message: `User account status updated to ${status}.`, status });
   } catch (error) {
     console.error('Update user status error:', error);
     res.status(500).json({ error: 'Failed to update user status.' });

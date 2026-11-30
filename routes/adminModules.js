@@ -93,7 +93,11 @@ module.exports = function createAdminModulesRouter(deps) {
       }
       if (req.user.role === 'employee') {
         const emp = getEmployeeRecordForUser(req.user.id);
-        if (emp && emp.user_status === 'active') {
+        if (emp) {
+          const isReadOnly = req.method === 'GET' || req.method === 'HEAD';
+          if (emp.user_status !== 'active' && !isReadOnly) {
+            return res.status(403).json({ error: `Your employee account is ${emp.user_status}. Active operations are disabled.` });
+          }
           const perms = Array.isArray(emp.permissions) ? emp.permissions : [];
           if (perms.includes('all') || perms.includes(moduleKey)) {
             req.employeeProfile = emp;

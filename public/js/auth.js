@@ -122,13 +122,88 @@ const Auth = {
   heartbeatInterval: null,
   hasBoundPresenceEvents: false,
 
+  getAccountStatusMeta(status) {
+    const clean = String(status || 'active').toLowerCase().trim();
+    if (clean === 'active' || !clean) return null;
+    if (clean === 'restricted') {
+      return {
+        status: 'restricted',
+        pill: 'Restricted',
+        badge: 'Account Restricted',
+        message: 'Your account is restricted by an administrator. You can view your account, while active actions are disabled.'
+      };
+    }
+    if (clean === 'inactive') {
+      return {
+        status: 'inactive',
+        pill: 'Deactivated',
+        badge: 'Account Deactivated',
+        message: 'Your account has been deactivated by an administrator. You can view your account, while active actions are disabled.'
+      };
+    }
+    return {
+      status: 'suspended',
+      pill: 'Suspended',
+      badge: 'Account Suspended',
+      message: 'Your account has been suspended by an administrator. You can still view your account, while active actions are disabled.'
+    };
+  },
+
+  renderSuspendedAccountState(user) {
+    const banner = document.getElementById('aviora-account-suspended-banner');
+    const meta = user ? this.getAccountStatusMeta(user.status) : null;
+    document.body.classList.toggle('account-suspended', Boolean(meta));
+
+    if (!banner) return;
+    if (!meta) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+      document.documentElement.style.removeProperty('--suspended-banner-offset');
+      return;
+    }
+
+    const profileHash = (user.role === 'teacher' || user.role === 'tutor')
+      ? '#teacher-profile'
+      : ((user.role === 'admin' || user.role === 'employee') ? '#admin-profile' : '#student-profile');
+
+    banner.innerHTML = `
+      <div class="aviora-suspended-banner-inner">
+        <div class="aviora-suspended-banner-left">
+          <span class="aviora-suspended-pill">⚠ ${meta.badge}</span>
+          <span class="aviora-suspended-text">${meta.message}</span>
+        </div>
+        <div class="aviora-suspended-actions">
+          <a href="${profileHash}" class="btn btn-secondary btn-sm" style="background: rgba(255,255,255,0.9); color: #7F1D1D; border-color: rgba(220,38,38,0.35);">View Profile</a>
+          <a href="#about-contact" class="btn btn-primary btn-sm" style="background: #DC2626; border-color: #DC2626; color: #FFFFFF;">Contact Support</a>
+        </div>
+      </div>
+    `;
+    banner.style.display = 'block';
+    requestAnimationFrame(() => {
+      const h = banner.offsetHeight || 52;
+      document.documentElement.style.setProperty('--suspended-banner-offset', `${h}px`);
+    });
+  },
+
   startHeartbeat() {
     if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
     if (!this.currentUser) return;
 
     const ping = () => {
       if (this.currentUser && typeof API !== 'undefined' && API.sendHeartbeat) {
-        API.sendHeartbeat().catch(() => {});
+        API.sendHeartbeat().then(res => {
+          if (res && res.status && this.currentUser && this.currentUser.status !== res.status) {
+            this.currentUser.status = res.status;
+            Storage.setUser(this.currentUser);
+            this.updateNavUI(this.currentUser);
+            const meta = this.getAccountStatusMeta(res.status);
+            if (meta && typeof showToast === 'function') {
+              showToast(`${meta.badge}: ${meta.message}`, 'warning');
+            } else if (res.status === 'active' && typeof showToast === 'function') {
+              showToast('Your account has been reactivated.', 'success');
+            }
+          }
+        }).catch(() => {});
       }
     };
 
@@ -1405,6 +1480,10 @@ const Auth = {
       }
 
       showToast(`Confirmed! Welcome back, ${res.user.name}.`, 'success');
+      if (res.user && res.user.status && res.user.status !== 'active') {
+        const meta = this.getAccountStatusMeta(res.user.status);
+        if (meta) showToast(`${meta.badge}: ${meta.message}`, 'warning');
+      }
       await this.handlePostAuthRedirect(res.user);
       this.updateLinkedAccountBadges();
     } catch (err) {
@@ -1497,6 +1576,10 @@ const Auth = {
           : `Welcome, ${userObj.name}! Account linked with Facebook.`,
         'success'
       );
+      if (userObj && userObj.status && userObj.status !== 'active') {
+        const meta = this.getAccountStatusMeta(userObj.status);
+        if (meta) showToast(`${meta.badge}: ${meta.message}`, 'warning');
+      }
 
       await this.handlePostAuthRedirect(userObj);
     } catch (err) {
@@ -1668,6 +1751,10 @@ const Auth = {
         showToast(`Account created and linked with ${provider === 'google' ? 'Google' : 'Facebook'}! Welcome, ${res.user.name}.`, 'success');
       } else {
         showToast(`Welcome, ${res.user.name}! Connected securely via ${provider === 'google' ? 'Google' : 'Facebook'}.`, 'success');
+      }
+      if (res.user && res.user.status && res.user.status !== 'active') {
+        const meta = this.getAccountStatusMeta(res.user.status);
+        if (meta) showToast(`${meta.badge}: ${meta.message}`, 'warning');
       }
 
       this.handlePostAuthRedirect(res.user);
@@ -2025,7 +2112,12 @@ const Auth = {
         this.syncUserPreferences(res.preferences);
       }
       this.updateNavUI(res.user);
-      showToast(`Welcome, ${res.user.name}! Switched to ${res.user.role.toUpperCase()} session.`, 'success');
+      if (res.user && res.user.status && res.user.status !== 'active') {
+        const meta = this.getAccountStatusMeta(res.user.status);
+        showToast(meta ? `${meta.badge}: ${meta.message}` : `Notice: Account status is ${res.user.status}.`, 'warning');
+      } else {
+        showToast(`Welcome, ${res.user.name}! Switched to ${res.user.role.toUpperCase()} session.`, 'success');
+      }
 
       if (redirectHash) {
         window.location.hash = redirectHash;
@@ -2169,7 +2261,12 @@ const Auth = {
 
       this.closeModal();
       this.updateNavUI(res.user);
-      showToast(`Welcome back, ${res.user.name}!`, 'success');
+      if (res.user && res.user.status && res.user.status !== 'active') {
+        const meta = this.getAccountStatusMeta(res.user.status);
+        showToast(meta ? `${meta.badge}: ${meta.message}` : `Notice: Your account status is ${res.user.status}.`, 'warning');
+      } else {
+        showToast(`Welcome back, ${res.user.name}!`, 'success');
+      }
 
       this.handlePostAuthRedirect(res.user);
     } catch (err) {
@@ -3883,6 +3980,8 @@ const Auth = {
     const userActions = document.getElementById('nav-user-actions');
     const mainNavLinks = document.getElementById('main-nav-links');
 
+    this.renderSuspendedAccountState(user);
+
     if (user) {
       if (user.email && user.trial_used) {
         try { localStorage.setItem('aviora_trial_used_' + String(user.email).toLowerCase().trim(), '1'); } catch (e) {}
@@ -4031,6 +4130,7 @@ const Auth = {
           ` : ''}
           <!-- User Profile & Log-Out Group (Placed side-by-side next to each other) -->
           <div class="nav-profile-logout-group" id="nav-profile-logout-group">
+            ${this.getAccountStatusMeta(user.status) ? `<span class="nav-suspended-pill" id="nav-suspended-pill" title="Account Status: ${this.getAccountStatusMeta(user.status).pill}">${this.getAccountStatusMeta(user.status).pill}</span>` : ''}
             <a href="${profileHash}" class="nav-user-profile-link" id="nav-user-profile-btn" aria-label="View Profile" title="View Profile">
               <img src="${userAvatarUrl}" alt="${safeUserName}" class="nav-header-profile-avatar nav-user-avatar" id="nav-user-profile-avatar" onerror="this.onerror=null; this.src='${defaultAvatar}';" />
             </a>
@@ -4046,7 +4146,7 @@ const Auth = {
               <div class="nav-logout-dropdown" id="nav-logout-dropdown" style="display: none;">
                 <div class="logout-dropdown-user-info">
                   <div class="logout-user-name" id="logout-menu-user-name">${safeUserName}</div>
-                  <div class="logout-user-role" id="logout-menu-user-role">${roleLabel}</div>
+                  <div class="logout-user-role" id="logout-menu-user-role">${roleLabel}${this.getAccountStatusMeta(user.status) ? ` • ${this.getAccountStatusMeta(user.status).pill.toUpperCase()}` : ''}</div>
                 </div>
                 <div class="logout-dropdown-actions">
                   <button type="button" class="logout-action-btn" id="nav-confirm-logout-btn">

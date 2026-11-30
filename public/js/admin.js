@@ -146,36 +146,6 @@ const Admin = {
       rejectBtn.addEventListener('click', () => this.handleReviewDecision('rejected'));
     }
 
-    // Create User Modal Events
-    const createUserClose = document.getElementById('admin-create-user-modal-close');
-    const createUserCancel = document.getElementById('admin-create-user-modal-cancel');
-    const createUserModal = document.getElementById('admin-create-user-modal');
-    if (createUserClose) createUserClose.addEventListener('click', () => this.closeCreateUserModal());
-    if (createUserCancel) createUserCancel.addEventListener('click', () => this.closeCreateUserModal());
-    if (createUserModal) {
-      createUserModal.addEventListener('click', (e) => {
-        if (e.target === createUserModal) this.closeCreateUserModal();
-      });
-    }
-
-    // Role select change in Create User Modal
-    const roleSelect = document.getElementById('admin-new-user-role');
-    if (roleSelect) {
-      roleSelect.addEventListener('change', (e) => {
-        const val = e.target.value;
-        const studentFields = document.getElementById('admin-new-user-student-fields');
-        const teacherFields = document.getElementById('admin-new-user-teacher-fields');
-        if (studentFields) studentFields.style.display = val === 'student' ? 'block' : 'none';
-        if (teacherFields) teacherFields.style.display = (val === 'teacher' || val === 'tutor') ? 'block' : 'none';
-      });
-    }
-
-    // Create User Form Submit
-    const createUserForm = document.getElementById('admin-create-user-form');
-    if (createUserForm) {
-      createUserForm.addEventListener('submit', (e) => this.handleCreateUserSubmit(e));
-    }
-
     // PayPal Verification Filters & Search
     document.querySelectorAll('.paypal-admin-filter').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1108,73 +1078,6 @@ const Admin = {
         </tr>
       `;
     }).join('');
-  },
-
-  openCreateUserModal() {
-    const modal = document.getElementById('admin-create-user-modal');
-    if (modal) {
-      modal.classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-  },
-
-  closeCreateUserModal() {
-    const modal = document.getElementById('admin-create-user-modal');
-    if (modal) {
-      modal.classList.remove('active');
-      document.body.style.overflow = '';
-      document.getElementById('admin-create-user-form')?.reset();
-    }
-  },
-
-  async handleCreateUserSubmit(e) {
-    e.preventDefault();
-    const name = document.getElementById('admin-new-user-name')?.value.trim();
-    const email = document.getElementById('admin-new-user-email')?.value.trim();
-    const password = document.getElementById('admin-new-user-password')?.value;
-    const role = document.getElementById('admin-new-user-role')?.value;
-    const phone = document.getElementById('admin-new-user-phone')?.value.trim();
-
-    if (!name || !email || !password || !role) {
-      showToast('Please fill out all required fields.', 'error');
-      return;
-    }
-
-    const payload = { name, email, password, role, phone };
-
-    if (role === 'student') {
-      payload.grade_level = document.getElementById('admin-new-user-grade')?.value.trim();
-      payload.school = document.getElementById('admin-new-user-school')?.value.trim();
-      payload.subjects = document.getElementById('admin-new-user-student-subjects')?.value.trim();
-    } else if (role === 'teacher' || role === 'tutor') {
-      payload.headline = document.getElementById('admin-new-user-headline')?.value.trim();
-      payload.hourly_rate = parseFloat(document.getElementById('admin-new-user-rate')?.value) || 50;
-      payload.highest_degree = document.getElementById('admin-new-user-degree')?.value.trim();
-      payload.institution = document.getElementById('admin-new-user-institution')?.value.trim();
-      payload.subjects = document.getElementById('admin-new-user-teacher-subjects')?.value.trim();
-    }
-
-    const submitBtn = document.getElementById('admin-create-user-submit-btn');
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Saving to Database...';
-    }
-
-    try {
-      const res = await API.createAdminUser(payload);
-      showToast(res.message || 'Account successfully created and saved to database.', 'success');
-      this.closeCreateUserModal();
-      await this.loadUsers(this.currentRoleFilter || 'all');
-      await this.loadDashboardMetrics();
-      if (role === 'teacher' || role === 'tutor') await Tutors.fetchTutors();
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Save & Create Account';
-      }
-    }
   },
 
   /* ========================================================

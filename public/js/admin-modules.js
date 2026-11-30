@@ -163,18 +163,11 @@ const AdminModules = {
       ];
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Message Center</h2>
-            <p>Unified administrator communications with Students, Tutors, and Employees including read receipts, attachments, and conversation archiving.</p>
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.loadMessagesModule()">↻ Refresh Inbox</button>
-        </div>
-
         <div class="admin-filter-row">
           ${roleFilters.map(([k, lbl]) => `
             <button type="button" class="btn btn-sm ${this.state.msgFilter === k ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.setMsgFilter('${k}')">${lbl}</button>
           `).join('')}
+          <button type="button" class="btn btn-secondary btn-sm" style="margin-left: auto;" onclick="AdminModules.loadMessagesModule()">↻ Refresh Inbox</button>
         </div>
 
         <div class="admin-msg-split">
@@ -423,16 +416,10 @@ const AdminModules = {
     `).join('');
 
     panel.innerHTML = `
-      <div class="admin-section-header">
-        <div>
-          <h2>Aviora Set-up &amp; Platform Configuration</h2>
-          <p>Configure website branding, public contact information, site announcements, learning categories, subjects, Terms &amp; Privacy, and global preferences.</p>
-        </div>
-        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.loadSetupModule()">Cancel</button>
-          <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.previewSetupModal()">Preview Changes</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.saveSetupConfig()">Save Configuration</button>
-        </div>
+      <div class="admin-top-actions">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.loadSetupModule()">Cancel</button>
+        <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.previewSetupModal()">Preview Changes</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.saveSetupConfig()">Save Configuration</button>
       </div>
 
       <div class="admin-module-grid-2" style="margin-bottom: 1.25rem;">
@@ -692,14 +679,6 @@ const AdminModules = {
       const recentLogs = data.recentLogs || [];
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Employees &amp; Staff Directory</h2>
-            <p>Manage registered platform staff accounts, assign granular role permissions, audit activity logs, reset passwords securely, and control access.</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openEmployeeFormModal()">+ Add Employee</button>
-        </div>
-
         <div class="admin-kpi-strip">
           <div class="admin-kpi-box"><div class="admin-kpi-label">Total Staff</div><div class="admin-kpi-value">${counts.all || 0}</div></div>
           <div class="admin-kpi-box"><div class="admin-kpi-label">Active Accounts</div><div class="admin-kpi-value" style="color: #10B981;">${counts.active || 0}</div></div>
@@ -707,13 +686,13 @@ const AdminModules = {
         </div>
 
         <div class="admin-filter-row">
-          <input type="text" class="form-control" style="max-width: 280px;" placeholder="Search name, email, code, dept..." value="${this.esc(this.state.empSearch)}" oninput="AdminModules.onEmpSearch(this.value)" />
-          <select class="form-control" style="max-width: 170px;" onchange="AdminModules.state.empStatus=this.value;AdminModules.loadEmployeesModule()">
+          <input type="text" class="form-control" style="max-width: 240px;" placeholder="Search name, email, code, dept..." value="${this.esc(this.state.empSearch)}" oninput="AdminModules.onEmpSearch(this.value)" />
+          <select class="form-control" style="max-width: 155px;" onchange="AdminModules.state.empStatus=this.value;AdminModules.loadEmployeesModule()">
             <option value="all" ${this.state.empStatus === 'all' ? 'selected' : ''}>All Statuses</option>
             <option value="active" ${this.state.empStatus === 'active' ? 'selected' : ''}>Active</option>
             <option value="inactive" ${this.state.empStatus === 'inactive' ? 'selected' : ''}>Inactive</option>
           </select>
-          <select class="form-control" style="max-width: 190px;" onchange="AdminModules.state.empRole=this.value;AdminModules.loadEmployeesModule()">
+          <select class="form-control" style="max-width: 175px;" onchange="AdminModules.state.empRole=this.value;AdminModules.loadEmployeesModule()">
             <option value="all" ${this.state.empRole === 'all' ? 'selected' : ''}>All Roles</option>
             <option value="super_admin" ${this.state.empRole === 'super_admin' ? 'selected' : ''}>Super Admin</option>
             <option value="operations_manager" ${this.state.empRole === 'operations_manager' ? 'selected' : ''}>Operations Manager</option>
@@ -722,9 +701,11 @@ const AdminModules = {
             <option value="academic_coordinator" ${this.state.empRole === 'academic_coordinator' ? 'selected' : ''}>Academic Coordinator</option>
             <option value="staff" ${this.state.empRole === 'staff' ? 'selected' : ''}>Staff</option>
           </select>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left: auto;" onclick="AdminModules.openEmployeeFormModal()">+ Add Employee</button>
         </div>
 
-        <div class="data-table-container" style="margin-bottom: 1.5rem;">
+        <div class="data-table-container" style="margin-bottom: 1rem;">
+          <div style="overflow-x: auto;">
           <table class="admin-table">
             <thead>
               <tr>
@@ -776,6 +757,7 @@ const AdminModules = {
               `).join('')}
             </tbody>
           </table>
+          </div>
         </div>
 
         <div class="admin-module-card">
@@ -1034,14 +1016,6 @@ const AdminModules = {
       const counts = data.counts || {};
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Student Accounts &amp; Academic Oversight</h2>
-            <p>Search student profiles, inspect academic progress, completed lessons, earned certificates &amp; achievements, review subscriptions, edit accounts, and export CSV records.</p>
-          </div>
-          <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/admin/modules/students/export/csv', 'aviora-students.csv')">⬇ Export CSV</button>
-        </div>
-
         <div class="admin-kpi-strip">
           <div class="admin-kpi-box"><div class="admin-kpi-label">Total Students</div><div class="admin-kpi-value">${counts.all || 0}</div></div>
           <div class="admin-kpi-box"><div class="admin-kpi-label">Active</div><div class="admin-kpi-value" style="color:#10B981;">${counts.active || 0}</div></div>
@@ -1050,26 +1024,28 @@ const AdminModules = {
         </div>
 
         <div class="admin-filter-row">
-          <input type="text" class="form-control" style="max-width: 260px;" placeholder="Search name, email, STU-ID..." value="${this.esc(this.state.studentSearch)}" oninput="AdminModules.onStudentSearch(this.value)" />
-          <select class="form-control" style="max-width: 165px;" onchange="AdminModules.state.studentStatus=this.value;AdminModules.loadStudentsModule()">
+          <input type="text" class="form-control" style="max-width: 220px;" placeholder="Search name, email, STU-ID..." value="${this.esc(this.state.studentSearch)}" oninput="AdminModules.onStudentSearch(this.value)" />
+          <select class="form-control" style="max-width: 150px;" onchange="AdminModules.state.studentStatus=this.value;AdminModules.loadStudentsModule()">
             <option value="all" ${this.state.studentStatus === 'all' ? 'selected' : ''}>All Account Status</option>
             <option value="active" ${this.state.studentStatus === 'active' ? 'selected' : ''}>Active</option>
             <option value="restricted" ${this.state.studentStatus === 'restricted' ? 'selected' : ''}>Restricted</option>
             <option value="suspended" ${this.state.studentStatus === 'suspended' ? 'selected' : ''}>Suspended</option>
             <option value="inactive" ${this.state.studentStatus === 'inactive' ? 'selected' : ''}>Inactive</option>
           </select>
-          <select class="form-control" style="max-width: 175px;" onchange="AdminModules.state.studentSubStatus=this.value;AdminModules.loadStudentsModule()">
+          <select class="form-control" style="max-width: 155px;" onchange="AdminModules.state.studentSubStatus=this.value;AdminModules.loadStudentsModule()">
             <option value="all" ${this.state.studentSubStatus === 'all' ? 'selected' : ''}>All Subscriptions</option>
             <option value="active" ${this.state.studentSubStatus === 'active' ? 'selected' : ''}>Active Plan</option>
             <option value="expired" ${this.state.studentSubStatus === 'expired' ? 'selected' : ''}>Expired</option>
             <option value="cancelled" ${this.state.studentSubStatus === 'cancelled' ? 'selected' : ''}>Cancelled</option>
             <option value="none" ${this.state.studentSubStatus === 'none' ? 'selected' : ''}>No Subscription</option>
           </select>
-          <input type="date" class="form-control" style="max-width: 150px;" title="Registered From" value="${this.esc(this.state.studentDateFrom)}" onchange="AdminModules.state.studentDateFrom=this.value;AdminModules.loadStudentsModule()" />
-          <input type="date" class="form-control" style="max-width: 150px;" title="Registered To" value="${this.esc(this.state.studentDateTo)}" onchange="AdminModules.state.studentDateTo=this.value;AdminModules.loadStudentsModule()" />
+          <input type="date" class="form-control" style="max-width: 135px;" title="Registered From" value="${this.esc(this.state.studentDateFrom)}" onchange="AdminModules.state.studentDateFrom=this.value;AdminModules.loadStudentsModule()" />
+          <input type="date" class="form-control" style="max-width: 135px;" title="Registered To" value="${this.esc(this.state.studentDateTo)}" onchange="AdminModules.state.studentDateTo=this.value;AdminModules.loadStudentsModule()" />
+          <button type="button" class="btn btn-outline-gold btn-sm" style="margin-left: auto;" onclick="AdminModules.downloadAuthenticatedFile('/api/admin/modules/students/export/csv', 'aviora-students.csv')">⬇ Export CSV</button>
         </div>
 
         <div class="data-table-container">
+          <div style="overflow-x: auto;">
           <table class="admin-table">
             <thead>
               <tr>
@@ -1114,6 +1090,7 @@ const AdminModules = {
               `).join('')}
             </tbody>
           </table>
+          </div>
         </div>
       `;
     } catch (err) {
@@ -1305,15 +1282,9 @@ const AdminModules = {
       }
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Certifications &amp; Official Credentials</h2>
-            <p>Review certification requests, generate branded Aviora certificates with unique IDs, preview before issuance, export official PDFs, and verify authenticity.</p>
-          </div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline-gold btn-sm" onclick="StudentCerts.openVerifyModal()">Verify Certificate ID</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openIssueCertificateModal()">+ Generate &amp; Issue Certificate</button>
-          </div>
+        <div class="admin-top-actions">
+          <button type="button" class="btn btn-outline-gold btn-sm" onclick="StudentCerts.openVerifyModal()">Verify Certificate ID</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openIssueCertificateModal()">+ Generate &amp; Issue Certificate</button>
         </div>
 
         <div class="admin-kpi-strip">
@@ -1327,10 +1298,11 @@ const AdminModules = {
           ${[['all', 'All'], ['pending', 'Pending'], ['issued', 'Issued'], ['rejected', 'Rejected'], ['revoked', 'Revoked']].map(([k, lbl]) => `
             <button type="button" class="btn btn-sm ${this.state.certStatus === k ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.certStatus='${k}';AdminModules.loadCertificationsModule()">${lbl}</button>
           `).join('')}
-          <input type="text" class="form-control" style="max-width: 260px; margin-left: auto;" placeholder="Search student, course, or AVI-CERT ID..." value="${this.esc(this.state.certSearch)}" oninput="AdminModules.onCertSearch(this.value)" />
+          <input type="text" class="form-control" style="max-width: 240px; margin-left: auto;" placeholder="Search student, course, or AVI-CERT ID..." value="${this.esc(this.state.certSearch)}" oninput="AdminModules.onCertSearch(this.value)" />
         </div>
 
         <div class="data-table-container">
+          <div style="overflow-x: auto;">
           <table class="admin-table">
             <thead>
               <tr>
@@ -1373,6 +1345,7 @@ const AdminModules = {
               `).join('')}
             </tbody>
           </table>
+          </div>
         </div>
       `;
     } catch (err) {
@@ -1546,15 +1519,7 @@ const AdminModules = {
       this.state.campaigns = campaigns;
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Notifications &amp; Announcements Center</h2>
-            <p>Create, schedule, edit, and broadcast system announcements to Students, Tutors, Employees, or All Users with delivery and read count analytics.</p>
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.loadNotificationsModule()">↻ Refresh Status</button>
-        </div>
-
-        <div class="admin-module-grid-2" style="margin-bottom: 1.5rem;">
+        <div class="admin-module-grid-2" style="margin-bottom: 1rem;">
           <div class="admin-module-card">
             <h3>Create or Schedule Notification</h3>
             <form onsubmit="AdminModules.submitNotificationCampaign(event)" style="display:flex;flex-direction:column;gap:0.75rem;">
@@ -1618,9 +1583,11 @@ const AdminModules = {
         </div>
 
         <div class="data-table-container">
-          <div style="padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-light);">
+          <div class="table-toolbar">
             <h3 style="margin:0;">Notification Campaigns &amp; Delivery History (${campaigns.length})</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.loadNotificationsModule()">↻ Refresh Status</button>
           </div>
+          <div style="overflow-x: auto;">
           <table class="admin-table">
             <thead>
               <tr>
@@ -1663,6 +1630,7 @@ const AdminModules = {
               `).join('')}
             </tbody>
           </table>
+          </div>
         </div>
       `;
     } catch (err) {
@@ -1768,14 +1736,6 @@ const AdminModules = {
       }
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Inquiry Management &amp; Support Queue</h2>
-            <p>Categorize, prioritize urgent inquiries, maintain internal admin notes, track full conversation history, and respond directly.</p>
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.loadInquiriesModule()">↻ Refresh Queue</button>
-        </div>
-
         <div class="admin-kpi-strip">
           <div class="admin-kpi-box"><div class="admin-kpi-label">New Inquiries</div><div class="admin-kpi-value" style="color:#F59E0B;">${c.new || 0}</div></div>
           <div class="admin-kpi-box"><div class="admin-kpi-label">In Progress</div><div class="admin-kpi-value" style="color:#2563EB;">${c.in_progress || 0}</div></div>
@@ -1784,23 +1744,24 @@ const AdminModules = {
         </div>
 
         <div class="admin-filter-row">
-          <input type="text" class="form-control" style="max-width: 240px;" placeholder="Search sender, subject, message..." value="${this.esc(this.state.inqSearch)}" oninput="AdminModules.onInqSearch(this.value)" />
-          <select class="form-control" style="max-width: 170px;" onchange="AdminModules.state.inqCategory=this.value;AdminModules.loadInquiriesModule()">
+          <input type="text" class="form-control" style="max-width: 210px;" placeholder="Search sender, subject, message..." value="${this.esc(this.state.inqSearch)}" oninput="AdminModules.onInqSearch(this.value)" />
+          <select class="form-control" style="max-width: 155px;" onchange="AdminModules.state.inqCategory=this.value;AdminModules.loadInquiriesModule()">
             <option value="all" ${this.state.inqCategory === 'all' ? 'selected' : ''}>All Categories</option>
             ${['General', 'Technical Support', 'Billing', 'Account Concerns', 'Others'].map(cat => `<option value="${cat.toLowerCase()}" ${this.state.inqCategory === cat.toLowerCase() ? 'selected' : ''}>${cat}</option>`).join('')}
           </select>
-          <select class="form-control" style="max-width: 160px;" onchange="AdminModules.state.inqStatus=this.value;AdminModules.loadInquiriesModule()">
+          <select class="form-control" style="max-width: 145px;" onchange="AdminModules.state.inqStatus=this.value;AdminModules.loadInquiriesModule()">
             <option value="all" ${this.state.inqStatus === 'all' ? 'selected' : ''}>All Statuses</option>
             <option value="new" ${this.state.inqStatus === 'new' ? 'selected' : ''}>New</option>
             <option value="in_progress" ${this.state.inqStatus === 'in_progress' ? 'selected' : ''}>In Progress</option>
             <option value="resolved" ${this.state.inqStatus === 'resolved' ? 'selected' : ''}>Resolved</option>
             <option value="closed" ${this.state.inqStatus === 'closed' ? 'selected' : ''}>Closed</option>
           </select>
-          <select class="form-control" style="max-width: 165px;" onchange="AdminModules.state.inqPriority=this.value;AdminModules.loadInquiriesModule()">
+          <select class="form-control" style="max-width: 155px;" onchange="AdminModules.state.inqPriority=this.value;AdminModules.loadInquiriesModule()">
             <option value="all" ${this.state.inqPriority === 'all' ? 'selected' : ''}>All Priorities</option>
             <option value="urgent" ${this.state.inqPriority === 'urgent' ? 'selected' : ''}>Urgent / Highlighted</option>
             <option value="normal" ${this.state.inqPriority === 'normal' ? 'selected' : ''}>Normal</option>
           </select>
+          <button type="button" class="btn btn-secondary btn-sm" style="margin-left: auto;" onclick="AdminModules.loadInquiriesModule()">↻ Refresh Queue</button>
         </div>
 
         <div id="admin-inquiries-list" style="display:flex;flex-direction:column;gap:1rem;">
@@ -1942,11 +1903,7 @@ const AdminModules = {
       const maxRev = Math.max(1, ...(charts.monthly || []).map(m => Number(m.revenue_usd || 0)));
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Finance &amp; Verified Revenue Ledger</h2>
-            <p>Track verified transactions, pending verifications, refunds, subscription billing, and revenue trends strictly connected to live database payment records.</p>
-          </div>
+        <div class="admin-top-actions">
           <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/admin/modules/finance/export/csv', 'aviora-finance-report.csv')">⬇ Export Financial CSV</button>
         </div>
 
@@ -1957,7 +1914,7 @@ const AdminModules = {
           <div class="admin-kpi-box"><div class="admin-kpi-label">Subscription Revenue</div><div class="admin-kpi-value" style="color:var(--gold-700);">${this.fmtMoney(sum.subscription_revenue_usd)}</div></div>
         </div>
 
-        <div class="admin-module-grid-2" style="margin-bottom: 1.35rem;">
+        <div class="admin-module-grid-2" style="margin-bottom: 1rem;">
           <div class="admin-module-card">
             <h3>Monthly Verified Revenue Trend</h3>
             ${(charts.monthly || []).length === 0 ? `<p style="font-size:0.84rem;color:var(--text-secondary);">No verified revenue transactions recorded in the selected range.</p>` : `
@@ -1986,19 +1943,20 @@ const AdminModules = {
         <div class="admin-filter-row">
           <button type="button" class="btn btn-sm ${this.state.finTab === 'all' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.finTab='all';AdminModules.loadFinanceModule()">All Transactions (${(data.transactions || []).length})</button>
           <button type="button" class="btn btn-sm ${this.state.finTab === 'subscriptions' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.finTab='subscriptions';AdminModules.loadFinanceModule()">Subscription Payments (${(data.subscriptionPayments || []).length})</button>
-          <input type="text" class="form-control" style="max-width:230px;" placeholder="Search student, TX ID, date..." value="${this.esc(this.state.finSearch)}" oninput="AdminModules.onFinSearch(this.value)" />
-          <select class="form-control" style="max-width:150px;" onchange="AdminModules.state.finStatus=this.value;AdminModules.loadFinanceModule()">
+          <input type="text" class="form-control" style="max-width:175px;" placeholder="Search student, TX ID, date..." value="${this.esc(this.state.finSearch)}" oninput="AdminModules.onFinSearch(this.value)" />
+          <select class="form-control" style="max-width:125px;" onchange="AdminModules.state.finStatus=this.value;AdminModules.loadFinanceModule()">
             <option value="all" ${this.state.finStatus === 'all' ? 'selected' : ''}>All Statuses</option>
             <option value="successful" ${this.state.finStatus === 'successful' ? 'selected' : ''}>Successful</option>
             <option value="pending" ${this.state.finStatus === 'pending' ? 'selected' : ''}>Pending</option>
             <option value="failed" ${this.state.finStatus === 'failed' ? 'selected' : ''}>Failed</option>
             <option value="refunded" ${this.state.finStatus === 'refunded' ? 'selected' : ''}>Refunded</option>
           </select>
-          <input type="date" class="form-control" style="max-width:145px;" value="${this.esc(this.state.finDateFrom)}" onchange="AdminModules.state.finDateFrom=this.value;AdminModules.loadFinanceModule()" />
-          <input type="date" class="form-control" style="max-width:145px;" value="${this.esc(this.state.finDateTo)}" onchange="AdminModules.state.finDateTo=this.value;AdminModules.loadFinanceModule()" />
+          <input type="date" class="form-control" style="max-width:128px;" value="${this.esc(this.state.finDateFrom)}" onchange="AdminModules.state.finDateFrom=this.value;AdminModules.loadFinanceModule()" />
+          <input type="date" class="form-control" style="max-width:128px;" value="${this.esc(this.state.finDateTo)}" onchange="AdminModules.state.finDateTo=this.value;AdminModules.loadFinanceModule()" />
         </div>
 
         <div class="data-table-container">
+          <div style="overflow-x: auto;">
           <table class="admin-table">
             <thead>
               <tr>
@@ -2025,6 +1983,7 @@ const AdminModules = {
               `).join('')}
             </tbody>
           </table>
+          </div>
         </div>
       `;
     } catch (err) {
@@ -2096,20 +2055,11 @@ const AdminModules = {
       }
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Students Achievements &amp; Showcase Recognition</h2>
-            <p>Review tutor showcase nominations, inspect student learning milestones, award direct achievements with supporting docs, and configure categories &amp; criteria.</p>
-          </div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openAwardAchievementModal()">+ Award Achievement</button>
-          </div>
-        </div>
-
         <div class="admin-filter-row">
           <button type="button" class="btn btn-sm ${this.state.achTab === 'list' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.achTab='list';AdminModules.loadAchievementsModule()">Achievements &amp; Showcase (${counts.all || 0})</button>
           <button type="button" class="btn btn-sm ${this.state.achTab === 'milestones' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.achTab='milestones';AdminModules.loadAchievementsModule()">Student Progress &amp; Milestones (${milestones.length})</button>
           <button type="button" class="btn btn-sm ${this.state.achTab === 'categories' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.achTab='categories';AdminModules.loadAchievementsModule()">Categories &amp; Criteria (${categories.length})</button>
+          <button type="button" class="btn btn-primary btn-sm" style="margin-left: auto;" onclick="AdminModules.openAwardAchievementModal()">+ Award Achievement</button>
         </div>
 
         ${this.state.achTab === 'list' ? `
@@ -2150,6 +2100,7 @@ const AdminModules = {
           </div>
         ` : (this.state.achTab === 'milestones' ? `
           <div class="data-table-container">
+            <div style="overflow-x: auto;">
             <table class="admin-table">
               <thead><tr><th>Student</th><th>Completed Lessons</th><th>Graded Tasks</th><th>Approved Achievements</th><th>Earned Certificates</th><th>Recognize</th></tr></thead>
               <tbody>
@@ -2165,6 +2116,7 @@ const AdminModules = {
                 `).join('')}
               </tbody>
             </table>
+            </div>
           </div>
         ` : `
           <div class="admin-module-grid-2">
@@ -2351,17 +2303,6 @@ const AdminModules = {
       this.state.studentSubs = subs;
 
       panel.innerHTML = `
-        <div class="admin-section-header">
-          <div>
-            <h2>Subscriptions &amp; Plan Management</h2>
-            <p>Configure Aviora subscription plans, pricing, and durations cleanly while monitoring active, expired, overdue, and cancelled student subscriptions.</p>
-          </div>
-          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/admin/modules/subscriptions/export/csv', 'aviora-subscriptions.csv')">⬇ Export CSV</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openPlanFormModal()">+ Create Subscription Plan</button>
-          </div>
-        </div>
-
         <div class="admin-kpi-strip">
           <div class="admin-kpi-box"><div class="admin-kpi-label">Active Plans</div><div class="admin-kpi-value" style="color:#10B981;">${c.active || 0}</div></div>
           <div class="admin-kpi-box"><div class="admin-kpi-label">Expired</div><div class="admin-kpi-value">${c.expired || 0}</div></div>
@@ -2373,6 +2314,10 @@ const AdminModules = {
         <div class="admin-filter-row">
           <button type="button" class="btn btn-sm ${this.state.subTab === 'monitoring' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.subTab='monitoring';AdminModules.loadSubscriptionsModule()">Student Subscriptions (${subs.length})</button>
           <button type="button" class="btn btn-sm ${this.state.subTab === 'plans' ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.state.subTab='plans';AdminModules.loadSubscriptionsModule()">Manage Subscription Plans (${plans.length})</button>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-left:auto;">
+            <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/admin/modules/subscriptions/export/csv', 'aviora-subscriptions.csv')">⬇ Export CSV</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openPlanFormModal()">+ Create Subscription Plan</button>
+          </div>
         </div>
 
         ${this.state.subTab === 'plans' ? `
@@ -2409,6 +2354,7 @@ const AdminModules = {
             </select>
           </div>
           <div class="data-table-container">
+            <div style="overflow-x: auto;">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -2439,6 +2385,7 @@ const AdminModules = {
                 `).join('')}
               </tbody>
             </table>
+            </div>
           </div>
         `}
       `;

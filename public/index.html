@@ -58,7 +58,7 @@
   <link rel="stylesheet" href="/css/components.css?v=3.1" />
   <link rel="stylesheet" href="/css/student.css?v=2.3" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.3" />
-  <link rel="stylesheet" href="/css/admin.css?v=2.4" />
+  <link rel="stylesheet" href="/css/admin.css?v=2.5" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.3" />
 </head>
 <body>
@@ -6349,12 +6349,6 @@
           
           <!-- PANEL 1: OVERVIEW & METRICS -->
           <div id="admin-panel-overview" class="admin-view-panel">
-            <div class="admin-section-header">
-              <div>
-                <h1 class="admin-title">Academic Platform Overview</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Real-time connected database metrics, registered accounts, pending teacher verifications, and platform activity.</p>
-              </div>
-            </div>
 
             <!-- Summary Cards with Real DB Counts -->
             <div class="admin-metrics-grid">
@@ -6478,27 +6472,17 @@
 
           <!-- PANEL 2: ALL USER ACCOUNTS DIRECTORY -->
           <div id="admin-panel-users" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <h1 class="admin-title">All User Accounts Directory</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Unified connected database of all registered students, teachers, and system administrators.</p>
-              </div>
-              <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                <button class="btn btn-primary btn-sm" onclick="Admin.openCreateUserModal()">+ Create New Account</button>
-                <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadUsers(Admin.currentRoleFilter)">↻ Refresh</button>
-              </div>
-            </div>
-
             <div class="data-table-container">
               <div class="table-toolbar">
-                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="admin-role-filter-group">
+                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;" id="admin-role-filter-group">
                   <button class="user-filter-btn active" data-role="all">All Accounts (<span id="count-all-users">0</span>)</button>
                   <button class="user-filter-btn" data-role="student">Students (<span id="count-student-users">0</span>)</button>
                   <button class="user-filter-btn" data-role="teacher">Teachers (<span id="count-teacher-users">0</span>)</button>
                   <button class="user-filter-btn" data-role="admin">Administrators (<span id="count-admin-users">0</span>)</button>
                 </div>
-                <div>
+                <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
                   <input type="text" id="admin-user-search" class="admin-search-input" placeholder="Search name or email..." />
+                  <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadUsers(Admin.currentRoleFilter)">↻ Refresh</button>
                 </div>
               </div>
               <div style="overflow-x: auto;">
@@ -6524,22 +6508,16 @@
 
           <!-- PANEL 2: TEACHER APPLICATIONS REVIEW -->
           <div id="admin-panel-applications" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <h1 class="admin-title">Teacher Credential Verification</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Review educator applications, audit uploaded degrees, and approve or reject prospective tutors.</p>
-              </div>
-
-              <!-- Filter Tabs -->
-              <div style="display: flex; gap: 0.5rem;">
-                <button class="btn btn-secondary btn-sm app-filter-btn active" data-status="pending">Pending Review</button>
-                <button class="btn btn-secondary btn-sm app-filter-btn" data-status="approved">Approved</button>
-                <button class="btn btn-secondary btn-sm app-filter-btn" data-status="rejected">Rejected</button>
-                <button class="btn btn-secondary btn-sm app-filter-btn" data-status="all">All</button>
-              </div>
-            </div>
-
             <div class="data-table-container">
+              <div class="table-toolbar">
+                <!-- Filter Tabs -->
+                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                  <button class="btn btn-secondary btn-sm app-filter-btn active" data-status="pending">Pending Review</button>
+                  <button class="btn btn-secondary btn-sm app-filter-btn" data-status="approved">Approved</button>
+                  <button class="btn btn-secondary btn-sm app-filter-btn" data-status="rejected">Rejected</button>
+                  <button class="btn btn-secondary btn-sm app-filter-btn" data-status="all">All</button>
+                </div>
+              </div>
               <div style="overflow-x: auto;">
                 <table class="admin-table">
                   <thead>
@@ -6563,15 +6541,10 @@
 
           <!-- PANEL 3: APPROVED TUTORS MANAGEMENT -->
           <div id="admin-panel-tutors" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <h1 class="admin-title">Faculty Tutor Directory Management</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Control public visibility, toggle active listings, and monitor educator performance ratings.</p>
-              </div>
-              <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadTutors()">↻ Refresh</button>
-            </div>
-
             <div class="data-table-container">
+              <div class="table-toolbar" style="justify-content: flex-end;">
+                <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadTutors()">↻ Refresh</button>
+              </div>
               <div style="overflow-x: auto;">
                 <table class="admin-table">
                   <thead>
@@ -6595,15 +6568,10 @@
 
           <!-- PANEL 4: STUDENT ACCOUNTS MANAGEMENT -->
           <div id="admin-panel-students" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <h1 class="admin-title">Student Accounts Directory</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Audit registered student profiles, total booked sessions, and account statuses.</p>
-              </div>
-              <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadStudents()">↻ Refresh</button>
-            </div>
-
             <div class="data-table-container">
+              <div class="table-toolbar" style="justify-content: flex-end;">
+                <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadStudents()">↻ Refresh</button>
+              </div>
               <div style="overflow-x: auto;">
                 <table class="admin-table">
                   <thead>
@@ -6626,15 +6594,10 @@
 
           <!-- PANEL 5: REQUESTS AUDIT -->
           <div id="admin-panel-requests" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <h1 class="admin-title">Platform Tutoring Requests Audit</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Full transaction and booking ledger across all students and educators.</p>
-              </div>
-              <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadRequests()">↻ Refresh</button>
-            </div>
-
             <div class="data-table-container">
+              <div class="table-toolbar" style="justify-content: flex-end;">
+                <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadRequests()">↻ Refresh</button>
+              </div>
               <div style="overflow-x: auto;">
                 <table class="admin-table">
                   <thead>
@@ -6657,20 +6620,8 @@
 
           <!-- PANEL 6: INQUIRIES (SUBMITTED VIA "SEND INQUIRY" - SOLELY FOR ADMIN) -->
           <div id="admin-panel-inquiries" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
-                  <span class="badge-gold" style="font-size: 0.72rem;">Admin Direct Inquiries</span>
-                  <span class="badge-gold" style="font-size: 0.72rem; background: rgba(16, 185, 129, 0.15); color: #10B981; border-color: rgba(16, 185, 129, 0.3);">Solely for Admin</span>
-                </div>
-                <h1 class="admin-title">Student &amp; Guest Inquiries</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Inquiries submitted via the "Send Inquiry" feature are routed exclusively to this administrator console for personal response.</p>
-              </div>
-              <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadInquiries(Admin.currentInquiryFilter || 'all')">↻ Refresh Inquiries</button>
-            </div>
-
             <!-- Inquiries Filter & Search Bar -->
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
               <div class="admin-filters-bar" style="margin-bottom: 0;">
                 <button type="button" class="btn btn-secondary btn-sm inquiry-filter-btn active" data-status="all">
                   All Inquiries (<span id="count-all-inquiries">0</span>)
@@ -6683,8 +6634,9 @@
                 </button>
               </div>
 
-              <div style="position: relative; min-width: 280px;">
-                <input type="text" id="admin-inquiry-search" class="form-control" placeholder="Search by name, email, subject..." style="font-size: 0.85rem; padding: 0.5rem 0.85rem; background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15); border-radius: var(--radius-sm);" />
+              <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                <input type="text" id="admin-inquiry-search" class="admin-search-input" placeholder="Search by name, email, subject..." />
+                <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadInquiries(Admin.currentInquiryFilter || 'all')">↻ Refresh</button>
               </div>
             </div>
 
@@ -6696,20 +6648,8 @@
 
           <!-- PANEL 7: AVIORA BUDDY SCHEDULING & STUDENT ASSIGNMENTS -->
           <div id="admin-panel-buddy" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
-                  <span class="badge-gold" style="font-size: 0.72rem;">Admin Scheduling &amp; Assignments</span>
-                  <span class="badge-gold" style="font-size: 0.72rem; background: rgba(16, 185, 129, 0.15); color: #10B981; border-color: rgba(16, 185, 129, 0.3);">$6 Flat Peer Duo</span>
-                </div>
-                <h1 class="admin-title">Aviora Buddy Duo Sessions</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Review student bookings, pair study partners, set confirmed date and time slots, and dispatch schedule notifications.</p>
-              </div>
-              <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all')">↻ Refresh Sessions</button>
-            </div>
-
             <!-- Buddy Filter Bar -->
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
               <div class="admin-filters-bar" style="margin-bottom: 0;">
                 <button type="button" class="btn btn-secondary btn-sm buddy-admin-filter active" data-status="all">
                   All Buddy Sessions
@@ -6721,6 +6661,7 @@
                   ✓ Scheduled &amp; Active
                 </button>
               </div>
+              <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all')">↻ Refresh Sessions</button>
             </div>
 
             <!-- Sessions List Container -->
@@ -6731,15 +6672,11 @@
 
           <!-- PANEL 8: WALLET SUPPORT LIVE CHAT -->
           <div id="admin-panel-wallet-chats" class="admin-view-panel hidden">
-            <div class="admin-section-header">
-              <div>
-                <h1 style="font-size: 1.75rem; margin-bottom: 0.25rem;">Student Wallet Support Chat</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-600);">Review each student's verified wallet ledger and respond directly in real time.</p>
-              </div>
+            <div class="admin-top-actions">
               <button type="button" class="btn btn-secondary btn-sm" onclick="Admin.loadWalletChats(true)">↻ Refresh Chats</button>
             </div>
 
-            <div style="display: grid; grid-template-columns: minmax(270px, 340px) 1fr; gap: 1.25rem; align-items: start;">
+            <div class="admin-wallet-split-grid">
               <!-- Left Column: Student Threads List -->
               <div class="admin-card" style="background: #FFFFFF; border: 1px solid rgba(198, 138, 40, 0.22); border-radius: 12px; padding: 1rem; max-height: 680px; overflow-y: auto;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; padding-bottom: 0.55rem; border-bottom: 1px solid rgba(0,0,0,0.07);">
@@ -6786,27 +6723,16 @@
 
           <!-- PANEL 9: PAYPAL PAYMENT VERIFICATION -->
           <div id="admin-panel-paypal-payments" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
-                  <span class="badge-gold" style="font-size: 0.72rem;">PayPal Funds Verification</span>
-                  <span class="badge-gold" style="font-size: 0.72rem; background: rgba(16, 185, 129, 0.15); color: #10B981; border-color: rgba(16, 185, 129, 0.3);">Recipient: Stephanie Nicole Debo Manalo (09945586658)</span>
-                </div>
-                <h1 class="admin-title">PayPal Payment Verification</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Inspect uploaded screenshots and verify actual PayPal funds receipt before marking any student invoice Accepted or Not Received.</p>
-              </div>
-              <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all')">↻ Refresh Payments</button>
-            </div>
-
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
               <div class="admin-filters-bar" style="margin-bottom: 0;">
                 <button type="button" class="btn btn-secondary btn-sm paypal-admin-filter active" data-status="all">All (<span id="count-paypal-all">0</span>)</button>
                 <button type="button" class="btn btn-secondary btn-sm paypal-admin-filter" data-status="pending" style="color: #F59E0B;">Pending (<span id="count-paypal-pending">0</span>)</button>
                 <button type="button" class="btn btn-secondary btn-sm paypal-admin-filter" data-status="accepted" style="color: #10B981;">Accepted (<span id="count-paypal-accepted">0</span>)</button>
                 <button type="button" class="btn btn-secondary btn-sm paypal-admin-filter" data-status="not_received" style="color: #EF4444;">Not Received (<span id="count-paypal-not-received">0</span>)</button>
               </div>
-              <div style="min-width: 260px;">
-                <input type="text" id="admin-paypal-search" class="form-control" placeholder="Search invoice, student, ref..." style="font-size: 0.85rem; padding: 0.5rem 0.85rem; background: rgba(255,255,255,0.06); color: var(--white); border: 1px solid rgba(255,255,255,0.15);" />
+              <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                <input type="text" id="admin-paypal-search" class="admin-search-input" placeholder="Search invoice, student, ref..." />
+                <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all')">↻ Refresh</button>
               </div>
             </div>
 
@@ -6815,15 +6741,7 @@
 
           <!-- PANEL 10: ADMIN PAYMENT SETTINGS & PAYPAL QR CODE -->
           <div id="admin-panel-payment-settings" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <span class="badge-gold" style="font-size: 0.72rem;">Official Billing Configuration</span>
-                <h1 class="admin-title" style="margin-top: 0.35rem;">Admin Payment Settings &amp; Official PayPal QR</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Configure the official Admin PayPal recipient details and upload or update the exact PayPal QR code displayed to students.</p>
-              </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start;">
+            <div class="admin-module-grid-2" style="align-items: start;">
               <div class="admin-card" style="background: #111319; border: 1px solid rgba(216, 170, 60, 0.35); border-radius: 12px; padding: 1.35rem; color: #FFFFFF;">
                 <h3 style="margin: 0 0 0.4rem 0; color: #FFFFFF;">Official Admin PayPal Recipient Details</h3>
                 <p style="font-size: 0.82rem; color: #CBD5E1; margin: 0 0 1rem 0;">
@@ -6857,30 +6775,22 @@
 
           <!-- PANEL 11: STUDENT'S ACHIEVEMENT SHOWCASE REQUESTS -->
           <div id="admin-panel-achievements" class="admin-view-panel" style="display: none;">
-            <div class="admin-section-header">
-              <div>
-                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
-                  <span class="badge-gold" style="font-size: 0.72rem;">Homepage Exhibition Curation</span>
-                </div>
-                <h1 class="admin-title">Student's Achievement</h1>
-                <p style="font-size: 0.9rem; color: var(--charcoal-400);">Review requests submitted by tutors to feature original student drawings and handmade crafts on the Homepage.</p>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+              <div class="admin-filters-bar" style="margin-bottom: 0;">
+                <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter active" data-status="all">
+                  All Requests (<span id="admin-ach-count-all">0</span>)
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter" data-status="pending" style="color: #F59E0B;">
+                  ⏳ Pending (<span id="admin-ach-count-pending">0</span>)
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter" data-status="approved" style="color: #10B981;">
+                  ✓ Approved &amp; Live (<span id="admin-ach-count-approved">0</span>)
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter" data-status="rejected" style="color: #EF4444;">
+                  ✕ Declined (<span id="admin-ach-count-rejected">0</span>)
+                </button>
               </div>
               <button type="button" class="btn btn-outline-gold btn-sm" onclick="Admin.loadAchievements(Admin.currentAchievementFilter || 'all')">↻ Refresh Requests</button>
-            </div>
-
-            <div class="admin-filters-bar" style="margin-bottom: 1.5rem;">
-              <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter active" data-status="all">
-                All Requests (<span id="admin-ach-count-all">0</span>)
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter" data-status="pending" style="color: #F59E0B;">
-                ⏳ Pending (<span id="admin-ach-count-pending">0</span>)
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter" data-status="approved" style="color: #10B981;">
-                ✓ Approved &amp; Live (<span id="admin-ach-count-approved">0</span>)
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm achievement-admin-filter" data-status="rejected" style="color: #EF4444;">
-                ✕ Declined (<span id="admin-ach-count-rejected">0</span>)
-              </button>
             </div>
 
             <div id="admin-achievements-list" style="display: flex; flex-direction: column; gap: 1.25rem;">
@@ -8031,103 +7941,6 @@
           </div>
         </form>
       </div>
-    </div>
-  </div>
-
-
-  <!-- =========================================
-       MODAL: ADMIN CREATE USER ACCOUNT
-       ========================================= -->
-  <div class="modal-overlay" id="admin-create-user-modal">
-    <div class="modal-card" style="max-width: 580px; background: #FFFFFF; border: 1.5px solid rgba(198, 138, 40, 0.35);">
-      <div class="modal-header">
-        <h3 class="modal-title text-gold">Create New User Account</h3>
-        <button class="modal-close-btn" id="admin-create-user-modal-close">✕</button>
-      </div>
-      <form id="admin-create-user-form">
-        <div class="modal-body" style="color: var(--charcoal-900);">
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-            <div class="form-group">
-              <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Full Name *</label>
-              <input type="text" id="admin-new-user-name" class="form-control" placeholder="e.g. Eleanor Vance" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Email Address *</label>
-              <input type="email" id="admin-new-user-email" class="form-control" placeholder="user@aviora.edu" required />
-            </div>
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-            <div class="form-group">
-              <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Password *</label>
-              <input type="password" id="admin-new-user-password" class="form-control" placeholder="Min. 8 characters" required />
-            </div>
-            <div class="form-group">
-              <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Account Role *</label>
-              <select id="admin-new-user-role" class="form-control" required>
-                <option value="student" selected>Student</option>
-                <option value="teacher">Teacher / Tutor</option>
-                <option value="admin">System Administrator</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Phone Number (Optional)</label>
-            <input type="text" id="admin-new-user-phone" class="form-control" placeholder="Enter phone number" />
-          </div>
-
-          <!-- Student-specific fields -->
-          <div id="admin-new-user-student-fields">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-              <div class="form-group">
-                <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Grade Level</label>
-                <input type="text" id="admin-new-user-grade" class="form-control" placeholder="e.g. Grade 11 - High School" value="Grade 11 - High School" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">School / Institution</label>
-                <input type="text" id="admin-new-user-school" class="form-control" placeholder="e.g. St. Claire Academy" value="Aviora Academy" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Target Subjects</label>
-              <input type="text" id="admin-new-user-student-subjects" class="form-control" placeholder="Calculus, Chemistry" value="Mathematics, Science" />
-            </div>
-          </div>
-
-          <!-- Teacher-specific fields -->
-          <div id="admin-new-user-teacher-fields" style="display: none;">
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-              <div class="form-group">
-                <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Headline / Title</label>
-                <input type="text" id="admin-new-user-headline" class="form-control" placeholder="e.g. PhD in Mathematics | Oxford" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" id="admin-rate-label" style="color: var(--charcoal-900); font-weight: 600;">Hourly Rate ($/hr)</label>
-                <input type="number" id="admin-new-user-rate" class="form-control" placeholder="55" value="55" min="1" max="1000000" step="any" />
-              </div>
-            </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-              <div class="form-group">
-                <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Highest Degree</label>
-                <input type="text" id="admin-new-user-degree" class="form-control" placeholder="M.S. in Applied Mathematics" value="Master of Science" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Institution</label>
-                <input type="text" id="admin-new-user-institution" class="form-control" placeholder="University Faculty" value="Aviora Faculty" />
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label" style="color: var(--charcoal-900); font-weight: 600;">Subjects Taught (comma separated)</label>
-              <input type="text" id="admin-new-user-teacher-subjects" class="form-control" placeholder="Calculus AB/BC, Statistics" value="Calculus, Mathematics" />
-            </div>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary btn-sm" id="admin-create-user-modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary btn-sm" id="admin-create-user-submit-btn">Save &amp; Create Account</button>
-        </div>
-      </form>
     </div>
   </div>
 

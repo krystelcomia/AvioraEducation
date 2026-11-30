@@ -274,10 +274,12 @@ const Router = {
     if (hash === '#about') {
       const view = document.getElementById('view-about');
       if (view) view.style.display = 'block';
+      if (typeof prefillAboutInquiryForm === 'function') prefillAboutInquiryForm();
       window.scrollTo(0, 0);
     } else if (hash === '#contact' || hash === '#about-contact') {
       const view = document.getElementById('view-about');
       if (view) view.style.display = 'block';
+      if (typeof prefillAboutInquiryForm === 'function') prefillAboutInquiryForm();
       const contactSec = document.getElementById('contact');
       if (contactSec) {
         contactSec.scrollIntoView({ behavior: 'instant', block: 'start' });
@@ -522,9 +524,14 @@ const Router = {
       }
       // Students do not have a dedicated messages page.
       // If a tutor parameter is present, redirect to student portal and open the message modal directly.
+      const adminParam = params.get('admin');
       const tutorParam = params.get('tutor');
       window.location.hash = '#student-portal';
-      if (tutorParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+      if (adminParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+        setTimeout(() => {
+          Tutors.openMessageModal({ userId: adminParam, isAdminContact: true });
+        }, 150);
+      } else if (tutorParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
         setTimeout(() => {
           Tutors.openMessageModal(tutorParam);
         }, 150);
@@ -734,6 +741,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // About Page Send Inquiry form (routed strictly to Administrator Console)
+  window.prefillAboutInquiryForm = function () {
+    const user = (typeof Auth !== 'undefined') ? Auth.currentUser : null;
+    if (!user) return;
+    const nameEl = document.getElementById('inquiry-name');
+    const emailEl = document.getElementById('inquiry-email');
+    const roleEl = document.getElementById('inquiry-role');
+    if (nameEl && !nameEl.value.trim()) nameEl.value = user.name || '';
+    if (emailEl && !emailEl.value.trim()) emailEl.value = user.email || '';
+    if (roleEl) {
+      if (user.role === 'student') roleEl.value = 'Student';
+      else if (user.role === 'teacher' || user.role === 'tutor') roleEl.value = 'Prospective Tutor';
+    }
+  };
+
   const aboutInquiryForm = document.getElementById('about-inquiry-form');
   if (aboutInquiryForm) {
     aboutInquiryForm.addEventListener('submit', async (e) => {
@@ -741,6 +762,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const name = document.getElementById('inquiry-name')?.value.trim();
       const email = document.getElementById('inquiry-email')?.value.trim();
       const role = document.getElementById('inquiry-role')?.value;
+      const category = document.getElementById('inquiry-category')?.value || 'General';
       const subject = document.getElementById('inquiry-subject')?.value.trim();
       const message = document.getElementById('inquiry-message')?.value.trim();
 
@@ -757,9 +779,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
-        const res = await API.submitInquiry({ name, email, role, subject, message });
+        const res = await API.submitInquiry({ name, email, role, category, subject, message });
         showToast(res.message || `Thank you, ${name}! Your inquiry has been routed to the administrator.`, 'success');
         aboutInquiryForm.reset();
+        if (typeof window.prefillAboutInquiryForm === 'function') window.prefillAboutInquiryForm();
       } catch (err) {
         showToast(err.message || 'Failed to submit inquiry. Please try again.', 'error');
       } finally {
@@ -1151,8 +1174,8 @@ function renderStudentWorks(filter = 'all') {
   const grid = document.getElementById('student-works-grid');
   if (!grid) return;
 
-  const filtered = filter === 'all' 
-    ? allStudentWorks 
+  const filtered = filter === 'all'
+    ? allStudentWorks
     : allStudentWorks.filter(w => w.category === filter);
 
   if (filtered.length === 0) {

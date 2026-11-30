@@ -865,7 +865,13 @@ const Tutors = {
   },
 
   async openMessageModal(tutorId) {
-    if (!this.allTutors || this.allTutors.length === 0) {
+    let forceAdminUserId = null;
+    if (tutorId && typeof tutorId === 'object' && tutorId.isAdminContact) {
+      forceAdminUserId = tutorId.userId || null;
+      tutorId = null;
+    }
+
+    if (!forceAdminUserId && (!this.allTutors || this.allTutors.length === 0)) {
       try {
         const data = await API.getTutors();
         if (data && data.tutors) {
@@ -878,6 +884,19 @@ const Tutors = {
     }
 
     let tutor = null;
+
+    if (forceAdminUserId) {
+      try {
+        const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+        const admRes = await fetch(`/api/student/admin-contact?user_id=${encodeURIComponent(forceAdminUserId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (admRes.ok) {
+          const admData = await admRes.json();
+          if (admData && admData.tutor) tutor = { ...admData.tutor, isAdminContact: true };
+        }
+      } catch (e) {}
+    }
 
     // If 'latest' or unspecified, look up the last tutor who interacted with this student
     if (!tutorId || tutorId === 'latest') {
@@ -904,13 +923,23 @@ const Tutors = {
       );
     }
 
-    // If not found in allTutors, query API by ID
+    // If not found in allTutors, query Tutor API or Admin Support Contact API
     if (!tutor && tutorId && tutorId !== 'latest') {
       try {
         const res = await API.getTutorById(tutorId);
         if (res && res.tutor) tutor = res.tutor;
       } catch (e) {
-        // Fallback
+        // Fallback to admin/employee messaging peer if ID corresponds to Aviora Administration
+        try {
+          const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+          const admRes = await fetch(`/api/student/admin-contact?user_id=${encodeURIComponent(tutorId)}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          });
+          if (admRes.ok) {
+            const admData = await admRes.json();
+            if (admData && admData.tutor) tutor = admData.tutor;
+          }
+        } catch (err2) {}
       }
     }
 
@@ -955,10 +984,19 @@ const Tutors = {
       activeSenderEl.textContent = user ? `Chatting as: ${user.name}` : `Direct 1-on-1 Line`;
     }
 
-    // Load authentic messages from server (real-time student <-> tutor conversation)
+    // Load authentic messages from server (real-time student <-> tutor or admin conversation)
     const fetchChatMessages = async () => {
       try {
-        const res = await API.getTutorMessages(tutor.id);
+        let res = null;
+        if (tutor.isAdminContact) {
+          const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+          const admMsgRes = await fetch(`/api/student/messages/admin/${encodeURIComponent(tutor.user_id || tutor.id)}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          });
+          if (admMsgRes.ok) res = await admMsgRes.json();
+        } else {
+          res = await API.getTutorMessages(tutor.id);
+        }
         if (res && Array.isArray(res.messages)) {
           const tutorIsOnline = res.tutor ? !!res.tutor.is_online : false;
           this.updateMessengerTutorStatus(tutorIsOnline);
@@ -1214,9 +1252,10 @@ const Tutors = {
     // Re-render student bubble immediately
     this.renderMessengerThread(thread, tutor, isOnline);
 
-    // Real-Time Delivery: Save directly to the database for this tutor
+    // Real-Time Delivery: Save directly to the database for this tutor or admin support contact
     try {
-      const res = await API.sendMessageToTutor(tutor.id, {
+      let res = null;
+      const msgPayload = {
         name: senderName,
         email: senderEmail,
         subject: `Direct Chat with ${tutor.name}`,
@@ -1225,7 +1264,21 @@ const Tutors = {
         attachment_name: attachment ? attachment.name : null,
         attachment_type: attachment ? attachment.type : null,
         attachment_size: attachment ? attachment.size : null
-      });
+      };
+      if (tutor.isAdminContact) {
+        const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+        const admPost = await fetch(`/api/student/messages/admin/${encodeURIComponent(tutor.user_id || tutor.id)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify(msgPayload)
+        });
+        if (admPost.ok) res = await admPost.json();
+      } else {
+        res = await API.sendMessageToTutor(tutor.id, msgPayload);
+      }
       if (res && res.message) {
         studentMsg.id = res.message.id;
         studentMsg.status = res.message.status;

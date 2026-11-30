@@ -7373,6 +7373,16 @@ app.get('/api/tutors/:id/messages', (req, res) => {
       tutor = db.prepare('SELECT id, user_id, headline FROM tutor_profiles WHERE user_id = ?').get(tutorProfileId);
     }
     if (!tutor) {
+      const admUser = db.prepare("SELECT id, name, role FROM users WHERE id = ? AND role IN ('admin', 'employee', 'teacher', 'tutor')").get(tutorProfileId);
+      if (admUser) {
+        tutor = {
+          id: admUser.id,
+          user_id: admUser.id,
+          headline: (admUser.role === 'admin' || admUser.role === 'employee') ? 'Aviora Administration & Support' : 'Academic Tutor'
+        };
+      }
+    }
+    if (!tutor) {
       return res.status(404).json({ error: 'Tutor not found.' });
     }
 
@@ -7520,9 +7530,14 @@ app.post('/api/tutors/:id/messages', (req, res) => {
       tutor = db.prepare('SELECT id, user_id, headline FROM tutor_profiles WHERE user_id = ?').get(tutorId);
     }
     if (!tutor) {
-      const u = db.prepare("SELECT id, name FROM users WHERE id = ? AND (role = 'teacher' OR role = 'tutor')").get(tutorId);
+      const u = db.prepare("SELECT id, name, role FROM users WHERE id = ? AND role IN ('teacher', 'tutor', 'admin', 'employee')").get(tutorId);
       if (u) {
-        tutor = { id: u.id, user_id: u.id, headline: 'Academic Tutor' };
+        tutor = {
+          id: u.id,
+          user_id: u.id,
+          headline: (u.role === 'admin' || u.role === 'employee') ? 'Aviora Administration & Support' : 'Academic Tutor',
+          target_role: u.role
+        };
       }
     }
     if (!tutor) {
@@ -7572,12 +7587,16 @@ app.post('/api/tutors/:id/messages', (req, res) => {
       attachment_size ? String(attachment_size) : null
     );
 
+    const msgTargetUser = db.prepare('SELECT role FROM users WHERE id = ?').get(tutor.user_id);
+    const msgTargetLink = (msgTargetUser && (msgTargetUser.role === 'admin' || msgTargetUser.role === 'employee'))
+      ? '#admin-portal?section=messages'
+      : '#teacher-students';
     sendNotification(
       tutor.user_id,
       `New Message from ${senderName}`,
       (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
       'message',
-      '#teacher-students'
+      msgTargetLink
     );
 
     res.json({
@@ -8448,6 +8467,18 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
         '#subscriptions'
       );
 
+      // Admin notification so subscription enrollment appears immediately in Admin Subscriptions
+      try {
+        const admRows = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
+        admRows.forEach(a => sendNotification(
+          a.id,
+          'New Student Subscription Enrolled',
+          `${req.user.name} enrolled in ${selectedPkg.name} ($${finalCalculatedPrice.toFixed(2)}).`,
+          'subscription',
+          '#admin-portal?section=subscriptions'
+        ));
+      } catch (e) {}
+
       const updatedPopularity = getPackageBookingCounts();
 
       return res.status(201).json({
@@ -8779,6 +8810,17 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
       'request',
       '/#teacher-requests'
     );
+
+    try {
+      const reqAdmins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
+      reqAdmins.forEach(a => sendNotification(
+        a.id,
+        'New Tutoring Booking Request',
+        `${req.user.name} requested a ${subject} session on ${requested_date} (${requested_time}).`,
+        'request',
+        '#admin-portal?section=requests'
+      ));
+    } catch (e) {}
 
     // Reconcile updated wallet state after booking
     const updatedWalletState = reconcileStudentWallet(studentId);
@@ -9237,8 +9279,9 @@ app.get('/api/student/messages', authenticateToken, (req, res) => {
         u_tutor.email as tutor_email,
         u_tutor.phone as tutor_phone,
         u_tutor.country as tutor_country,
+        u_tutor.role as tutor_role,
         tp.id as tutor_profile_id,
-        tp.headline as tutor_headline,
+        COALESCE(tp.headline, CASE WHEN u_tutor.role IN ('admin', 'employee') THEN 'Aviora Administration & Support' ELSE 'Verified Tutor' END) as tutor_headline,
         tp.institution as tutor_institution,
         tp.subjects as tutor_subjects,
         tp.hourly_rate as tutor_rate,
@@ -9275,11 +9318,19 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Message content cannot be empty.' });
     }
 
-    let targetTutorUserId = tutor_user_id || tutor_id;
-    // Map profile ID to user ID if needed
-    const tp = db.prepare('SELECT user_id FROM tutor_profiles WHERE id = ?').get(targetTutorUserId);
-    if (tp) {
-      targetTutorUserId = tp.user_id;
+    let targetTutorUserId = null;
+    if (tutor_user_id) {
+      const directUser = db.prepare('SELECT id FROM users WHERE id = ?').get(tutor_user_id);
+      if (directUser) targetTutorUserId = directUser.id;
+    }
+    if (!targetTutorUserId && tutor_id) {
+      const tp = db.prepare('SELECT user_id FROM tutor_profiles WHERE id = ?').get(tutor_id);
+      if (tp) {
+        targetTutorUserId = tp.user_id;
+      } else {
+        const directUser = db.prepare('SELECT id FROM users WHERE id = ?').get(tutor_id);
+        if (directUser) targetTutorUserId = directUser.id;
+      }
     }
 
     if (!targetTutorUserId) {
@@ -9309,12 +9360,16 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
       attachment_size ? String(attachment_size) : null
     );
 
+    const sTargetUser = db.prepare('SELECT role FROM users WHERE id = ?').get(targetTutorUserId);
+    const sNotifLink = (sTargetUser && (sTargetUser.role === 'admin' || sTargetUser.role === 'employee'))
+      ? '#admin-portal?section=messages'
+      : '#teacher-students';
     sendNotification(
       targetTutorUserId,
-      `New Inquiry from ${studentUser.name}`,
+      `New Message from ${studentUser.name}`,
       (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
       'message',
-      '#teacher-students'
+      sNotifLink
     );
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(insertInfo.lastInsertRowid);
@@ -12378,7 +12433,7 @@ app.post('/api/buddy/create', authenticateToken, (req, res) => {
         'New Aviora Buddy Booking Awaiting Scheduling',
         `${creatorName} booked an Aviora Buddy duo session for "${finalSubject}". Status: Pending. Please assign peer and confirm schedule.`,
         'booking',
-        '#admin-portal'
+        '#admin-portal?section=buddy'
       );
     });
 
@@ -13133,12 +13188,26 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
 
     // Inquiries stats (intended solely for admin)
     const totalInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries").get().count;
-    const pendingInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries WHERE status = 'pending'").get().count;
-    const respondedInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries WHERE status = 'responded'").get().count;
+    const pendingInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries WHERE status IN ('pending', 'new', 'in_progress')").get().count;
+    const respondedInquiries = db.prepare("SELECT COUNT(*) as count FROM inquiries WHERE status IN ('responded', 'resolved', 'closed')").get().count;
     const unreadWalletChats = db.prepare("SELECT COUNT(*) as count FROM wallet_support_messages WHERE sender_role = 'student' AND is_read = 0").get().count;
     let pendingAchievements = 0;
+    let pendingCertifications = 0;
+    let unreadAdminMessages = 0;
+    let pendingPayments = 0;
+    let totalEmployees = 0;
     try {
       pendingAchievements = db.prepare("SELECT COUNT(*) as count FROM student_achievements WHERE status = 'pending'").get().count;
+      pendingCertifications = db.prepare("SELECT COUNT(*) as count FROM student_certifications WHERE status = 'pending'").get().count;
+      pendingPayments = db.prepare("SELECT COUNT(*) as count FROM paypal_payments WHERE status = 'pending'").get().count;
+      totalEmployees = db.prepare("SELECT COUNT(*) as count FROM employees").get().count;
+      const adminUserIds = db.prepare("SELECT id FROM users WHERE role = 'admin'").all().map(a => Number(a.id));
+      if (adminUserIds.length > 0) {
+        const ph = adminUserIds.map(() => '?').join(', ');
+        unreadAdminMessages = db.prepare(
+          `SELECT COUNT(*) as count FROM messages WHERE receiver_id IN (${ph}) AND COALESCE(is_read, 0) = 0 AND (sender_id IS NULL OR sender_id NOT IN (${ph}))`
+        ).get(...adminUserIds, ...adminUserIds).count;
+      }
     } catch (e) {}
 
     // Recent platform activity (Accounts, Applications, Requests, Inquiries)
@@ -13175,7 +13244,11 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
         pendingInquiries,
         respondedInquiries,
         unreadWalletChats,
-        pendingAchievements
+        pendingAchievements,
+        pendingCertifications,
+        unreadAdminMessages,
+        pendingPayments,
+        totalEmployees
       },
       charts: {
         analytics: analyticsTimeSeries,
@@ -13712,9 +13785,15 @@ app.post('/api/inquiries', (req, res) => {
 
     const inquiryId = result.lastInsertRowid;
 
-    // Inquiries are intended solely for the admin -> notify admin users
-    const admins = db.prepare("SELECT id FROM users WHERE role = 'admin'").all();
-    for (const adm of admins) {
+    // Inquiries are intended for admin and inquiry-permitted staff -> notify active recipients
+    const inquiryReceivers = db.prepare(`
+      SELECT DISTINCT u.id
+      FROM users u
+      LEFT JOIN employees e ON e.user_id = u.id
+      WHERE u.status = 'active'
+        AND (u.role = 'admin' OR (u.role = 'employee' AND (e.permissions_json LIKE '%inquiries%' OR e.permissions_json LIKE '%all%')))
+    `).all();
+    for (const adm of inquiryReceivers) {
       sendNotification(
         adm.id,
         `New ${finalCategory} Inquiry (Admin Only)`,
@@ -13811,6 +13890,13 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireRole('adm
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(response.trim(), adminId, inquiryId);
+
+    try {
+      db.prepare(`
+        INSERT INTO inquiry_messages (inquiry_id, sender_role, sender_id, sender_name, message, is_internal)
+        VALUES (?, 'admin', ?, ?, ?, 0)
+      `).run(inquiryId, adminId, adminName, response.trim());
+    } catch (e) {}
 
     // If inquirer email belongs to an existing user, send them an in-app notification
     const matchedUser = db.prepare('SELECT id FROM users WHERE email = ?').get(inquiry.email);
@@ -15079,6 +15165,19 @@ function computeInvoiceDetails(studentId, body = {}) {
       '20_lessons': { key: '20_lessons', name: 'Capstone Accelerator: 20 Lessons', lessons: 20, days: 60, is_trial: 0, duration_minutes: 50 }
     };
     let selectedPkg = packageMap[cleanPkgKey];
+    try {
+      const dbPlan = db.prepare('SELECT * FROM subscription_plans WHERE plan_key = ?').get(cleanPkgKey);
+      if (dbPlan && (!selectedPkg || dbPlan.updated_at)) {
+        selectedPkg = {
+          key: dbPlan.plan_key,
+          name: dbPlan.is_trial ? `Trial Lesson (${resolvedTrialDuration}-Min)` : dbPlan.name,
+          lessons: Number(dbPlan.lessons_count) || 1,
+          days: Number(dbPlan.duration_days) || 30,
+          is_trial: Number(dbPlan.is_trial) === 1 ? 1 : 0,
+          duration_minutes: dbPlan.is_trial ? resolvedTrialDuration : (Number(dbPlan.duration_minutes) || 50)
+        };
+      }
+    } catch (e) {}
     if (!selectedPkg) {
       const m = cleanPkgKey.match(/^(\d+)(_lessons)?$/);
       if (m) {
@@ -15280,19 +15379,21 @@ function fulfillAcceptedInvoice(invoice) {
 
     const subIns = db.prepare(`
       INSERT INTO student_subscriptions (
-        user_id, plan_name, lessons_total, lessons_remaining, price_paid,
-        voucher_code, discount_percent, discount_amount, original_price,
+        user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
+        voucher_code, discount_percent, discount_amount, original_price, invoice_id,
         purchase_date, expires_at, status, is_trial
-      ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, datetime('now', '+' || ? || ' days'), 'active', ?)
+      ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, datetime('now', '+' || ? || ' days'), 'active', ?)
     `).run(
       invoice.student_id,
       meta.plan_name || 'Package',
+      meta.package_key || null,
       meta.lessons_count || lessonsList.length || 1,
       invoice.base_amount_usd,
       invoice.voucher_code || null,
       invoice.discount_percent || 0,
       invoice.discount_amount || 0,
       Math.round(((invoice.base_amount_usd || 0) / (discountFactor || 1)) * 100) / 100,
+      invoice.id,
       meta.days || 30,
       meta.is_trial ? 1 : 0
     );

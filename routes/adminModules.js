@@ -506,6 +506,158 @@ module.exports = function createAdminModulesRouter(deps) {
   // ==========================================
   // MODULE 1: ADMIN CENTRALIZED MESSAGING
   // ==========================================
+  router.get('/api/student/admin-contact', authenticateToken, (req, res) => {
+    try {
+      const targetId = req.query.user_id ? Number(req.query.user_id) : null;
+      let contact = null;
+      if (targetId) {
+        contact = db.prepare(`
+          SELECT id, id as user_id, name, email, avatar_url, role, is_online
+          FROM users WHERE id = ? AND role IN ('admin', 'employee') AND status = 'active'
+        `).get(targetId);
+      }
+      if (!contact) {
+        contact = db.prepare(`
+          SELECT id, id as user_id, name, email, avatar_url, role, is_online
+          FROM users WHERE role = 'admin' AND status = 'active' ORDER BY id ASC LIMIT 1
+        `).get();
+      }
+      if (!contact) {
+        return res.status(404).json({ error: 'Administrator contact unavailable.' });
+      }
+      res.json({
+        success: true,
+        tutor: {
+          ...contact,
+          isAdminContact: true,
+          headline: 'Aviora Administration & Student Support',
+          is_online: typeof isUserOnline === 'function' ? isUserOnline(contact.id) : Number(contact.is_online) === 1
+        }
+      });
+    } catch (e) {
+      res.status(500).json({ error: 'Failed to load administrator contact.' });
+    }
+  });
+
+  router.get('/api/student/messages/admin/:userId', authenticateToken, (req, res) => {
+    try {
+      const targetUserId = Number(req.params.userId);
+      const adminUser = db.prepare(`
+        SELECT id, id as user_id, name, email, avatar_url, role, is_online
+        FROM users WHERE id = ? AND role IN ('admin', 'employee')
+      `).get(targetUserId);
+      if (!adminUser) {
+        return res.status(404).json({ error: 'Administrator contact not found.' });
+      }
+      const adminOnline = typeof isUserOnline === 'function' ? isUserOnline(adminUser.id) : Number(adminUser.is_online) === 1;
+      const rows = db.prepare(`
+        SELECT m.*
+        FROM messages m
+        WHERE (m.sender_id = ? AND m.receiver_id = ?)
+           OR (m.sender_id = ? AND m.receiver_id = ?)
+        ORDER BY datetime(m.created_at) ASC, m.id ASC
+      `).all(req.user.id, adminUser.id, adminUser.id, req.user.id);
+
+      db.prepare(`
+        UPDATE messages SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP), status = 'seen'
+        WHERE receiver_id = ? AND sender_id = ? AND is_read = 0
+      `).run(req.user.id, adminUser.id);
+
+      const messages = rows.map(r => ({
+        id: r.id,
+        sender: Number(r.sender_id) === Number(adminUser.id) ? 'tutor' : 'student',
+        senderName: r.sender_name,
+        text: r.content,
+        content: r.content,
+        attachment_url: r.attachment_url,
+        attachment_name: r.attachment_name,
+        attachment_type: r.attachment_type,
+        attachment_size: r.attachment_size,
+        time: r.created_at ? new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+        status: Number(r.is_read) === 1 ? 'seen' : (adminOnline || r.status === 'delivered' ? 'delivered' : 'sent'),
+        is_read: r.is_read,
+        created_at: r.created_at
+      }));
+
+      res.json({
+        success: true,
+        messages,
+        tutor: { ...adminUser, isAdminContact: true, headline: 'Aviora Administration & Student Support', is_online: adminOnline }
+      });
+    } catch (e) {
+      res.status(500).json({ error: 'Failed to load messages with Administration.' });
+    }
+  });
+
+  router.post('/api/student/messages/admin/:userId', authenticateToken, (req, res) => {
+    try {
+      const targetUserId = Number(req.params.userId);
+      const adminUser = db.prepare(`
+        SELECT id, name, email, role FROM users WHERE id = ? AND role IN ('admin', 'employee') AND status = 'active'
+      `).get(targetUserId);
+      if (!adminUser) {
+        return res.status(404).json({ error: 'Administrator contact not found.' });
+      }
+      const { subject = 'Student Message to Administration', message, content, attachment_url, attachment_name, attachment_type, attachment_size } = req.body || {};
+      const cleanText = String(message || content || '').trim();
+      if (!cleanText && !attachment_url) {
+        return res.status(400).json({ error: 'Message content cannot be empty.' });
+      }
+      const adminOnline = typeof isUserOnline === 'function' ? isUserOnline(adminUser.id) : false;
+      const initialStatus = adminOnline ? 'delivered' : 'sent';
+      const deliveredAt = adminOnline ? new Date().toISOString() : null;
+
+      const ins = db.prepare(`
+        INSERT INTO messages (
+          sender_id, receiver_id, sender_name, sender_email, subject, content,
+          status, delivered_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      `).run(
+        req.user.id,
+        adminUser.id,
+        req.user.name,
+        req.user.email,
+        String(subject).trim(),
+        cleanText || (attachment_name ? `Attachment: ${attachment_name}` : ''),
+        initialStatus,
+        deliveredAt,
+        attachment_url || null,
+        attachment_name || null,
+        attachment_type || null,
+        attachment_size ? String(attachment_size) : null
+      );
+
+      db.prepare(`
+        INSERT INTO admin_conversation_states (peer_user_id, is_archived, updated_at)
+        VALUES (?, 0, CURRENT_TIMESTAMP)
+        ON CONFLICT(peer_user_id) DO UPDATE SET is_archived = 0, updated_at = CURRENT_TIMESTAMP
+      `).run(req.user.id);
+
+      sendNotification(
+        adminUser.id,
+        `New Message from ${req.user.name}`,
+        (cleanText || attachment_name || 'Sent an attachment').slice(0, 120),
+        'message',
+        '#admin-portal?section=messages'
+      );
+
+      const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
+      res.status(201).json({
+        success: true,
+        message: {
+          ...created,
+          sender: 'student',
+          senderName: req.user.name,
+          text: created.content
+        },
+        tutor: { id: adminUser.id, user_id: adminUser.id, isAdminContact: true, is_online: adminOnline }
+      });
+    } catch (e) {
+      res.status(500).json({ error: 'Failed to send message to Administration.' });
+    }
+  });
+
   router.get('/api/admin/modules/messages/conversations', authenticateToken, requireModuleAccess('messages'), (req, res) => {
     try {
       const roleFilter = String(req.query.role || 'all').toLowerCase().trim();
@@ -742,7 +894,7 @@ module.exports = function createAdminModulesRouter(deps) {
       `).run(peerId);
 
       const notifLink = recipient.role === 'student'
-        ? '#student-portal'
+        ? `#messages?admin=${req.user.id}`
         : ((recipient.role === 'tutor' || recipient.role === 'teacher') ? '#teacher-students' : '#admin-portal?section=messages');
 
       sendNotification(
@@ -2385,6 +2537,48 @@ module.exports = function createAdminModulesRouter(deps) {
         transaction_date: l.created_at,
         verified_by_name: null,
         notes: l.notes || null
+      });
+    }
+
+    // 5. Direct Aviora Buddy bookings not linked to an invoice
+    const directBuddy = db.prepare(`
+      SELECT bs.*, u1.name as student_name, u1.email as student_email
+      FROM buddy_sessions bs
+      JOIN users u1 ON bs.student1_id = u1.id
+      WHERE COALESCE(bs.fee_per_student, 0) > 0
+        AND NOT EXISTS (
+          SELECT 1 FROM invoices iv
+          WHERE iv.fulfilled_ref_id = bs.id AND iv.item_type = 'buddy_session'
+        )
+      ORDER BY datetime(bs.created_at) DESC, bs.id DESC
+    `).all();
+
+    for (const b of directBuddy) {
+      let normStatus = 'pending';
+      if (b.status === 'active' || b.status === 'completed') normStatus = 'successful';
+      else if (b.status === 'cancelled') normStatus = Number(b.student1_refunded) === 1 ? 'refunded' : 'failed';
+      rows.push({
+        ledger_id: `BUD-${b.id}`,
+        source: 'buddy_sessions',
+        payment_id: null,
+        invoice_id: null,
+        transaction_id: b.session_code || `BUDDY-${String(b.id).padStart(4, '0')}`,
+        reference_number: b.session_code || '',
+        student_id: b.student1_id,
+        student_name: b.student_name,
+        student_email: b.student_email,
+        category: 'buddy_session',
+        description: `Aviora Buddy: ${b.subject}`,
+        payment_method: 'BUDDY BOOKING',
+        amount: Number(b.fee_per_student || 6),
+        amount_usd: Number(b.fee_per_student || 6),
+        currency_code: 'USD',
+        currency_symbol: '$',
+        status: normStatus,
+        raw_status: b.status,
+        transaction_date: b.created_at,
+        verified_by_name: null,
+        notes: b.cancellation_reason || null
       });
     }
 

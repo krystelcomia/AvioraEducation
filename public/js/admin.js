@@ -381,6 +381,36 @@ const Admin = {
         }
       }
 
+      const msgBadge = document.getElementById('admin-messages-badge');
+      if (msgBadge) {
+        if (m.unreadAdminMessages > 0) {
+          msgBadge.textContent = m.unreadAdminMessages;
+          msgBadge.style.display = 'inline-block';
+        } else {
+          msgBadge.style.display = 'none';
+        }
+      }
+
+      const certsBadge = document.getElementById('admin-certs-badge');
+      if (certsBadge) {
+        if (m.pendingCertifications > 0) {
+          certsBadge.textContent = m.pendingCertifications;
+          certsBadge.style.display = 'inline-block';
+        } else {
+          certsBadge.style.display = 'none';
+        }
+      }
+
+      const ppBadge = document.getElementById('admin-paypal-pending-badge');
+      if (ppBadge && typeof m.pendingPayments !== 'undefined') {
+        if (m.pendingPayments > 0) {
+          ppBadge.textContent = m.pendingPayments;
+          ppBadge.style.display = 'inline-block';
+        } else {
+          ppBadge.style.display = 'none';
+        }
+      }
+
       const walletChatBadge = document.getElementById('admin-wallet-chat-badge');
       if (walletChatBadge) {
         if (m.unreadWalletChats > 0) {
@@ -2246,8 +2276,9 @@ const Admin = {
 
   startWalletChatPolling() {
     this.stopWalletChatPolling();
+    let tickCount = 0;
     this.walletChatPollTimer = setInterval(async () => {
-      if (typeof Auth === 'undefined' || !Auth.currentUser || Auth.currentUser.role !== 'admin') {
+      if (typeof Auth === 'undefined' || !Auth.currentUser || (Auth.currentUser.role !== 'admin' && Auth.currentUser.role !== 'employee')) {
         this.stopWalletChatPolling();
         return;
       }
@@ -2255,15 +2286,60 @@ const Admin = {
       const isAdminPortalActive = adminView && !adminView.classList.contains('hidden') && adminView.style.display !== 'none';
       if (!isAdminPortalActive) return;
 
-      if (this.currentSection === 'wallet-chats') {
+      tickCount++;
+      const isEditingInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      const hasOpenModal = Boolean(document.querySelector('.modal-overlay.active'));
+
+      if (Auth.currentUser.role === 'admin' && this.currentSection === 'wallet-chats') {
         await this.loadWalletChats(false, true);
-      } else {
+      } else if (Auth.currentUser.role === 'admin' && tickCount % 2 === 0) {
         try {
-          const res = await API.getAdminWalletChats();
-          this.updateWalletChatBadge(res.totalUnread || 0);
+          const dash = await API.getAdminDashboard();
+          const m = dash?.metrics || {};
+          this.updateWalletChatBadge(m.unreadWalletChats || 0);
+          const inqBadge = document.getElementById('admin-inquiries-badge');
+          if (inqBadge) {
+            inqBadge.textContent = m.pendingInquiries || 0;
+            inqBadge.style.display = m.pendingInquiries > 0 ? 'inline-block' : 'none';
+          }
+          const msgBadge = document.getElementById('admin-messages-badge');
+          if (msgBadge) {
+            msgBadge.textContent = m.unreadAdminMessages || 0;
+            msgBadge.style.display = m.unreadAdminMessages > 0 ? 'inline-block' : 'none';
+          }
+          const certsBadge = document.getElementById('admin-certs-badge');
+          if (certsBadge) {
+            certsBadge.textContent = m.pendingCertifications || 0;
+            certsBadge.style.display = m.pendingCertifications > 0 ? 'inline-block' : 'none';
+          }
+          const ppBadge = document.getElementById('admin-paypal-pending-badge');
+          if (ppBadge && typeof m.pendingPayments !== 'undefined') {
+            ppBadge.textContent = m.pendingPayments || 0;
+            ppBadge.style.display = m.pendingPayments > 0 ? 'inline-block' : 'none';
+          }
+          const achBadge = document.getElementById('admin-achievements-badge');
+          if (achBadge) {
+            achBadge.textContent = m.pendingAchievements || 0;
+            achBadge.style.display = m.pendingAchievements > 0 ? 'inline-block' : 'none';
+          }
         } catch (e) {}
+
+        // Refresh open read-only section cleanly when Admin is not actively typing or inside a modal
+        if (!isEditingInput && !hasOpenModal && typeof AdminModules !== 'undefined') {
+          const sec = this.currentSection;
+          if (sec === 'inquiries') await AdminModules.loadInquiriesModule();
+          else if (sec === 'certifications') await AdminModules.loadCertificationsModule();
+          else if (sec === 'students') await AdminModules.loadStudentsModule();
+          else if (sec === 'finance') await AdminModules.loadFinanceModule();
+          else if (sec === 'subscriptions') await AdminModules.loadSubscriptionsModule();
+          else if (sec === 'requests') await this.loadRequests();
+          else if (sec === 'buddy') await this.loadBuddySessions(this.currentBuddyFilter || 'all');
+          else if (sec === 'paypal-payments' && typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
+            await AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
+          }
+        }
       }
-    }, 3500);
+    }, 4000);
   },
 
   stopWalletChatPolling() {

@@ -251,12 +251,14 @@ const Router = {
         window.location.hash = '#login';
         return;
       }
-      if (user.role !== 'admin') {
+      if (user.role !== 'admin' && user.role !== 'employee') {
         showToast('Access denied. Administrator privileges required.', 'error');
         window.location.hash = '#login';
         return;
       }
     }
+
+    document.body.classList.toggle('admin-portal-active', hash === '#admin-portal');
 
     // Hide all main page views
     document.querySelectorAll('.app-page-view').forEach(view => {

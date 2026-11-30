@@ -207,6 +207,9 @@ const Admin = {
 
   switchSection(section) {
     this.currentSection = section;
+    if (typeof AdminModules !== 'undefined' && AdminModules.stopMessagePolling && section !== 'messages') {
+      AdminModules.stopMessagePolling();
+    }
 
     // Update Sidebar Active Class
     document.querySelectorAll('.admin-nav-item').forEach(item => {

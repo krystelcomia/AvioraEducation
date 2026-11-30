@@ -514,23 +514,25 @@ const Teacher = {
 
     // Start live polling for student inquiries while on the Students page
     if (!this.studentsInquiriesPollInterval) {
-      this.studentsInquiriesPollInterval = setInterval(async () => {
-        const view = document.getElementById('view-teacher-students');
-        if (view && view.style.display !== 'none' && document.visibilityState !== 'hidden') {
-          try {
-            const data = await API.getTeacherStudents();
-            if (data && data.students) {
-              const prevJson = JSON.stringify((this.students || []).map(s => ({ id: s.student_id, inq: s.inquiries ? s.inquiries.length : 0, last: s.latest_inquiry?.id })));
-              const nextJson = JSON.stringify((data.students || []).map(s => ({ id: s.student_id, inq: s.inquiries ? s.inquiries.length : 0, last: s.latest_inquiry?.id })));
-              if (prevJson !== nextJson) {
-                this.students = data.students;
-                this.renderStudents();
-                this.renderStudentInquiries();
-              }
-            }
-          } catch (e) {}
+      this.studentsInquiriesPollInterval = setInterval(() => this.syncStudentsInquiriesRealtime(), 3000);
+    }
+  },
+
+  async syncStudentsInquiriesRealtime() {
+    const view = document.getElementById('view-teacher-students');
+    if (view && view.style.display !== 'none' && document.visibilityState !== 'hidden') {
+      try {
+        const data = await API.getTeacherStudents();
+        if (data && data.students) {
+          const prevJson = JSON.stringify((this.students || []).map(s => ({ id: s.student_id, inq: s.inquiries ? s.inquiries.length : 0, last: s.latest_inquiry?.id })));
+          const nextJson = JSON.stringify((data.students || []).map(s => ({ id: s.student_id, inq: s.inquiries ? s.inquiries.length : 0, last: s.latest_inquiry?.id })));
+          if (prevJson !== nextJson) {
+            this.students = data.students;
+            this.renderStudents();
+            this.renderStudentInquiries();
+          }
         }
-      }, 3000);
+      } catch (e) {}
     }
   },
 
@@ -6432,46 +6434,57 @@ const Teacher = {
     }
 
     if (!this.teacherMessagesPollInterval) {
-      this.teacherMessagesPollInterval = setInterval(async () => {
-        const dashboard = document.getElementById('view-teacher-dashboard');
-        const messagesPage = document.getElementById('view-teacher-messages');
-        const isDashboardOpen = dashboard && dashboard.style.display !== 'none';
-        const isMessagesPageOpen = messagesPage && messagesPage.style.display !== 'none';
-        if (isDashboardOpen || isMessagesPageOpen) {
-          try {
-            const res = await API.getTeacherMessages();
-            const incoming = res.messages || [];
-
-            const incomingIds = new Set(incoming.map(m => String(m.id)));
-            const merged = [...incoming];
-            for (const localMsg of (this.teacherMessages || [])) {
-              const isTemp = String(localMsg.id).startsWith('temp-');
-              if (isTemp) {
-                const alreadySynced = incoming.some(m => 
-                  m.sender_role === localMsg.sender_role &&
-                  (m.content || '') === (localMsg.content || '') &&
-                  (m.attachment_url || null) === (localMsg.attachment_url || null)
-                );
-                if (!alreadySynced) {
-                  merged.push(localMsg);
-                }
-              } else if (!incomingIds.has(String(localMsg.id))) {
-                merged.push(localMsg);
-              }
-            }
-            this.teacherMessages = merged;
-
-            this.updateSidebarConversations();
-            const convs = this.getConversations();
-            const activeConv = convs.find(c => c.key === this.activeConversationKey);
-            if (activeConv) {
-              this.updateActiveConversationHeaderPresence(activeConv);
-              this.syncActiveThreadMessages(activeConv);
-            }
-          } catch (e) {}
-        }
-      }, 1500);
+      this.teacherMessagesPollInterval = setInterval(() => this.syncTeacherMessagesRealtime(), 1500);
     }
+  },
+
+  async syncTeacherMessagesRealtime() {
+    const dashboard = document.getElementById('view-teacher-dashboard');
+    const messagesPage = document.getElementById('view-teacher-messages');
+    const isDashboardOpen = dashboard && dashboard.style.display !== 'none';
+    const isMessagesPageOpen = messagesPage && messagesPage.style.display !== 'none';
+    if (isDashboardOpen || isMessagesPageOpen) {
+      try {
+        const res = await API.getTeacherMessages();
+        const incoming = res.messages || [];
+
+        const incomingIds = new Set(incoming.map(m => String(m.id)));
+        const merged = [...incoming];
+        for (const localMsg of (this.teacherMessages || [])) {
+          const isTemp = String(localMsg.id).startsWith('temp-');
+          if (isTemp) {
+            const alreadySynced = incoming.some(m =>
+              m.sender_role === localMsg.sender_role &&
+              (m.content || '') === (localMsg.content || '') &&
+              (m.attachment_url || null) === (localMsg.attachment_url || null)
+            );
+            if (!alreadySynced) {
+              merged.push(localMsg);
+            }
+          } else if (!incomingIds.has(String(localMsg.id))) {
+            merged.push(localMsg);
+          }
+        }
+        this.teacherMessages = merged;
+
+        this.updateSidebarConversations();
+        const convs = this.getConversations();
+        const activeConv = convs.find(c => c.key === this.activeConversationKey);
+        if (activeConv) {
+          this.updateActiveConversationHeaderPresence(activeConv);
+          this.syncActiveThreadMessages(activeConv);
+        }
+      } catch (e) {}
+    }
+  },
+
+  handleRealtimeMessageEvent(ev) {
+    if (!ev) return;
+    if (typeof Auth === 'undefined' || !Auth.currentUser) return;
+    const role = Auth.currentUser.role;
+    if (role !== 'tutor' && role !== 'teacher') return;
+    this.syncTeacherMessagesRealtime();
+    this.syncStudentsInquiriesRealtime();
   },
 
   getConversations() {

@@ -16,7 +16,8 @@ module.exports = function createAdminModulesRouter(deps) {
     flushPendingEmails,
     isUserOnline,
     getPublicAppBaseUrl,
-    isVercel
+    isVercel,
+    emitRealtimeMessage
   } = deps;
 
   const router = express.Router();
@@ -562,10 +563,17 @@ module.exports = function createAdminModulesRouter(deps) {
         ORDER BY datetime(m.created_at) ASC, m.id ASC
       `).all(req.user.id, adminUser.id, adminUser.id, req.user.id);
 
-      db.prepare(`
+      const readUpd = db.prepare(`
         UPDATE messages SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP), status = 'seen'
         WHERE receiver_id = ? AND sender_id = ? AND is_read = 0
       `).run(req.user.id, adminUser.id);
+      if (readUpd.changes > 0 && typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([adminUser.id, req.user.id], {
+          type: 'messages_read',
+          reader_id: req.user.id,
+          peer_id: adminUser.id
+        }, { includeAdminStaff: true });
+      }
 
       const messages = rows.map(r => ({
         id: r.id,
@@ -647,6 +655,19 @@ module.exports = function createAdminModulesRouter(deps) {
       );
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([adminUser.id, req.user.id], {
+          type: 'message_new',
+          sender_id: req.user.id,
+          receiver_id: adminUser.id,
+          message: {
+            ...created,
+            sender: 'student',
+            senderName: req.user.name,
+            text: created.content
+          }
+        }, { includeAdminStaff: true });
+      }
       res.status(201).json({
         success: true,
         message: {
@@ -795,11 +816,18 @@ module.exports = function createAdminModulesRouter(deps) {
       const placeholders = adminIds.map(() => '?').join(', ');
 
       if (req.query.mark_read !== '0') {
-        db.prepare(`
+        const readUpd = db.prepare(`
           UPDATE messages
           SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP), status = 'seen'
           WHERE sender_id = ? AND receiver_id IN (${placeholders}) AND (is_read = 0 OR status != 'seen')
         `).run(peerId, ...adminIds);
+        if (readUpd.changes > 0 && typeof emitRealtimeMessage === 'function') {
+          emitRealtimeMessage([peerId, ...adminIds], {
+            type: 'messages_read',
+            reader_id: req.user.id,
+            peer_id: peerId
+          }, { includeAdminStaff: true });
+        }
       }
 
       const rawMsgs = db.prepare(`
@@ -910,6 +938,21 @@ module.exports = function createAdminModulesRouter(deps) {
         { baseUrl: typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined }
       );
 
+      const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
+      const enrichedCreated = {
+        ...created,
+        is_from_admin: true,
+        display_status: initialStatus === 'delivered' ? 'Delivered' : 'Sent'
+      };
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([peerId, req.user.id], {
+          type: 'message_new',
+          sender_id: req.user.id,
+          receiver_id: peerId,
+          message: enrichedCreated
+        }, { includeAdminStaff: true });
+      }
+
       if (isVercel && typeof flushPendingEmails === 'function') {
         try { await flushPendingEmails(1500); } catch (e) {}
       }
@@ -922,14 +965,9 @@ module.exports = function createAdminModulesRouter(deps) {
         details: `Sent message to ${recipient.name} (${recipient.role})`
       });
 
-      const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
       res.status(201).json({
         success: true,
-        message: {
-          ...created,
-          is_from_admin: true,
-          display_status: initialStatus === 'delivered' ? 'Delivered' : 'Sent'
-        }
+        message: enrichedCreated
       });
     } catch (err) {
       console.error('Admin send message error:', err);
@@ -962,6 +1000,14 @@ module.exports = function createAdminModulesRouter(deps) {
         targetId: peerId,
         details: `${archived ? 'Archived' : 'Unarchived'} conversation with ${peer.name}`
       });
+
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([peerId, req.user.id], {
+          type: 'conversation_updated',
+          peer_id: peerId,
+          is_archived: archived === 1
+        }, { includeAdminStaff: true });
+      }
 
       res.json({ success: true, is_archived: archived === 1, message: archived ? 'Conversation archived.' : 'Conversation restored to active inbox.' });
     } catch (err) {

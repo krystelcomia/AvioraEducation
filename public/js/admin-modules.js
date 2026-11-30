@@ -9,7 +9,13 @@ const AdminModules = {
     msgFilter: 'all',
     msgSearch: '',
     activePeerId: null,
+    activePeer: null,
+    activeMessages: [],
     msgPollTimer: null,
+    _lastThreadSig: '',
+    _lastConvSig: '',
+    _isSyncingMsgs: false,
+    _queuedStreamSync: false,
     pendingAttachment: null,
     setupConfig: null,
     empSearch: '',
@@ -161,11 +167,12 @@ const AdminModules = {
         ['employee', `Employees (${counts.employee || 0})`],
         ['archived', `Archived (${counts.archived || 0})`]
       ];
+      this.state._lastConvSig = this.buildConvSignature(data.conversations || [], counts);
 
       panel.innerHTML = `
         <div class="admin-filter-row">
           ${roleFilters.map(([k, lbl]) => `
-            <button type="button" class="btn btn-sm ${this.state.msgFilter === k ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.setMsgFilter('${k}')">${lbl}</button>
+            <button type="button" data-msg-filter="${k}" class="btn btn-sm ${this.state.msgFilter === k ? 'btn-primary' : 'btn-secondary'}" onclick="AdminModules.setMsgFilter('${k}')">${lbl}</button>
           `).join('')}
           <button type="button" class="btn btn-secondary btn-sm" style="margin-left: auto;" onclick="AdminModules.loadMessagesModule()">↻ Refresh Inbox</button>
         </div>
@@ -188,8 +195,190 @@ const AdminModules = {
       if (this.state.activePeerId) {
         await this.openMessageThread(this.state.activePeerId, false);
       }
+      this.startMessagePolling();
     } catch (err) {
       panel.innerHTML = `<div class="admin-module-card"><p style="color: var(--danger);">Error loading messages: ${this.esc(err.message)}</p></div>`;
+    }
+  },
+
+  buildConvSignature(list, counts) {
+    const c = counts || {};
+    const cntKey = `${c.unreadTotal || 0}|${c.all || 0}|${c.student || 0}|${c.tutor || 0}|${c.employee || 0}|${c.archived || 0}`;
+    const rowsKey = (list || []).map(x => `${x.peer_id}:${x.unread_count || 0}:${x.is_online ? 1 : 0}:${x.last_message_status || ''}:${(x.last_message || '').length}`).join(',');
+    return `${cntKey}::${this.state.activePeerId || ''}::${rowsKey}`;
+  },
+
+  buildThreadSignature(peer, msgs) {
+    const p = peer || {};
+    const mKey = (msgs || []).map(m => `${m.id}:${m.display_status || ''}:${m.is_read ? 1 : 0}:${(m.content || '').length}`).join(',');
+    return `${p.id || ''}|${p.is_online ? 1 : 0}|${p.is_archived ? 1 : 0}|${mKey}`;
+  },
+
+  renderMessagesListHtml(msgs, peer) {
+    if (!msgs || msgs.length === 0) {
+      return `<div style="text-align: center; color: var(--text-secondary); margin: auto; font-size: 0.86rem;">No messages yet with ${this.esc(peer?.name || 'this user')}. Send a message below to begin.</div>`;
+    }
+    return msgs.map(m => {
+      const attHtml = m.attachment_url ? (
+        /\.(png|jpg|jpeg|gif|webp)$/i.test(m.attachment_url)
+          ? `<div style="margin-top:0.45rem;"><img src="${this.esc(m.attachment_url)}" alt="${this.esc(m.attachment_name || 'Attachment')}" style="max-width:220px; border-radius:8px; display:block;" /></div>`
+          : `<div style="margin-top:0.4rem;"><a href="${this.esc(m.attachment_url)}" target="_blank" style="color:inherit;text-decoration:underline;font-weight:700;">📎 ${this.esc(m.attachment_name || 'Download Attachment')}</a></div>`
+      ) : '';
+      return `
+        <div class="admin-msg-bubble-row ${m.is_from_admin ? 'from-admin' : 'from-peer'}">
+          <div class="admin-msg-bubble">
+            ${m.subject && m.subject !== 'Direct Message from Aviora Administration' ? `<div style="font-size:0.72rem;font-weight:700;opacity:0.85;margin-bottom:0.2rem;">${this.esc(m.subject)}</div>` : ''}
+            <div>${this.esc(m.content || '')}</div>
+            ${attHtml}
+          </div>
+          <div style="font-size: 0.68rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.45rem;">
+            <span>${this.esc(m.sender_display_name || '')}</span>
+            <span>•</span>
+            <span>${this.fmtDate(m.created_at, true)}</span>
+            ${m.is_from_admin ? `<span>• <strong>${this.esc(m.display_status || 'Sent')}</strong></span>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  startMessagePolling() {
+    this.stopMessagePolling();
+    this.state.msgPollTimer = setInterval(() => {
+      const portal = document.getElementById('view-admin-portal');
+      const panel = document.getElementById('admin-panel-messages');
+      if (!portal || (!portal.classList.contains('active') && getComputedStyle(portal).display === 'none')) return;
+      if (!panel || panel.style.display === 'none') return;
+      if (document.visibilityState === 'hidden') return;
+      this.syncMessagesRealtime(false);
+    }, 2000);
+  },
+
+  stopMessagePolling() {
+    if (this.state.msgPollTimer) {
+      clearInterval(this.state.msgPollTimer);
+      this.state.msgPollTimer = null;
+    }
+  },
+
+  async syncMessagesRealtime(fromStream = false) {
+    const panel = document.getElementById('admin-panel-messages');
+    if (!panel || panel.style.display === 'none') return;
+    if (this.state._isSyncingMsgs) {
+      if (fromStream) this.state._queuedStreamSync = true;
+      return;
+    }
+    this.state._isSyncingMsgs = true;
+    try {
+      const peerId = this.state.activePeerId;
+      const [convData, threadData] = await Promise.all([
+        API.getAdminMessageConversations(this.state.msgFilter, this.state.msgSearch),
+        peerId ? API.getAdminMessageThread(peerId, true) : Promise.resolve(null)
+      ]);
+
+      if (convData) {
+        const counts = convData.counts || {};
+        const badge = document.getElementById('admin-messages-badge');
+        if (badge) {
+          badge.textContent = counts.unreadTotal || 0;
+          badge.style.display = (counts.unreadTotal > 0) ? 'inline-block' : 'none';
+        }
+        const labelMap = {
+          all: `All (${counts.all || 0})`,
+          student: `Students (${counts.student || 0})`,
+          tutor: `Tutors (${counts.tutor || 0})`,
+          employee: `Employees (${counts.employee || 0})`,
+          archived: `Archived (${counts.archived || 0})`
+        };
+        Object.entries(labelMap).forEach(([k, txt]) => {
+          const btn = panel.querySelector(`[data-msg-filter="${k}"]`);
+          if (btn && btn.textContent !== txt) btn.textContent = txt;
+        });
+
+        const nextConvSig = this.buildConvSignature(convData.conversations || [], counts);
+        if (nextConvSig !== this.state._lastConvSig) {
+          this.state._lastConvSig = nextConvSig;
+          const listBox = document.getElementById('admin-msg-conversations-list');
+          if (listBox) {
+            const prevTop = listBox.scrollTop;
+            listBox.innerHTML = this.renderConversationListHtml(convData.conversations || []);
+            listBox.scrollTop = prevTop;
+          }
+        }
+
+        if (!this.state.activePeerId && convData.conversations && convData.conversations.length > 0) {
+          this.state.activePeerId = convData.conversations[0].peer_id;
+          await this.openMessageThread(this.state.activePeerId, true);
+        }
+      }
+
+      if (threadData && Number(threadData.peer?.id) === Number(this.state.activePeerId)) {
+        const peer = threadData.peer || {};
+        const serverMsgs = threadData.messages || [];
+        const tempMsgs = (this.state.activeMessages || []).filter(m => Number(m.id) < 0 && !serverMsgs.some(sm =>
+          sm.is_from_admin &&
+          (sm.content || '') === (m.content || '') &&
+          (sm.attachment_url || null) === (m.attachment_url || null)
+        ));
+        const merged = [...serverMsgs, ...tempMsgs];
+
+        const presEl = document.getElementById('admin-msg-peer-presence');
+        if (presEl) {
+          presEl.innerHTML = peer.is_online ? '• <span style="color:#10B981;font-weight:700;">Online</span>' : '';
+        }
+
+        const prevLen = (this.state.activeMessages || []).length;
+        const nextThreadSig = this.buildThreadSignature(peer, merged);
+        if (nextThreadSig !== this.state._lastThreadSig) {
+          const scroller = document.getElementById('admin-msg-chat-scroll');
+          const wasNearBottom = !scroller || (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 110);
+          this.state.activePeer = peer;
+          this.state.activeMessages = merged;
+          this.state._lastThreadSig = nextThreadSig;
+          if (scroller) {
+            scroller.innerHTML = this.renderMessagesListHtml(merged, peer);
+            if (wasNearBottom || merged.length > prevLen) {
+              scroller.scrollTop = scroller.scrollHeight;
+            }
+          }
+        }
+      }
+    } catch (e) {
+    } finally {
+      this.state._isSyncingMsgs = false;
+      if (this.state._queuedStreamSync) {
+        this.state._queuedStreamSync = false;
+        this.syncMessagesRealtime(true);
+      }
+    }
+  },
+
+  async handleRealtimeMessageEvent(ev) {
+    if (!ev || typeof Auth === 'undefined' || !Auth.currentUser) return;
+    const role = Auth.currentUser.role;
+    if (role !== 'admin' && role !== 'employee') return;
+
+    const panel = document.getElementById('admin-panel-messages');
+    const isMsgsVisible = !!(panel && panel.style.display !== 'none');
+    if (isMsgsVisible) {
+      this.syncMessagesRealtime(true);
+    } else {
+      try {
+        const convData = await API.getAdminMessageConversations('all', '');
+        const badge = document.getElementById('admin-messages-badge');
+        if (badge && convData?.counts) {
+          badge.textContent = convData.counts.unreadTotal || 0;
+          badge.style.display = (convData.counts.unreadTotal > 0) ? 'inline-block' : 'none';
+        }
+      } catch (_) {}
+    }
+
+    if (ev.type === 'message_new' && Number(ev.sender_id) !== Number(Auth.currentUser.id)) {
+      const viewingSamePeer = isMsgsVisible && Number(this.state.activePeerId) === Number(ev.sender_id);
+      if (!viewingSamePeer && typeof showToast === 'function') {
+        const senderLabel = ev.message?.senderName || ev.message?.sender_name || 'a user';
+        showToast(`New message from ${senderLabel}`, 'info');
+      }
     }
   },
 
@@ -243,6 +432,9 @@ const AdminModules = {
       const data = await API.getAdminMessageThread(peerId, true);
       const peer = data.peer || {};
       const msgs = data.messages || [];
+      this.state.activePeer = peer;
+      this.state.activeMessages = msgs;
+      this.state._lastThreadSig = this.buildThreadSignature(peer, msgs);
 
       if (refreshList) {
         document.querySelectorAll('.admin-msg-thread-item').forEach(el => {
@@ -251,13 +443,13 @@ const AdminModules = {
       }
 
       pane.innerHTML = `
-        <div style="padding: 0.9rem 1.15rem; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <div style="padding: 0.8rem 1.05rem; border-bottom: 1px solid var(--border-light); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; flex-shrink: 0;">
           <div style="display: flex; align-items: center; gap: 0.75rem;">
-            <img src="${this.esc(peer.avatar_url || '/assets/favicon.png')}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover;" />
+            <img src="${this.esc(peer.avatar_url || '/assets/favicon.png')}" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;" />
             <div>
-              <strong style="font-size: 0.95rem; color: var(--charcoal-950);">${this.esc(peer.name)}</strong>
-              <div style="font-size: 0.76rem; color: var(--text-secondary);">
-                ${this.esc((peer.role || '').toUpperCase())} • ${this.esc(peer.email)} ${peer.is_online ? '• <span style="color:#10B981;font-weight:700;">Online</span>' : ''}
+              <strong style="font-size: 0.92rem; color: var(--charcoal-950);">${this.esc(peer.name)}</strong>
+              <div style="font-size: 0.74rem; color: var(--text-secondary);">
+                ${this.esc((peer.role || '').toUpperCase())} • ${this.esc(peer.email)} <span id="admin-msg-peer-presence">${peer.is_online ? '• <span style="color:#10B981;font-weight:700;">Online</span>' : ''}</span>
               </div>
             </div>
           </div>
@@ -269,39 +461,18 @@ const AdminModules = {
         </div>
 
         <div class="admin-msg-chat-body" id="admin-msg-chat-scroll">
-          ${msgs.length === 0 ? `<div style="text-align: center; color: var(--text-secondary); margin: auto; font-size: 0.86rem;">No messages yet with ${this.esc(peer.name)}. Send a message below to begin.</div>` : msgs.map(m => {
-            const attHtml = m.attachment_url ? (
-              /\.(png|jpg|jpeg|gif|webp)$/i.test(m.attachment_url)
-                ? `<div style="margin-top:0.45rem;"><img src="${this.esc(m.attachment_url)}" alt="${this.esc(m.attachment_name || 'Attachment')}" style="max-width:220px; border-radius:8px; display:block;" /></div>`
-                : `<div style="margin-top:0.4rem;"><a href="${this.esc(m.attachment_url)}" target="_blank" style="color:inherit;text-decoration:underline;font-weight:700;">📎 ${this.esc(m.attachment_name || 'Download Attachment')}</a></div>`
-            ) : '';
-            return `
-              <div class="admin-msg-bubble-row ${m.is_from_admin ? 'from-admin' : 'from-peer'}">
-                <div class="admin-msg-bubble">
-                  ${m.subject && m.subject !== 'Direct Message from Aviora Administration' ? `<div style="font-size:0.72rem;font-weight:700;opacity:0.85;margin-bottom:0.2rem;">${this.esc(m.subject)}</div>` : ''}
-                  <div>${this.esc(m.content || '')}</div>
-                  ${attHtml}
-                </div>
-                <div style="font-size: 0.68rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.45rem;">
-                  <span>${this.esc(m.sender_display_name || '')}</span>
-                  <span>•</span>
-                  <span>${this.fmtDate(m.created_at, true)}</span>
-                  ${m.is_from_admin ? `<span>• <strong>${this.esc(m.display_status || 'Sent')}</strong></span>` : ''}
-                </div>
-              </div>
-            `;
-          }).join('')}
+          ${this.renderMessagesListHtml(msgs, peer)}
         </div>
 
-        <form onsubmit="AdminModules.sendDirectMessage(event, ${peer.id})" style="padding: 0.9rem 1.15rem; border-top: 1px solid var(--border-light); background: var(--bg-surface);">
-          <div id="admin-msg-att-preview" style="margin-bottom: 0.5rem;"></div>
+        <form id="admin-msg-form" class="admin-msg-composer-form" onsubmit="AdminModules.sendDirectMessage(event, ${peer.id})" style="padding: 0.75rem 1rem; border-top: 1px solid var(--border-light); background: var(--bg-surface); flex-shrink: 0;">
+          <div id="admin-msg-att-preview" style="margin-bottom: 0.35rem;"></div>
           <div style="display: flex; gap: 0.5rem; align-items: flex-end;">
-            <label class="btn btn-secondary btn-sm" style="cursor: pointer; white-space: nowrap;" title="Attach File">
+            <label class="btn btn-secondary btn-sm" style="cursor: pointer; white-space: nowrap; height: 40px; display: inline-flex; align-items: center;" title="Attach File">
               📎 Attach
               <input type="file" style="display: none;" onchange="AdminModules.handleMessageAttachment(this)" />
             </label>
-            <textarea id="admin-msg-composer" class="form-control" rows="2" placeholder="Write a message or reply to ${this.esc(peer.name)}..." style="flex: 1; resize: vertical;"></textarea>
-            <button type="submit" class="btn btn-primary btn-sm" style="height: 42px; padding: 0 1.25rem;">Send →</button>
+            <textarea id="admin-msg-composer" class="form-control" rows="2" placeholder="Write a message or reply to ${this.esc(peer.name)}..." onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); AdminModules.sendDirectMessage(event, ${peer.id}); }" style="flex: 1; resize: none; min-height: 44px;"></textarea>
+            <button type="submit" class="btn btn-primary btn-sm" style="height: 44px; padding: 0 1.25rem; white-space: nowrap;">Send →</button>
           </div>
         </form>
       `;
@@ -309,6 +480,10 @@ const AdminModules = {
       const scroller = document.getElementById('admin-msg-chat-scroll');
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
       this.renderPendingAttachmentChip();
+      if (refreshList) {
+        const composer = document.getElementById('admin-msg-composer');
+        if (composer) composer.focus();
+      }
     } catch (err) {
       pane.innerHTML = `<div style="padding: 2rem; color: var(--danger);">Failed to open conversation: ${this.esc(err.message)}</div>`;
     }
@@ -347,7 +522,7 @@ const AdminModules = {
   },
 
   async sendDirectMessage(e, peerId) {
-    e.preventDefault();
+    if (e) e.preventDefault();
     const input = document.getElementById('admin-msg-composer');
     const text = input ? input.value.trim() : '';
     const att = this.state.pendingAttachment;
@@ -355,8 +530,46 @@ const AdminModules = {
       showToast('Please enter a message or attach a file.', 'warning');
       return;
     }
+
+    // Clear composer immediately for instant responsiveness
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    this.state.pendingAttachment = null;
+    this.renderPendingAttachmentChip();
+
+    const tempId = -Date.now();
+    const peer = this.state.activePeer || { id: peerId, name: 'Recipient', is_online: false };
+    const senderName = (typeof Auth !== 'undefined' && Auth.currentUser?.name) ? Auth.currentUser.name : 'Aviora Administrator';
+    const optimisticMsg = {
+      id: tempId,
+      sender_id: (typeof Auth !== 'undefined' && Auth.currentUser?.id) ? Auth.currentUser.id : null,
+      receiver_id: peerId,
+      subject: 'Direct Message from Aviora Administration',
+      content: text || (att?.fileName ? `Attachment: ${att.fileName}` : ''),
+      attachment_url: att?.fileUrl || null,
+      attachment_name: att?.fileName || null,
+      attachment_type: att?.fileType || null,
+      attachment_size: att?.fileSize || null,
+      created_at: new Date().toISOString(),
+      is_from_admin: true,
+      display_status: peer.is_online ? 'Delivered' : 'Sent',
+      sender_display_name: senderName
+    };
+
+    const currentMsgs = Array.isArray(this.state.activeMessages) ? [...this.state.activeMessages] : [];
+    currentMsgs.push(optimisticMsg);
+    this.state.activeMessages = currentMsgs;
+    this.state._lastThreadSig = this.buildThreadSignature(peer, currentMsgs);
+    const scroller = document.getElementById('admin-msg-chat-scroll');
+    if (scroller) {
+      scroller.innerHTML = this.renderMessagesListHtml(currentMsgs, peer);
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+
     try {
-      await API.sendAdminDirectMessage({
+      const res = await API.sendAdminDirectMessage({
         receiver_id: peerId,
         content: text,
         attachment_url: att?.fileUrl || null,
@@ -364,12 +577,19 @@ const AdminModules = {
         attachment_type: att?.fileType || null,
         attachment_size: att?.fileSize || null
       });
-      this.state.pendingAttachment = null;
-      await this.openMessageThread(peerId, false);
-      const data = await API.getAdminMessageConversations(this.state.msgFilter, this.state.msgSearch);
-      const listBox = document.getElementById('admin-msg-conversations-list');
-      if (listBox) listBox.innerHTML = this.renderConversationListHtml(data.conversations || []);
+      if (res && res.message) {
+        this.state.activeMessages = (this.state.activeMessages || []).map(m =>
+          m.id === tempId ? { ...res.message, sender_display_name: senderName } : m
+        );
+      }
+      await this.syncMessagesRealtime(true);
     } catch (err) {
+      this.state.activeMessages = (this.state.activeMessages || []).filter(m => m.id !== tempId);
+      if (input && !input.value) input.value = text;
+      const errScroller = document.getElementById('admin-msg-chat-scroll');
+      if (errScroller) {
+        errScroller.innerHTML = this.renderMessagesListHtml(this.state.activeMessages, peer);
+      }
       showToast(err.message || 'Failed to send message.', 'error');
     }
   },

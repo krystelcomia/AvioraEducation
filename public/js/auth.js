@@ -256,6 +256,62 @@ const Auth = {
     }
   },
 
+  connectRealtimeMessages() {
+    if (typeof EventSource === 'undefined' || !this.currentUser) return;
+    const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+    if (!token) return;
+    if (this.realtimeMsgSource && this.realtimeConnectedToken === token && this.realtimeMsgSource.readyState !== EventSource.CLOSED) {
+      return;
+    }
+    this.disconnectRealtimeMessages();
+    this.realtimeConnectedToken = token;
+    try {
+      const es = new EventSource(`/api/messages/stream?token=${encodeURIComponent(token)}`);
+      this.realtimeMsgSource = es;
+      es.onmessage = (event) => {
+        if (!event || !event.data) return;
+        let ev;
+        try { ev = JSON.parse(event.data); } catch (_) { return; }
+        if (!ev || ev.type === 'connected') return;
+        if (typeof AdminModules !== 'undefined' && typeof AdminModules.handleRealtimeMessageEvent === 'function') {
+          AdminModules.handleRealtimeMessageEvent(ev);
+        }
+        if (typeof Tutors !== 'undefined' && typeof Tutors.handleRealtimeMessageEvent === 'function') {
+          Tutors.handleRealtimeMessageEvent(ev);
+        }
+        if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeMessageEvent === 'function') {
+          Teacher.handleRealtimeMessageEvent(ev);
+        }
+        if (ev.type === 'message_new' && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
+          NotificationsUI.fetchNotifications();
+        }
+      };
+      es.onerror = () => {
+        if (this.realtimeMsgSource === es) {
+          try { es.close(); } catch (_) {}
+          this.realtimeMsgSource = null;
+          this.realtimeConnectedToken = null;
+          clearTimeout(this.realtimeReconnectTimer);
+          if (this.currentUser) {
+            this.realtimeReconnectTimer = setTimeout(() => {
+              if (this.currentUser) this.connectRealtimeMessages();
+            }, 2500);
+          }
+        }
+      };
+    } catch (e) {}
+  },
+
+  disconnectRealtimeMessages() {
+    clearTimeout(this.realtimeReconnectTimer);
+    this.realtimeReconnectTimer = null;
+    this.realtimeConnectedToken = null;
+    if (this.realtimeMsgSource) {
+      try { this.realtimeMsgSource.close(); } catch (_) {}
+      this.realtimeMsgSource = null;
+    }
+  },
+
   async init() {
     this.setupEventListeners();
     this.setupPasswordStrengthCheckers();
@@ -3305,6 +3361,7 @@ const Auth = {
 
   performLogout() {
     this.stopHeartbeat();
+    this.disconnectRealtimeMessages();
     Storage.clearSession();
     this.currentUser = null;
 
@@ -3987,6 +4044,7 @@ const Auth = {
         try { localStorage.setItem('aviora_trial_used_' + String(user.email).toLowerCase().trim(), '1'); } catch (e) {}
       }
       this.startHeartbeat();
+      this.connectRealtimeMessages();
       if (typeof NotificationsUI !== 'undefined' && NotificationsUI.startRealtimePolling) {
         NotificationsUI.startRealtimePolling();
       }
@@ -3995,6 +4053,7 @@ const Auth = {
       }
     } else {
       this.stopHeartbeat();
+      this.disconnectRealtimeMessages();
       if (typeof NotificationsUI !== 'undefined' && NotificationsUI.stopRealtimePolling) {
         NotificationsUI.stopRealtimePolling();
       }

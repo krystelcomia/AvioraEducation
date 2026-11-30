@@ -1735,6 +1735,41 @@ try {
   db.prepare("UPDATE users SET is_online = 0").run();
 } catch (e) { }
 
+// Real-Time Messaging SSE Subscribers: Map<number(userId), Set<{ res, role }>>
+const realtimeMessageSubscribers = new Map();
+
+function emitRealtimeMessage(targetUserIds, payload = {}, opts = {}) {
+  try {
+    const ids = new Set(
+      (Array.isArray(targetUserIds) ? targetUserIds : [targetUserIds])
+        .map(v => Number(v))
+        .filter(Boolean)
+    );
+    if (opts && opts.includeAdminStaff) {
+      for (const [uid, clients] of realtimeMessageSubscribers.entries()) {
+        for (const entry of clients) {
+          if (entry.role === 'admin' || entry.role === 'employee') {
+            ids.add(uid);
+            break;
+          }
+        }
+      }
+    }
+    const eventData = `data: ${JSON.stringify({ ts: Date.now(), ...payload })}\n\n`;
+    for (const uid of ids) {
+      const clients = realtimeMessageSubscribers.get(uid);
+      if (!clients || clients.size === 0) continue;
+      for (const entry of [...clients]) {
+        try {
+          entry.res.write(eventData);
+        } catch (_) {
+          clients.delete(entry);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
 function markUserActive(userId) {
   if (!userId) return;
   const id = Number(userId);
@@ -1742,11 +1777,24 @@ function markUserActive(userId) {
   try {
     db.prepare("UPDATE users SET last_active_at = CURRENT_TIMESTAMP, is_online = 1 WHERE id = ?").run(id);
     // Transition any 'sent' unread messages for this receiver to 'delivered'
-    db.prepare(`
-      UPDATE messages 
-      SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP 
-      WHERE receiver_id = ? AND status = 'sent' AND is_read = 0
-    `).run(id);
+    const pendingSenders = db.prepare(`
+      SELECT DISTINCT sender_id FROM messages
+      WHERE receiver_id = ? AND status = 'sent' AND is_read = 0 AND sender_id IS NOT NULL
+    `).all(id);
+    if (pendingSenders.length > 0) {
+      db.prepare(`
+        UPDATE messages 
+        SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP 
+        WHERE receiver_id = ? AND status = 'sent' AND is_read = 0
+      `).run(id);
+      const u = db.prepare('SELECT role FROM users WHERE id = ?').get(id);
+      const staffInvolved = !!(u && (u.role === 'admin' || u.role === 'employee'));
+      emitRealtimeMessage(
+        [id, ...pendingSenders.map(r => r.sender_id)],
+        { type: 'messages_delivered', receiver_id: id },
+        { includeAdminStaff: staffInvolved }
+      );
+    }
   } catch (e) { }
 }
 
@@ -7385,11 +7433,14 @@ app.get('/api/tutors/:id/messages', (req, res) => {
 
     // If tutor is online, update any pending 'sent' messages to 'delivered'
     if (tutorIsOnline) {
-      db.prepare(`
+      const delivUpd = db.prepare(`
         UPDATE messages 
         SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP 
         WHERE receiver_id = ? AND status = 'sent' AND is_read = 0
       `).run(tutor.user_id);
+      if (delivUpd.changes > 0) {
+        emitRealtimeMessage([tutor.user_id], { type: 'messages_delivered', receiver_id: tutor.user_id }, { includeAdminStaff: true });
+      }
     }
 
     let currentUserId = null;
@@ -7417,10 +7468,17 @@ app.get('/api/tutors/:id/messages', (req, res) => {
       `).all(currentUserId, currentUserEmail || '', tutor.user_id, tutor.user_id, currentUserId, currentUserEmail || '');
 
       // Mark incoming messages to the current user as read
-      db.prepare(`
+      const seenUpd = db.prepare(`
         UPDATE messages SET is_read = 1, read_at = CURRENT_TIMESTAMP, status = 'seen'
         WHERE receiver_id = ? AND sender_id = ? AND is_read = 0
       `).run(currentUserId, tutor.user_id);
+      if (seenUpd.changes > 0) {
+        emitRealtimeMessage([currentUserId, tutor.user_id], {
+          type: 'messages_read',
+          reader_id: currentUserId,
+          peer_id: tutor.user_id
+        }, { includeAdminStaff: true });
+      }
     } else if (currentUserEmail) {
       rows = db.prepare(`
         SELECT m.*
@@ -7592,6 +7650,25 @@ app.post('/api/tutors/:id/messages', (req, res) => {
       (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
       'message',
       msgTargetLink
+    );
+
+    emitRealtimeMessage(
+      [tutor.user_id, senderId],
+      {
+        type: 'message_new',
+        sender_id: senderId,
+        receiver_id: tutor.user_id,
+        tutor_profile_id: tutor.id,
+        message: {
+          id: insertInfo.lastInsertRowid,
+          sender_id: senderId,
+          receiver_id: tutor.user_id,
+          content: contentText,
+          status: initialStatus,
+          created_at: new Date().toISOString()
+        }
+      },
+      { includeAdminStaff: !!(msgTargetUser && (msgTargetUser.role === 'admin' || msgTargetUser.role === 'employee')) }
     );
 
     res.json({
@@ -9232,6 +9309,17 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
 
+    emitRealtimeMessage(
+      [targetStudentId, teacherId],
+      {
+        type: 'message_new',
+        sender_id: teacherId,
+        receiver_id: targetStudentId,
+        tutor_profile_id: tutorProfileId,
+        message: insertedMsg
+      }
+    );
+
     res.json({
       success: true,
       messageId: info.lastInsertRowid,
@@ -9369,6 +9457,17 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(insertInfo.lastInsertRowid);
 
+    emitRealtimeMessage(
+      [targetTutorUserId, studentId],
+      {
+        type: 'message_new',
+        sender_id: studentId,
+        receiver_id: targetTutorUserId,
+        message: insertedMsg
+      },
+      { includeAdminStaff: !!(sTargetUser && (sTargetUser.role === 'admin' || sTargetUser.role === 'employee')) }
+    );
+
     res.json({
       success: true,
       messageId: insertInfo.lastInsertRowid,
@@ -9398,17 +9497,84 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
   }
 });
 
+// Real-time Server-Sent Events stream for instant messaging & read receipts
+app.get('/api/messages/stream', (req, res) => {
+  const authHeader = req.headers['authorization'];
+  const headerToken = authHeader && authHeader.split(' ')[1];
+  const token = (req.query && req.query.token) ? String(req.query.token).trim() : headerToken;
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch (e) {
+    return res.status(403).json({ error: 'Invalid or expired token.' });
+  }
+
+  let user = db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(decoded.id);
+  if (!user && decoded.email) {
+    user = db.prepare('SELECT id, email, role FROM users WHERE LOWER(email) = LOWER(?)').get(decoded.email);
+  }
+  if (!user) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  const uid = Number(user.id);
+  const entry = { res, role: user.role };
+  if (!realtimeMessageSubscribers.has(uid)) {
+    realtimeMessageSubscribers.set(uid, new Set());
+  }
+  realtimeMessageSubscribers.get(uid).add(entry);
+  markUserActive(uid);
+
+  try {
+    res.write(`data: ${JSON.stringify({ type: 'connected', user_id: uid, ts: Date.now() })}\n\n`);
+  } catch (_) {}
+
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {
+      clearInterval(keepAlive);
+    }
+  }, 20000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    const set = realtimeMessageSubscribers.get(uid);
+    if (set) {
+      set.delete(entry);
+      if (set.size === 0) realtimeMessageSubscribers.delete(uid);
+    }
+  });
+});
+
 // Mark conversation messages as read
 app.post('/api/messages/mark-read', authenticateToken, (req, res) => {
   try {
     const userId = req.user.id;
     const { partner_id } = req.body;
     if (partner_id) {
-      db.prepare(`
+      const upd = db.prepare(`
         UPDATE messages 
         SET is_read = 1, read_at = CURRENT_TIMESTAMP, status = 'seen' 
         WHERE receiver_id = ? AND sender_id = ? AND is_read = 0
       `).run(userId, partner_id);
+      if (upd.changes > 0) {
+        emitRealtimeMessage([partner_id, userId], {
+          type: 'messages_read',
+          reader_id: userId,
+          peer_id: Number(partner_id)
+        }, { includeAdminStaff: true });
+      }
     }
     res.json({ success: true });
   } catch (e) {
@@ -9421,11 +9587,19 @@ app.post('/api/teacher/messages/:id/read', authenticateToken, requireRole('tutor
   try {
     const teacherId = req.user.id;
     const messageId = req.params.id;
-    db.prepare(`
+    const mRow = db.prepare('SELECT sender_id FROM messages WHERE id = ? AND receiver_id = ?').get(messageId, teacherId);
+    const upd = db.prepare(`
       UPDATE messages 
       SET is_read = 1, read_at = CURRENT_TIMESTAMP, status = 'seen' 
       WHERE id = ? AND receiver_id = ?
     `).run(messageId, teacherId);
+    if (upd.changes > 0 && mRow && mRow.sender_id) {
+      emitRealtimeMessage([mRow.sender_id, teacherId], {
+        type: 'messages_read',
+        reader_id: teacherId,
+        peer_id: Number(mRow.sender_id)
+      });
+    }
     res.json({ success: true, message: 'Message marked as read.' });
   } catch (error) {
     console.error('Mark message read error:', error);
@@ -16478,7 +16652,8 @@ adminModulesHooks = createAdminModulesRouter({
   flushPendingEmails,
   isUserOnline,
   getPublicAppBaseUrl,
-  isVercel
+  isVercel,
+  emitRealtimeMessage
 });
 app.use(adminModulesHooks.router);
 

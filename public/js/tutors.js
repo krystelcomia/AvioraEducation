@@ -899,7 +899,7 @@ const Tutors = {
     }
 
     // If 'latest' or unspecified, look up the last tutor who interacted with this student
-    if (!tutorId || tutorId === 'latest') {
+    if (!tutor && (!tutorId || tutorId === 'latest')) {
       try {
         const myMsgs = await API.getStudentMessages();
         const threadList = (myMsgs && (myMsgs.messages || myMsgs.chats || []));
@@ -914,7 +914,7 @@ const Tutors = {
     }
 
     // Try finding by id, user_id, or name match in allTutors
-    if (this.allTutors && this.allTutors.length > 0 && tutorId && tutorId !== 'latest') {
+    if (!tutor && this.allTutors && this.allTutors.length > 0 && tutorId && tutorId !== 'latest') {
       const queryStr = String(tutorId).toLowerCase().trim();
       tutor = this.allTutors.find(t =>
         String(t.id) === queryStr ||
@@ -984,6 +984,9 @@ const Tutors = {
       activeSenderEl.textContent = user ? `Chatting as: ${user.name}` : `Direct 1-on-1 Line`;
     }
 
+    this._lastThreadRenderSig = '';
+    this._lastThreadCount = 0;
+
     // Load authentic messages from server (real-time student <-> tutor or admin conversation)
     const fetchChatMessages = async () => {
       try {
@@ -998,6 +1001,7 @@ const Tutors = {
           res = await API.getTutorMessages(tutor.id);
         }
         if (res && Array.isArray(res.messages)) {
+          this.activeChatThread = res.messages;
           const tutorIsOnline = res.tutor ? !!res.tutor.is_online : false;
           this.updateMessengerTutorStatus(tutorIsOnline);
           this.renderMessengerThread(res.messages, tutor, tutorIsOnline);
@@ -1009,9 +1013,11 @@ const Tutors = {
 
       const threadKey = `aviora_tutor_chat_${tutor.id}`;
       const localThread = JSON.parse(localStorage.getItem(threadKey) || '[]');
+      this.activeChatThread = localThread;
       this.renderMessengerThread(localThread, tutor, false);
     };
 
+    this.refreshActiveChatFn = fetchChatMessages;
     await fetchChatMessages();
 
     // Start real-time polling every 2.5 seconds while chat modal is open
@@ -1026,6 +1032,18 @@ const Tutors = {
     }, 120);
   },
 
+  refreshActiveChatFromStream() {
+    const modal = document.getElementById('tutor-message-modal');
+    if (modal && modal.classList.contains('active') && this.currentChatTutor && typeof this.refreshActiveChatFn === 'function') {
+      this.refreshActiveChatFn();
+    }
+  },
+
+  handleRealtimeMessageEvent(ev) {
+    if (!ev) return;
+    this.refreshActiveChatFromStream();
+  },
+
   closeMessageModal() {
     const modal = document.getElementById('tutor-message-modal');
     if (modal) {
@@ -1036,11 +1054,25 @@ const Tutors = {
       clearInterval(this.messengerPollInterval);
       this.messengerPollInterval = null;
     }
+    this.refreshActiveChatFn = null;
+    this.activeChatThread = null;
+    this._lastThreadRenderSig = '';
+    this._lastThreadCount = 0;
   },
 
   renderMessengerThread(thread, tutor, tutorIsOnline = false) {
     const threadContainer = document.getElementById('messenger-messages-thread');
     if (!threadContainer || !tutor) return;
+
+    const sig = `${tutor.id}|${tutorIsOnline ? 1 : 0}|${(thread || []).map(m => `${m.id}:${m.status}:${m.is_read ? 1 : 0}:${(m.text || m.content || '').length}`).join(',')}`;
+    if (this._lastThreadRenderSig === sig && threadContainer.children.length > 0) {
+      return;
+    }
+    const chatBody = document.getElementById('messenger-chat-body');
+    const wasNearBottom = !chatBody || (chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 100);
+    const prevCount = this._lastThreadCount || 0;
+    this._lastThreadRenderSig = sig;
+    this._lastThreadCount = (thread || []).length;
 
     if (!thread || thread.length === 0) {
       threadContainer.innerHTML = `
@@ -1100,7 +1132,9 @@ const Tutors = {
       }
     }).join('');
 
-    this.scrollMessengerToBottom();
+    if (wasNearBottom || thread.length > prevCount || prevCount === 0) {
+      this.scrollMessengerToBottom();
+    }
   },
 
   pendingMessageAttachment: null,
@@ -1238,13 +1272,16 @@ const Tutors = {
       is_read: 0
     };
 
-    let thread = [];
-    try {
-      thread = JSON.parse(localStorage.getItem(threadKey) || '[]');
-    } catch (e) {
-      thread = [];
+    let thread = Array.isArray(this.activeChatThread) ? [...this.activeChatThread] : [];
+    if (thread.length === 0) {
+      try {
+        thread = JSON.parse(localStorage.getItem(threadKey) || '[]');
+      } catch (e) {
+        thread = [];
+      }
     }
     thread.push(studentMsg);
+    this.activeChatThread = thread;
     try {
       localStorage.setItem(threadKey, JSON.stringify(thread));
     } catch (e) { }
@@ -1285,7 +1322,9 @@ const Tutors = {
         if (res.tutor) {
           this.updateMessengerTutorStatus(res.tutor.is_online);
         }
+        this.activeChatThread = thread;
         this.renderMessengerThread(thread, tutor, this.currentChatTutorOnline);
+        this.refreshActiveChatFromStream();
       }
     } catch (err) {
       console.warn('Direct message sync warning:', err);

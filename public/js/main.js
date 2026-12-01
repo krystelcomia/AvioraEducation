@@ -259,6 +259,7 @@ const Router = {
     }
 
     document.body.classList.toggle('admin-portal-active', hash === '#admin-portal');
+    document.body.classList.toggle('teacher-application-active', hash === '#teacher-application');
 
     // Hide all main page views
     document.querySelectorAll('.app-page-view').forEach(view => {

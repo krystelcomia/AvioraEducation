@@ -39,10 +39,33 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'aviora-education-secret-key-2026-luxury-edtech';
 
 // Google & Facebook Free OAuth API Credentials
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
-const FACEBOOK_APP_ID = process.env.FACEBOOK_APP_ID || process.env.FB_APP_ID || '';
-const FACEBOOK_APP_SECRET = process.env.FACEBOOK_APP_SECRET || process.env.FB_APP_SECRET || '';
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
+const GOOGLE_CLIENT_SECRET = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+const FACEBOOK_APP_ID = (process.env.FACEBOOK_APP_ID || process.env.FB_APP_ID || '').trim();
+const FACEBOOK_APP_SECRET = (process.env.FACEBOOK_APP_SECRET || process.env.FB_APP_SECRET || '').trim();
+
+function isGoogleOAuthConfigured() {
+  return Boolean(
+    GOOGLE_CLIENT_ID &&
+    GOOGLE_CLIENT_SECRET &&
+    !GOOGLE_CLIENT_ID.includes('example') &&
+    !GOOGLE_CLIENT_SECRET.includes('example') &&
+    GOOGLE_CLIENT_ID.length > 20 &&
+    GOOGLE_CLIENT_SECRET.length > 6
+  );
+}
+
+function isFacebookOAuthConfigured() {
+  return Boolean(
+    FACEBOOK_APP_ID &&
+    FACEBOOK_APP_SECRET &&
+    !FACEBOOK_APP_ID.includes('example') &&
+    !FACEBOOK_APP_SECRET.includes('example') &&
+    FACEBOOK_APP_ID !== '1092837465019283' &&
+    FACEBOOK_APP_ID.length > 6 &&
+    FACEBOOK_APP_SECRET.length > 6
+  );
+}
 
 const isVercel = process.env.VERCEL === '1' || process.env.VERCEL === 'true' || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
@@ -4453,17 +4476,8 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
 // ===================================================
 // GOOGLE & FACEBOOK OAUTH API & PLATFORM REDIRECTS
 // ===================================================
-
-function resolveGoogleCallbackUrl(req) {
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-  const host = req.get('host') || 'localhost:3000';
-  const isLocalReq = host.includes('localhost') || host.includes('127.0.0.1');
-  const envCb = process.env.GOOGLE_CALLBACK_URL || '';
-  if (envCb && (!envCb.includes('localhost') || isLocalReq)) {
-    return envCb;
-  }
-  return `${protocol}://${host}/api/auth/google/callback`;
-}
+// HELPER UTILITIES FOR OAUTH REDIRECTS & ESCAPING
+// ===================================================
 
 function escapeHtmlAttr(str) {
   return String(str || '')
@@ -4728,17 +4742,28 @@ function linkOrRegisterOAuthUser(provider, profile) {
   return user;
 }
 
-// 1. Google OAuth Platform Initiation (Redirects to Google or presents account chooser)
+function buildOAuthRedirectUrl(req, provider) {
+  const isGoogle = provider === 'google';
+  const configuredEnv = isGoogle ? process.env.GOOGLE_CALLBACK_URL : process.env.FACEBOOK_CALLBACK_URL;
+  if (configuredEnv && String(configuredEnv).trim()) {
+    return String(configuredEnv).trim();
+  }
+  const rawProto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const protocol = String(rawProto).split(',')[0].trim() || 'http';
+  const rawHost = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
+  const host = String(rawHost).split(',')[0].trim() || 'localhost:3000';
+  return `${protocol}://${host}/api/auth/${isGoogle ? 'google' : 'facebook'}/callback`;
+}
+
+// 1. Google OAuth Platform Initiation (Redirects to real Google accounts.google.com chooser)
 app.get('/api/auth/google', (req, res) => {
-  const mode = req.query.mode || 'login';
+  const mode = req.query.mode === 'signup' ? 'signup' : 'login';
   const role = req.query.role || 'student';
-  const callbackUrl = resolveGoogleCallbackUrl(req);
+  const callbackUrl = buildOAuthRedirectUrl(req, 'google');
 
   const state = Buffer.from(JSON.stringify({ mode, role, ts: Date.now() })).toString('base64');
 
-  const hasRealClientId = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.includes('example') && GOOGLE_CLIENT_ID.length > 20;
-
-  if (hasRealClientId) {
+  if (isGoogleOAuthConfigured()) {
     const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?` +
       new URLSearchParams({
         client_id: GOOGLE_CLIENT_ID,
@@ -4753,430 +4778,81 @@ app.get('/api/auth/google', (req, res) => {
     return res.redirect(googleAuthUrl);
   }
 
-  // Parse any Google accounts previously linked/remembered in the user's browser session
-  let knownAccounts = [];
-  if (req.query.known) {
-    try {
-      const decoded = Buffer.from(String(req.query.known), 'base64url').toString('utf8');
-      const parsed = JSON.parse(decoded);
-      if (Array.isArray(parsed)) {
-        knownAccounts = parsed
-          .filter(a => a && typeof a.email === 'string' && a.email.includes('@'))
-          .slice(0, 6)
-          .map(a => ({
-            name: String(a.name || a.email.split('@')[0]).trim(),
-            email: String(a.email).toLowerCase().trim(),
-            avatar: String(a.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80')
-          }));
-      }
-    } catch (e) { }
-  }
-
-  if (knownAccounts.length === 0) {
-    knownAccounts = [{
-      name: 'Krystel Comia',
-      email: 'comiakrystel65@gmail.com',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80'
-    }];
-  } else if (!knownAccounts.some(a => a.email === 'comiakrystel65@gmail.com')) {
-    knownAccounts.push({
-      name: 'Krystel Comia',
-      email: 'comiakrystel65@gmail.com',
-      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80'
-    });
-  }
-
-  const avatarColors = ['#7c3aed', '#0b57d0', '#059669', '#b45309', '#dc2626', '#0f766e'];
-  const accountsHtml = knownAccounts.map((acc, idx) => {
-    const initial = escapeHtmlAttr((acc.name || acc.email || 'G').charAt(0).toUpperCase());
-    const bgCol = avatarColors[idx % avatarColors.length];
-    return `
-        <form action="/api/auth/google/callback" method="GET" style="display:contents;">
-          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
-          <input type="hidden" name="name" value="${escapeHtmlAttr(acc.name)}">
-          <input type="hidden" name="email" value="${escapeHtmlAttr(acc.email)}">
-          <input type="hidden" name="avatar" value="${escapeHtmlAttr(acc.avatar)}">
-          <button type="submit" class="account-item">
-            <div class="account-avatar" style="background: ${bgCol};">${initial}</div>
-            <div class="account-details">
-              <div class="account-name">${escapeHtmlAttr(acc.name)}</div>
-              <div class="account-email">${escapeHtmlAttr(acc.email)}</div>
-            </div>
-            <span class="signed-in-badge">Signed in</span>
-          </button>
-        </form>`;
-  }).join('\n');
-
-  // Authentic Google Account Chooser Page - prevents Error 401: invalid_client
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign in \u2013 Google accounts</title>
-  <link rel="icon" href="https://www.gstatic.com/images/branding/product/1x/googleg_48dp.png">
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: #f0f4f9;
-      color: #1f1f1f;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-      padding: 24px 16px;
-    }
-    .oauth-wrapper {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-    }
-    .oauth-card {
-      background: #ffffff;
-      border-radius: 28px;
-      padding: 40px;
-      width: 100%;
-      max-width: 448px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
-    }
-    .header-logo {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .header-logo svg {
-      width: 28px;
-      height: 28px;
-      flex-shrink: 0;
-    }
-    .header-logo span {
-      font-size: 15px;
-      font-weight: 500;
-      color: #444746;
-    }
-    h1 {
-      font-size: 24px;
-      font-weight: 400;
-      color: #1f1f1f;
-      margin-bottom: 8px;
-    }
-    .subhead {
-      font-size: 15px;
-      color: #444746;
-      margin-bottom: 24px;
-    }
-    .subhead strong {
-      color: #1f1f1f;
-    }
-    .account-list {
-      display: flex;
-      flex-direction: column;
-      margin-bottom: 24px;
-      border: 1px solid #c4c7c5;
-      border-radius: 12px;
-      overflow: hidden;
-    }
-    .account-item {
-      display: flex;
-      align-items: center;
-      padding: 14px 16px;
-      background: #ffffff;
-      border: none;
-      width: 100%;
-      text-align: left;
-      cursor: pointer;
-      transition: background 0.15s ease;
-      font-family: inherit;
-    }
-    .account-item:hover {
-      background: #f0f4f9;
-    }
-    .account-item:not(:last-child) {
-      border-bottom: 1px solid #e1e3e1;
-    }
-    .account-avatar {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: #7c3aed;
-      color: #ffffff;
-      font-size: 18px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-right: 14px;
-      flex-shrink: 0;
-    }
-    .account-avatar.use-another {
-      background: #e1e3e1;
-      color: #444746;
-    }
-    .account-details {
-      flex: 1;
-      min-width: 0;
-    }
-    .account-name {
-      font-size: 14px;
-      font-weight: 600;
-      color: #1f1f1f;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .account-email {
-      font-size: 12px;
-      color: #444746;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-top: 2px;
-    }
-    .signed-in-badge {
-      font-size: 11px;
-      color: #0b57d0;
-      background: #d3e3fd;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-weight: 500;
-      margin-left: 8px;
-      flex-shrink: 0;
-    }
-    .notice-text {
-      font-size: 12px;
-      line-height: 1.5;
-      color: #747775;
-      margin-bottom: 24px;
-    }
-    .notice-text a {
-      color: #0b57d0;
-      text-decoration: none;
-    }
-    .notice-text a:hover {
-      text-decoration: underline;
-    }
-    .actions-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .cancel-btn {
-      font-size: 14px;
-      font-weight: 500;
-      color: #0b57d0;
-      text-decoration: none;
-      padding: 8px 12px;
-      border-radius: 100px;
-      transition: background 0.15s;
-    }
-    .cancel-btn:hover {
-      background: #d3e3fd;
-    }
-    .another-form {
-      display: none;
-      padding: 16px;
-      background: #f8fafd;
-      border-top: 1px solid #e1e3e1;
-    }
-    .form-group {
-      margin-bottom: 12px;
-    }
-    .form-group label {
-      display: block;
-      font-size: 12px;
-      font-weight: 500;
-      color: #444746;
-      margin-bottom: 4px;
-    }
-    .form-group input {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #747775;
-      border-radius: 6px;
-      font-size: 14px;
-      outline: none;
-    }
-    .form-group input:focus {
-      border-color: #0b57d0;
-      box-shadow: 0 0 0 1px #0b57d0;
-    }
-    .continue-btn {
-      background: #0b57d0;
-      color: #ffffff;
-      border: none;
-      border-radius: 100px;
-      padding: 10px 24px;
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
-      width: 100%;
-      transition: background 0.15s;
-    }
-    .continue-btn:hover {
-      background: #0842a0;
-    }
-    .footer-bar {
-      width: 100%;
-      max-width: 448px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: #747775;
-      padding-top: 16px;
-    }
-    .footer-links a {
-      color: #747775;
-      text-decoration: none;
-      margin-left: 16px;
-    }
-    .footer-links a:hover {
-      text-decoration: underline;
-    }
-  </style>
-</head>
-<body>
-  <div class="oauth-wrapper">
-    <div class="oauth-card">
-      <div class="header-logo">
-        <svg viewBox="0 0 24 24">
-          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.87c2.26-2.09 3.67-5.17 3.67-9.15z"/>
-          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.87-3.05c-1.08.72-2.45 1.16-4.06 1.16-3.13 0-5.78-2.11-6.73-4.96H1.25v3.15C3.25 21.36 7.31 24 12 24z"/>
-          <path fill="#FBBC05" d="M5.27 14.24c-.25-.72-.38-1.49-.38-2.24s.13-1.52.38-2.24V6.61H1.25C.45 8.22 0 10.05 0 12s.45 3.78 1.25 5.39l4.02-3.15z"/>
-          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.64 1.25 6.61l4.02 3.15c.95-2.85 3.6-4.96 6.73-4.96z"/>
-        </svg>
-        <span>Sign in with Google</span>
-      </div>
-
-      <h1>Choose an account</h1>
-      <p class="subhead">to continue to <strong>Aviora Education</strong></p>
-
-      <div class="account-list">
-        ${accountsHtml}
-
-        <!-- Use another account -->
-        <button type="button" class="account-item" id="use-another-btn" onclick="toggleAnother()">
-          <div class="account-avatar use-another">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-            </svg>
-          </div>
-          <div class="account-details">
-            <div class="account-name">Use another account</div>
-          </div>
-        </button>
-
-        <div class="another-form" id="another-form">
-          <form action="/api/auth/google/callback" method="GET">
-            <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
-            <div class="form-group">
-              <label for="custom-name">Your Full Name</label>
-              <input type="text" id="custom-name" name="name" placeholder="First & Last Name" required>
-            </div>
-            <div class="form-group">
-              <label for="custom-email">Google Email Address</label>
-              <input type="email" id="custom-email" name="email" placeholder="you@gmail.com" required>
-            </div>
-            <button type="submit" class="continue-btn">Continue with this account</button>
-          </form>
-        </div>
-      </div>
-
-      <p class="notice-text">
-        ${mode === 'signup'
-          ? 'To continue creating your account, select your Google email below. On Aviora Education, you will confirm your profile and set your password for future logins.'
-          : 'Select a Google account below. Aviora Education will verify that the account is registered and ask you to confirm before signing in.'}
-      </p>
-
-      <div class="actions-row">
-        <a href="/#${mode === 'signup' ? 'signup' : 'login'}" class="cancel-btn">Cancel</a>
-      </div>
-    </div>
-  </div>
-
-  <div class="footer-bar">
-    <span>English (United States)</span>
-    <div class="footer-links">
-      <a href="/#about" target="_blank">Help</a>
-      <a href="/#about" target="_blank">Privacy</a>
-      <a href="/#about" target="_blank">Terms</a>
-    </div>
-  </div>
-
-  <script>
-    function toggleAnother() {
-      const form = document.getElementById('another-form');
-      form.style.display = form.style.display === 'block' ? 'none' : 'block';
-      if (form.style.display === 'block') {
-        document.getElementById('custom-name').focus();
-      }
-    }
-  </script>
-</body>
-</html>`;
-
-  res.send(html);
+  const targetHash = mode === 'signup' ? 'signup' : 'login';
+  const msg = `Google Sign-In is not configured on this server yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in environment variables and authorize Redirect URI: ${callbackUrl}`;
+  return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(msg)}`);
 });
 
-// 2. Google OAuth Callback (Exchanges code and sets session)
+// 2. Google OAuth Callback (Exchanges authorization code with Google APIs)
 app.all('/api/auth/google/callback', async (req, res) => {
+  let parsedState = { mode: 'login', role: 'student' };
   try {
     const q = req.method === 'POST' ? req.body : req.query;
-    const { code, state, error, error_description } = q;
-    if (error) {
-      console.warn('Google OAuth error:', error_description || error);
-      return res.redirect(`/#login?error=${encodeURIComponent(error_description || 'Google sign-in was cancelled or encountered an error.')}`);
-    }
-
-    let parsedState = { mode: 'login', role: 'student' };
+    const { code, state, error, error_description } = q || {};
     if (state) {
       try {
-        parsedState = JSON.parse(Buffer.from(state, 'base64').toString('utf8'));
+        parsedState = JSON.parse(Buffer.from(String(state), 'base64').toString('utf8'));
       } catch (e) { }
     }
+    const targetHash = parsedState.mode === 'signup' ? 'signup' : 'login';
 
-    const callbackUrl = resolveGoogleCallbackUrl(req);
-
-    let profile = null;
-
-    if (code && GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET) {
-      try {
-        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            code,
-            client_id: GOOGLE_CLIENT_ID,
-            client_secret: GOOGLE_CLIENT_SECRET,
-            redirect_uri: callbackUrl,
-            grant_type: 'authorization_code'
-          })
-        });
-        const tokenData = await tokenRes.json();
-        if (tokenData.access_token) {
-          const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-            headers: { Authorization: `Bearer ${tokenData.access_token}` }
-          });
-          profile = await userRes.json();
-        }
-      } catch (fetchErr) {
-        console.warn('Google token exchange warning:', fetchErr.message);
-      }
+    if (error) {
+      console.warn('Google OAuth error:', error_description || error);
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(error_description || 'Google sign-in was cancelled or encountered an error.')}`);
     }
 
-    const email = (q.email || profile?.email || '').toLowerCase().trim();
-    const name = String(q.name || profile?.name || '').trim() || (email ? email.split('@')[0] : 'Google Scholar');
-    const avatar = q.avatar || profile?.picture || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
+    if (!isGoogleOAuthConfigured()) {
+      const callbackUrl = buildOAuthRedirectUrl(req, 'google');
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(`Google Sign-In is not configured on this server yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and authorize Redirect URI: ${callbackUrl}`)}`);
+    }
+
+    if (!code) {
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent('Google authorization code was not received. Please select a Google account again.')}`);
+    }
+
+    const callbackUrl = buildOAuthRedirectUrl(req, 'google');
+    let profile = null;
+    let exchangeError = '';
+
+    try {
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code: String(code),
+          client_id: GOOGLE_CLIENT_ID,
+          client_secret: GOOGLE_CLIENT_SECRET,
+          redirect_uri: callbackUrl,
+          grant_type: 'authorization_code'
+        })
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (tokenData && tokenData.access_token) {
+        const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` }
+        });
+        const userData = await userRes.json().catch(() => ({}));
+        if (userRes.ok && userData && userData.email) {
+          profile = userData;
+        } else {
+          exchangeError = userData?.error_description || userData?.error || 'Could not retrieve Google user profile.';
+        }
+      } else {
+        exchangeError = tokenData?.error_description || tokenData?.error || 'Google token exchange failed.';
+      }
+    } catch (fetchErr) {
+      console.warn('Google token exchange warning:', fetchErr.message);
+      exchangeError = fetchErr.message || 'Network error verifying Google account.';
+    }
+
+    const email = (profile?.email || '').toLowerCase().trim();
+    const name = String(profile?.name || '').trim() || (email ? email.split('@')[0] : 'Google Scholar');
+    const avatar = profile?.picture || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
     const role = parsedState.role || 'student';
-    const oauthId = String(profile?.sub || q.oauth_id || email);
+    const oauthId = String(profile?.sub || email);
 
     if (!email || !email.includes('@')) {
-      return res.redirect(`/#${parsedState.mode === 'signup' ? 'signup' : 'login'}?oauth_error=${encodeURIComponent('Google did not return a valid email address. Please try again.')}`);
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(exchangeError || 'Google did not return a valid email address. Please try again.')}`);
     }
 
     if (parsedState.mode === 'signup') {
@@ -5206,7 +4882,7 @@ app.all('/api/auth/google/callback', async (req, res) => {
     // Login mode: STRICTLY verify selected Google account is registered on Aviora Education; NEVER auto-register or skip confirmation
     const registeredUser = findRegisteredOAuthUser('google', { email, id: oauthId, name });
     if (!registeredUser) {
-      return res.redirect(`/#login?oauth_error=${encodeURIComponent(`The Google account (${email}) is not registered on Aviora Education yet. Please create an account first.`)}`);
+      return res.redirect(`/#login?oauth_error=${encodeURIComponent(`The Google account (${email}) is not registered on Aviora Education yet. Please create an account on Sign Up first.`)}`);
     }
 
     const confirmToken = issueOAuthLoginConfirmToken({
@@ -5219,23 +4895,19 @@ app.all('/api/auth/google/callback', async (req, res) => {
     return res.redirect(`/#login?oauth_confirm=1&confirmToken=${encodeURIComponent(confirmToken)}`);
   } catch (err) {
     console.error('Google callback error:', err);
-    return res.redirect(`/#login?error=${encodeURIComponent(err.message || 'Failed to complete Google authentication.')}`);
+    return res.redirect(`/#${parsedState.mode === 'signup' ? 'signup' : 'login'}?oauth_error=${encodeURIComponent(err.message || 'Failed to complete Google authentication.')}`);
   }
 });
 
-// 3. Facebook OAuth Platform Initiation (Redirects directly to Facebook or presents account chooser)
+// 3. Facebook OAuth Platform Initiation (Uses logged-in Facebook profile on user device)
 app.get('/api/auth/facebook', (req, res) => {
-  const mode = req.query.mode || 'login';
+  const mode = req.query.mode === 'signup' ? 'signup' : 'login';
   const role = req.query.role || 'student';
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-  const host = req.get('host') || 'localhost:3000';
-  const callbackUrl = process.env.FACEBOOK_CALLBACK_URL || `${protocol}://${host}/api/auth/facebook/callback`;
+  const callbackUrl = buildOAuthRedirectUrl(req, 'facebook');
 
   const state = Buffer.from(JSON.stringify({ mode, role, ts: Date.now() })).toString('base64');
 
-  const hasRealAppId = FACEBOOK_APP_ID && !FACEBOOK_APP_ID.includes('example') && FACEBOOK_APP_ID !== '1092837465019283' && FACEBOOK_APP_ID.length > 6;
-
-  if (hasRealAppId) {
+  if (isFacebookOAuthConfigured()) {
     const fbAuthUrl = `https://www.facebook.com/v18.0/dialog/oauth?` +
       new URLSearchParams({
         client_id: FACEBOOK_APP_ID,
@@ -5247,340 +4919,108 @@ app.get('/api/auth/facebook', (req, res) => {
     return res.redirect(fbAuthUrl);
   }
 
-  const activeFbSession = req.query.switch === '1' ? null : getFacebookAppSession(req);
-  const firstFbName = activeFbSession ? activeFbSession.name.split(/\s+/)[0] : '';
-
-  // Authentic Facebook App Login / Public Profile Name Dialog (retrieves ONLY name; uses active Facebook app session)
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Log in with Facebook | Facebook</title>
-  <link rel="icon" href="https://static.xx.fbcdn.net/rsrc.php/yb/r/hLRfl1z51Qj.ico">
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: Helvetica, Arial, sans-serif;
-      background-color: #f0f2f5;
-      color: #1c1e21;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      align-items: center;
-      padding: 24px 16px;
-    }
-    .oauth-wrapper {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-    }
-    .oauth-card {
-      background: #ffffff;
-      border-radius: 8px;
-      padding: 32px;
-      width: 100%;
-      max-width: 440px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.1);
-    }
-    .fb-header {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 20px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid #dadde1;
-    }
-    .fb-header svg {
-      width: 36px;
-      height: 36px;
-    }
-    .fb-header span {
-      font-size: 18px;
-      font-weight: 700;
-      color: #1877f2;
-    }
-    h1 {
-      font-size: 20px;
-      font-weight: 600;
-      color: #1c1e21;
-      margin-bottom: 10px;
-    }
-    .subhead {
-      font-size: 14px;
-      color: #606770;
-      line-height: 1.4;
-      margin-bottom: 20px;
-    }
-    .permissions-box {
-      background: #f7f8fa;
-      border-radius: 6px;
-      padding: 14px 16px;
-      margin-bottom: 24px;
-    }
-    .perm-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: #4b4f56;
-      margin-bottom: 8px;
-    }
-    .perm-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      color: #1c1e21;
-      margin-bottom: 6px;
-    }
-    .perm-item svg {
-      color: #1877f2;
-      flex-shrink: 0;
-    }
-    .primary-btn {
-      display: block;
-      width: 100%;
-      background: #1877f2;
-      color: #ffffff;
-      border: none;
-      border-radius: 6px;
-      padding: 12px 16px;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: center;
-      text-decoration: none;
-      transition: background 0.15s;
-      margin-bottom: 12px;
-    }
-    .primary-btn:hover {
-      background: #166fe5;
-    }
-    .secondary-btn {
-      display: block;
-      width: 100%;
-      background: #e4e6eb;
-      color: #4b4f56;
-      border: none;
-      border-radius: 6px;
-      padding: 10px 16px;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: center;
-      transition: background 0.15s;
-      margin-bottom: 16px;
-    }
-    .secondary-btn:hover {
-      background: #d8dadf;
-    }
-    .cancel-link {
-      display: block;
-      text-align: center;
-      font-size: 13px;
-      color: #1877f2;
-      text-decoration: none;
-    }
-    .cancel-link:hover {
-      text-decoration: underline;
-    }
-    .another-form {
-      display: none;
-      padding: 14px 0 0;
-      margin-top: 12px;
-      border-top: 1px solid #dadde1;
-    }
-    .form-group {
-      margin-bottom: 10px;
-    }
-    .form-group label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      color: #606770;
-      margin-bottom: 4px;
-    }
-    .form-group input {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid #ccd0d5;
-      border-radius: 4px;
-      font-size: 14px;
-      outline: none;
-    }
-    .footer-bar {
-      width: 100%;
-      max-width: 440px;
-      text-align: center;
-      font-size: 12px;
-      color: #8a8d91;
-      padding-top: 16px;
-    }
-  </style>
-</head>
-<body>
-  <div class="oauth-wrapper">
-    <div class="oauth-card">
-      <div class="fb-header">
-        <svg viewBox="0 0 36 36" fill="#1877F2">
-          <path d="M36 18c0-9.941-8.059-18-18-18S0 8.059 0 18c0 8.987 6.589 16.434 15.188 17.781v-12.58H10.61V18h4.577V13.88c0-4.516 2.69-7.014 6.809-7.014 1.973 0 4.038.352 4.038.352v4.44h-2.275c-2.238 0-2.936 1.39-2.936 2.813V18h5l-.8 5.2h-4.2V35.78C29.411 34.434 36 26.987 36 18z"/>
-        </svg>
-        <span>facebook</span>
-      </div>
-
-      <h1>${mode === 'signup' ? 'Continue with Facebook' : 'Log in with Facebook'}</h1>
-      <p class="subhead">
-        ${mode === 'signup'
-          ? 'Aviora Education will retrieve <strong>only your name</strong> from Facebook. You will provide your email address and password on Aviora Education.'
-          : 'Facebook will use the account currently logged into the Facebook app and verify your registration with Aviora Education.'}
-      </p>
-
-      <div class="permissions-box">
-        <div class="perm-title">This allows Aviora Education to receive:</div>
-        <div class="perm-item">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-          </svg>
-          <span><strong>Name &amp; public profile only</strong> (no email or password shared from Facebook)</span>
-        </div>
-      </div>
-
-      ${activeFbSession ? `
-        <div style="background: #f0f2f5; border: 1px solid #d8dadf; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; display: flex; align-items: center; gap: 10px;">
-          <div style="width: 36px; height: 36px; border-radius: 50%; background: #1877f2; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-            ${escapeHtmlAttr(firstFbName.charAt(0).toUpperCase() || 'F')}
-          </div>
-          <div style="min-width: 0; flex: 1;">
-            <div style="font-size: 13px; font-weight: 700; color: #1c1e21;">${escapeHtmlAttr(activeFbSession.name)}</div>
-            <div style="font-size: 11px; color: #606770;">Currently logged into the Facebook app</div>
-          </div>
-        </div>
-        <form action="/api/auth/facebook/callback" method="GET">
-          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
-          <input type="hidden" name="oauth_id" value="${escapeHtmlAttr(activeFbSession.fbId)}">
-          <input type="hidden" name="name" value="${escapeHtmlAttr(activeFbSession.name)}">
-          <input type="hidden" name="avatar" value="${escapeHtmlAttr(activeFbSession.avatar)}">
-          <button type="submit" class="primary-btn">Continue as ${escapeHtmlAttr(firstFbName || activeFbSession.name)}</button>
-        </form>
-        <button type="button" class="secondary-btn" onclick="toggleFbAnother()">Use another Facebook account</button>
-      ` : `
-        <form action="/api/auth/facebook/callback" method="GET">
-          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
-          <div class="form-group">
-            <label for="fb-login-name">Facebook Profile Name</label>
-            <input type="text" id="fb-login-name" name="name" placeholder="Enter your Facebook Full Name" required autofocus>
-          </div>
-          <button type="submit" class="primary-btn" style="margin-top: 8px;">Continue with Facebook</button>
-        </form>
-      `}
-
-      <div class="another-form" id="fb-another-form">
-        <form action="/api/auth/facebook/callback" method="GET">
-          <input type="hidden" name="state" value="${escapeHtmlAttr(state)}">
-          <div class="form-group">
-            <label for="fb-name">Facebook Profile Name</label>
-            <input type="text" id="fb-name" name="name" placeholder="First & Last Name" required>
-          </div>
-          <button type="submit" class="primary-btn" style="margin-top: 8px;">Continue as This Profile</button>
-        </form>
-      </div>
-
-      <a href="/#${mode === 'signup' ? 'signup' : 'login'}" class="cancel-link">Cancel and return to Aviora Education</a>
-    </div>
-  </div>
-
-  <div class="footer-bar">
-    Meta &copy; 2026 &bull; Facebook Login Platform
-  </div>
-
-  <script>
-    function toggleFbAnother() {
-      const form = document.getElementById('fb-another-form');
-      form.style.display = form.style.display === 'block' ? 'none' : 'block';
-      if (form.style.display === 'block') {
-        document.getElementById('fb-name').focus();
-      }
-    }
-  </script>
-</body>
-</html>`;
-
-  res.send(html);
+  const targetHash = mode === 'signup' ? 'signup' : 'login';
+  const msg = `Facebook Login is not configured on this server yet. Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET in environment variables and authorize Redirect URI: ${callbackUrl}`;
+  return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(msg)}`);
 });
 
-// 4. Facebook OAuth Callback (Exchanges code and sets session)
+// 4. Facebook OAuth Callback (Uses device's currently logged-in Facebook profile via Graph API)
 app.all('/api/auth/facebook/callback', async (req, res) => {
+  let parsedState = { mode: 'login', role: 'student' };
   try {
     const q = req.method === 'POST' ? req.body : req.query;
-    const { code, state, error, error_description } = q;
-    if (error) {
-      console.warn('Facebook OAuth error:', error_description || error);
-      return res.redirect(`/#login?error=${encodeURIComponent(error_description || 'Facebook login was cancelled or failed.')}`);
-    }
-
-    let parsedState = { mode: 'login', role: 'student' };
+    const { code, state, error, error_description } = q || {};
     if (state) {
       try {
-        parsedState = JSON.parse(Buffer.from(state, 'base64').toString('utf8'));
+        parsedState = JSON.parse(Buffer.from(String(state), 'base64').toString('utf8'));
       } catch (e) { }
     }
+    const targetHash = parsedState.mode === 'signup' ? 'signup' : 'login';
 
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-    const host = req.get('host') || 'localhost:3000';
-    const callbackUrl = process.env.FACEBOOK_CALLBACK_URL || `${protocol}://${host}/api/auth/facebook/callback`;
-
-    let profile = null;
-
-    if (code && FACEBOOK_APP_ID && FACEBOOK_APP_SECRET) {
-      try {
-        const tokenUrl = `https://graph.facebook.com/v18.0/oauth/access_token?` +
-          new URLSearchParams({
-            client_id: FACEBOOK_APP_ID,
-            client_secret: FACEBOOK_APP_SECRET,
-            redirect_uri: callbackUrl,
-            code
-          }).toString();
-        const tokenRes = await fetch(tokenUrl);
-        const tokenData = await tokenRes.json();
-
-        if (tokenData.access_token) {
-          // Retrieve ONLY public profile name, id, and picture from Facebook (never email)
-          const userUrl = `https://graph.facebook.com/me?fields=id,name,picture.type(large)&access_token=${tokenData.access_token}`;
-          const userRes = await fetch(userUrl);
-          profile = await userRes.json();
-        }
-      } catch (fetchErr) {
-        console.warn('Facebook Graph API error:', fetchErr.message);
-      }
+    if (error) {
+      console.warn('Facebook OAuth error:', error_description || error);
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(error_description || 'Facebook login was cancelled or failed.')}`);
     }
 
-    const fbSessionCookie = getFacebookAppSession(req);
-    const fbName = String(q.name || profile?.name || fbSessionCookie?.name || '').trim();
+    if (!isFacebookOAuthConfigured()) {
+      const callbackUrl = buildOAuthRedirectUrl(req, 'facebook');
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(`Facebook Login is not configured on this server yet. Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET and authorize Redirect URI: ${callbackUrl}`)}`);
+    }
+
+    if (!code) {
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent('Facebook authorization code was not received. Please try again.')}`);
+    }
+
+    const callbackUrl = buildOAuthRedirectUrl(req, 'facebook');
+    let profile = null;
+    let exchangeError = '';
+
+    try {
+      const tokenUrl = `https://graph.facebook.com/v18.0/oauth/access_token?` +
+        new URLSearchParams({
+          client_id: FACEBOOK_APP_ID,
+          client_secret: FACEBOOK_APP_SECRET,
+          redirect_uri: callbackUrl,
+          code: String(code)
+        }).toString();
+      const tokenRes = await fetch(tokenUrl);
+      const tokenData = await tokenRes.json().catch(() => ({}));
+
+      if (tokenData && tokenData.access_token) {
+        const userUrl = `https://graph.facebook.com/v18.0/me?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(tokenData.access_token)}`;
+        const userRes = await fetch(userUrl);
+        const userData = await userRes.json().catch(() => ({}));
+        if (userRes.ok && userData && userData.id && userData.name) {
+          profile = userData;
+        } else {
+          exchangeError = userData?.error?.message || 'Could not retrieve your Facebook profile.';
+        }
+      } else {
+        exchangeError = tokenData?.error?.message || 'Facebook token exchange failed.';
+      }
+    } catch (fetchErr) {
+      console.warn('Facebook Graph API error:', fetchErr.message);
+      exchangeError = fetchErr.message || 'Network error verifying Facebook profile.';
+    }
+
+    const fbName = String(profile?.name || '').trim();
+    const fbId = String(profile?.id || '').trim();
+    const fbEmail = (profile?.email && String(profile.email).includes('@')) ? String(profile.email).toLowerCase().trim() : '';
     const role = parsedState.role || 'student';
 
-    if (!fbName) {
-      return res.redirect(`/#${parsedState.mode === 'signup' ? 'signup' : 'login'}?oauth_error=${encodeURIComponent('Facebook profile name could not be retrieved. Please try again.')}`);
+    if (!fbName || !fbId) {
+      return res.redirect(`/#${targetHash}?oauth_error=${encodeURIComponent(exchangeError || 'Facebook profile details could not be retrieved. Please try again.')}`);
     }
 
-    const avatar = q.avatar || profile?.picture?.data?.url || fbSessionCookie?.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80';
-    const fbId = String(profile?.id || q.oauth_id || fbSessionCookie?.fbId || ('fb_' + crypto.createHash('sha256').update(fbName.toLowerCase()).digest('hex').slice(0, 16))).trim();
+    const avatar = profile?.picture?.data?.url || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80';
 
-    // Persist the currently logged-in Facebook app account in session cookie
+    // Persist the currently logged-in Facebook app profile in session cookie
     setFacebookAppSession(res, { fbId, name: fbName, avatar });
 
     if (parsedState.mode === 'signup') {
-      // Facebook retrieves ONLY user's name; user must provide Email & Password on Create Account page
+      const existingUser = findRegisteredOAuthUser('facebook', { id: fbId });
+      if (existingUser) {
+        const confirmToken = issueOAuthLoginConfirmToken({
+          provider: 'facebook',
+          user: existingUser,
+          providerEmail: fbEmail || null,
+          providerName: fbName,
+          avatar
+        });
+        return res.redirect(`/#login?oauth_confirm=1&already_registered=1&confirmToken=${encodeURIComponent(confirmToken)}&oauth_notice=${encodeURIComponent(`Your Facebook profile (${fbName}) is already linked to an Aviora Education account. Please confirm sign in below.`)}`);
+      }
+
+      // Facebook uses the device's logged-in profile; user supplies remaining details on Sign Up before creation
       const signupToken = issueOAuthSignupToken({
         provider: 'facebook',
         name: fbName,
-        email: null,
+        email: fbEmail || null,
         avatar,
         oauthId: fbId,
         role
       });
-      return res.redirect(`/#signup?oauth_signup=1&provider=facebook&signupToken=${encodeURIComponent(signupToken)}&name=${encodeURIComponent(fbName)}&role=${encodeURIComponent(role)}&avatar=${encodeURIComponent(avatar)}`);
+      const emailParam = fbEmail ? `&email=${encodeURIComponent(fbEmail)}` : '';
+      return res.redirect(`/#signup?oauth_signup=1&provider=facebook&signupToken=${encodeURIComponent(signupToken)}&name=${encodeURIComponent(fbName)}${emailParam}&role=${encodeURIComponent(role)}&avatar=${encodeURIComponent(avatar)}`);
     }
 
     // Login mode: MUST match a registered Aviora Education user & require explicit account confirmation (no auto-redirect)
@@ -5592,14 +5032,14 @@ app.all('/api/auth/facebook/callback', async (req, res) => {
     const confirmToken = issueOAuthLoginConfirmToken({
       provider: 'facebook',
       user: registeredUser,
-      providerEmail: null,
+      providerEmail: fbEmail || null,
       providerName: fbName,
       avatar
     });
     return res.redirect(`/#login?oauth_confirm=1&confirmToken=${encodeURIComponent(confirmToken)}`);
   } catch (err) {
     console.error('Facebook callback error:', err);
-    return res.redirect(`/#login?error=${encodeURIComponent(err.message || 'Failed to complete Facebook authentication.')}`);
+    return res.redirect(`/#${parsedState.mode === 'signup' ? 'signup' : 'login'}?oauth_error=${encodeURIComponent(err.message || 'Failed to complete Facebook authentication.')}`);
   }
 });
 
@@ -5616,6 +5056,16 @@ app.get('/api/auth/facebook/app-session', (req, res) => {
     name: active.name,
     avatar: active.avatar,
     isRegistered: Boolean(registered)
+  });
+});
+
+// Public safe OAuth readiness & callback URL discovery (never returns client secrets)
+app.get('/api/auth/oauth/config', (req, res) => {
+  return res.json({
+    googleConfigured: isGoogleOAuthConfigured(),
+    facebookConfigured: isFacebookOAuthConfigured(),
+    googleCallbackUrl: buildOAuthRedirectUrl(req, 'google'),
+    facebookCallbackUrl: buildOAuthRedirectUrl(req, 'facebook')
   });
 });
 

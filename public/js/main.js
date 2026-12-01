@@ -3,7 +3,7 @@
  */
 
 // Toast System
-function showToast(message, type = 'info') {
+function showToast(message, type = 'info', duration = 4000) {
   const container = document.getElementById('toast-container');
   if (!container) return;
 
@@ -24,12 +24,13 @@ function showToast(message, type = 'info') {
 
   container.appendChild(toast);
 
+  const timeoutMs = Number(duration) > 0 ? Number(duration) : 4000;
   setTimeout(() => {
     toast.style.opacity = '0';
     toast.style.transform = 'translateX(100%)';
     toast.style.transition = 'all 0.3s ease';
     setTimeout(() => toast.remove(), 300);
-  }, 4000);
+  }, timeoutMs);
 }
 
 // Confirmation Dialog Modal
@@ -346,7 +347,7 @@ const Router = {
       const queryStr = hash.includes('?') ? hash.split('?')[1] : (rawHash.includes('?') ? rawHash.split('?')[1] : '');
       const params = new URLSearchParams(queryStr);
       if (params.get('error') || params.get('oauth_error')) {
-        showToast(decodeURIComponent(params.get('oauth_error') || params.get('error')), 'error');
+        showToast(decodeURIComponent(params.get('oauth_error') || params.get('error')), 'error', 9000);
       } else if (params.get('oauth_notice') && !params.get('oauth_confirm')) {
         showToast(decodeURIComponent(params.get('oauth_notice')), 'info');
       }
@@ -365,7 +366,17 @@ const Router = {
       if (view) view.style.display = 'block';
       window.scrollTo(0, 0);
       if (params.get('oauth_error')) {
-        showToast(decodeURIComponent(params.get('oauth_error')), 'error');
+        const errMsg = decodeURIComponent(params.get('oauth_error'));
+        showToast(errMsg, 'error', 9000);
+        const bannerEl = document.getElementById('page-signup-oauth-banner');
+        if (bannerEl) {
+          const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          bannerEl.style.display = 'block';
+          bannerEl.style.background = 'rgba(239, 68, 68, 0.08)';
+          bannerEl.style.borderColor = 'rgba(239, 68, 68, 0.35)';
+          bannerEl.style.color = '#991B1B';
+          bannerEl.innerHTML = `<strong>Linked Account Setup Required:</strong> ${esc(errMsg)}`;
+        }
       } else if (params.get('oauth_signup') === '1' && typeof Auth !== 'undefined' && Auth.applyOAuthSignupPrefill) {
         Auth.applyOAuthSignupPrefill(params);
       }

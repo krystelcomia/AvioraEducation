@@ -1267,88 +1267,33 @@ const Auth = {
     this.redirectToProvider(provider, 'login');
   },
 
-  redirectToProvider(provider, mode = 'login', opts = {}) {
+  redirectToProvider(provider, mode = 'login') {
     let role = 'student';
     const baseHash = (window.location.hash || '').split('?')[0];
     if (mode === 'signup' || baseHash === '#signup') {
-      const roleRadio = document.querySelector('input[name="page_register_role"]:checked');
+      const roleRadio = document.querySelector('input[name="page_register_role"]:checked') ||
+        document.querySelector('input[name="register_role"]:checked');
       if (roleRadio) role = roleRadio.value;
     }
 
     if (provider === 'google') {
-      showToast('Redirecting to Google to select your account...', 'info');
+      showToast('Redirecting to Google to choose an account...', 'info');
     } else {
-      showToast('Connecting with your Facebook app account...', 'info');
-    }
-
-    let extraParams = '';
-    if (provider === 'google') {
-      const known = this.getKnownGoogleAccounts();
-      if (known.length > 0) {
-        try {
-          const encodedKnown = btoa(unescape(encodeURIComponent(JSON.stringify(known))))
-            .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-          extraParams = `&known=${encodeURIComponent(encodedKnown)}`;
-        } catch (e) {}
-      }
-    } else if (provider === 'facebook' && opts && opts.fbSwitch) {
-      extraParams = '&switch=1';
+      showToast('Connecting with the Facebook profile logged into your device...', 'info');
     }
 
     // Direct platform OAuth redirection
-    window.location.href = `/api/auth/${provider}?mode=${encodeURIComponent(mode)}&role=${encodeURIComponent(role)}${extraParams}`;
+    window.location.href = `/api/auth/${provider}?mode=${encodeURIComponent(mode)}&role=${encodeURIComponent(role)}`;
   },
 
   async handleSocialAuthClick(provider, mode = 'login') {
     const baseHash = (window.location.hash || '').split('?')[0];
-    // On Sign-Up / Create Account page: Always redirect to Google or Facebook
-    if (mode === 'signup' || baseHash === '#signup') {
-      this.redirectToProvider(provider, 'signup');
-      return;
-    }
+    const modalOpen = document.getElementById('auth-modal')?.classList.contains('active');
+    const modalRegisterActive = modalOpen && document.getElementById('tab-btn-register')?.classList.contains('active');
+    const resolvedMode = (mode === 'signup' || baseHash === '#signup' || modalRegisterActive) ? 'signup' : 'login';
 
-    // On Login page:
-    // - Never auto-redirect immediately to dashboard
-    // - Always verify the account is registered on Aviora Education and prompt explicit confirmation
-    // - For Facebook, check the account currently logged into the Facebook app
-    if (provider === 'facebook') {
-      try {
-        const fbApp = await API.getFacebookAppSession();
-        if (fbApp && fbApp.loggedIn) {
-          if (!fbApp.isRegistered) {
-            showToast(
-              `Your currently logged-in Facebook account (${fbApp.name}) is not registered on Aviora Education yet. Please create an account on Sign Up first.`,
-              'error'
-            );
-            return;
-          }
-          const verifyRes = await API.oauthVerifyLinked({
-            provider: 'facebook',
-            name: fbApp.name,
-            id: fbApp.fbId
-          });
-          if (verifyRes && verifyRes.confirmToken && verifyRes.account) {
-            this.closeModal();
-            this.openOAuthConfirmModal(
-              verifyRes.confirmToken,
-              verifyRes.account,
-              `Using the account currently logged into the Facebook app (${fbApp.name}).`
-            );
-            return;
-          }
-        }
-      } catch (fbErr) {
-        if (fbErr && fbErr.message && fbErr.message.includes('not registered')) {
-          showToast(fbErr.message, 'error');
-          return;
-        }
-      }
-      this.redirectToProvider('facebook', 'login');
-      return;
-    }
-
-    // Google on Login page: redirect to Google account chooser, then verify registration & prompt confirmation on return
-    this.redirectToProvider('google', 'login');
+    // Always initiate real server-side OAuth redirect (Google accounts.google.com chooser or Facebook active device session)
+    this.redirectToProvider(provider, resolvedMode);
   },
 
   pendingOAuthSignup: null,
@@ -1365,11 +1310,10 @@ const Auth = {
       const rawAvatar = params.get('avatar') || '';
 
       const name = decodeURIComponent(rawName).trim();
-      const email = provider === 'facebook' ? '' : decodeURIComponent(rawEmail).trim().toLowerCase();
+      const email = rawEmail ? decodeURIComponent(rawEmail).trim().toLowerCase() : '';
       const avatar = decodeURIComponent(rawAvatar);
       const roleVal = (rawRole === 'tutor' || rawRole === 'teacher') ? 'tutor' : 'student';
 
-      this.resetSignupFlow();
       this.pendingOAuthSignup = {
         provider,
         signupToken,
@@ -1377,6 +1321,7 @@ const Auth = {
         email,
         avatar
       };
+      this.resetSignupFlow();
 
       const roleRadio = document.querySelector(`input[name="page_register_role"][value="${roleVal}"]`);
       if (roleRadio) {
@@ -1401,14 +1346,19 @@ const Auth = {
       if (bannerEl) {
         const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         bannerEl.style.display = 'block';
+        bannerEl.style.background = 'rgba(16, 185, 129, 0.09)';
+        bannerEl.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+        bannerEl.style.color = '#065F46';
         if (provider === 'facebook') {
-          bannerEl.innerHTML = `<strong>✓ Facebook Profile Connected (${esc(name || 'Verified')}):</strong> Facebook shared only your name. Please provide your <strong>Email Address</strong> and create a <strong>Password</strong> below—these credentials will be used for future logins.`;
+          bannerEl.innerHTML = email
+            ? `<strong>✓ Facebook Profile Connected (${esc(name || 'Verified')}):</strong> Your logged-in Facebook profile details are pre-filled. Please create a strong <strong>Password</strong> and complete your remaining profile setup below before creating your account.`
+            : `<strong>✓ Facebook Profile Connected (${esc(name || 'Verified')}):</strong> Using your logged-in Facebook profile. Please provide the remaining details (<strong>Email Address</strong>, <strong>Password</strong>, and profile setup) below before proceeding with account creation.`;
         } else {
-          bannerEl.innerHTML = `<strong>✓ Google Account Selected (${esc(email || name)}):</strong> Your email is selected. Create a strong <strong>Password</strong> below so you can use this email &amp; password for future logins.`;
+          bannerEl.innerHTML = `<strong>✓ Google Account Selected (${esc(email || name)}):</strong> Your Google account details are pre-filled. Please complete the remaining details (strong <strong>Password</strong> and profile setup) below to create your account.`;
         }
       }
 
-      if (provider === 'facebook') {
+      if (provider === 'facebook' && !email) {
         if (emailEl) setTimeout(() => emailEl.focus(), 80);
       } else {
         if (passEl) setTimeout(() => passEl.focus(), 80);
@@ -1973,6 +1923,10 @@ const Auth = {
     if (step1) step1.style.display = 'block';
     if (step2) step2.style.display = 'none';
     if (subtitle) subtitle.textContent = 'Step 1 of 2: Enter your account credentials';
+    const dedicatedReminder = document.getElementById('page-signup-dedicated-email-reminder');
+    if (dedicatedReminder) {
+      dedicatedReminder.style.display = this.pendingOAuthSignup ? 'none' : 'flex';
+    }
     if (pill1) {
       pill1.style.background = 'var(--gold-500, #C59D28)';
       pill1.style.color = '#111827';

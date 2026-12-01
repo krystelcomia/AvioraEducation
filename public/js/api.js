@@ -114,6 +114,7 @@ const API = {
   syncAccount: (body) => apiRequest('/auth/sync-account', { method: 'POST', body }),
   checkAvailability: (body) => apiRequest('/auth/check-availability', { method: 'POST', body }),
   oauthLogin: (body) => apiRequest('/auth/oauth', { method: 'POST', body }),
+  oauthConfig: () => apiRequest('/auth/oauth/config'),
   oauthVerifyLinked: (body) => apiRequest('/auth/oauth/verify-linked', { method: 'POST', body }),
   oauthConfirmInfo: (confirmToken) => apiRequest(`/auth/oauth/confirm-info?confirmToken=${encodeURIComponent(confirmToken)}`),
   oauthConfirm: (confirmToken) => apiRequest('/auth/oauth/confirm', { method: 'POST', body: { confirmToken } }),

@@ -545,6 +545,11 @@ const Router = {
         const role = (Auth.currentUser && (Auth.currentUser.role === 'teacher' || Auth.currentUser.role === 'tutor')) ? 'tutor' : 'student';
         VirtualRoom.joinRoom(sessionId, role);
       }
+    } else if (hash === '#interview-room') {
+      const appId = params.get('app');
+      if (appId && typeof VirtualRoom !== 'undefined' && VirtualRoom.joinInterviewRoom) {
+        VirtualRoom.joinInterviewRoom(appId);
+      }
     } else if (hash === '#teacher-classes' || hash === '#teacher-class') {
       const view = document.getElementById('view-teacher-classes');
       if (view) view.style.display = 'block';

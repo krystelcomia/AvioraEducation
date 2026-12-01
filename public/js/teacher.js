@@ -39,7 +39,8 @@ const Teacher = {
   showEditApplicationForm: false,
   uploadValidation: {
     resume: { valid: null, checking: false, error: null, warning: null },
-    diploma: { valid: null, checking: false, error: null, warning: null }
+    diploma: { valid: null, checking: false, error: null, warning: null },
+    introVideo: { valid: null, checking: false, error: null, warning: null, duration: null }
   },
 
   async init() {
@@ -164,6 +165,49 @@ const Teacher = {
         if (e.dataTransfer.files.length > 0) {
           diplomaInput.files = e.dataTransfer.files;
           diplomaInput.dispatchEvent(new Event('change'));
+        }
+      };
+    }
+
+    // 3. 3-Minute Introductory Video upload change & drag-drop
+    const introInput = document.getElementById('intro-video-file-input');
+    const introBadge = document.getElementById('intro-video-file-badge');
+    const introZone = document.getElementById('intro-video-upload-zone');
+    const introFeedback = document.getElementById('intro-video-feedback-box');
+    const introPreviewWrap = document.getElementById('intro-video-preview-wrap');
+    const introPreviewPlayer = document.getElementById('intro-video-preview-player');
+    const introDurInput = document.getElementById('app-intro-video-duration');
+    if (introInput && introBadge) {
+      introInput.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          introBadge.style.display = 'inline-flex';
+          introBadge.innerHTML = `${Icons.paperclip(14)} ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+          this.validateIntroVideoFile(file);
+        } else {
+          introBadge.style.display = 'none';
+          if (introFeedback) introFeedback.style.display = 'none';
+          if (introZone) introZone.style.borderColor = '';
+          if (introPreviewWrap) introPreviewWrap.style.display = 'none';
+          if (introPreviewPlayer) introPreviewPlayer.removeAttribute('src');
+          if (introDurInput) introDurInput.value = '';
+          this.uploadValidation.introVideo = { valid: null, checking: false, error: null, warning: null, duration: null };
+        }
+      };
+    }
+
+    if (introZone && introInput) {
+      introZone.onclick = (e) => {
+        if (e.target !== introInput) introInput.click();
+      };
+      introZone.ondragover = (e) => { e.preventDefault(); introZone.classList.add('dragover'); };
+      introZone.ondragleave = () => introZone.classList.remove('dragover');
+      introZone.ondrop = (e) => {
+        e.preventDefault();
+        introZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+          introInput.files = e.dataTransfer.files;
+          introInput.dispatchEvent(new Event('change'));
         }
       };
     }
@@ -467,7 +511,10 @@ const Teacher = {
           </div>
           <div style="margin-top: 0.75rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
             ${isInterview ? `
-              <button class="btn btn-primary btn-sm" onclick="document.getElementById('notif-bell-btn')?.click();" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+              <button class="btn btn-primary btn-sm" onclick="VirtualRoom.joinInterviewRoom(${this.application.id})" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                ${Icons.video ? Icons.video(15) : Icons.phone(15)} ${this.application.interview_room_status === 'open' ? 'Call Live — Join Interview Now' : 'Join Interview Call'}
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick="document.getElementById('notif-bell-btn')?.click();" style="display: inline-flex; align-items: center; gap: 0.4rem;">
                 ${Icons.bell(15)} Check Notification Bell
               </button>
             ` : ''}
@@ -1061,6 +1108,32 @@ const Teacher = {
               </div>
               <span style="color: #10B981; font-weight: 700; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
             </div>
+
+            ${app.intro_video_file ? `
+              <div style="grid-column: 1 / -1; background: rgba(198, 138, 40, 0.06); border: 1px solid rgba(198, 138, 40, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+                  <div style="display: flex; align-items: center; gap: 0.65rem;">
+                    <span style="display: flex; align-items: center; color: var(--gold-600);">${Icons.video ? Icons.video(22) : Icons.check(22)}</span>
+                    <div>
+                      <div style="font-size: 0.78rem; font-weight: 700; color: var(--gold-700); text-transform: uppercase;">3. 3-Minute Introductory Video</div>
+                      <div style="font-size: 0.84rem; font-weight: 600; color: var(--text-primary);">
+                        ${app.intro_video_filename || 'Introductory_Video.mp4'}${app.intro_video_duration ? ` • ${Math.floor(app.intro_video_duration / 60)}:${String(app.intro_video_duration % 60).padStart(2, '0')}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <span style="color: #10B981; font-weight: 700; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
+                </div>
+                <video src="${app.intro_video_file}" controls preload="metadata" style="width: 100%; max-height: 240px; border-radius: var(--radius-sm); background: #000;"></video>
+              </div>
+            ` : ''}
+
+            ${isInterview ? `
+              <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="VirtualRoom.joinInterviewRoom(${app.id})" style="display: inline-flex; align-items: center; gap: 0.45rem;">
+                  ${Icons.video ? Icons.video(15) : Icons.phone(15)} ${app.interview_room_status === 'open' ? 'Call Live — Join Virtual Interview' : 'Enter Virtual Interview Waiting Room'}
+                </button>
+              </div>
+            ` : ''}
           </div>
         </div>
       </div>
@@ -5225,6 +5298,24 @@ const Teacher = {
       diplomaBadge.style.display = 'inline-flex';
       diplomaBadge.innerHTML = `${Icons.paperclip(14)} Uploaded: ${app.diploma_filename || app.credentials_filename} (Attached)`;
     }
+    const introBadge = document.getElementById('intro-video-file-badge');
+    const introPreviewWrap = document.getElementById('intro-video-preview-wrap');
+    const introPreviewPlayer = document.getElementById('intro-video-preview-player');
+    const introDurInput = document.getElementById('app-intro-video-duration');
+    if (introBadge && app.intro_video_file) {
+      const durLbl = app.intro_video_duration
+        ? ` (${Math.floor(app.intro_video_duration / 60)}:${String(app.intro_video_duration % 60).padStart(2, '0')})`
+        : '';
+      introBadge.style.display = 'inline-flex';
+      introBadge.innerHTML = `${Icons.paperclip(14)} Uploaded: ${app.intro_video_filename || 'Introductory_Video.mp4'}${durLbl}`;
+      if (introPreviewWrap && introPreviewPlayer) {
+        introPreviewPlayer.src = app.intro_video_file;
+        introPreviewWrap.style.display = 'block';
+      }
+      if (introDurInput && app.intro_video_duration) {
+        introDurInput.value = String(app.intro_video_duration);
+      }
+    }
     const headline = document.getElementById('app-headline');
     const degree = document.getElementById('app-degree');
     const institution = document.getElementById('app-institution');
@@ -5475,6 +5566,129 @@ const Teacher = {
     }
   },
 
+  async validateIntroVideoFile(file) {
+    const feedbackBox = document.getElementById('intro-video-feedback-box');
+    const uploadZone = document.getElementById('intro-video-upload-zone');
+    const previewWrap = document.getElementById('intro-video-preview-wrap');
+    const previewPlayer = document.getElementById('intro-video-preview-player');
+    const durInput = document.getElementById('app-intro-video-duration');
+    if (!feedbackBox || !uploadZone) return;
+
+    this.uploadValidation.introVideo = { valid: null, checking: true, error: null, warning: null, duration: null };
+    uploadZone.style.borderColor = 'var(--gold-400)';
+    feedbackBox.style.display = 'block';
+    feedbackBox.style.background = 'rgba(217, 119, 6, 0.1)';
+    feedbackBox.style.border = '1px solid rgba(217, 119, 6, 0.25)';
+    feedbackBox.style.color = '#F59E0B';
+    feedbackBox.innerHTML = `<span>Checking introductory video duration and format...</span>`;
+
+    const ext = '.' + String(file.name.split('.').pop() || '').toLowerCase();
+    const allowedExts = ['.mp4', '.webm', '.mov', '.m4v', '.ogg'];
+    if (!allowedExts.includes(ext) && !(file.type && file.type.startsWith('video/'))) {
+      this.uploadValidation.introVideo = {
+        valid: false,
+        checking: false,
+        error: 'Unsupported video format. Please upload an MP4, WebM, MOV, M4V, or OGG video.',
+        duration: null
+      };
+      this.renderIntroVideoFeedbackBox();
+      return;
+    }
+
+    if (file.size > 100 * 1024 * 1024) {
+      this.uploadValidation.introVideo = {
+        valid: false,
+        checking: false,
+        error: 'Introductory video exceeds the 100MB limit. Please compress or record a shorter 3-minute clip.',
+        duration: null
+      };
+      this.renderIntroVideoFeedbackBox();
+      return;
+    }
+
+    try {
+      const objUrl = URL.createObjectURL(file);
+      if (previewPlayer && previewWrap) {
+        previewPlayer.src = objUrl;
+        previewWrap.style.display = 'block';
+      }
+
+      const detectedSeconds = await new Promise((resolve) => {
+        const probe = document.createElement('video');
+        probe.preload = 'metadata';
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        };
+        probe.onloadedmetadata = () => finish(isFinite(probe.duration) ? Math.round(probe.duration) : null);
+        probe.onerror = () => finish(null);
+        setTimeout(() => finish(null), 3500);
+        probe.src = objUrl;
+      });
+
+      if (detectedSeconds !== null && detectedSeconds > 185) {
+        const m = Math.floor(detectedSeconds / 60);
+        const s = String(detectedSeconds % 60).padStart(2, '0');
+        this.uploadValidation.introVideo = {
+          valid: false,
+          checking: false,
+          error: `Video Too Long (${m}:${s}): Introductory video must be 3 minutes (3:00) or shorter stating your full name and credentials.`,
+          duration: detectedSeconds
+        };
+        if (durInput) durInput.value = String(detectedSeconds);
+        this.renderIntroVideoFeedbackBox();
+        return;
+      }
+
+      if (durInput) durInput.value = detectedSeconds !== null ? String(detectedSeconds) : '';
+      this.uploadValidation.introVideo = {
+        valid: true,
+        checking: false,
+        error: null,
+        warning: null,
+        duration: detectedSeconds
+      };
+      this.renderIntroVideoFeedbackBox();
+    } catch (err) {
+      this.uploadValidation.introVideo = {
+        valid: true,
+        checking: false,
+        error: null,
+        warning: null,
+        duration: null
+      };
+      this.renderIntroVideoFeedbackBox();
+    }
+  },
+
+  renderIntroVideoFeedbackBox() {
+    const feedbackBox = document.getElementById('intro-video-feedback-box');
+    const uploadZone = document.getElementById('intro-video-upload-zone');
+    const state = this.uploadValidation.introVideo || {};
+    if (!feedbackBox || !uploadZone) return;
+
+    if (state.valid === false) {
+      uploadZone.style.borderColor = '#EF4444';
+      feedbackBox.style.display = 'block';
+      feedbackBox.style.background = 'rgba(239, 68, 68, 0.12)';
+      feedbackBox.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+      feedbackBox.style.color = '#EF4444';
+      feedbackBox.innerHTML = `<div style="font-weight: 700;">Intro Video Rejected</div><div style="font-size: 0.78rem; color: #FCA5A5;">${state.error}</div>`;
+    } else if (state.valid === true) {
+      const durText = state.duration !== null && state.duration !== undefined
+        ? `${Math.floor(state.duration / 60)}:${String(state.duration % 60).padStart(2, '0')} / 3:00 max`
+        : 'Video attached (max 3:00)';
+      uploadZone.style.borderColor = '#10B981';
+      feedbackBox.style.display = 'block';
+      feedbackBox.style.background = 'rgba(16, 185, 129, 0.12)';
+      feedbackBox.style.border = '1px solid rgba(16, 185, 129, 0.35)';
+      feedbackBox.style.color = '#10B981';
+      feedbackBox.innerHTML = `<div style="font-weight: 700;">Introductory Video Verified (${durText})</div><div style="font-size: 0.78rem; color: #6EE7B7;">Ready for Admin review. Confirm your full name and credentials are stated clearly.</div>`;
+    }
+  },
+
   async handleApplicationSubmit(e) {
     e.preventDefault();
     const form = e.target;
@@ -5482,22 +5696,35 @@ const Teacher = {
 
     const resumeInput = document.getElementById('resume-file-input');
     const diplomaInput = document.getElementById('diploma-file-input');
+    const introInput = document.getElementById('intro-video-file-input');
 
     const hasResume = (resumeInput && resumeInput.files && resumeInput.files.length > 0) || (this.application && this.application.resume_file);
     const hasDiploma = (diplomaInput && diplomaInput.files && diplomaInput.files.length > 0) || (this.application && (this.application.diploma_file || this.application.credentials_file));
+    const hasIntroVideo = (introInput && introInput.files && introInput.files.length > 0) || (this.application && this.application.intro_video_file);
 
     if (!hasResume || !hasDiploma) {
       showToast('Applicants are required to upload both a Resume (CV) and a Degree Diploma.', 'warning');
       return;
     }
 
-    // Verify document checks
+    if (!hasIntroVideo) {
+      showToast('Applicants are required to upload a 3-minute introductory video stating their full name and credentials.', 'warning');
+      const vZone = document.getElementById('intro-video-upload-zone');
+      if (vZone) vZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    // Verify document & video checks
     if (this.uploadValidation.resume && this.uploadValidation.resume.checking) {
       showToast('Please wait while your Applicant Resume is being verified...', 'info');
       return;
     }
     if (this.uploadValidation.diploma && this.uploadValidation.diploma.checking) {
       showToast('Please wait while your Degree Diploma is being verified...', 'info');
+      return;
+    }
+    if (this.uploadValidation.introVideo && this.uploadValidation.introVideo.checking) {
+      showToast('Please wait while your introductory video is being checked...', 'info');
       return;
     }
 
@@ -5511,6 +5738,12 @@ const Teacher = {
       showToast(this.uploadValidation.diploma.error || 'Your uploaded Degree Diploma does not meet the specified criteria.', 'error');
       const dZone = document.getElementById('diploma-upload-zone');
       if (dZone) dZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (this.uploadValidation.introVideo && this.uploadValidation.introVideo.valid === false) {
+      showToast(this.uploadValidation.introVideo.error || 'Your uploaded introductory video does not meet the 3-minute requirement.', 'error');
+      const vZone = document.getElementById('intro-video-upload-zone');
+      if (vZone) vZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -7835,6 +8068,23 @@ const Teacher = {
         </div>
       `;
     }).join('');
+  },
+
+  async handleRealtimeInterviewEvent(ev) {
+    if (!ev || (ev.type !== 'interview_call_started' && ev.type !== 'interview_call_ended')) return;
+    if (typeof Auth === 'undefined' || !Auth.currentUser) return;
+    if (Auth.currentUser.role !== 'tutor' && Auth.currentUser.role !== 'teacher') return;
+
+    await this.ensureTeacherStatus();
+    ['teacher-banner-dashboard', 'teacher-banner-classes', 'teacher-banner-students', 'teacher-banner-schedule', 'teacher-banner-messages', 'teacher-banner-ratings', 'teacher-banner-achievements'].forEach(id => {
+      if (document.getElementById(id)) this.renderStatusBanner(id);
+    });
+    if (this.hasSubmittedApplication() && !this.showEditApplicationForm && document.getElementById('teacher-application-section')) {
+      this.renderApplicationUnderReviewView();
+    }
+    if (ev.type === 'interview_call_started' && typeof showToast === 'function') {
+      showToast(`Administrator ${ev.admin_name || ''} started your Virtual Interview Call! Click "Join Interview Call" on your dashboard to enter.`, 'info');
+    }
   }
 };
 

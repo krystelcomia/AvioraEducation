@@ -101,9 +101,17 @@ function initSchema() {
       resume_filename TEXT,
       diploma_file TEXT,
       diploma_filename TEXT,
+      intro_video_file TEXT,
+      intro_video_filename TEXT,
+      intro_video_duration INTEGER,
       interview_status TEXT DEFAULT 'pending' CHECK(interview_status IN ('pending', 'scheduled', 'completed', 'waived')),
       interview_scheduled_at DATETIME,
+      interview_scheduled_iso TEXT,
       interview_notes TEXT,
+      interview_room_status TEXT DEFAULT 'closed',
+      interview_room_started_at DATETIME,
+      interview_reminder_24h_sent_at DATETIME,
+      interview_reminder_1h_sent_at DATETIME,
       availability_schedule TEXT,
       status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
       admin_notes TEXT,
@@ -280,6 +288,16 @@ function initSchema() {
     CREATE TABLE IF NOT EXISTS virtual_room_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       request_id INTEGER NOT NULL REFERENCES tutoring_requests(id) ON DELETE CASCADE,
+      sender_id INTEGER NOT NULL REFERENCES users(id),
+      sender_name TEXT NOT NULL,
+      sender_role TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS interview_room_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      application_id INTEGER NOT NULL REFERENCES teacher_applications(id) ON DELETE CASCADE,
       sender_id INTEGER NOT NULL REFERENCES users(id),
       sender_name TEXT NOT NULL,
       sender_role TEXT NOT NULL,
@@ -891,6 +909,30 @@ function initSchema() {
       }
       if (!appCols.some(c => c.name === 'timezone')) {
         db.prepare("ALTER TABLE teacher_applications ADD COLUMN timezone TEXT DEFAULT 'America/New_York'").run();
+      }
+      if (!appCols.some(c => c.name === 'intro_video_file')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_file TEXT").run();
+      }
+      if (!appCols.some(c => c.name === 'intro_video_filename')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_filename TEXT").run();
+      }
+      if (!appCols.some(c => c.name === 'intro_video_duration')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_duration INTEGER").run();
+      }
+      if (!appCols.some(c => c.name === 'interview_scheduled_iso')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_scheduled_iso TEXT").run();
+      }
+      if (!appCols.some(c => c.name === 'interview_room_status')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_room_status TEXT DEFAULT 'closed'").run();
+      }
+      if (!appCols.some(c => c.name === 'interview_room_started_at')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_room_started_at DATETIME").run();
+      }
+      if (!appCols.some(c => c.name === 'interview_reminder_24h_sent_at')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_reminder_24h_sent_at DATETIME").run();
+      }
+      if (!appCols.some(c => c.name === 'interview_reminder_1h_sent_at')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_reminder_1h_sent_at DATETIME").run();
       }
     }
   } catch (e) {}

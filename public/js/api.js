@@ -263,6 +263,18 @@ const API = {
   sendRoomTranscriptToStudent: (id, body) => apiRequest(`/sessions/${id}/transcript/send-to-student`, { method: 'POST', body }),
   getRoomTranscript: (id) => apiRequest(`/sessions/${id}/transcript`),
 
+  // Virtual Interview Call Room
+  getInterviewRoom: (appId) => apiRequest(`/interviews/${appId}/room`),
+  openInterviewRoom: (appId) => apiRequest(`/interviews/${appId}/room/open`, { method: 'POST' }),
+  endInterviewRoom: (appId) => apiRequest(`/interviews/${appId}/room/end`, { method: 'POST' }),
+  getInterviewRoomMessages: (appId) => apiRequest(`/interviews/${appId}/room/messages`),
+  sendInterviewRoomMessage: (appId, body) => apiRequest(`/interviews/${appId}/room/messages`, { method: 'POST', body }),
+  sendInterviewRoomSignal: (appId, body) => apiRequest(`/interviews/${appId}/room/signal`, { method: 'POST', body }),
+  getInterviewRoomSignals: (appId, since = 0) => apiRequest(`/interviews/${appId}/room/signal?since=${since}`),
+  sendInterviewRoomHeartbeat: (appId, body) => apiRequest(`/interviews/${appId}/room/heartbeat`, { method: 'POST', body }),
+  leaveInterviewRoomPresence: (appId) => apiRequest(`/interviews/${appId}/room/leave`, { method: 'POST' }),
+  notifyApplicantToJoinInterview: (appId) => apiRequest(`/interviews/${appId}/room/notify-join`, { method: 'POST' }),
+
   // PayPal Payment System, Invoices & Verification
   getPaymentSettings: () => apiRequest('/payments/settings'),
   getPaymentProofImage: (paymentId) => apiRequest(`/payments/proof/${paymentId}`),

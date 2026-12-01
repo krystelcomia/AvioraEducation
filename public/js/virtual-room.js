@@ -17,8 +17,9 @@
 
 const VirtualRoom = {
   activeSessionId: null,
+  isInterviewMode: false,
   sessionData: null,
-  currentUserRole: null, // 'student' | 'tutor'
+  currentUserRole: null, // 'student' | 'tutor' | 'admin' | 'applicant'
   localStream: null,
   remoteStream: null,
   screenStream: null,
@@ -59,10 +60,73 @@ const VirtualRoom = {
     ]
   },
 
+  isHostRole() {
+    return this.isInterviewMode ? (this.currentUserRole === 'admin') : (this.currentUserRole === 'tutor');
+  },
+
+  getRoomApi() {
+    return this.isInterviewMode ? {
+      getDetails: (id) => API.getInterviewRoom(id),
+      open: (id) => API.openInterviewRoom(id),
+      end: (id) => API.endInterviewRoom(id),
+      getMessages: (id) => API.getInterviewRoomMessages(id),
+      sendMessage: (id, body) => API.sendInterviewRoomMessage(id, body),
+      sendSignal: (id, body) => API.sendInterviewRoomSignal(id, body),
+      getSignals: (id, since) => API.getInterviewRoomSignals(id, since),
+      sendHeartbeat: (id, body) => API.sendInterviewRoomHeartbeat(id, body),
+      leave: (id) => API.leaveInterviewRoomPresence(id),
+      notify: (id) => API.notifyApplicantToJoinInterview(id)
+    } : {
+      getDetails: (id) => API.getRoomDetails(id),
+      open: (id) => API.openRoom(id),
+      end: (id) => API.endRoom(id),
+      getMessages: (id) => API.getRoomMessages(id),
+      sendMessage: (id, body) => API.sendRoomMessage(id, body),
+      sendSignal: (id, body) => API.sendRoomSignal(id, body),
+      getSignals: (id, since) => API.getRoomSignals(id, since),
+      sendHeartbeat: (id, body) => API.sendRoomHeartbeat(id, body),
+      leave: (id) => API.leaveRoomPresence(id),
+      notify: (id) => API.notifyStudentToJoinRoom(id)
+    };
+  },
+
+  /**
+   * Main entrypoint when user clicks "Call" on a scheduled Tutor Interview
+   */
+  async joinInterviewRoom(appId) {
+    this.isInterviewMode = true;
+    this.activeSessionId = appId;
+    try {
+      let data = await API.getInterviewRoom(appId);
+      this.sessionData = data;
+      this.currentUserRole = data.current_user_role;
+
+      if (!data.is_open) {
+        if (this.currentUserRole === 'admin') {
+          const res = await API.openInterviewRoom(appId);
+          showToast(res.message || 'Virtual interview call started!', 'success');
+          data = await API.getInterviewRoom(appId);
+          this.sessionData = data;
+          await this.launchClassroom(data);
+        } else {
+          this.showWaitingRoom(data);
+        }
+        return;
+      }
+
+      await this.launchClassroom(data);
+    } catch (err) {
+      this.isInterviewMode = false;
+      console.error('Failed to join interview call:', err);
+      showToast(err.message || 'Unable to connect to virtual interview call.', 'error');
+    }
+  },
+
   /**
    * Main entrypoint when user clicks "Virtual Room" or "Join Live Class"
    */
   async joinRoom(sessionId, preferredRole = null) {
+    this.isInterviewMode = false;
     this.activeSessionId = sessionId;
 
     try {
@@ -155,23 +219,26 @@ const VirtualRoom = {
     const subject = document.getElementById('vroom-wait-subject');
     const sched = document.getElementById('vroom-wait-schedule');
 
+    const roomLabel = this.isInterviewMode
+      ? `${data.session.requested_time || 'Scheduled Virtual Interview'}`
+      : `${data.session.requested_date} • ${data.session.requested_time} (50 Mins)`;
     if (tutorAvatar) tutorAvatar.src = data.session.tutor_avatar || '/assets/favicon.png';
     if (tutorName) tutorName.textContent = data.session.tutor_name;
     if (subject) subject.textContent = data.session.subject;
-    if (sched) sched.textContent = `${data.session.requested_date} • ${data.session.requested_time} (50 Mins)`;
+    if (sched) sched.textContent = roomLabel;
 
     modal.classList.add('active');
 
-    // Poll every 2.5 seconds to check if tutor opens the room
+    // Poll every 2.5 seconds to check if host opens the room
     if (this.waitingPollInterval) clearInterval(this.waitingPollInterval);
     this.waitingPollInterval = setInterval(async () => {
       try {
-        const check = await API.getRoomDetails(this.activeSessionId);
+        const check = await this.getRoomApi().getDetails(this.activeSessionId);
         if (check.is_open) {
           clearInterval(this.waitingPollInterval);
           this.waitingPollInterval = null;
           this.closeModal('virtual-room-waiting-modal');
-          showToast('Your educator has opened the classroom! Connecting you now...', 'success');
+          showToast(this.isInterviewMode ? 'Administrator has started the interview call! Connecting...' : 'Your educator has opened the classroom! Connecting you now...', 'success');
           this.launchClassroom(check);
         }
       } catch (e) {
@@ -226,25 +293,27 @@ const VirtualRoom = {
     const recDot = document.getElementById('vroom-transcript-rec-dot');
     if (recDot) recDot.style.display = 'none';
 
-    // Populate session info
-    const isTutor = (this.currentUserRole === 'tutor');
-    const peer = isTutor ? {
+    // Populate session / interview info
+    const isInterview = !!this.isInterviewMode;
+    const isHost = this.isHostRole();
+    const isTutor = !isInterview && (this.currentUserRole === 'tutor');
+    const peer = isHost ? {
       name: data.session.student_name,
-      role: 'Student',
+      role: isInterview ? 'Tutor Applicant' : 'Student',
       avatar: data.session.student_avatar
     } : {
       name: data.session.tutor_name,
-      role: 'Faculty Educator',
+      role: isInterview ? 'Aviora Administrator' : 'Faculty Educator',
       avatar: data.session.tutor_avatar
     };
 
-    const me = isTutor ? {
+    const me = isHost ? {
       name: data.session.tutor_name,
-      role: 'Instructor (You)',
+      role: isInterview ? 'Administrator (You)' : 'Instructor (You)',
       avatar: data.session.tutor_avatar
     } : {
       name: data.session.student_name,
-      role: 'Student (You)',
+      role: isInterview ? 'Applicant (You)' : 'Student (You)',
       avatar: data.session.student_avatar
     };
 
@@ -255,31 +324,36 @@ const VirtualRoom = {
     const localNameEl = document.getElementById('vroom-local-name');
     const localAvatar = document.getElementById('vroom-local-avatar');
 
-    if (subjectEl) subjectEl.textContent = `${data.session.subject} • 50-Min Class`;
+    if (subjectEl) subjectEl.textContent = isInterview ? `${data.session.subject} • Scheduled Interview` : `${data.session.subject} • 50-Min Class`;
     if (peerNameEl) peerNameEl.textContent = peer.name;
     if (peerRoleBadge) peerRoleBadge.textContent = peer.role;
     if (peerAvatar) peerAvatar.src = peer.avatar || '/assets/favicon.png';
 
-    if (localNameEl) localNameEl.textContent = `${me.name} (${isTutor ? 'Educator' : 'Student'})`;
+    if (localNameEl) localNameEl.textContent = `${me.name} (${isInterview ? (isHost ? 'Admin' : 'Applicant') : (isTutor ? 'Educator' : 'Student')})`;
     if (localAvatar) localAvatar.src = me.avatar || '/assets/favicon.png';
 
     // Initial waiting / presence state on peer card
     this.peerInRoom = !!data.peer_online;
-    this.updatePeerPresenceUI(this.peerInRoom, isTutor ? peer.name : 'Educator');
+    this.updatePeerPresenceUI(this.peerInRoom, peer.name);
 
     // Button actions customized by role
     const pingBtn = document.getElementById('vroom-btn-ping-student');
     if (pingBtn) {
-      pingBtn.style.display = isTutor ? 'inline-flex' : 'none';
+      pingBtn.style.display = isHost ? 'inline-flex' : 'none';
     }
 
-    // USER REQUIREMENT:
-    // "At the end of a class, the tutor is required to provide comments before returning to the dashboard. 
-    //  When the student ends the call, they will rate the tutor and provide feedback, which will then be reflected in the tutor's overall rating and the ratings displayed on their profile."
     const endBtn = document.getElementById('vroom-end-call-btn');
     if (endBtn) {
       endBtn.style.display = 'inline-flex';
-      if (isTutor) {
+      if (isInterview) {
+        if (isHost) {
+          endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Interview Call</span>`;
+          endBtn.onclick = () => this.confirmEndInterviewCall();
+        } else {
+          endBtn.innerHTML = `${Icons.phoneOff(16)} <span>Leave Call</span>`;
+          endBtn.onclick = () => this.leaveRoom();
+        }
+      } else if (isTutor) {
         endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Class</span>`;
         endBtn.onclick = () => this.confirmEndClass();
       } else {
@@ -305,14 +379,14 @@ const VirtualRoom = {
 
     modal.classList.add('active');
 
-    // 50-minute synchronized countdown clock
+    // Synchronized countdown clock
     this.startTimer(data.remaining_seconds);
 
     // Initialize local camera and microphone
     await this.initLocalMedia();
 
-    // Initialize auto-transcription for the tutor's voice ONLY
-    if (isTutor) {
+    // Initialize auto-transcription for tutoring class tutor voice ONLY
+    if (isTutor && !isInterview) {
       this.initAutoTranscription();
     }
 
@@ -331,6 +405,11 @@ const VirtualRoom = {
    * Top bar close handler
    */
   handleCloseClick() {
+    if (this.isInterviewMode) {
+      if (this.isHostRole()) this.confirmEndInterviewCall();
+      else this.leaveRoom();
+      return;
+    }
     if (this.currentUserRole === 'student') {
       this.confirmStudentEndCall();
       return;
@@ -390,10 +469,10 @@ const VirtualRoom = {
     const waitingText = document.getElementById('vroom-peer-waiting-text');
     const remoteVideo = document.getElementById('vroom-peer-video');
     const remoteFallback = document.getElementById('vroom-peer-fallback');
-    const isTutor = (this.currentUserRole === 'tutor');
+    const isHost = this.isHostRole();
 
     if (!peerOnline && !this.peerConnected) {
-      // Waiting State: Student has not joined yet
+      // Waiting State: Peer has not joined yet
       if (statusLabel) {
         statusLabel.style.borderColor = 'rgba(245, 158, 11, 0.4)';
         statusLabel.style.background = 'rgba(11, 15, 25, 0.85)';
@@ -402,14 +481,14 @@ const VirtualRoom = {
         statusDot.className = 'vroom-waiting-dot';
       }
       if (statusText) {
-        statusText.textContent = isTutor ? 'Waiting for Student to Join...' : 'Connecting to Educator...';
+        statusText.textContent = isHost ? (this.isInterviewMode ? 'Waiting for Applicant to Join...' : 'Waiting for Student to Join...') : (this.isInterviewMode ? 'Connecting to Administrator...' : 'Connecting to Educator...');
         statusText.style.color = '#FBBF24';
       }
       if (waitingBox) {
         waitingBox.style.display = 'flex';
       }
       if (waitingText) {
-        waitingText.textContent = isTutor ? `Waiting for ${peerDisplayName || 'student'} to join...` : 'Connecting to educator...';
+        waitingText.textContent = isHost ? `Waiting for ${peerDisplayName || (this.isInterviewMode ? 'applicant' : 'student')} to join...` : (this.isInterviewMode ? 'Connecting to administrator...' : 'Connecting to educator...');
       }
       if (remoteVideo) remoteVideo.style.display = 'none';
       if (remoteFallback) remoteFallback.style.display = 'flex';
@@ -444,8 +523,8 @@ const VirtualRoom = {
   async pingStudent() {
     if (!this.activeSessionId) return;
     try {
-      await API.notifyStudentToJoinRoom(this.activeSessionId);
-      showToast('🔔 Notification and invitation re-sent to student!', 'success');
+      await this.getRoomApi().notify(this.activeSessionId);
+      showToast(this.isInterviewMode ? '🔔 Notification re-sent to applicant!' : '🔔 Notification and invitation re-sent to student!', 'success');
     } catch (e) {
       showToast('Alert sent.', 'info');
     }
@@ -460,7 +539,7 @@ const VirtualRoom = {
     const sendPulse = async () => {
       if (!this.activeSessionId) return;
       try {
-        const res = await API.sendRoomHeartbeat(this.activeSessionId, {
+        const res = await this.getRoomApi().sendHeartbeat(this.activeSessionId, {
           role: this.currentUserRole,
           cameraActive: !this.isVideoOff,
           micActive: !this.isMicMuted,
@@ -471,15 +550,15 @@ const VirtualRoom = {
           const wasOnline = this.peerInRoom;
           this.peerInRoom = !!res.peerOnline;
 
-          const peerName = this.currentUserRole === 'tutor' 
-            ? (this.sessionData?.session?.student_name || 'student')
-            : (this.sessionData?.session?.tutor_name || 'educator');
+          const peerName = this.isHostRole()
+            ? (this.sessionData?.session?.student_name || (this.isInterviewMode ? 'applicant' : 'student'))
+            : (this.sessionData?.session?.tutor_name || (this.isInterviewMode ? 'administrator' : 'educator'));
 
           this.updatePeerPresenceUI(this.peerInRoom, peerName);
 
-          // If peer just arrived and we are the tutor, re-negotiate offer
-          if (!wasOnline && this.peerInRoom && this.currentUserRole === 'tutor') {
-            showToast(`${peerName} has entered the classroom! Connecting live feed...`, 'success');
+          // If peer just arrived and we are host, re-negotiate offer
+          if (!wasOnline && this.peerInRoom && this.isHostRole()) {
+            showToast(`${peerName} has entered the call! Connecting live feed...`, 'success');
             await this.renegotiateOffer();
           }
         }
@@ -1158,7 +1237,7 @@ const VirtualRoom = {
   async loadMessages() {
     if (!this.activeSessionId) return;
     try {
-      const res = await API.getRoomMessages(this.activeSessionId);
+      const res = await this.getRoomApi().getMessages(this.activeSessionId);
       this.renderMessages(res.messages || []);
     } catch (e) {
       console.error('Failed to load room messages:', e);
@@ -1199,7 +1278,7 @@ const VirtualRoom = {
         <div style="margin-bottom: 0.75rem; display: flex; flex-direction: column; align-items: ${isMe ? 'flex-end' : 'flex-start'};">
           <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; color: var(--gold-400); margin-bottom: 0.15rem;">
             <strong>${escapeHtmlStr(m.sender_name)}</strong>
-            <span style="font-size: 0.65rem; color: var(--charcoal-400);">${m.sender_role === 'tutor' ? '• Educator' : '• Student'}</span>
+            <span style="font-size: 0.65rem; color: var(--charcoal-400);">${m.sender_role === 'admin' ? '• Administrator' : (this.isInterviewMode ? '• Applicant' : (m.sender_role === 'tutor' ? '• Educator' : '• Student'))}</span>
             <span style="font-size: 0.65rem; color: var(--charcoal-500);">${timeStr}</span>
           </div>
           <div style="max-width: 82%; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.82rem; line-height: 1.4; background: ${isMe ? 'var(--gold-600)' : '#1F2937'}; color: #FFFFFF; word-break: break-word;">
@@ -1221,7 +1300,7 @@ const VirtualRoom = {
     input.value = '';
 
     try {
-      await API.sendRoomMessage(this.activeSessionId, { message: text });
+      await this.getRoomApi().sendMessage(this.activeSessionId, { message: text });
       await this.loadMessages();
     } catch (err) {
       showToast('Could not send message.', 'error');
@@ -1292,8 +1371,8 @@ const VirtualRoom = {
         role: this.currentUserRole
       });
 
-      // If tutor, initiate offer
-      if (this.currentUserRole === 'tutor') {
+      // If host (tutor in class or admin in interview), initiate offer
+      if (this.isHostRole()) {
         await this.renegotiateOffer();
       }
     } catch (e) {
@@ -1331,7 +1410,7 @@ const VirtualRoom = {
     this.signalingPollInterval = setInterval(async () => {
       if (!this.activeSessionId || !this.peerConnection) return;
       try {
-        const res = await API.getRoomSignals(this.activeSessionId, this.lastSignalTimestamp);
+        const res = await this.getRoomApi().getSignals(this.activeSessionId, this.lastSignalTimestamp);
         const signals = res.signals || [];
 
         for (const item of signals) {
@@ -1341,19 +1420,20 @@ const VirtualRoom = {
           const { signal } = item;
           if (!signal || !signal.type) continue;
 
+          const isHost = this.isHostRole();
           if (signal.type === 'peer-joined') {
             this.peerInRoom = true;
             this.updatePeerPresenceUI(true);
-            if (this.currentUserRole === 'tutor') {
+            if (isHost) {
               await this.renegotiateOffer();
             }
-          } else if (signal.type === 'offer' && this.currentUserRole !== 'tutor') {
+          } else if (signal.type === 'offer' && !isHost) {
             await this.peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
             await this.flushPendingIceCandidates();
             const answer = await this.peerConnection.createAnswer();
             await this.peerConnection.setLocalDescription(answer);
             await this.sendRoomSignal({ type: 'answer', sdp: answer });
-          } else if (signal.type === 'answer' && this.currentUserRole === 'tutor') {
+          } else if (signal.type === 'answer' && isHost) {
             await this.peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
             await this.flushPendingIceCandidates();
           } else if (signal.type === 'candidate') {
@@ -1422,7 +1502,7 @@ const VirtualRoom = {
   async sendRoomSignal(signal) {
     if (!this.activeSessionId) return;
     try {
-      await API.sendRoomSignal(this.activeSessionId, { signal });
+      await this.getRoomApi().sendSignal(this.activeSessionId, { signal });
     } catch (e) {}
   },
 
@@ -1492,6 +1572,11 @@ const VirtualRoom = {
     }
 
     this.stopAllMediaTracks();
+
+    if (this.isInterviewMode) {
+      this.endInterviewCall();
+      return;
+    }
 
     if (this.activeSessionId) {
       try {
@@ -1925,16 +2010,41 @@ const VirtualRoom = {
   /**
    * Leave classroom (Only triggered when session ends or educator concludes)
    */
-  leaveRoom() {
-    if (this.activeSessionId) {
-      API.leaveRoomPresence(this.activeSessionId).catch(() => {});
+  async confirmEndInterviewCall() {
+    if (!confirm('Are you sure you want to end this virtual interview call?')) {
+      return;
+    }
+    await this.endInterviewCall();
+  },
+
+  async endInterviewCall() {
+    const appId = this.activeSessionId;
+    if (appId) {
+      await API.endInterviewRoom(appId).catch(() => {});
     }
     this.stopAllMediaTracks();
+    this.isInterviewMode = false;
+    this.activeSessionId = null;
     this.closeModal('virtual-room-modal');
-    showToast('Closed the virtual classroom.', 'info');
+    showToast('Interview call ended. You may now finalize approval or reject the application.', 'success');
+    if (typeof Admin !== 'undefined' && Admin.loadApplications) {
+      Admin.loadApplications(Admin.currentAppFilter || 'all');
+    }
+  },
 
-    if (typeof Student !== 'undefined' && Student.init) Student.init();
-    if (typeof Teacher !== 'undefined' && Teacher.loadTeacherDashboard) Teacher.loadTeacherDashboard();
+  leaveRoom() {
+    const wasInterview = !!this.isInterviewMode;
+    if (this.activeSessionId) {
+      this.getRoomApi().leave(this.activeSessionId).catch(() => {});
+    }
+    this.stopAllMediaTracks();
+    this.isInterviewMode = false;
+    this.activeSessionId = null;
+    this.closeModal('virtual-room-modal');
+    showToast(wasInterview ? 'Left the virtual interview room.' : 'Closed the virtual classroom.', 'info');
+
+    if (typeof Student !== 'undefined' && Student.init && !wasInterview) Student.init();
+    if (typeof Teacher !== 'undefined' && Teacher.loadTeacherDashboard && !wasInterview) Teacher.loadTeacherDashboard();
   },
 
   /**

@@ -1157,6 +1157,35 @@ input:checked+.slider:before {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
+#admin-review-modal .modal-card {
+  max-width: 760px;
+  width: 95%;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+
+#admin-review-modal .modal-body {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.admin-review-video-player {
+  width: 100%;
+  max-height: 280px;
+  border-radius: 8px;
+  background: #000000;
+  display: block;
+}
+
+.admin-app-call-meta {
+  font-size: 0.72rem;
+  color: var(--charcoal-700);
+  margin-top: 0.3rem;
+  font-weight: 600;
+  text-align: right;
+}
+
 @media (max-width: 1120px) {
   #view-admin-portal .admin-metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1171,10 +1200,12 @@ input:checked+.slider:before {
     display: block;
     padding-bottom: 1.5rem;
   }
+
   #admin-panel-messages[style*="display: block"],
   #admin-panel-messages[style*="display:block"] {
     display: block !important;
   }
+
   .admin-wallet-split-grid,
   #view-admin-portal .admin-msg-split {
     grid-template-columns: 1fr;

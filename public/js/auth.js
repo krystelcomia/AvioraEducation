@@ -282,7 +282,10 @@ const Auth = {
         if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeMessageEvent === 'function') {
           Teacher.handleRealtimeMessageEvent(ev);
         }
-        if (ev.type === 'message_new' && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
+        if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeInterviewEvent === 'function') {
+          Teacher.handleRealtimeInterviewEvent(ev);
+        }
+        if ((ev.type === 'message_new' || ev.type === 'interview_call_started') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
           NotificationsUI.fetchNotifications();
         }
       };

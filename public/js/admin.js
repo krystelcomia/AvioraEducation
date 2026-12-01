@@ -146,6 +146,22 @@ const Admin = {
       rejectBtn.addEventListener('click', () => this.handleReviewDecision('rejected'));
     }
 
+    // Schedule Interview Modal Events
+    const schedCloseBtn = document.getElementById('admin-schedule-modal-close');
+    const schedCancelBtn = document.getElementById('admin-schedule-modal-cancel');
+    const schedOverlay = document.getElementById('admin-schedule-interview-modal');
+    const schedForm = document.getElementById('admin-schedule-interview-form');
+    if (schedCloseBtn) schedCloseBtn.addEventListener('click', () => this.closeScheduleInterviewModal());
+    if (schedCancelBtn) schedCancelBtn.addEventListener('click', () => this.closeScheduleInterviewModal());
+    if (schedOverlay) {
+      schedOverlay.addEventListener('click', (e) => {
+        if (e.target === schedOverlay) this.closeScheduleInterviewModal();
+      });
+    }
+    if (schedForm) {
+      schedForm.addEventListener('submit', (e) => this.submitScheduleInterview(e));
+    }
+
     // PayPal Verification Filters & Search
     document.querySelectorAll('.paypal-admin-filter').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1180,18 +1196,42 @@ const Admin = {
           ${this.getAppStage(app) === 'interview' && app.interview_scheduled_at ? `<div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.25rem;">${this.formatInterviewDate(app.interview_scheduled_at)}</div>` : ''}
         </td>
         <td>
-          <div style="display: flex; gap: 0.4rem; justify-content: flex-end;">
-            <button class="btn btn-secondary btn-sm" onclick="Admin.inspectApplication(${app.id})">${this.getAppStage(app) === 'interview' ? 'Review Notes' : 'Review &amp; Verify'}</button>
+          <div style="display: flex; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="Admin.inspectApplication(${app.id})">Review &amp; Verify</button>
             ${this.getAppStage(app) === 'under_review' ? `
-              <button class="btn btn-primary btn-sm" onclick="Admin.inspectApplication(${app.id})">Approve (Schedule Interview)</button>
+              <button class="btn btn-primary btn-sm" onclick="Admin.openScheduleInterviewModal(${app.id})">Approve (Schedule Interview)</button>
             ` : this.getAppStage(app) === 'interview' ? `
-              <button class="btn btn-primary btn-sm" onclick="Admin.quickApprove(${app.id})">Mark Approved</button>
+              <button class="btn btn-primary btn-sm" onclick="Admin.startInterviewCall(${app.id})" style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.phone(14)} Call</button>
+              <button class="btn btn-outline-gold btn-sm" onclick="Admin.quickApprove(${app.id})">Mark Approved</button>
             ` : ''}
           </div>
+          ${this.getAppStage(app) === 'interview' && app.interview_scheduled_at ? `
+            <div class="admin-app-call-meta">Scheduled: ${this.formatInterviewDate(app.interview_scheduled_at)}</div>
+          ` : ''}
         </td>
       </tr>
     `;
     }).join('');
+  },
+
+  formatAvailabilityHtml(avail) {
+    if (!avail || typeof avail !== 'object') {
+      return '<span style="color: var(--text-secondary); font-size: 0.82rem;">No weekly schedule specified.</span>';
+    }
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const entries = days
+      .map(d => {
+        const val = avail[d];
+        if (Array.isArray(val) && val.length > 0) {
+          return `<div style="font-size: 0.8rem; color: var(--charcoal-700); padding: 0.2rem 0;"><strong>${d}:</strong> ${val.join(', ')}</div>`;
+        }
+        return null;
+      })
+      .filter(Boolean);
+    if (entries.length === 0) {
+      return '<span style="color: var(--text-secondary); font-size: 0.82rem;">Flexible / open schedule (see notes).</span>';
+    }
+    return entries.join('');
   },
 
   inspectApplication(appId) {
@@ -1206,98 +1246,148 @@ const Admin = {
 
     if (notesInput) notesInput.value = app.admin_notes || '';
 
+    const stage = this.getAppStage(app);
+    const diplomaUrl = app.diploma_file || app.credentials_file || '';
+    const diplomaName = app.diploma_filename || app.credentials_filename || 'Degree_Diploma.pdf';
+    const isDiplomaImg = /\.(png|jpg|jpeg|gif|webp)$/i.test(diplomaUrl);
+    const isDiplomaPdf = /\.pdf$/i.test(diplomaUrl);
+    const isResumeImg = /\.(png|jpg|jpeg|gif|webp)$/i.test(app.resume_file || '');
+    const videoDurLabel = app.intro_video_duration
+      ? `${Math.floor(app.intro_video_duration / 60)}:${String(app.intro_video_duration % 60).padStart(2, '0')} / 3:00 max`
+      : 'Up to 3:00';
+    const appCountry = app.country || app.user_country || 'United States';
+    const appTimezone = app.timezone || 'Not specified';
+
     if (content) {
       content.innerHTML = `
-        <div style="display: flex; gap: 1.25rem; align-items: center; margin-bottom: 1.5rem;">
-          <img src="${app.avatar_url}" style="width: 70px; height: 70px; border-radius: var(--radius-md); object-fit: cover; border: 2px solid var(--gold-500);" />
-          <div>
-            <h3 style="color: var(--charcoal-900); font-size: 1.3rem;">${app.name}</h3>
-            <p style="color: var(--text-secondary); font-size: 0.875rem;">${app.email} • ${app.phone || 'No phone provided'}</p>
-            <span class="status-pill ${this.getAppStage(app) === 'interview' ? 'accepted' : app.status}" style="margin-top: 0.4rem;">${this.getAppStageLabel(this.getAppStage(app))}</span>
+        <div style="display: flex; gap: 1.15rem; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap;">
+          <img src="${app.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}" style="width: 68px; height: 68px; border-radius: var(--radius-md); object-fit: cover; border: 2px solid var(--gold-500);" />
+          <div style="flex: 1; min-width: 220px;">
+            <h3 style="color: var(--charcoal-900); font-size: 1.25rem; margin: 0;">${app.name}</h3>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 0.2rem 0;">${app.email} • ${app.phone || 'No phone provided'}</p>
+            <p style="color: var(--text-secondary); font-size: 0.8rem; margin: 0.15rem 0 0.45rem;">Location: <strong>${appCountry}</strong> • Timezone: <strong>${appTimezone}</strong></p>
+            <span class="status-pill ${stage === 'interview' ? 'accepted' : app.status}">${this.getAppStageLabel(stage)}</span>
+            ${app.created_at ? `<span style="font-size: 0.75rem; color: var(--text-secondary); margin-left: 0.5rem;">Applied ${new Date(app.created_at).toLocaleDateString()}</span>` : ''}
           </div>
         </div>
 
-        <div style="background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 1.25rem; margin-bottom: 1.25rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.5rem; font-size: 0.95rem;">Academic Qualifications</h4>
-          <p style="font-size: 0.875rem; color: var(--charcoal-700); margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.4rem;">
-            ${Icons.graduationCap(15)} <strong>Degree:</strong> ${app.highest_degree} (${app.graduation_year || 'N/A'})
+        <div style="background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 1rem 1.15rem; margin-bottom: 1rem;">
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.5rem; font-size: 0.92rem;">Academic Qualifications &amp; Headline</h4>
+          ${app.headline ? `<p style="font-size: 0.86rem; color: var(--charcoal-900); font-weight: 600; margin-bottom: 0.45rem;">"${app.headline}"</p>` : ''}
+          <p style="font-size: 0.85rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
+            ${Icons.graduationCap(15)} <strong>Degree:</strong> ${app.highest_degree || 'N/A'} (Graduated: ${app.graduation_year || 'N/A'})
           </p>
-          <p style="font-size: 0.875rem; color: var(--charcoal-700); margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.4rem;">
-            ${Icons.landmark(15)} <strong>Institution:</strong> ${app.institution}
+          <p style="font-size: 0.85rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
+            ${Icons.landmark(15)} <strong>University / Alma Mater:</strong> ${app.institution || 'N/A'}
           </p>
-          <p style="font-size: 0.875rem; color: var(--charcoal-700); display: flex; align-items: center; gap: 0.4rem;">
-            ${Icons.clock(15)} <strong>Experience:</strong> ${app.years_experience} years • <strong>Target Rate:</strong> ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(app.hourly_rate, { to: (typeof AvioraCurrency !== 'undefined' ? AvioraCurrency.getAdminCurrency().code : 'USD'), perHour: true }) : `$${app.hourly_rate}/hr`}
+          <p style="font-size: 0.85rem; color: var(--charcoal-700); margin: 0; display: flex; align-items: center; gap: 0.4rem;">
+            ${Icons.clock(15)} <strong>Experience:</strong> ${app.years_experience ?? 0} years • <strong>Target Hourly Rate:</strong> ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(app.hourly_rate, { to: (typeof AvioraCurrency !== 'undefined' ? AvioraCurrency.getAdminCurrency().code : 'USD'), perHour: true }) : `$${app.hourly_rate}/hr`} (${app.rate_currency || 'USD'})
           </p>
         </div>
 
-        <div style="margin-bottom: 1.25rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.95rem;">Subjects, Specializations &amp; Individual Rates</h4>
-          <p style="color: var(--gold-800); font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem;">
-            ${(app.subjects || []).map(s => {
-              const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
-              const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: AvioraCurrency.getAdminCurrency().code, perHour: true }) : `$${r}/hr`;
-              return `${s} (${f})`;
-            }).join(' • ')}
-          </p>
-          <p style="color: var(--text-secondary); font-size: 0.8rem;">Grade Levels: ${(app.grade_levels || []).join(', ')}</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
+            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.9rem;">Subjects, Rates &amp; Grade Levels</h4>
+            <p style="color: var(--gold-800); font-size: 0.83rem; font-weight: 600; margin-bottom: 0.35rem;">
+              ${(app.subjects || []).map(s => {
+                const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
+                const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: AvioraCurrency.getAdminCurrency().code, perHour: true }) : `$${r}/hr`;
+                return `${s} (${f})`;
+              }).join(' • ') || 'None specified'}
+            </p>
+            <p style="color: var(--text-secondary); font-size: 0.8rem; margin: 0;"><strong>Grade Levels:</strong> ${(app.grade_levels || []).join(', ') || 'None specified'}</p>
+          </div>
+          <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
+            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.9rem;">Availability Schedule</h4>
+            ${this.formatAvailabilityHtml(app.availability_schedule)}
+          </div>
         </div>
 
-        <div style="margin-bottom: 1.25rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.95rem;">Applicant Bio</h4>
-          <p style="color: var(--charcoal-700); font-size: 0.875rem; line-height: 1.5;">${app.bio || 'None provided.'}</p>
+        <div style="margin-bottom: 1rem;">
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.92rem;">Tutor Biography</h4>
+          <p style="color: var(--charcoal-700); font-size: 0.85rem; line-height: 1.5; margin-bottom: 0.75rem;">${app.bio || 'None provided.'}</p>
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.92rem;">Teaching Philosophy &amp; Approach</h4>
+          <p style="color: var(--charcoal-700); font-size: 0.85rem; line-height: 1.5; margin: 0;">${app.teaching_philosophy || 'None provided.'}</p>
         </div>
 
-        <div style="margin-bottom: 1.25rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.5rem; font-size: 0.95rem;">Uploaded Verification Documents (Resume & Diploma)</h4>
+        <div style="margin-bottom: 1rem;">
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.55rem; font-size: 0.92rem;">Submitted Credentials, Diplomas &amp; 3-Minute Intro Video</h4>
           <div style="display: flex; flex-direction: column; gap: 0.75rem;">
             <!-- Resume Document -->
             ${(app.resume_file || app.resume_filename) ? `
-              <div style="display: flex; align-items: center; gap: 0.75rem; background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.3); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
-                <span style="display: inline-flex; align-items: center; justify-content: center; color: #3B82F6;">${Icons.fileText(22)}</span>
-                <div style="flex: 1;">
-                  <div style="font-size: 0.85rem; font-weight: 600; color: #1D4ED8;">${app.resume_filename || 'Applicant_Resume_CV.pdf'}</div>
-                  <div style="font-size: 0.75rem; color: var(--text-secondary);">Applicant Resume / Curriculum Vitae</div>
+              <div style="background: rgba(59, 130, 246, 0.06); border: 1px solid rgba(59, 130, 246, 0.28); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                  <span style="display: inline-flex; align-items: center; justify-content: center; color: #3B82F6;">${Icons.fileText(22)}</span>
+                  <div style="flex: 1;">
+                    <div style="font-size: 0.85rem; font-weight: 600; color: #1D4ED8;">${app.resume_filename || 'Applicant_Resume_CV.pdf'}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-secondary);">1. Applicant Resume / Curriculum Vitae</div>
+                  </div>
+                  ${app.resume_file ? `<a href="${app.resume_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Resume</a>` : ''}
                 </div>
-                <a href="${app.resume_file || '#'}" target="_blank" class="btn btn-outline-gold btn-sm">Inspect Resume</a>
+                ${isResumeImg && app.resume_file ? `<div style="margin-top: 0.65rem;"><img src="${app.resume_file}" alt="Applicant Resume" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : ''}
               </div>
             ` : `
               <div style="font-size: 0.82rem; color: var(--text-muted); font-style: italic;">No separate resume uploaded (legacy application).</div>
             `}
 
             <!-- Diploma Document -->
-            ${(app.diploma_file || app.credentials_file) ? `
-              <div style="display: flex; align-items: center; gap: 0.75rem; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.3); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
-                <span style="display: inline-flex; align-items: center; justify-content: center; color: #10B981;">${Icons.award(22)}</span>
-                <div style="flex: 1;">
-                  <div style="font-size: 0.85rem; font-weight: 600; color: #10B981;">${app.diploma_filename || app.credentials_filename || 'Degree_Diploma.pdf'}</div>
-                  <div style="font-size: 0.75rem; color: var(--text-secondary);">Official degree diploma / university credential</div>
+            ${diplomaUrl ? `
+              <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.28); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                  <span style="display: inline-flex; align-items: center; justify-content: center; color: #10B981;">${Icons.award(22)}</span>
+                  <div style="flex: 1;">
+                    <div style="font-size: 0.85rem; font-weight: 600; color: #047857;">${diplomaName}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-secondary);">2. Official Degree Diploma / Academic Certificate</div>
+                  </div>
+                  <a href="${diplomaUrl}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Diploma</a>
                 </div>
-                <a href="${app.diploma_file || app.credentials_file}" target="_blank" class="btn btn-outline-gold btn-sm">Inspect Diploma</a>
+                ${isDiplomaImg ? `<div style="margin-top: 0.65rem;"><img src="${diplomaUrl}" alt="Applicant Diploma" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isDiplomaPdf ? `<div style="margin-top: 0.65rem;"><iframe src="${diplomaUrl}" title="Applicant Diploma PDF" style="width: 100%; height: 240px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
               </div>
             ` : `
-              <p style="color: var(--text-secondary); font-size: 0.85rem;">Standard verified document cleared via institutional portal.</p>
+              <p style="color: var(--text-secondary); font-size: 0.84rem; margin: 0;">Standard verified document cleared via institutional portal.</p>
+            `}
+
+            <!-- 3-Minute Introductory Video -->
+            ${app.intro_video_file ? `
+              <div style="background: rgba(198, 138, 40, 0.07); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.85rem 1rem; border-radius: var(--radius-md);">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.65rem; flex-wrap: wrap;">
+                  <div style="display: flex; align-items: center; gap: 0.65rem;">
+                    <span style="display: inline-flex; align-items: center; justify-content: center; color: var(--gold-700);">${Icons.video(22)}</span>
+                    <div>
+                      <div style="font-size: 0.85rem; font-weight: 700; color: var(--charcoal-900);">${app.intro_video_filename || 'Introductory_Video.mp4'}</div>
+                      <div style="font-size: 0.75rem; color: var(--text-secondary);">3. Candidate Introductory Video (${videoDurLabel}) — Verify name &amp; credentials stated</div>
+                    </div>
+                  </div>
+                  <a href="${app.intro_video_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open Video</a>
+                </div>
+                <video src="${app.intro_video_file}" controls preload="metadata" class="admin-review-video-player"></video>
+              </div>
+            ` : `
+              <div style="background: rgba(0,0,0,0.03); border: 1px dashed rgba(0,0,0,0.15); border-radius: var(--radius-md); padding: 0.75rem 1rem; font-size: 0.82rem; color: var(--text-secondary);">
+                ${Icons.video(16)} <strong>3-Minute Introductory Video:</strong> No introductory video attached (submitted prior to video requirement).
+              </div>
             `}
           </div>
         </div>
 
-        ${this.getAppStage(app) === 'under_review' ? `
-          <div style="background: rgba(198, 138, 40, 0.06); border: 1px solid rgba(198, 138, 40, 0.35); border-radius: var(--radius-md); padding: 1rem 1.25rem; margin-bottom: 0.5rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.95rem;">Step 2: Approve Application &amp; Schedule Virtual Interview</h4>
-            <p style="color: var(--text-secondary); font-size: 0.8rem; margin-bottom: 0.65rem;">
-              Approving the application documents moves the applicant to the interview step. Set the interview date and time below. This will be sent directly to the applicant's notification bell. Live operations remain locked during the interview phase.
+        ${stage === 'under_review' ? `
+          <div style="background: rgba(198, 138, 40, 0.06); border: 1px solid rgba(198, 138, 40, 0.35); border-radius: var(--radius-md); padding: 0.9rem 1.15rem; margin-bottom: 0.5rem;">
+            <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.92rem;">Step 2: Approve (Schedule Interview)</h4>
+            <p style="color: var(--text-secondary); font-size: 0.8rem; margin-bottom: 0.55rem;">
+              Once documents and intro video are verified, schedule a virtual interview below or via the "Approve (Schedule Interview)" button. Email &amp; portal notifications will be sent to both you and the applicant.
             </p>
             <label class="form-label" for="admin-interview-datetime">Interview Date &amp; Time *</label>
             <input type="datetime-local" id="admin-interview-datetime" class="form-control" />
           </div>
-        ` : this.getAppStage(app) === 'interview' ? `
-          <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-md); padding: 1rem 1.25rem; margin-bottom: 0.5rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.95rem;">Step 3: Mark Application as "Approved"</h4>
-            <p style="color: var(--text-secondary); font-size: 0.85rem; margin-bottom: 0.5rem;">
-              Virtual interview scheduled for <strong>${this.formatInterviewDate(app.interview_scheduled_at)}</strong>.
-            </p>
-            <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 0;">
-              Once marked as <strong>Approved</strong>, all features become accessible to the tutor, allowing them to begin operations, accept student bookings, and conduct classes.
-            </p>
+        ` : stage === 'interview' ? `
+          <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-md); padding: 0.9rem 1.15rem; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+            <div>
+              <h4 style="color: var(--charcoal-900); margin-bottom: 0.25rem; font-size: 0.92rem;">Scheduled Virtual Interview</h4>
+              <p style="color: var(--text-secondary); font-size: 0.83rem; margin: 0;">
+                Scheduled for <strong>${this.formatInterviewDate(app.interview_scheduled_at)}</strong>. Launch the Call or grant final approval below.
+              </p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="Admin.closeReviewModal(); Admin.startInterviewCall(${app.id});" style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.phone(14)} Call</button>
           </div>
         ` : ''}
       `;
@@ -1305,10 +1395,9 @@ const Admin = {
 
     const approveBtn = document.getElementById('admin-action-approve-btn');
     if (approveBtn) {
-      const stage = this.getAppStage(app);
       if (stage === 'under_review' || stage === 'rejected') {
         approveBtn.dataset.action = 'interview';
-        approveBtn.textContent = 'Approve Application & Schedule Interview';
+        approveBtn.textContent = 'Approve (Schedule Interview)';
         approveBtn.style.display = '';
       } else if (stage === 'interview') {
         approveBtn.dataset.action = 'approved';
@@ -1323,6 +1412,107 @@ const Admin = {
     if (modal) {
       modal.classList.add('active');
       document.body.style.overflow = 'hidden';
+    }
+  },
+
+  openScheduleInterviewModal(appId) {
+    const app = this.applications.find(a => a.id == appId);
+    if (!app) return;
+
+    this.selectedScheduleApp = app;
+    const modal = document.getElementById('admin-schedule-interview-modal');
+    const details = document.getElementById('admin-schedule-details');
+    const dtInput = document.getElementById('admin-schedule-datetime');
+    const notesInput = document.getElementById('admin-schedule-notes');
+
+    if (details) {
+      details.innerHTML = `
+        <div style="display: flex; align-items: center; gap: 0.85rem; background: #FAF7F2; border: 1px solid rgba(198,138,40,0.25); border-radius: var(--radius-md); padding: 0.85rem 1rem;">
+          <img src="${app.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--gold-500);" />
+          <div style="flex: 1; min-width: 0;">
+            <strong style="font-size: 0.95rem; color: var(--charcoal-950); display: block;">${app.name}</strong>
+            <div style="font-size: 0.8rem; color: var(--text-secondary);">${app.email} • ${app.highest_degree || 'Applicant'}</div>
+            <div style="font-size: 0.75rem; margin-top: 0.2rem; color: ${app.intro_video_file ? '#047857' : '#B45309'}; font-weight: 600;">
+              ${app.intro_video_file ? '✓ 3-Minute Introductory Video & Credentials Submitted' : 'Legacy Application (No Intro Video)'}
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="Admin.closeScheduleInterviewModal(); Admin.inspectApplication(${app.id});">Review &amp; Verify</button>
+        </div>
+      `;
+    }
+
+    if (dtInput) {
+      if (app.interview_scheduled_at && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(String(app.interview_scheduled_at))) {
+        dtInput.value = String(app.interview_scheduled_at).slice(0, 16).replace(' ', 'T');
+      } else {
+        const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        const pad = n => String(n).padStart(2, '0');
+        dtInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+    }
+    if (notesInput) {
+      notesInput.value = app.admin_notes || '';
+    }
+
+    if (modal) {
+      modal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+  },
+
+  closeScheduleInterviewModal() {
+    const modal = document.getElementById('admin-schedule-interview-modal');
+    if (modal) {
+      modal.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+  },
+
+  async submitScheduleInterview(e) {
+    e.preventDefault();
+    if (!this.selectedScheduleApp) return;
+
+    const when = document.getElementById('admin-schedule-datetime')?.value;
+    const notes = document.getElementById('admin-schedule-notes')?.value.trim() || '';
+    if (!when) {
+      showToast('Please select a valid interview date and time.', 'warning');
+      return;
+    }
+
+    const submitBtn = document.getElementById('admin-schedule-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Scheduling...';
+    }
+
+    try {
+      const parsedDt = new Date(when);
+      const iso = !isNaN(parsedDt.getTime()) ? parsedDt.toISOString() : null;
+      const res = await API.reviewApplication(this.selectedScheduleApp.id, {
+        status: 'interview',
+        interview_scheduled_at: when,
+        interview_scheduled_iso: iso,
+        admin_notes: notes
+      });
+      this.closeScheduleInterviewModal();
+      showToast(res.message || 'Virtual interview scheduled and notifications sent.', 'success');
+      await this.loadApplications(this.currentAppFilter || 'all');
+      await this.loadDashboardMetrics();
+    } catch (err) {
+      showToast(err.message || 'Failed to schedule interview.', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Approve & Schedule Interview';
+      }
+    }
+  },
+
+  startInterviewCall(appId) {
+    if (typeof VirtualRoom !== 'undefined' && typeof VirtualRoom.joinInterviewRoom === 'function') {
+      VirtualRoom.joinInterviewRoom(appId);
+    } else {
+      window.location.hash = `#interview-room?app=${appId}`;
     }
   },
 
@@ -1371,6 +1561,10 @@ const Admin = {
         return;
       }
       payload.interview_scheduled_at = when;
+      const parsedDt = new Date(when);
+      if (!isNaN(parsedDt.getTime())) {
+        payload.interview_scheduled_iso = parsedDt.toISOString();
+      }
     }
 
     try {

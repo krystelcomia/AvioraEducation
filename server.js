@@ -95,6 +95,30 @@ const upload = multer({
   }
 });
 
+const teacherAppUpload = multer({
+  storage,
+  limits: { fileSize: 100 * 1024 * 1024 }, // Up to 100MB for 3-minute introductory video
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    if (file.fieldname === 'intro_video') {
+      const allowedVideos = ['.mp4', '.webm', '.mov', '.m4v', '.ogg'];
+      if (allowedVideos.includes(ext) || mime.startsWith('video/')) {
+        cb(null, true);
+      } else {
+        cb(new Error('Invalid introductory video format. Please upload an MP4, WebM, MOV, M4V, or OGG video.'));
+      }
+      return;
+    }
+    const allowedDocs = ['.pdf', '.doc', '.docx', '.png', '.jpg', '.jpeg'];
+    if (allowedDocs.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only PDF, Word documents, and images are permitted for resume and diploma.'));
+    }
+  }
+});
+
 const taskUpload = multer({
   storage,
   limits: { fileSize: 15 * 1024 * 1024 }, // 15MB limit for coursework activities
@@ -9719,6 +9743,7 @@ app.put('/api/contacts/:contactId', authenticateToken, (req, res) => {
 // Get teacher application details
 app.get('/api/teacher/application-status', authenticateToken, requireRole('teacher'), (req, res) => {
   try {
+    dispatchUpcomingInterviewReminders();
     const userId = req.user.id;
     const user = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, status, wallet_balance FROM users WHERE id = ?').get(userId);
     const application = db.prepare('SELECT * FROM teacher_applications WHERE user_id = ?').get(userId);
@@ -9779,14 +9804,24 @@ app.post('/api/teacher/detect-document', authenticateToken, requireRole('teacher
   }
 });
 
-// Teacher submits/updates their full application with credential upload
-const teacherUploadMiddleware = upload.fields([
+// Teacher submits/updates their full application with resume, diploma, and 3-min intro video
+const teacherFieldsUpload = teacherAppUpload.fields([
   { name: 'resume_document', maxCount: 1 },
   { name: 'diploma_document', maxCount: 1 },
-  { name: 'credential_document', maxCount: 1 }
+  { name: 'credential_document', maxCount: 1 },
+  { name: 'intro_video', maxCount: 1 }
 ]);
 
-// Teacher submits/updates their application with required resume and diploma
+const teacherUploadMiddleware = (req, res, next) => {
+  teacherFieldsUpload(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ error: err.message || 'Invalid application upload file.' });
+    }
+    next();
+  });
+};
+
+// Teacher submits/updates their application with required resume, diploma, and introductory video
 app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teacherUploadMiddleware, async (req, res) => {
   try {
     const userId = req.user.id;
@@ -9801,7 +9836,8 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
       hourly_rate,
       bio,
       teaching_philosophy,
-      availability_schedule
+      availability_schedule,
+      intro_video_duration
     } = req.body;
 
     const subjectsArr = typeof subjects === 'string' ? subjects.split(',').map(s => s.trim()).filter(Boolean) : (subjects || []);
@@ -9813,16 +9849,26 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
     let resumeFilename = existingApp ? existingApp.resume_filename : null;
     let diplomaFile = existingApp ? (existingApp.diploma_file || existingApp.credentials_file) : null;
     let diplomaFilename = existingApp ? (existingApp.diploma_filename || existingApp.credentials_filename) : null;
+    let introVideoFile = existingApp ? existingApp.intro_video_file : null;
+    let introVideoFilename = existingApp ? existingApp.intro_video_filename : null;
+    let introVideoDuration = existingApp ? existingApp.intro_video_duration : null;
 
     if (req.files) {
       // 1. Validate Resume Document
       if (req.files['resume_document'] && req.files['resume_document'][0]) {
         const rf = req.files['resume_document'][0];
+        if (rf.size > 10 * 1024 * 1024) {
+          try { fs.unlinkSync(rf.path); } catch (e) { }
+          return res.status(400).json({ error: 'Resume file must be 10MB or smaller.' });
+        }
         const check = await inspectDocument(rf, 'resume');
         if (!check.valid) {
           try { fs.unlinkSync(rf.path); } catch (e) { }
           if (req.files['diploma_document'] && req.files['diploma_document'][0]) {
             try { fs.unlinkSync(req.files['diploma_document'][0].path); } catch (e) { }
+          }
+          if (req.files['intro_video'] && req.files['intro_video'][0]) {
+            try { fs.unlinkSync(req.files['intro_video'][0].path); } catch (e) { }
           }
           return res.status(400).json({ error: check.error });
         }
@@ -9833,9 +9879,16 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
       // 2. Validate Diploma Document
       if (req.files['diploma_document'] && req.files['diploma_document'][0]) {
         const df = req.files['diploma_document'][0];
+        if (df.size > 10 * 1024 * 1024) {
+          try { fs.unlinkSync(df.path); } catch (e) { }
+          return res.status(400).json({ error: 'Diploma file must be 10MB or smaller.' });
+        }
         const check = await inspectDocument(df, 'diploma');
         if (!check.valid) {
           try { fs.unlinkSync(df.path); } catch (e) { }
+          if (req.files['intro_video'] && req.files['intro_video'][0]) {
+            try { fs.unlinkSync(req.files['intro_video'][0].path); } catch (e) { }
+          }
           return res.status(400).json({ error: check.error });
         }
         diplomaFile = `/uploads/${df.filename}`;
@@ -9852,11 +9905,29 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
         diplomaFile = `/uploads/${cf.filename}`;
         diplomaFilename = cf.originalname;
       }
+
+      // 3. Validate 3-Minute Introductory Video
+      if (req.files['intro_video'] && req.files['intro_video'][0]) {
+        const vf = req.files['intro_video'][0];
+        const parsedDur = parseInt(intro_video_duration, 10);
+        if (!isNaN(parsedDur) && parsedDur > 185) {
+          try { fs.unlinkSync(vf.path); } catch (e) { }
+          return res.status(400).json({ error: 'Introductory video must be 3 minutes (3:00) or shorter.' });
+        }
+        introVideoFile = `/uploads/${vf.filename}`;
+        introVideoFilename = vf.originalname;
+        if (!isNaN(parsedDur) && parsedDur > 0) {
+          introVideoDuration = parsedDur;
+        }
+      }
     }
 
-    // Step 4 Requirement: Both resume and diploma are required
+    // Step 4 Requirement: Resume, diploma, and 3-minute intro video are required
     if (!resumeFile || !diplomaFile) {
       return res.status(400).json({ error: 'Applicants are required to upload both a Resume (CV) and a Degree Diploma before submitting for review.' });
+    }
+    if (!introVideoFile) {
+      return res.status(400).json({ error: 'Applicants are required to upload a 3-minute introductory video stating their full name and credentials before submitting for review.' });
     }
 
     const applicantUser = db.prepare('SELECT country FROM users WHERE id = ?').get(userId);
@@ -9876,6 +9947,7 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
             credentials_filename = COALESCE(?, credentials_filename),
             resume_file = ?, resume_filename = ?,
             diploma_file = ?, diploma_filename = ?,
+            intro_video_file = ?, intro_video_filename = ?, intro_video_duration = ?,
             availability_schedule = ?, status = 'pending',
             interview_status = 'pending', updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?
@@ -9899,6 +9971,9 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
         resumeFilename,
         diplomaFile,
         diplomaFilename,
+        introVideoFile,
+        introVideoFilename,
+        introVideoDuration || null,
         typeof availability_schedule === 'string' ? availability_schedule : JSON.stringify(availability_schedule || {}),
         userId
       );
@@ -9910,8 +9985,9 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
           country, timezone, bio,
           teaching_philosophy, credentials_file, credentials_filename,
           resume_file, resume_filename, diploma_file, diploma_filename,
+          intro_video_file, intro_video_filename, intro_video_duration,
           interview_status, availability_schedule, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending')
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'pending')
       `).run(
         userId,
         headline,
@@ -9933,6 +10009,9 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
         resumeFilename,
         diplomaFile,
         diplomaFilename,
+        introVideoFile,
+        introVideoFilename,
+        introVideoDuration || null,
         typeof availability_schedule === 'string' ? availability_schedule : JSON.stringify(availability_schedule || {})
       );
     }
@@ -9941,7 +10020,7 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
     sendNotification(
       userId,
       'Application Under Review - Virtual Interview Pending',
-      'Your resume and diploma have been received and are undergoing review by the Academic Board. You will be notified once a schedule for your virtual interview is set. In the meantime, you may explore your dashboard in view mode.',
+      'Your resume, diploma, and 3-minute introductory video have been received and are undergoing review by the Academic Board. You will be notified once a schedule for your virtual interview is set. In the meantime, you may explore your dashboard in view mode.',
       'application',
       '#teacher-portal'
     );
@@ -9951,23 +10030,26 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
     for (const admin of admins) {
       sendNotification(
         admin.id,
-        'Tutor Resume & Diploma Submitted',
-        `${req.user.name} submitted their resume and diploma for review and interview scheduling.`,
+        'Tutor Application, Credentials & Intro Video Submitted',
+        `${req.user.name} submitted their resume, diploma, and introductory video for review and interview scheduling.`,
         'application',
-        '/#admin'
+        '#admin-portal?section=applications'
       );
     }
 
     res.json({
       success: true,
       status: 'pending',
-      message: 'Your resume and diploma have been submitted successfully and are now undergoing review. You will be notified once a schedule for your virtual interview is set. In the meantime, you may proceed to your dashboard.',
+      message: 'Your resume, diploma, and introductory video have been submitted successfully and are now undergoing review. You will be notified once a schedule for your virtual interview is set. In the meantime, you may proceed to your dashboard.',
       application: {
         status: 'pending',
         resume_file: resumeFile,
         resume_filename: resumeFilename,
         diploma_file: diplomaFile,
-        diploma_filename: diplomaFilename
+        diploma_filename: diplomaFilename,
+        intro_video_file: introVideoFile,
+        intro_video_filename: introVideoFilename,
+        intro_video_duration: introVideoDuration || null
       }
     });
   } catch (error) {
@@ -12323,6 +12405,300 @@ app.get('/api/student/live-class', authenticateToken, requireRole('student'), (r
   }
 });
 
+// ==========================================
+// VIRTUAL INTERVIEW CALL ROOM (ADMIN <-> TUTOR APPLICANT)
+// ==========================================
+function loadAuthorizedInterviewApp(appId, req) {
+  const appRow = db.prepare(`
+    SELECT ta.*, u.name as applicant_name, u.email as applicant_email, u.avatar_url as applicant_avatar
+    FROM teacher_applications ta
+    JOIN users u ON ta.user_id = u.id
+    WHERE ta.id = ?
+  `).get(appId);
+  if (!appRow) return { errorStatus: 404, error: 'Tutor application not found.' };
+  const isAdmin = req.user.role === 'admin';
+  const isApplicant = Number(req.user.id) === Number(appRow.user_id);
+  if (!isAdmin && !isApplicant) {
+    return { errorStatus: 403, error: 'You do not have access to this interview call room.' };
+  }
+  return { appRow, isAdmin, isApplicant };
+}
+
+app.get('/api/interviews/:appId/room', authenticateToken, (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+
+    const { appRow, isAdmin } = auth;
+    const roomKey = `interview-${appId}`;
+    const adminUser = (appRow.reviewed_by
+      ? db.prepare("SELECT id, name, email, avatar_url FROM users WHERE id = ?").get(appRow.reviewed_by)
+      : null) || db.prepare("SELECT id, name, email, avatar_url FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1").get();
+
+    const roomStatus = appRow.interview_room_status || 'closed';
+    const isOpen = roomStatus === 'open';
+    const userId = req.user.id;
+    const participantMap = roomParticipants.get(roomKey);
+    const activeParts = participantMap
+      ? Array.from(participantMap.values()).filter(p => Date.now() - p.lastSeen <= 8000)
+      : [];
+
+    res.json({
+      isInterviewRoom: true,
+      application: appRow,
+      session: {
+        id: appRow.id,
+        application_id: appRow.id,
+        subject: `Tutor Interview • ${appRow.applicant_name}`,
+        grade_level: appRow.highest_degree || 'Educator Verification',
+        status: appRow.interview_status || 'scheduled',
+        requested_date: appRow.interview_scheduled_at || '',
+        requested_time: formatInterviewDateTime(appRow.interview_scheduled_at),
+        interview_scheduled_at: appRow.interview_scheduled_at,
+        student_id: appRow.user_id,
+        student_name: appRow.applicant_name,
+        student_avatar: appRow.applicant_avatar,
+        tutor_id: adminUser ? adminUser.id : null,
+        tutor_name: adminUser ? adminUser.name : 'Aviora Administrator',
+        tutor_avatar: adminUser ? adminUser.avatar_url : '/assets/favicon.png',
+        tutor_headline: 'Aviora Academic Board Administrator'
+      },
+      room_status: roomStatus,
+      room_started_at: appRow.interview_room_started_at,
+      duration_minutes: 30,
+      total_duration_seconds: 1800,
+      elapsed_seconds: 0,
+      remaining_seconds: 1800,
+      is_open: isOpen,
+      current_user_role: isAdmin ? 'admin' : 'applicant',
+      peer_online: activeParts.some(p => Number(p.userId) !== Number(userId)),
+      participants: activeParts
+    });
+  } catch (error) {
+    console.error('Get interview room error:', error);
+    res.status(500).json({ error: 'Failed to retrieve interview room data.' });
+  }
+});
+
+app.post('/api/interviews/:appId/room/open', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+    const { appRow } = auth;
+
+    if (appRow.interview_status !== 'scheduled' && appRow.status !== 'approved') {
+      return res.status(400).json({ error: 'Please schedule the virtual interview date before starting the call.' });
+    }
+
+    const startedAt = new Date().toISOString();
+    db.prepare(`
+      UPDATE teacher_applications
+      SET interview_room_status = 'open',
+          interview_room_started_at = ?,
+          reviewed_by = COALESCE(reviewed_by, ?),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(startedAt, req.user.id, appId);
+
+    const roomKey = `interview-${appId}`;
+    roomSignals.delete(roomKey);
+    roomParticipants.delete(roomKey);
+
+    sendNotification(
+      appRow.user_id,
+      'Virtual Interview Call Started — Join Now!',
+      `Administrator ${req.user.name} has started your scheduled virtual interview call. Click to join now!`,
+      'calendar',
+      `#interview-room?app=${appId}`
+    );
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([appRow.user_id, req.user.id], {
+        type: 'interview_call_started',
+        application_id: appId,
+        applicant_id: appRow.user_id,
+        admin_name: req.user.name
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Interview call started for ${appRow.applicant_name}.`,
+      room_status: 'open',
+      room_started_at: startedAt
+    });
+  } catch (error) {
+    console.error('Open interview room error:', error);
+    res.status(500).json({ error: 'Failed to open interview call room.' });
+  }
+});
+
+app.post('/api/interviews/:appId/room/end', authenticateToken, (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+    const { appRow } = auth;
+
+    db.prepare(`
+      UPDATE teacher_applications
+      SET interview_room_status = 'ended', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(appId);
+
+    const roomKey = `interview-${appId}`;
+    roomParticipants.delete(roomKey);
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([appRow.user_id, req.user.id], {
+        type: 'interview_call_ended',
+        application_id: appId
+      }, { includeAdminStaff: true });
+    }
+
+    res.json({ success: true, message: 'Interview call ended.' });
+  } catch (error) {
+    console.error('End interview room error:', error);
+    res.status(500).json({ error: 'Failed to end interview call.' });
+  }
+});
+
+app.get('/api/interviews/:appId/room/messages', authenticateToken, (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+    const msgs = db.prepare(`
+      SELECT * FROM interview_room_messages WHERE application_id = ? ORDER BY created_at ASC, id ASC
+    `).all(appId);
+    res.json({ messages: msgs });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load interview messages.' });
+  }
+});
+
+app.post('/api/interviews/:appId/room/messages', authenticateToken, (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+    const text = String(req.body?.message || '').trim();
+    if (!text) return res.status(400).json({ error: 'Message cannot be empty.' });
+    const senderRole = auth.isAdmin ? 'admin' : 'tutor';
+    const ins = db.prepare(`
+      INSERT INTO interview_room_messages (application_id, sender_id, sender_name, sender_role, message)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(appId, req.user.id, req.user.name, senderRole, text);
+    res.status(201).json({
+      success: true,
+      message: {
+        id: ins.lastInsertRowid,
+        application_id: appId,
+        sender_id: req.user.id,
+        sender_name: req.user.name,
+        sender_role: senderRole,
+        message: text,
+        created_at: new Date().toISOString()
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to post interview message.' });
+  }
+});
+
+app.post('/api/interviews/:appId/room/signal', authenticateToken, (req, res) => {
+  const appId = Number(req.params.appId);
+  const auth = loadAuthorizedInterviewApp(appId, req);
+  if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+  const roomKey = `interview-${appId}`;
+  if (!roomSignals.has(roomKey)) roomSignals.set(roomKey, []);
+  const signals = roomSignals.get(roomKey);
+  signals.push({ fromId: req.user.id, signal: req.body?.signal, timestamp: Date.now() });
+  if (signals.length > 50) signals.shift();
+  res.json({ success: true });
+});
+
+app.get('/api/interviews/:appId/room/signal', authenticateToken, (req, res) => {
+  const appId = Number(req.params.appId);
+  const auth = loadAuthorizedInterviewApp(appId, req);
+  if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+  const roomKey = `interview-${appId}`;
+  const since = parseInt(req.query.since || '0', 10);
+  const signals = (roomSignals.get(roomKey) || []).filter(s => s.fromId !== req.user.id && s.timestamp > since);
+  res.json({ signals });
+});
+
+app.post('/api/interviews/:appId/room/heartbeat', authenticateToken, (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+    const roomKey = `interview-${appId}`;
+    if (!roomParticipants.has(roomKey)) roomParticipants.set(roomKey, new Map());
+    const room = roomParticipants.get(roomKey);
+    const { role, micActive, cameraActive, isScreenSharing } = req.body || {};
+    room.set(req.user.id, {
+      userId: req.user.id,
+      role: role || req.user.role,
+      name: req.user.name,
+      avatar: req.user.avatar_url,
+      micActive: micActive !== false,
+      cameraActive: cameraActive !== false,
+      isScreenSharing: !!isScreenSharing,
+      lastSeen: Date.now()
+    });
+    const now = Date.now();
+    for (const [pId, p] of room.entries()) {
+      if (now - p.lastSeen > 7000) room.delete(pId);
+    }
+    const participants = Array.from(room.values());
+    const peer = participants.find(p => Number(p.userId) !== Number(req.user.id));
+    res.json({ success: true, participants, peerOnline: !!peer, peer: peer || null });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to record interview heartbeat.' });
+  }
+});
+
+app.post('/api/interviews/:appId/room/leave', authenticateToken, (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const roomKey = `interview-${appId}`;
+    if (roomParticipants.has(roomKey)) roomParticipants.get(roomKey).delete(req.user.id);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to leave interview room.' });
+  }
+});
+
+app.post('/api/interviews/:appId/room/notify-join', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const appId = Number(req.params.appId);
+    const auth = loadAuthorizedInterviewApp(appId, req);
+    if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
+    const { appRow } = auth;
+    sendNotification(
+      appRow.user_id,
+      'Administrator Is Waiting in Your Virtual Interview',
+      `${req.user.name} is in the interview room waiting for you. Click to join the call now!`,
+      'calendar',
+      `#interview-room?app=${appId}`
+    );
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([appRow.user_id], {
+        type: 'interview_call_started',
+        application_id: appId,
+        applicant_id: appRow.user_id,
+        admin_name: req.user.name
+      });
+    }
+    res.json({ success: true, message: `Notification sent to ${appRow.applicant_name}.` });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to notify applicant.' });
+  }
+});
+
 // Save Auto-Generated Lesson Transcript (Tutor voice transcript)
 app.post('/api/sessions/:id/transcript', authenticateToken, (req, res) => {
   try {
@@ -13593,6 +13969,7 @@ app.post('/api/admin/users', authenticateToken, requireRole('admin'), (req, res)
 // Admin: Get Teacher Applications with filtering
 app.get('/api/admin/teacher-applications', authenticateToken, requireRole('admin'), (req, res) => {
   try {
+    dispatchUpcomingInterviewReminders();
     const { status } = req.query;
     let query = `
       SELECT 
@@ -13601,6 +13978,7 @@ app.get('/api/admin/teacher-applications', authenticateToken, requireRole('admin
         u.email,
         u.phone,
         u.avatar_url,
+        u.country as user_country,
         u.status as user_status
       FROM teacher_applications ta
       JOIN users u ON ta.user_id = u.id
@@ -13645,10 +14023,10 @@ function formatInterviewDateTime(value) {
 }
 
 // Admin: Review Teacher Application (Schedule Interview / Approve / Reject)
-app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requireRole('admin'), async (req, res) => {
   try {
     const appId = req.params.id;
-    const { status, admin_notes, interview_scheduled_at } = req.body;
+    const { status, admin_notes, interview_scheduled_at, interview_scheduled_iso } = req.body;
     const adminId = req.user.id;
 
     if (!['approved', 'rejected', 'pending', 'interview'].includes(status)) {
@@ -13666,24 +14044,74 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
         return res.status(400).json({ error: 'Please set a valid interview date and time.' });
       }
 
+      let canonicalIso = null;
+      if (interview_scheduled_iso && !isNaN(Date.parse(String(interview_scheduled_iso)))) {
+        canonicalIso = new Date(String(interview_scheduled_iso)).toISOString();
+      } else {
+        const parsedFallback = new Date(String(interview_scheduled_at));
+        if (!isNaN(parsedFallback.getTime())) {
+          canonicalIso = parsedFallback.toISOString();
+        }
+      }
+
       db.prepare(`
         UPDATE teacher_applications
-        SET status = 'pending', interview_status = 'scheduled', interview_scheduled_at = ?,
-            interview_notes = ?, admin_notes = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP,
+        SET status = 'pending',
+            interview_status = 'scheduled',
+            interview_scheduled_at = ?,
+            interview_scheduled_iso = ?,
+            interview_notes = ?,
+            admin_notes = ?,
+            interview_room_status = 'closed',
+            interview_room_started_at = NULL,
+            interview_reminder_24h_sent_at = NULL,
+            interview_reminder_1h_sent_at = NULL,
+            reviewed_by = ?,
+            reviewed_at = CURRENT_TIMESTAMP,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(interview_scheduled_at, admin_notes || null, admin_notes || null, adminId, appId);
+      `).run(interview_scheduled_at, canonicalIso, admin_notes || null, admin_notes || null, adminId, appId);
 
       const when = formatInterviewDateTime(interview_scheduled_at);
+      const baseUrl = typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined;
+      const applicantUser = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(application.user_id);
+
+      // Notify & email the tutor applicant
       sendNotification(
         application.user_id,
         'Application Approved • Virtual Interview Scheduled',
-        `Your application has been approved! The next step is your virtual interview, scheduled for ${when}.${admin_notes ? ' Note from Administrator: ' + admin_notes : ''} Check this notification for the date and time. Note that live operations remain locked during the interview phase until final approval.`,
+        `Your application has been approved! Your virtual interview with Aviora Administration is scheduled for ${when}.${admin_notes ? ' Note from Administrator: ' + admin_notes : ''} You will also receive reminder notifications as your interview approaches. Note that live operations remain locked during the interview phase until final approval.`,
         'calendar',
-        '#teacher-dashboard'
+        `#interview-room?app=${appId}`,
+        { baseUrl }
       );
 
-      return res.json({ message: `Application approved. Virtual interview scheduled for ${when}.` });
+      // Notify & email the administrator(s)
+      const adminRecipients = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all().map(a => Number(a.id));
+      if (!adminRecipients.includes(Number(adminId))) adminRecipients.push(Number(adminId));
+      for (const aId of adminRecipients) {
+        sendNotification(
+          aId,
+          `Tutor Interview Scheduled: ${applicantUser ? applicantUser.name : 'Applicant'}`,
+          `Virtual interview scheduled with ${applicantUser ? applicantUser.name : 'tutor applicant'} (${applicantUser ? applicantUser.email : ''}) for ${when}.${admin_notes ? ' Notes: ' + admin_notes : ''} Open Teacher Applications in your Admin Console when ready to click Call.`,
+          'calendar',
+          '#admin-portal?section=applications',
+          { baseUrl }
+        );
+      }
+
+      // Immediately dispatch an approaching reminder if scheduled within 24h / 1h
+      dispatchUpcomingInterviewReminders(Number(appId));
+
+      if (isVercel && typeof flushPendingEmails === 'function') {
+        try { await flushPendingEmails(1500); } catch (e) {}
+      }
+
+      return res.json({
+        message: `Application approved. Virtual interview scheduled for ${when}.`,
+        interview_scheduled_at,
+        interview_status: 'scheduled'
+      });
     }
 
     // Stage 3: Final approval requires the interview stage first
@@ -15099,15 +15527,128 @@ setInterval(() => {
   processAllStudentSubscriptions();
 }, 5 * 60 * 1000);
 
-// Run class about-to-begin checks every 30 seconds in background so offline users receive instant Gmail notifications
+function resolveInterviewTimestampMs(app) {
+  if (!app) return NaN;
+  if (app.interview_scheduled_iso) {
+    const isoMs = Date.parse(String(app.interview_scheduled_iso));
+    if (!isNaN(isoMs)) return isoMs;
+  }
+  const raw = String(app.interview_scheduled_at || '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(raw);
+  if (m) {
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0).getTime();
+  }
+  const parsed = Date.parse(raw);
+  return parsed;
+}
+
+// Email & In-App Reminders for Approaching Tutor Interviews (sent to BOTH Admin and Tutor)
+function dispatchUpcomingInterviewReminders(targetAppId = null) {
+  try {
+    let sql = `
+      SELECT ta.*, u.name as applicant_name, u.email as applicant_email
+      FROM teacher_applications ta
+      JOIN users u ON ta.user_id = u.id
+      WHERE ta.status = 'pending'
+        AND ta.interview_status = 'scheduled'
+        AND ta.interview_scheduled_at IS NOT NULL
+    `;
+    const params = [];
+    if (targetAppId) {
+      sql += ` AND ta.id = ?`;
+      params.push(Number(targetAppId));
+    }
+    const apps = db.prepare(sql).all(...params);
+    if (!apps || apps.length === 0) return;
+
+    const nowMs = Date.now();
+    const activeAdmins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all().map(a => Number(a.id));
+
+    for (const app of apps) {
+      const targetMs = resolveInterviewTimestampMs(app);
+      if (isNaN(targetMs)) continue;
+      const diffMins = Math.round((targetMs - nowMs) / 60000);
+      const when = formatInterviewDateTime(app.interview_scheduled_at);
+
+      const adminIds = Array.from(new Set([
+        ...(app.reviewed_by ? [Number(app.reviewed_by)] : []),
+        ...activeAdmins
+      ].filter(Boolean)));
+
+      // 1) Within 1 hour (or starting now / up to 15 mins into slot)
+      if (diffMins <= 60 && diffMins >= -15 && !app.interview_reminder_1h_sent_at) {
+        const upd = db.prepare(`
+          UPDATE teacher_applications
+          SET interview_reminder_1h_sent_at = CURRENT_TIMESTAMP,
+              interview_reminder_24h_sent_at = COALESCE(interview_reminder_24h_sent_at, CURRENT_TIMESTAMP)
+          WHERE id = ? AND interview_reminder_1h_sent_at IS NULL
+        `).run(app.id);
+        if (upd.changes > 0) {
+          const timingPhrase = diffMins > 1 ? `in about ${diffMins} minutes` : 'shortly';
+          sendNotification(
+            app.user_id,
+            'Interview Starting Soon — Virtual Interview Reminder',
+            `Reminder: Your Aviora Education virtual tutor interview is approaching (${timingPhrase}, scheduled for ${when}). Please keep your dashboard open and join once the administrator opens the call.`,
+            'calendar',
+            `#interview-room?app=${app.id}`
+          );
+          for (const aId of adminIds) {
+            sendNotification(
+              aId,
+              `Approaching Tutor Interview: ${app.applicant_name}`,
+              `Reminder: Your scheduled virtual interview with tutor applicant ${app.applicant_name} (${app.applicant_email}) begins ${timingPhrase} (${when}). Open Teacher Applications to launch the Call.`,
+              'calendar',
+              '#admin-portal?section=applications'
+            );
+          }
+        }
+        continue;
+      }
+
+      // 2) Within 24 hours (between 61 minutes and 24 hours out)
+      if (diffMins > 60 && diffMins <= 24 * 60 && !app.interview_reminder_24h_sent_at) {
+        const upd = db.prepare(`
+          UPDATE teacher_applications
+          SET interview_reminder_24h_sent_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND interview_reminder_24h_sent_at IS NULL
+        `).run(app.id);
+        if (upd.changes > 0) {
+          const hrs = Math.max(1, Math.round(diffMins / 60));
+          sendNotification(
+            app.user_id,
+            'Upcoming Virtual Interview Reminder',
+            `Reminder: Your virtual tutor interview with Aviora Administration is coming up in about ${hrs} hour(s) on ${when}. Please check your audio/video setup ahead of time.`,
+            'calendar',
+            `#interview-room?app=${app.id}`
+          );
+          for (const aId of adminIds) {
+            sendNotification(
+              aId,
+              `Upcoming Tutor Interview Reminder: ${app.applicant_name}`,
+              `Reminder: You have a scheduled tutor interview with ${app.applicant_name} (${app.applicant_email}) coming up in about ${hrs} hour(s) on ${when}.`,
+              'calendar',
+              '#admin-portal?section=applications'
+            );
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('dispatchUpcomingInterviewReminders error:', err.message);
+  }
+}
+
+// Run class and interview about-to-begin checks every 30 seconds in background
 setInterval(() => {
   dispatchClassAboutToBeginReminders();
+  dispatchUpcomingInterviewReminders();
 }, 30 * 1000);
 
 setTimeout(() => {
   try {
     dispatchClassAboutToBeginReminders();
     dispatch3HourLessonReminders();
+    dispatchUpcomingInterviewReminders();
     processAllStudentWalletValidities();
     processAllStudentSubscriptions();
   } catch (e) { }

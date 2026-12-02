@@ -407,15 +407,17 @@ h1, h2, h3, h4, h5, h6,
   opacity: 0.72;
 }
 
-/* Light-Mode Champagne Top Social & Institutional Strip (NEVER black in Light Mode) */
+/* Light-Mode Champagne Connected Bottom Social & Institutional Strip (NEVER black in Light Mode) */
 .header-top-ribbon {
   width: 100%;
   height: 36px;
   background: linear-gradient(90deg, #FAF4E6 0%, #F2E8D2 50%, #FAF4E6 100%);
-  border-bottom: 1px solid rgba(176, 119, 16, 0.16);
+  border-top: 1px solid rgba(176, 119, 16, 0.16);
   display: flex;
   align-items: center;
   color: #334155;
+  position: relative;
+  z-index: 1;
   transition: background 0.25s ease, border-color 0.25s ease;
 }
 
@@ -425,7 +427,8 @@ body.admin-portal-active .header-top-ribbon {
 
 [data-theme="dark"] .header-top-ribbon {
   background: linear-gradient(90deg, #0D111A 0%, #141A29 50%, #0D111A 100%) !important;
-  border-bottom: 1px solid rgba(230, 184, 77, 0.2) !important;
+  border-top: 1px solid rgba(230, 184, 77, 0.2) !important;
+  border-bottom: none !important;
   color: #CBD5E1 !important;
 }
 
@@ -525,11 +528,62 @@ body.admin-portal-active .header-top-ribbon {
   padding: 0 0.65rem;
 }
 
+/* Authentic Brand Colors for Header Social Media Icons */
+.header-social-ig svg {
+  color: #E1306C;
+}
+.header-social-ig:hover {
+  border-color: rgba(221, 42, 123, 0.48) !important;
+  box-shadow: 0 3px 10px rgba(221, 42, 123, 0.18) !important;
+}
+
+.header-social-fb svg {
+  color: #1877F2;
+}
+.header-social-fb:hover {
+  border-color: rgba(24, 119, 242, 0.45) !important;
+  box-shadow: 0 3px 10px rgba(24, 119, 242, 0.18) !important;
+}
+
+.header-social-x svg {
+  color: #0F1419;
+}
+.header-social-x:hover {
+  border-color: rgba(15, 20, 25, 0.42) !important;
+  box-shadow: 0 3px 10px rgba(15, 20, 25, 0.14) !important;
+}
+
+.header-social-tiktok svg {
+  color: #0F1419;
+  filter: drop-shadow(-0.8px -0.6px 0 #25F4EE) drop-shadow(0.8px 0.6px 0 #FE2C55);
+}
+.header-social-tiktok:hover {
+  border-color: rgba(254, 44, 85, 0.45) !important;
+  box-shadow: 0 3px 10px rgba(254, 44, 85, 0.16) !important;
+}
+
+.header-social-email svg {
+  color: #EA4335;
+}
+.header-social-email:hover {
+  border-color: rgba(234, 67, 53, 0.45) !important;
+  box-shadow: 0 3px 10px rgba(234, 67, 53, 0.16) !important;
+}
+
 [data-theme="dark"] .header-social-pill {
   background: rgba(23, 28, 42, 0.92) !important;
   border-color: rgba(230, 184, 77, 0.28) !important;
   color: #E2E8F0 !important;
 }
+
+[data-theme="dark"] .header-social-ig svg { color: #F472B6 !important; }
+[data-theme="dark"] .header-social-fb svg { color: #3B82F6 !important; }
+[data-theme="dark"] .header-social-x svg { color: #FFFFFF !important; }
+[data-theme="dark"] .header-social-tiktok svg {
+  color: #FFFFFF !important;
+  filter: drop-shadow(-0.8px -0.6px 0 #25F4EE) drop-shadow(0.8px 0.6px 0 #FE2C55);
+}
+[data-theme="dark"] .header-social-email svg { color: #F87171 !important; }
 
 [data-theme="dark"] .header-social-pill:hover {
   background: #1D2436 !important;
@@ -540,6 +594,8 @@ body.admin-portal-active .header-top-ribbon {
 .nav-container {
   min-height: 74px;
   height: 74px;
+  position: relative;
+  z-index: 2;
 }
 
 .header-inner {
@@ -1415,6 +1471,10 @@ select:focus {
   border-color: var(--gold-600) !important;
   color: var(--gold-900) !important;
   box-shadow: 0 6px 16px rgba(158, 98, 5, 0.14) !important;
+}
+
+.site-footer .footer-social-link .footer-tiktok-icon {
+  filter: drop-shadow(-0.8px -0.6px 0 #25F4EE) drop-shadow(0.8px 0.6px 0 #FE2C55);
 }
 
 .site-footer .footer-bottom {

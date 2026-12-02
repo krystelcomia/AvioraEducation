@@ -2767,12 +2767,7 @@ const Auth = {
     if (footerLinks) footerLinks.style.display = 'none';
     if (forgotSection) forgotSection.style.display = 'block';
 
-    if (heading) {
-      const resetHeading = this.tForgot('reset.title', 'Reset Your Password');
-      heading.innerHTML = resetHeading === 'Reset Your Password'
-        ? 'Reset Your <span class="text-gold">Password</span>'
-        : resetHeading;
-    }
+    if (heading) heading.textContent = this.tForgot('reset.title', 'Reset Your Password');
     if (subheading) subheading.textContent = this.tForgot('reset.desc', 'Enter your registered Gmail address to receive a 6-digit code');
 
     // Reset state & steps
@@ -2840,7 +2835,7 @@ const Auth = {
     if (loginSection) loginSection.style.display = 'block';
     if (footerLinks) footerLinks.style.display = 'block';
 
-    if (heading) heading.innerHTML = 'Welcome to <span class="text-gold">Aviora</span>';
+    if (heading) heading.textContent = 'Welcome to Aviora';
     if (subheading) subheading.textContent = 'Sign in to your personalized academic mentorship portal';
 
     if (resetToLogin) {

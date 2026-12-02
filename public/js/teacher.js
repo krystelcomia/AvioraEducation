@@ -954,7 +954,7 @@ const Teacher = {
       <div style="text-align: center; margin-bottom: 2rem;">
         <span class="badge-gold" style="font-size: 0.8rem; padding: 0.35rem 0.85rem;">${isApproved ? 'EDUCATOR ACCREDITATION • FULLY APPROVED' : 'EDUCATOR ACCREDITATION • UNDER REVIEW'}</span>
         <h2 class="page-title-duotone" style="font-size: 1.85rem; margin-top: 0.65rem; font-weight: 800;">
-          ${isApproved ? 'Application <span class="text-gold">Approved &amp; Active</span>' : 'Application <span class="text-gold">Under Review</span>'}
+          ${isApproved ? 'Application Approved & Active' : 'Application Under Review'}
         </h2>
         <p style="font-size: 0.95rem; color: var(--text-secondary); max-width: 680px; margin: 0.5rem auto 0; line-height: 1.6;">
           ${isApproved

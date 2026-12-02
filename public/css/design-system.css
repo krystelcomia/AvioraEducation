@@ -1923,6 +1923,15 @@ select:focus {
     justify-content: space-between !important;
     gap: 0.75rem !important;
   }
+
+  .teacher-cta-image {
+    min-height: 0;
+    height: auto;
+  }
+
+  .teacher-cta-image img {
+    height: auto;
+  }
 }
 
 @media (max-width: 768px) {

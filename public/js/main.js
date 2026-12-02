@@ -261,6 +261,10 @@ const Router = {
 
     document.body.classList.toggle('admin-portal-active', hash === '#admin-portal');
     document.body.classList.toggle('teacher-application-active', hash === '#teacher-application');
+    const isHomeRoute = (hash === '#home' || hash === '');
+    if (typeof HomeDeck !== 'undefined') {
+      HomeDeck.setHomeActive(isHomeRoute);
+    }
 
     // Hide all main page views
     document.querySelectorAll('.app-page-view').forEach(view => {
@@ -844,9 +848,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     BookLesson.setupEventListeners();
   }
 
-  // Initialize Real-Time Analytics, Student Work Showcase & Subtle Scroll Reveal
+  // Initialize Real-Time Analytics, Student Work Showcase & Presentation Slide Deck
   initRealTimeAnalytics();
   initStudentWorkShowcase();
+  if (typeof HomeDeck !== 'undefined') {
+    HomeDeck.init();
+  }
   if (typeof initScrollReveal === 'function') {
     initScrollReveal();
   }
@@ -854,6 +861,165 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Initialize Router
   Router.init();
 });
+
+// ===================================================
+// HOMEPAGE INTERACTIVE SLIDE PRESENTATION DECK
+// Gives Desktop users a composed single-viewport presentation experience
+// while keeping natural scrolling on tablets/mobile & toggleable full view.
+// ===================================================
+const HomeDeck = {
+  currentSlide: 0,
+  totalSlides: 8,
+  fullScrollMode: false,
+  _initialized: false,
+
+  init() {
+    if (this._initialized) return;
+    this._initialized = true;
+
+    const tabs = document.querySelectorAll('#home-deck-tabs .home-deck-tab');
+    const prevBtn = document.getElementById('home-deck-prev');
+    const nextBtn = document.getElementById('home-deck-next');
+    const modeToggleBtn = document.getElementById('home-deck-mode-toggle');
+    const heroExploreBtn = document.getElementById('hero-explore-slides-btn');
+
+    tabs.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.slideTarget || 0);
+        this.goTo(idx);
+      });
+    });
+
+    if (prevBtn) prevBtn.addEventListener('click', () => this.prev());
+    if (nextBtn) nextBtn.addEventListener('click', () => this.next());
+    if (modeToggleBtn) modeToggleBtn.addEventListener('click', () => this.toggleFullScroll());
+
+    if (heroExploreBtn) {
+      heroExploreBtn.addEventListener('click', (e) => {
+        if (this.isDeckEnabled()) {
+          e.preventDefault();
+          this.goTo(1);
+        }
+      });
+    }
+
+    // Intercept anchor links pointing directly to slides when in Deck Mode
+    const anchorSlideMap = {
+      '#home-overview-slide': 0,
+      '#student-work-section': 1,
+      '#featured-tutors-section': 2,
+      '#realtime-analytics-section': 3,
+      '#home-subjects-section': 4,
+      '#home-why-section': 5,
+      '#home-stories-cta-slide': 6,
+      '#home-spin-wheel-section': 7
+    };
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href^="#"]');
+      if (!link) return;
+      const href = link.getAttribute('href');
+      if (Object.prototype.hasOwnProperty.call(anchorSlideMap, href) && this.isDeckEnabled()) {
+        e.preventDefault();
+        if (window.location.hash !== '#home' && window.location.hash !== '') {
+          window.location.hash = '#home';
+        }
+        this.goTo(anchorSlideMap[href]);
+      }
+    });
+
+    // Subtle keyboard Arrow navigation on Desktop Home Deck when no input/modal is open
+    document.addEventListener('keydown', (e) => {
+      if (!this.isDeckEnabled() || !document.body.classList.contains('home-deck-active-route')) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      if (document.querySelector('.modal-overlay[style*="flex"]')) return;
+      if (e.key === 'ArrowRight') this.next();
+      else if (e.key === 'ArrowLeft') this.prev();
+    });
+
+    window.addEventListener('resize', () => this.apply());
+
+    this.apply();
+  },
+
+  isDeckEnabled() {
+    return window.innerWidth > 1024 && !this.fullScrollMode;
+  },
+
+  setHomeActive(active) {
+    document.body.classList.toggle('home-deck-active-route', Boolean(active));
+    document.body.classList.toggle('home-deck-mode', Boolean(active) && !this.fullScrollMode);
+    if (active) this.apply();
+  },
+
+  toggleFullScroll() {
+    this.fullScrollMode = !this.fullScrollMode;
+    document.body.classList.toggle('home-deck-mode', !this.fullScrollMode && document.body.classList.contains('home-deck-active-route'));
+    const modeBtn = document.getElementById('home-deck-mode-toggle');
+    if (modeBtn) {
+      modeBtn.textContent = this.fullScrollMode ? 'Slide View ↑' : 'All Sections ↓';
+    }
+    this.apply();
+    if (!this.fullScrollMode) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  },
+
+  next() {
+    this.goTo((this.currentSlide + 1) % this.totalSlides);
+  },
+
+  prev() {
+    this.goTo((this.currentSlide - 1 + this.totalSlides) % this.totalSlides);
+  },
+
+  goTo(index) {
+    const safeIdx = Math.max(0, Math.min(this.totalSlides - 1, Number(index) || 0));
+    this.currentSlide = safeIdx;
+    this.apply();
+    if (this.isDeckEnabled()) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else {
+      const target = document.querySelector(`#view-home [data-deck-slide="${safeIdx}"]`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  },
+
+  apply() {
+    const slides = document.querySelectorAll('#view-home [data-deck-slide]');
+    const deckActive = this.isDeckEnabled() && document.body.classList.contains('home-deck-mode');
+    slides.forEach((el) => {
+      const sIdx = Number(el.dataset.deckSlide);
+      const isActive = sIdx === this.currentSlide;
+      el.classList.toggle('home-slide-active', isActive);
+      if (deckActive) {
+        el.style.display = isActive ? (el.classList.contains('home-deck-slide-group') ? 'block' : 'flex') : 'none';
+      } else {
+        el.style.display = '';
+      }
+    });
+
+    document.querySelectorAll('#home-deck-tabs .home-deck-tab').forEach((btn) => {
+      const active = Number(btn.dataset.slideTarget) === this.currentSlide;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+
+    const counter = document.getElementById('home-deck-counter');
+    if (counter) {
+      counter.textContent = `${String(this.currentSlide + 1).padStart(2, '0')} / ${String(this.totalSlides).padStart(2, '0')}`;
+    }
+
+    // Re-draw canvas widgets when Analytics (3) or Spin Wheel (7) becomes active
+    if (this.currentSlide === 3) {
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
+    } else if (this.currentSlide === 7 && typeof SpinWheel !== 'undefined') {
+      setTimeout(() => {
+        SpinWheel.refresh();
+        SpinWheel.drawWheel();
+      }, 40);
+    }
+  }
+};
 
 // Subtle viewport-based section/card reveal animation (accessible & fallback-safe)
 function initScrollReveal() {

@@ -242,6 +242,34 @@ const Admin = {
       activePanel.style.display = 'block';
     }
 
+    // Update minimalist dynamic Admin Console topbar title & subtitle
+    const sectionMeta = {
+      overview: ['Dashboard Overview', 'Real-time platform growth, faculty admissions pipeline, and live telemetry.'],
+      users: ['User Accounts Directory', 'Inspect statuses, search platform roles, and manage access controls.'],
+      applications: ['Educator Accreditation', 'Evaluate tutor academic dossiers, uploaded documents, and virtual interviews.'],
+      tutors: ['Approved Faculty Directory', 'Manage verified tutors, featured directory visibility, and credentials.'],
+      students: ['Student Roster & Profiles', 'Monitor enrolled learners, active bookings, and study goals.'],
+      employees: ['Staff & RBAC Permissions', 'Provision internal team members and scoped administrative modules.'],
+      messages: ['Direct Platform Messaging', 'Coordinate real-time conversations with students, tutors, and staff.'],
+      requests: ['Tutoring Requests Audit', 'Audit lesson lifecycle states, schedules, and fulfillment status.'],
+      buddy: ['Aviora Buddy Sessions', 'Match co-learning pairs, generate room codes, and manage group schedules.'],
+      inquiries: ['Support Inquiries Desk', 'Review visitor and student questions and dispatch direct replies.'],
+      notifications: ['Notifications Dispatch Log', 'Inspect platform alerts and automated Gmail delivery statuses.'],
+      'wallet-chats': ['Wallet & Refund Support', 'Handle wallet credit requests, disputes, and resolution chats.'],
+      finance: ['Platform Finance & Revenue', 'Track gross booking volume, platform commission share, and payouts.'],
+      subscriptions: ['Subscription Plans & Credits', 'Inspect active memberships, remaining lesson credits, and usage.'],
+      'paypal-payments': ['Payment Proof Verification', 'Review submitted PayPal and GCash screenshots against invoices.'],
+      'payment-settings': ['Payment Methods & QR Setup', 'Configure institutional PayPal, GCash, and downloadable QR assets.'],
+      certifications: ['Academic Certifications', 'Issue verified completion diplomas and track student certificate approvals.'],
+      achievements: ['Student Achievements Moderation', 'Approve original student capstone artworks for the showcase gallery.'],
+      setup: ['Aviora Platform Set-up', 'Configure site-wide announcements, content visibility, and maintenance settings.']
+    };
+    const [secTitle, secSub] = sectionMeta[section] || ['Administrator Workspace', 'Manage platform modules and governance controls.'];
+    const titleEl = document.getElementById('admin-active-section-title');
+    const subEl = document.getElementById('admin-active-section-sub');
+    if (titleEl) titleEl.textContent = secTitle;
+    if (subEl) subEl.textContent = secSub;
+
     // Load section specific data
     const hasModules = typeof AdminModules !== 'undefined';
     if (section === 'buddy') {

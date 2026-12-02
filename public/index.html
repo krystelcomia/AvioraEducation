@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/teacher.css?v=2.5" />
   <link rel="stylesheet" href="/css/admin.css?v=2.7" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.3" />
-  <link rel="stylesheet" href="/css/design-system.css?v=1.2" />
+  <link rel="stylesheet" href="/css/design-system.css?v=2.1" />
 </head>
 <body>
 
@@ -324,8 +324,8 @@
          ======================================= -->
     <div id="view-home" class="app-page-view">
       
-      <!-- HERO SECTION -->
-      <section class="hero-section">
+      <!-- SLIDE 1: HERO & OVERVIEW -->
+      <section class="hero-section" data-deck-slide="0" id="home-overview-slide">
         <div class="container hero-grid">
           <div class="hero-content">
             <div class="badge-gold">
@@ -433,23 +433,23 @@
             </div>
           </div>
 
-          <!-- Gentle Scroll Down Indicator -->
+          <!-- Gentle Scroll / Slide Advance Indicator -->
           <div class="hero-scroll-indicator">
-            <a href="#student-work-section" class="hero-scroll-btn" aria-label="Scroll to student achievements">
-              <span>Explore Student Achievements &amp; Top Tutors</span>
-              <span class="scroll-arrow">↓</span>
+            <a href="#student-work-section" class="hero-scroll-btn" id="hero-explore-slides-btn" aria-label="Explore student achievements">
+              <span>Explore Student Achievements &amp; Faculty</span>
+              <span class="scroll-arrow">→</span>
             </a>
           </div>
         </div>
       </section>
 
-      <!-- STUDENT'S ACHIEVEMENT SHOWCASE SECTION -->
-      <section class="section student-works-section" id="student-work-section">
+      <!-- SLIDE 2: STUDENT'S ACHIEVEMENT SHOWCASE SECTION -->
+      <section class="section student-works-section" id="student-work-section" data-deck-slide="1">
         <div class="container">
-          <div class="section-header" style="text-align: center; margin-bottom: 1.75rem;">
+          <div class="section-header">
             <span class="badge-gold">Showcase Gallery</span>
-            <h2 class="section-title" style="text-align: center;">Student's Achievement</h2>
-            <p class="section-desc" style="text-align: center; margin: 0 auto; max-width: 720px;">
+            <h2 class="section-title">Student's Achievement</h2>
+            <p class="section-desc">
               Explore exceptional original works—from precision structural crafts and physical models to fine arts and mathematical drawings—crafted by Aviora students under 1-on-1 mentorship.
             </p>
           </div>
@@ -473,8 +473,8 @@
         </div>
       </section>
 
-      <!-- TOP TUTORS SECTION -->
-      <section class="section" id="featured-tutors-section">
+      <!-- SLIDE 3: TOP TUTORS SECTION -->
+      <section class="section" id="featured-tutors-section" data-deck-slide="2">
         <div class="container">
           <div class="section-header">
             <span class="badge-gold">Verified Faculty</span>
@@ -493,11 +493,11 @@
         </div>
       </section>
 
-      <!-- REAL-TIME PLATFORM & SUBJECT ANALYTICS SECTION -->
-      <section class="section analytics-section" id="realtime-analytics-section">
+      <!-- SLIDE 4: REAL-TIME PLATFORM & SUBJECT ANALYTICS SECTION -->
+      <section class="section analytics-section" id="realtime-analytics-section" data-deck-slide="3">
         <div class="container">
-          <div class="section-header" style="max-width: 800px; margin: 0 auto 1.25rem;">
-            <div style="display: flex; justify-content: center; margin-bottom: 0.75rem;">
+          <div class="section-header">
+            <div style="display: flex; justify-content: flex-start; margin-bottom: 0.35rem;">
               <div class="live-indicator-badge">
                 <span class="live-pulse-dot"></span>
                 <span>Live Platform Telemetry</span>
@@ -616,8 +616,8 @@
         </div>
       </section>
 
-      <!-- ACADEMIC CATEGORIES SECTION -->
-      <section class="section" style="background: var(--bg-surface-alt); border-top: 1px solid var(--border-light); border-bottom: 1px solid var(--border-light);">
+      <!-- SLIDE 5: ACADEMIC CATEGORIES SECTION -->
+      <section class="section" id="home-subjects-section" data-deck-slide="4" style="background: var(--bg-surface-alt); border-top: 1px solid var(--border-light); border-bottom: 1px solid var(--border-light);">
         <div class="container">
           <div class="section-header">
             <span class="badge-gold">Academic Disciplines</span>
@@ -686,8 +686,8 @@
       </section>
 
 
-      <!-- DUAL BENEFITS SECTION -->
-      <section class="section">
+      <!-- SLIDE 6: DUAL BENEFITS SECTION -->
+      <section class="section" id="home-why-section" data-deck-slide="5">
         <div class="container">
           <div class="section-header">
             <span class="badge-gold">Empowering Both Sides</span>
@@ -773,7 +773,8 @@
         </div>
       </section>
 
-      <!-- STUDENT TESTIMONIALS SECTION -->
+      <!-- SLIDE 7: TESTIMONIALS + BECOME A TUTOR EDITORIAL SPREAD -->
+      <div class="home-deck-slide-group" id="home-stories-cta-slide" data-deck-slide="6">
       <section class="section" style="background: var(--cream-100); border-top: 1px solid rgba(0,0,0,0.06); border-bottom: 1px solid rgba(0,0,0,0.06);">
         <div class="container">
           <div class="section-header">
@@ -884,12 +885,10 @@
           </div>
         </div>
       </section>
+      </div><!-- END SLIDE 7 GROUP -->
 
-      <!-- ==========================================================================
-           DAILY LUCKY SPIN WHEEL SECTION (PLACED AT BOTTOM OF HOMEPAGE)
-           Wide layout with prominent section header, enlarged info, and large wheel
-           ========================================================================== -->
-      <section class="section home-spin-section" id="home-spin-wheel-section">
+      <!-- SLIDE 8: DAILY LUCKY SPIN WHEEL SECTION -->
+      <section class="section home-spin-section" id="home-spin-wheel-section" data-deck-slide="7">
         <div class="container">
           <!-- Section Header / Title regarding wheel spin -->
           <div class="section-header" style="max-width: 720px; margin: 0 auto 2.25rem; text-align: center;">
@@ -1033,6 +1032,28 @@
           </div><!-- END .home-spin-card -->
         </div><!-- END .container -->
       </section>
+
+      <!-- Desktop Interactive Slide Presentation Bar -->
+      <nav class="home-deck-bar" id="home-deck-bar" aria-label="Homepage slides">
+        <div class="container home-deck-bar-inner">
+          <div class="home-deck-counter" id="home-deck-counter">01 / 08</div>
+          <div class="home-deck-tabs" id="home-deck-tabs" role="tablist">
+            <button type="button" class="home-deck-tab active" data-slide-target="0" role="tab" aria-selected="true">01 Overview</button>
+            <button type="button" class="home-deck-tab" data-slide-target="1" role="tab" aria-selected="false">02 Achievements</button>
+            <button type="button" class="home-deck-tab" data-slide-target="2" role="tab" aria-selected="false">03 Faculty</button>
+            <button type="button" class="home-deck-tab" data-slide-target="3" role="tab" aria-selected="false">04 Analytics</button>
+            <button type="button" class="home-deck-tab" data-slide-target="4" role="tab" aria-selected="false">05 Subjects</button>
+            <button type="button" class="home-deck-tab" data-slide-target="5" role="tab" aria-selected="false">06 Why Aviora</button>
+            <button type="button" class="home-deck-tab" data-slide-target="6" role="tab" aria-selected="false">07 Stories &amp; Teach</button>
+            <button type="button" class="home-deck-tab" data-slide-target="7" role="tab" aria-selected="false">08 Lucky Spin</button>
+          </div>
+          <div class="home-deck-controls">
+            <button type="button" class="home-deck-arrow" id="home-deck-prev" aria-label="Previous slide" title="Previous slide">←</button>
+            <button type="button" class="home-deck-arrow" id="home-deck-next" aria-label="Next slide" title="Next slide">→</button>
+            <button type="button" class="home-deck-mode-btn" id="home-deck-mode-toggle" title="Switch between single-screen slides and full page view">All Sections ↓</button>
+          </div>
+        </div>
+      </nav>
 
     </div><!-- END VIEW 1: HOME -->
 
@@ -2032,9 +2053,25 @@
     <!-- =======================================
          VIEW: SIMPLE LOGIN PAGE (LOGIN ONLY)
          ======================================= -->
-    <div id="view-login" class="app-page-view auth-page-view" style="display: none; padding-top: calc(var(--header-height) + 2rem); padding-bottom: 5rem;">
+    <div id="view-login" class="app-page-view auth-page-view" style="display: none; padding-top: calc(var(--header-height) + 2rem); padding-bottom: 4rem;">
       <div class="container">
-        <div class="simple-login-container">
+        <div class="simple-login-container auth-split-shell">
+          <!-- Left Editorial Brand Panel -->
+          <aside class="auth-editorial-aside" aria-hidden="true">
+            <div class="auth-editorial-top">
+              <span class="minimal-kicker">Academic Mentorship</span>
+              <h2 class="auth-aside-title">Focused 1-on-1 instruction, built for mastery.</h2>
+              <p class="auth-aside-desc">Access live classrooms, verified global faculty, customized lesson roadmaps, and real-time analytics from one unified workspace.</p>
+            </div>
+            <ul class="auth-aside-highlights">
+              <li><span>✦</span> Background-audited university educators</li>
+              <li><span>✦</span> Flexible 30-day &amp; 60-day study plans</li>
+              <li><span>✦</span> Seamless PayPal, GCash &amp; wallet credits</li>
+            </ul>
+          </aside>
+
+          <!-- Right Authentication Workspace -->
+          <div class="auth-editorial-main">
           <!-- Simple Login Header -->
           <div class="simple-login-header">
             <a href="#home" aria-label="Aviora Home" style="display: inline-flex; align-items: center; gap: 0.85rem; text-decoration: none; margin-bottom: 0.85rem;">
@@ -2259,6 +2296,7 @@
             <a href="#" class="open-policy-btn" data-policy="terms" style="color: var(--gold-800); font-weight: 600; text-decoration: underline;">Terms of Service</a> &amp; 
             <a href="#" class="open-policy-btn" data-policy="privacy" style="color: var(--gold-800); font-weight: 600; text-decoration: underline;">Privacy Notice</a>.
           </div>
+          </div><!-- END .auth-editorial-main -->
         </div>
       </div>
     </div><!-- END VIEW: SIMPLE LOGIN PAGE -->
@@ -2267,9 +2305,25 @@
     <!-- =======================================
          VIEW: SIGN UP / CREATE ACCOUNT PAGE
          ======================================= -->
-    <div id="view-signup" class="app-page-view auth-page-view" style="display: none; padding-top: calc(var(--header-height) + 2rem); padding-bottom: 5rem;">
+    <div id="view-signup" class="app-page-view auth-page-view" style="display: none; padding-top: calc(var(--header-height) + 2rem); padding-bottom: 4rem;">
       <div class="container">
-        <div class="simple-login-container">
+        <div class="simple-login-container auth-split-shell">
+          <!-- Left Editorial Brand Panel -->
+          <aside class="auth-editorial-aside" aria-hidden="true">
+            <div class="auth-editorial-top">
+              <span class="minimal-kicker">Join Aviora Education</span>
+              <h2 class="auth-aside-title">Begin your tailored academic journey.</h2>
+              <p class="auth-aside-desc">Whether you are enrolling for high-impact 1-on-1 tutoring or applying to teach as verified faculty, onboarding takes less than two minutes.</p>
+            </div>
+            <ul class="auth-aside-highlights">
+              <li><span>✦</span> Dedicated student &amp; educator workspaces</li>
+              <li><span>✦</span> Verified credentials &amp; transparent hourly rates</li>
+              <li><span>✦</span> Upfront receipts, certificates &amp; progress reports</li>
+            </ul>
+          </aside>
+
+          <!-- Right Registration Workspace -->
+          <div class="auth-editorial-main">
           <!-- Sign Up Header -->
           <div class="simple-login-header">
             <a href="#home" aria-label="Aviora Home" style="display: inline-flex; align-items: center; gap: 0.85rem; text-decoration: none; margin-bottom: 0.85rem;">
@@ -2634,6 +2688,7 @@
             <a href="#" class="open-policy-btn" data-policy="terms" style="color: var(--gold-800); font-weight: 600; text-decoration: underline;">Terms of Service</a> &amp; 
             <a href="#" class="open-policy-btn" data-policy="privacy" style="color: var(--gold-800); font-weight: 600; text-decoration: underline;">Privacy Notice</a>.
           </div>
+          </div><!-- END .auth-editorial-main -->
         </div>
       </div>
     </div><!-- END VIEW: SIGN UP / CREATE ACCOUNT PAGE -->
@@ -3251,13 +3306,13 @@
          ======================================= -->
     <div id="view-student-payments" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 1.5rem); padding-bottom: 3rem;">
       <div class="container portal-wrapper">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
+        <div class="minimal-page-header" style="margin-bottom: 1.5rem;">
           <div>
-            <span class="badge-gold">Official Payment Billing &amp; Verification</span>
-            <h1 style="font-size: 1.85rem; margin: 0.35rem 0 0.25rem;">Student Payments &amp; Invoices</h1>
-            <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">Choose PayPal or GCash, complete payment via Payment Details or QR Code using the exact invoice amount, and upload your proof screenshot.</p>
+            <span class="minimal-kicker">Official Billing &amp; Verification</span>
+            <h1 class="minimal-page-title">Student Payments &amp; Invoices</h1>
+            <p class="minimal-page-sub">Choose PayPal or GCash, pay the exact invoice amount via Payment Details or QR Code, and upload your proof screenshot.</p>
           </div>
-          <a href="#student-portal" class="btn btn-outline-gold btn-sm">← Back to Student Dashboard</a>
+          <a href="#student-portal" class="page-back-pill">← Back to Dashboard</a>
         </div>
 
         <!-- Active Invoice Checkout + Proof Upload -->
@@ -3282,10 +3337,13 @@
          ======================================= -->
     <div id="view-student-messages" class="app-page-view" style="display: none;">
       <div class="container portal-wrapper">
-        <div style="margin-bottom: 1rem; display: flex; justify-content: flex-end; align-items: center; gap: 0.75rem;">
-          <a href="#tutors" class="btn btn-outline-gold btn-sm" style="display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none;">
-            Find More Tutors →
-          </a>
+        <div class="minimal-page-header" style="margin-bottom: 1.25rem;">
+          <div>
+            <span class="minimal-kicker">Direct Faculty Communication</span>
+            <h1 class="minimal-page-title">Messages &amp; Tutor Inquiries</h1>
+            <p class="minimal-page-sub">Coordinate lesson plans, share materials, and follow up with your instructors.</p>
+          </div>
+          <a href="#tutors" class="btn btn-outline-gold btn-sm">Find More Tutors →</a>
         </div>
 
         <!-- Messenger 3-Column Interface for Student -->
@@ -3826,6 +3884,14 @@
          ======================================= -->
     <div id="view-student-subscription" class="app-page-view" style="display: none;">
       <div class="container portal-wrapper">
+        <div class="minimal-page-header" style="margin-bottom: 1.5rem;">
+          <div>
+            <span class="minimal-kicker">Membership &amp; Credit Telemetry</span>
+            <h1 class="minimal-page-title">Subscription &amp; Learning Analytics</h1>
+            <p class="minimal-page-sub">Track remaining session credits, cumulative tuition investment, and subject focus.</p>
+          </div>
+          <a href="#book-lesson" class="btn btn-primary btn-sm">Book With Credits →</a>
+        </div>
         
         <!-- Hidden elements for dynamic script references -->
         <span id="student-sub-name" style="display: none;">Student</span>
@@ -6441,6 +6507,16 @@
 
         <!-- Admin Main Content Area -->
         <section class="admin-main-content">
+          <div class="admin-console-topbar" id="admin-console-header">
+            <div class="admin-console-heading-group">
+              <span class="minimal-kicker">Administrator Workspace</span>
+              <h1 class="admin-console-title" id="admin-active-section-title">Dashboard Overview</h1>
+              <p class="admin-console-sub" id="admin-active-section-sub">Real-time platform growth, faculty admissions pipeline, and live DB telemetry.</p>
+            </div>
+            <div class="admin-console-actions">
+              <span class="minimal-status-pill" id="admin-console-live-pill">Live Governance</span>
+            </div>
+          </div>
           
           <!-- PANEL 1: OVERVIEW & METRICS -->
           <div id="admin-panel-overview" class="admin-view-panel">
@@ -9207,13 +9283,13 @@
   <script src="/js/profile.js?v=2.8"></script>
   <script src="/js/spin-wheel.js?v=2.3"></script>
   <script src="/js/teacher.js?v=2.8"></script>
-  <script src="/js/admin.js?v=2.9"></script>
+  <script src="/js/admin.js?v=3.0"></script>
   <script src="/js/admin-modules.js?v=1.1"></script>
   <script src="/js/buddy.js?v=2.5"></script>
   <script src="/js/virtual-room.js?v=2.4"></script>
   <script src="/js/payments.js?v=1.2"></script>
   <script src="/js/chatbot.js?v=1.0"></script>
-  <script src="/js/main.js?v=3.3"></script>
+  <script src="/js/main.js?v=4.0"></script>
 
   <!-- Modal: Lightbox for QR Code & Uploaded Payment Proof -->
   <div class="modal-overlay" id="paypal-image-lightbox-modal" onclick="if(event.target===this)AvioraPayments.closeImageModal()">

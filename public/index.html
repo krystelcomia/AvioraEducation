@@ -60,14 +60,58 @@
   <link rel="stylesheet" href="/css/teacher.css?v=2.5" />
   <link rel="stylesheet" href="/css/admin.css?v=2.7" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.3" />
-  <link rel="stylesheet" href="/css/design-system.css?v=1.0" />
+  <link rel="stylesheet" href="/css/design-system.css?v=1.2" />
 </head>
 <body>
 
   <!-- =========================================
-       NAVIGATION BAR
+       NAVIGATION BAR & CONNECTED TOP SOCIAL RIBBON
        ========================================= -->
   <header class="site-header" id="site-header">
+    <!-- Top Institutional & Social Media Bar (Light Complementary Champagne in Light Mode; Obsidian in Dark Mode) -->
+    <div class="header-top-ribbon" id="header-top-ribbon">
+      <div class="container header-ribbon-inner">
+        <div class="header-ribbon-left">
+          <span class="header-ribbon-dot" aria-hidden="true"></span>
+          <span class="header-ribbon-tagline">Premier 1-on-1 Online Academic Mentorship</span>
+          <span class="header-ribbon-sep" aria-hidden="true">•</span>
+          <span class="header-ribbon-meta">100% Vetted University Faculty</span>
+        </div>
+        <div class="header-ribbon-social" aria-label="Aviora Education Official Social Channels">
+          <span class="header-social-label">Connect:</span>
+          <a href="https://www.instagram.com/avioraeducationph/" target="_blank" rel="noopener noreferrer" class="header-social-pill" title="Instagram: @avioraeducationph" aria-label="Instagram">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+              <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+              <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+            </svg>
+          </a>
+          <a href="https://www.facebook.com/share/1czjpFphVY/" target="_blank" rel="noopener noreferrer" class="header-social-pill" title="Facebook: Aviora Education" aria-label="Facebook">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>
+            </svg>
+          </a>
+          <a href="https://x.com/AvioraEducation" target="_blank" rel="noopener noreferrer" class="header-social-pill" title="X: @AvioraEducation" aria-label="X">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            </svg>
+          </a>
+          <a href="https://www.tiktok.com/@avioraeducation" target="_blank" rel="noopener noreferrer" class="header-social-pill" title="TikTok: @avioraeducation" aria-label="TikTok">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/>
+            </svg>
+          </a>
+          <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=avioracompany28@gmail.com" target="_blank" rel="noopener noreferrer" class="header-social-pill header-social-email" title="Email: avioracompany28@gmail.com" aria-label="Email Aviora Education">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+              <polyline points="22,6 12,13 2,6"></polyline>
+            </svg>
+            <span class="header-email-text">avioracompany28@gmail.com</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
     <div class="container nav-container">
       <a href="#home" class="brand-link" id="brand-home-link" aria-label="Aviora Education Home">
         <img src="/assets/logo.png?v=3" alt="Aviora Education" class="brand-logo" />
@@ -402,7 +446,8 @@
       <!-- STUDENT'S ACHIEVEMENT SHOWCASE SECTION -->
       <section class="section student-works-section" id="student-work-section">
         <div class="container">
-          <div class="section-header" style="text-align: center; margin-bottom: 1.5rem;">
+          <div class="section-header" style="text-align: center; margin-bottom: 1.75rem;">
+            <span class="badge-gold">Showcase Gallery</span>
             <h2 class="section-title" style="text-align: center;">Student's Achievement</h2>
             <p class="section-desc" style="text-align: center; margin: 0 auto; max-width: 720px;">
               Explore exceptional original works—from precision structural crafts and physical models to fine arts and mathematical drawings—crafted by Aviora students under 1-on-1 mentorship.
@@ -2598,10 +2643,16 @@
     <!-- =======================================
          VIEW 2: TUTORS DIRECTORY
          ======================================= -->
-    <div id="view-tutors" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 1.5rem); padding-bottom: 5rem;">
+    <div id="view-tutors" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 2.25rem); padding-bottom: 5rem;">
       <div class="container">
-        <!-- Hidden tutor count badge for dynamic scripts -->
-        <span class="badge-gold" id="tutor-count-badge" style="display: none !important;"></span>
+        <!-- Editorial Page Title Header -->
+        <div class="section-header" style="text-align: center; margin-bottom: 2.25rem;">
+          <span class="badge-gold" id="tutor-count-badge">Verified Faculty Directory</span>
+          <h1 class="section-title">Find Your Ideal Academic Tutor</h1>
+          <p class="section-desc">
+            Every Aviora educator undergoes comprehensive degree verification, background audits, and pedagogical screening for tailored 1-on-1 mastery.
+          </p>
+        </div>
 
         <!-- Student Subscription Status Banner (Shown if logged in as student) -->
         <div id="tutors-student-sub-banner" style="display: none; margin-bottom: 1.5rem;"></div>
@@ -2682,14 +2733,21 @@
     <!-- =======================================
          VIEW: BOOK A NEW LESSON (DEDICATED CLASS SETUP PAGE)
          ======================================= -->
-    <div id="view-book-lesson" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 1.25rem); padding-bottom: 2rem;">
+    <div id="view-book-lesson" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 1.75rem); padding-bottom: 3rem;">
       <div class="container" style="padding-top: 0; padding-bottom: 0;">
         
-        <!-- Breadcrumb & Page Header -->
-        <div style="margin-bottom: 1.25rem;">
-          <a href="#student-portal" style="font-size: 0.85rem; color: var(--gold-800); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem; margin-bottom: 0.5rem;">
+        <!-- Breadcrumb & Editorial Page Header -->
+        <div style="margin-bottom: 0.75rem;">
+          <a href="#student-portal" class="page-back-pill">
             <span>←</span> Back to Dashboard
           </a>
+        </div>
+        <div class="section-header" style="text-align: center; margin-bottom: 1.75rem;">
+          <span class="badge-gold">1-on-1 Session Scheduler</span>
+          <h1 class="section-title">Book Your Private Lesson</h1>
+          <p class="section-desc">
+            Choose an accredited educator, pick your preferred 50-minute calendar slot, and confirm your booking upfront.
+          </p>
         </div>
 
         <!-- 1. Subscription Status & Balance Card -->
@@ -3470,8 +3528,20 @@
     <!-- =======================================
          VIEW: DEDICATED STUDENT SETTINGS & PREFERENCES PAGE
          ======================================= -->
-    <div id="view-student-settings" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 1.25rem); padding-bottom: 2rem;">
+    <div id="view-student-settings" class="app-page-view" style="display: none; padding-top: calc(var(--header-height) + 1.75rem); padding-bottom: 3rem;">
       <div class="container" style="padding-top: 0; padding-bottom: 0;">
+        <div style="margin-bottom: 0.75rem;">
+          <a href="#student-portal" class="page-back-pill">
+            <span>←</span> Back to Dashboard
+          </a>
+        </div>
+        <div class="section-header" style="text-align: center; margin-bottom: 1.75rem;">
+          <span class="badge-gold">Account &amp; Personalization</span>
+          <h1 class="section-title">Account Settings &amp; Preferences</h1>
+          <p class="section-desc">
+            Manage your Light or Dark appearance theme, timezone display, and website or Gmail notification preferences.
+          </p>
+        </div>
         <div class="profile-card-box">
           <div class="profile-card-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem;">
             <div>
@@ -3517,8 +3587,8 @@
             </div>
 
             <!-- 2. Language Selection & Timezone (Locked from Account Creation) -->
-            <div style="border-top: 1px solid rgba(0,0,0,0.06); padding-top: 1.25rem;">
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+            <div style="border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+              <div class="settings-fields-grid-2">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" style="font-weight: 700; font-size: 0.82rem;" data-i18n="settings.country">Country / Region</label>
                   <select id="profile-country-select" class="form-control" disabled style="opacity: 0.72; cursor: not-allowed;" title="Configured during account creation — cannot be modified">
@@ -5783,8 +5853,8 @@
               </div>
 
               <!-- 2. Language Selection & Timezone -->
-              <div style="border-top: 1px solid rgba(0,0,0,0.06); padding-top: 1.25rem;">
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+              <div style="border-top: 1px solid var(--border-color); padding-top: 1.25rem;">
+                <div class="settings-fields-grid-2">
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label" style="font-weight: 700; font-size: 0.82rem;" data-i18n="settings.country">Country / Region</label>
                     <select id="admin-country-select" class="form-control">
@@ -9143,7 +9213,7 @@
   <script src="/js/virtual-room.js?v=2.4"></script>
   <script src="/js/payments.js?v=1.2"></script>
   <script src="/js/chatbot.js?v=1.0"></script>
-  <script src="/js/main.js?v=3.2"></script>
+  <script src="/js/main.js?v=3.3"></script>
 
   <!-- Modal: Lightbox for QR Code & Uploaded Payment Proof -->
   <div class="modal-overlay" id="paypal-image-lightbox-modal" onclick="if(event.target===this)AvioraPayments.closeImageModal()">

@@ -1,12 +1,20 @@
 /* ==========================================================================
-   AVIORA EDUCATION - UNIFIED COMMERCIAL EDTECH DESIGN SYSTEM
-   Cohesive elevation, typography, controls, tables, modals, portals,
-   responsive grids, dimensional Dark Mode, and smooth transitions.
+   AVIORA EDUCATION - UNIFIED COMMERCIAL EDTECH DESIGN SYSTEM (v1.1)
+   Executive editorial page headers, light-coordinated header & social sections,
+   precision form controls, cohesive portals, dark obsidian harmony, & motion.
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   1. Global Base, Typography & Balanced Fluid Layout
+   1. Global Base, Typography, Scrollbars & Balanced Layout Tokens
    -------------------------------------------------------------------------- */
+:root {
+  --header-height: 112px;
+}
+
+body.admin-portal-active {
+  --header-height: 76px;
+}
+
 html {
   scroll-behavior: smooth;
   text-size-adjust: 100%;
@@ -24,7 +32,7 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Override harsh hidden-everywhere scrollbar rule while keeping look sleek */
+/* Sleek subtle scrollbars across viewport, tables & modals */
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
   width: 8px;
@@ -53,7 +61,7 @@ body::-webkit-scrollbar-thumb:hover {
 
 [data-theme="dark"] html::-webkit-scrollbar-thumb,
 [data-theme="dark"] body::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.2);
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -69,11 +77,11 @@ body::-webkit-scrollbar-thumb:hover {
 .data-table-container::-webkit-scrollbar-thumb,
 .admin-table-container::-webkit-scrollbar-thumb,
 .modal-card::-webkit-scrollbar-thumb {
-  background: rgba(176, 119, 16, 0.28);
+  background: rgba(176, 119, 16, 0.3);
   border-radius: 9999px;
 }
 
-/* Balanced container width on standard views while preserving full-bleed Admin split */
+/* Balanced container width & continuous section vertical cadence */
 .container {
   width: 100%;
   max-width: var(--max-width);
@@ -83,7 +91,15 @@ body::-webkit-scrollbar-thumb:hover {
   padding-right: clamp(1.125rem, 3.2vw, 3.5rem);
 }
 
-/* Typography Hierarchy */
+.section {
+  padding-top: clamp(3.25rem, 5vw, 4.75rem);
+  padding-bottom: clamp(3.25rem, 5vw, 4.75rem);
+  scroll-margin-top: calc(var(--header-height) + 16px);
+}
+
+/* --------------------------------------------------------------------------
+   2. Editorial Page Titles & Section Headers (Unified Executive Signature)
+   -------------------------------------------------------------------------- */
 h1, h2, h3, h4, h5, h6,
 .hero-headline,
 .section-title,
@@ -98,20 +114,119 @@ h1, h2, h3, h4, h5, h6,
 }
 
 .hero-headline {
-  letter-spacing: -0.03em;
-  line-height: 1.08;
+  letter-spacing: -0.032em;
+  line-height: 1.07;
 }
 
-.section-title {
-  letter-spacing: -0.025em;
-  line-height: 1.18;
+.section-header {
+  text-align: center;
+  max-width: 780px;
+  margin: 0 auto 2.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.section-header .badge-gold,
+.section-header .eyebrow-badge,
+.eyebrow-badge,
+.portal-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: var(--font-heading);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-800);
+  background: linear-gradient(135deg, rgba(251, 244, 226, 0.95) 0%, rgba(244, 228, 188, 0.52) 100%);
+  border: 1px solid rgba(176, 119, 16, 0.28);
+  box-shadow: 0 2px 8px rgba(158, 98, 5, 0.08);
+  padding: 0.36rem 0.95rem;
+  border-radius: var(--radius-full);
+  margin: 0 auto 0.75rem;
+}
+
+[data-theme="dark"] .section-header .badge-gold,
+[data-theme="dark"] .section-header .eyebrow-badge,
+[data-theme="dark"] .eyebrow-badge,
+[data-theme="dark"] .portal-eyebrow {
+  color: var(--gold-300);
+  background: rgba(230, 184, 77, 0.12);
+  border-color: rgba(230, 184, 77, 0.32);
+}
+
+.section-title,
+.section-header .portal-title {
+  font-family: var(--font-heading) !important;
+  font-size: clamp(1.9rem, 3.1vw, 2.55rem) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.028em !important;
+  line-height: 1.16 !important;
+  color: var(--text-primary);
+  text-align: center;
+  text-wrap: balance;
+  margin: 0.2rem auto 0.85rem !important;
+  width: 100%;
+}
+
+.section-title::after,
+.section-header .portal-title::after {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 3px;
+  background: linear-gradient(90deg, #D8AA3C 0%, #A36506 100%);
+  margin: 0.72rem auto 0;
+  border-radius: var(--radius-full);
 }
 
 .section-desc,
 .hero-subtitle,
 .portal-subtitle {
   color: var(--text-secondary);
-  line-height: 1.65;
+  font-size: 1.01rem;
+  line-height: 1.66;
+}
+
+.section-header .section-desc {
+  max-width: 700px !important;
+  margin: 0 auto !important;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Editorial Breadcrumb Back Pill */
+.page-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-family: var(--font-heading);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--gold-800);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-gold);
+  border-radius: var(--radius-full);
+  padding: 0.42rem 0.95rem;
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.page-back-pill:hover {
+  transform: translateX(-2px);
+  background: var(--gold-50);
+  border-color: var(--gold-600);
+  box-shadow: var(--shadow-gold);
+}
+
+[data-theme="dark"] .page-back-pill {
+  background: var(--bg-surface-alt) !important;
+  color: var(--gold-300) !important;
+  border-color: rgba(230, 184, 77, 0.32) !important;
 }
 
 /* Tabular numerals for metrics, hourly rates, schedules, tables, prices */
@@ -130,34 +245,8 @@ h1, h2, h3, h4, h5, h6,
   font-variant-numeric: tabular-nums;
 }
 
-.section-badge,
-.eyebrow-badge,
-.portal-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-family: var(--font-heading);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--gold-700);
-  background: rgba(198, 138, 40, 0.1);
-  border: 1px solid rgba(176, 119, 16, 0.24);
-  padding: 0.36rem 0.9rem;
-  border-radius: var(--radius-full);
-}
-
-[data-theme="dark"] .section-badge,
-[data-theme="dark"] .eyebrow-badge,
-[data-theme="dark"] .portal-eyebrow {
-  color: var(--gold-300);
-  background: rgba(230, 184, 77, 0.12);
-  border-color: rgba(230, 184, 77, 0.3);
-}
-
 /* --------------------------------------------------------------------------
-   2. Subtle View Entrance & Interactive Transitions
+   3. View Entrance, Modal, Toast & Subtle Scroll-Reveal Animations
    -------------------------------------------------------------------------- */
 @keyframes avioraViewIn {
   from {
@@ -196,6 +285,17 @@ h1, h2, h3, h4, h5, h6,
   animation: avioraViewIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.aviora-reveal-ready {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1), transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aviora-reveal-ready.aviora-revealed {
+  opacity: 1;
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -203,10 +303,294 @@ h1, h2, h3, h4, h5, h6,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .aviora-reveal-ready {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* --------------------------------------------------------------------------
-   3. Unified Button, Tab & Pill Hierarchy
+   4. Connected Light-Mode Top Social Header Ribbon + Sticky Glass Navbar
+   -------------------------------------------------------------------------- */
+.site-header {
+  height: auto !important;
+  min-height: var(--header-height);
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.site-header::after {
+  height: 2px;
+  opacity: 0.72;
+}
+
+/* Light-Mode Champagne Top Social & Institutional Strip (NEVER black in Light Mode) */
+.header-top-ribbon {
+  width: 100%;
+  height: 36px;
+  background: linear-gradient(90deg, #FAF4E6 0%, #F2E8D2 50%, #FAF4E6 100%);
+  border-bottom: 1px solid rgba(176, 119, 16, 0.16);
+  display: flex;
+  align-items: center;
+  color: #334155;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+body.admin-portal-active .header-top-ribbon {
+  display: none !important;
+}
+
+[data-theme="dark"] .header-top-ribbon {
+  background: linear-gradient(90deg, #0D111A 0%, #141A29 50%, #0D111A 100%) !important;
+  border-bottom: 1px solid rgba(230, 184, 77, 0.2) !important;
+  color: #CBD5E1 !important;
+}
+
+.header-ribbon-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.76rem;
+}
+
+.header-ribbon-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: #475569;
+  min-width: 0;
+}
+
+[data-theme="dark"] .header-ribbon-left {
+  color: #CBD5E1;
+}
+
+.header-ribbon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #C68A28;
+  box-shadow: 0 0 0 3px rgba(198, 138, 40, 0.2);
+  flex-shrink: 0;
+}
+
+.header-ribbon-sep {
+  color: rgba(176, 119, 16, 0.45);
+}
+
+.header-ribbon-meta {
+  color: var(--gold-800);
+  font-weight: 700;
+}
+
+[data-theme="dark"] .header-ribbon-meta {
+  color: var(--gold-300);
+}
+
+.header-ribbon-social {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-shrink: 0;
+}
+
+.header-social-label {
+  font-family: var(--font-heading);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748B;
+  margin-right: 0.2rem;
+}
+
+[data-theme="dark"] .header-social-label {
+  color: #94A3B8;
+}
+
+.header-social-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 25px;
+  min-width: 25px;
+  padding: 0 0.45rem;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(176, 119, 16, 0.24);
+  color: #334155;
+  text-decoration: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  transition: transform var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.header-social-pill:hover {
+  transform: translateY(-1px);
+  background: #FFFFFF;
+  border-color: var(--gold-600);
+  color: var(--gold-800);
+  box-shadow: 0 3px 10px rgba(158, 98, 5, 0.16);
+}
+
+.header-social-email {
+  padding: 0 0.65rem;
+}
+
+[data-theme="dark"] .header-social-pill {
+  background: rgba(23, 28, 42, 0.92) !important;
+  border-color: rgba(230, 184, 77, 0.28) !important;
+  color: #E2E8F0 !important;
+}
+
+[data-theme="dark"] .header-social-pill:hover {
+  background: #1D2436 !important;
+  border-color: var(--gold-400) !important;
+  color: #FDE68A !important;
+}
+
+.nav-container {
+  min-height: 74px;
+  height: 74px;
+}
+
+.header-inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding-left: clamp(1rem, 3vw, 2.5rem);
+  padding-right: clamp(1rem, 3vw, 2.5rem);
+}
+
+.nav-link {
+  position: relative;
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  padding: 0.45rem 0.78rem;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.nav-link:hover {
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.nav-link.active {
+  color: var(--gold-800);
+  background: rgba(198, 138, 40, 0.11);
+}
+
+.nav-link.active::after {
+  content: '';
+  position: absolute;
+  left: 0.78rem;
+  right: 0.78rem;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gold-600);
+}
+
+[data-theme="dark"] .nav-link {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme="dark"] .nav-link:hover {
+  color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+
+[data-theme="dark"] .nav-link.active {
+  color: var(--gold-300) !important;
+  background: rgba(230, 184, 77, 0.13) !important;
+}
+
+[data-theme="dark"] .nav-link.active::after {
+  background: var(--gold-400);
+}
+
+.nav-bell-btn,
+.nav-logout-icon-btn {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.nav-bell-btn:hover,
+.nav-logout-icon-btn:hover {
+  background: var(--gold-50);
+  border-color: var(--border-gold);
+  color: var(--gold-700);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme="dark"] .nav-bell-btn,
+[data-theme="dark"] .nav-logout-icon-btn {
+  background: var(--bg-surface-alt) !important;
+  border-color: var(--border-color-strong) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .nav-bell-btn:hover,
+[data-theme="dark"] .nav-logout-icon-btn:hover {
+  background: var(--bg-surface-elevated) !important;
+  border-color: var(--gold-400) !important;
+  color: var(--gold-300) !important;
+}
+
+.nav-notif-dropdown,
+.nav-logout-dropdown {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: avioraModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme="dark"] .nav-notif-dropdown,
+[data-theme="dark"] .nav-logout-dropdown {
+  background: var(--bg-surface-elevated) !important;
+  border-color: rgba(230, 184, 77, 0.28) !important;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72) !important;
+}
+
+.nav-user-trigger {
+  border-radius: var(--radius-full);
+  padding: 0.25rem 0.85rem 0.25rem 0.28rem;
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  transition: all var(--transition-fast);
+}
+
+.nav-user-trigger:hover {
+  border-color: var(--border-gold);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme="dark"] .nav-user-trigger {
+  background: var(--bg-surface-alt) !important;
+  border-color: rgba(230, 184, 77, 0.25) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. Unified Button, Tab & Pill Hierarchy
    -------------------------------------------------------------------------- */
 .btn,
 button.btn,
@@ -268,7 +652,6 @@ textarea:focus-visible {
   border-radius: var(--radius-md);
 }
 
-/* Primary Gold CTA — Accessible contrast in Light & Dark modes */
 .btn-primary {
   background: var(--gradient-gold-btn);
   color: #FFFFFF;
@@ -297,7 +680,6 @@ textarea:focus-visible {
   box-shadow: 0 8px 26px rgba(229, 169, 60, 0.38) !important;
 }
 
-/* Secondary Surface Button */
 .btn-secondary {
   background: var(--bg-surface);
   color: var(--text-primary);
@@ -325,7 +707,6 @@ textarea:focus-visible {
   color: var(--gold-300) !important;
 }
 
-/* Outline Gold Button */
 .btn-outline-gold,
 .btn-outline {
   background: rgba(198, 138, 40, 0.06);
@@ -356,7 +737,6 @@ textarea:focus-visible {
   color: #FFFDF5 !important;
 }
 
-/* Ghost & Semantic Action Buttons */
 .btn-ghost {
   background: transparent;
   color: var(--text-secondary);
@@ -410,7 +790,6 @@ textarea:focus-visible {
   transform: translateY(-1.5px);
 }
 
-/* Filter Pills & Segmented Tab Buttons */
 .pill-btn,
 .tab-btn,
 .work-filter-btn,
@@ -457,150 +836,7 @@ textarea:focus-visible {
 }
 
 /* --------------------------------------------------------------------------
-   4. Glass Header, Navigation Links, Dropdowns & Mobile Drawer
-   -------------------------------------------------------------------------- */
-.site-header {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid var(--border-color);
-  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.site-header::after {
-  height: 2px;
-  opacity: 0.72;
-}
-
-.header-inner {
-  max-width: var(--max-width);
-  margin: 0 auto;
-  padding-left: clamp(1rem, 3vw, 2.5rem);
-  padding-right: clamp(1rem, 3vw, 2.5rem);
-}
-
-.nav-link {
-  position: relative;
-  font-family: var(--font-heading);
-  font-weight: 600;
-  font-size: 0.92rem;
-  color: var(--text-secondary);
-  padding: 0.45rem 0.78rem;
-  border-radius: var(--radius-sm);
-  transition: color var(--transition-fast), background-color var(--transition-fast);
-}
-
-.nav-link:hover {
-  color: var(--text-primary);
-  background: rgba(15, 23, 42, 0.04);
-}
-
-.nav-link.active {
-  color: var(--gold-800);
-  background: rgba(198, 138, 40, 0.11);
-}
-
-.nav-link.active::after {
-  content: '';
-  position: absolute;
-  left: 0.78rem;
-  right: 0.78rem;
-  bottom: 2px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--gold-600);
-}
-
-[data-theme="dark"] .nav-link {
-  color: var(--text-secondary) !important;
-}
-
-[data-theme="dark"] .nav-link:hover {
-  color: #FFFFFF !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-}
-
-[data-theme="dark"] .nav-link.active {
-  color: var(--gold-300) !important;
-  background: rgba(230, 184, 77, 0.13) !important;
-}
-
-[data-theme="dark"] .nav-link.active::after {
-  background: var(--gold-400);
-}
-
-/* Header Action Buttons & Dropdowns */
-.nav-bell-btn,
-.nav-logout-icon-btn {
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  transition: all var(--transition-fast);
-}
-
-.nav-bell-btn:hover,
-.nav-logout-icon-btn:hover {
-  background: var(--gold-50);
-  border-color: var(--border-gold);
-  color: var(--gold-700);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
-}
-
-[data-theme="dark"] .nav-bell-btn,
-[data-theme="dark"] .nav-logout-icon-btn {
-  background: var(--bg-surface-alt) !important;
-  border-color: var(--border-color-strong) !important;
-  color: var(--text-primary) !important;
-}
-
-[data-theme="dark"] .nav-bell-btn:hover,
-[data-theme="dark"] .nav-logout-icon-btn:hover {
-  background: var(--bg-surface-elevated) !important;
-  border-color: var(--gold-400) !important;
-  color: var(--gold-300) !important;
-}
-
-.nav-notif-dropdown,
-.nav-logout-dropdown {
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-color-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-  animation: avioraModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-[data-theme="dark"] .nav-notif-dropdown,
-[data-theme="dark"] .nav-logout-dropdown {
-  background: var(--bg-surface-elevated) !important;
-  border-color: rgba(230, 184, 77, 0.28) !important;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72) !important;
-}
-
-/* User chip in header */
-.nav-user-trigger {
-  border-radius: var(--radius-full);
-  padding: 0.25rem 0.85rem 0.25rem 0.28rem;
-  border: 1px solid var(--border-color);
-  background: var(--bg-surface);
-  transition: all var(--transition-fast);
-}
-
-.nav-user-trigger:hover {
-  border-color: var(--border-gold);
-  box-shadow: var(--shadow-sm);
-}
-
-[data-theme="dark"] .nav-user-trigger {
-  background: var(--bg-surface-alt) !important;
-  border-color: rgba(230, 184, 77, 0.25) !important;
-}
-
-/* --------------------------------------------------------------------------
-   5. Unified Forms, Inputs, Selects & Textareas
+   6. Precision Forms, Inputs, Custom Selects, Settings Grids & Booking Rows
    -------------------------------------------------------------------------- */
 .form-control,
 .form-input,
@@ -621,10 +857,34 @@ select {
   font-family: var(--font-body);
   font-size: 0.94rem;
   color: var(--text-primary);
-  background-color: var(--bg-surface);
-  border: 1.5px solid var(--border-color-strong);
-  border-radius: var(--radius-sm);
+  background-color: #FFFFFF;
+  border: 1.5px solid rgba(15, 23, 42, 0.14);
+  border-radius: 10px;
+  min-height: 46px;
+  padding: 0.68rem 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+textarea.form-control,
+textarea {
+  min-height: 92px;
+  padding: 0.78rem 1rem;
+  line-height: 1.55;
+}
+
+select.form-control,
+select.form-select,
+select.filter-select,
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.4rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 15px 15px;
+  cursor: pointer;
 }
 
 .form-control:hover:not(:disabled):not(:focus),
@@ -632,7 +892,7 @@ select {
 .form-select:hover:not(:disabled):not(:focus),
 .filter-input:hover:not(:disabled):not(:focus),
 .filter-select:hover:not(:disabled):not(:focus) {
-  border-color: rgba(15, 23, 42, 0.26);
+  border-color: rgba(176, 119, 16, 0.42);
 }
 
 .form-control:focus,
@@ -648,10 +908,66 @@ select:focus {
   box-shadow: var(--focus-ring);
 }
 
+.search-input-box {
+  position: relative;
+}
+
+.search-input-box .form-control {
+  padding-left: 2.65rem;
+}
+
+/* Tutors Filter Toolbar Proportions */
+.tutor-filter-container .filter-grid {
+  align-items: stretch;
+}
+
+.tutor-filter-container .btn {
+  min-height: 46px;
+  height: 46px;
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+/* Balanced 2-Column Settings Grid across Student & Admin Profile */
+.settings-fields-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+/* Fix Booking Order Summary Key/Value Layout & Tutor Badge Overflow */
+.payment-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.payment-summary-row > span:first-child,
+.payment-summary-row > strong:first-child {
+  flex-shrink: 0;
+}
+
+.payment-summary-row > strong:last-child,
+.payment-summary-row > span:last-child {
+  text-align: right;
+  word-break: break-word;
+}
+
+#selected-tutor-badge {
+  display: inline-block;
+  max-width: 210px;
+  padding: 0.26rem 0.72rem;
+  font-size: 0.68rem !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .form-label {
   font-family: var(--font-heading);
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.42rem;
 }
@@ -675,6 +991,13 @@ select:focus {
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
+[data-theme="dark"] select.form-control,
+[data-theme="dark"] select.form-select,
+[data-theme="dark"] select.filter-select,
+[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23CBD5E1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+}
+
 [data-theme="dark"] input::placeholder,
 [data-theme="dark"] textarea::placeholder {
   color: var(--text-muted) !important;
@@ -688,7 +1011,7 @@ select:focus {
 }
 
 /* --------------------------------------------------------------------------
-   6. Unified Cards, Elevation, Hover Lift & Surface Consistency
+   7. Unified Cards, Elevation, Hover Lift & Surface Consistency
    -------------------------------------------------------------------------- */
 .hero-pillar-card,
 .about-founder-card,
@@ -754,7 +1077,6 @@ select:focus {
     border-color var(--transition-smooth);
 }
 
-/* Subtle interactive elevation on clickable / browsable cards */
 .hero-pillar-card:hover,
 .category-card:hover,
 .step-card:hover,
@@ -858,22 +1180,16 @@ select:focus {
 }
 
 /* --------------------------------------------------------------------------
-   7. Homepage Sections & Marketing Polish
+   8. Homepage Sections, Pricing & Light-Mode Social Media Footer (NEVER Dark in Light Mode)
    -------------------------------------------------------------------------- */
 .hero-section {
   background:
-    radial-gradient(ellipse 65% 55% at 80% 18%, rgba(217, 155, 38, 0.11), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 80% 18%, rgba(217, 155, 38, 0.12), transparent 65%),
     radial-gradient(ellipse 55% 45% at 15% 80%, rgba(15, 23, 42, 0.03), transparent 65%),
     var(--bg-main);
 }
 
-.hero-trust-bar {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-
+.hero-trust-bar,
 .hero-trust-metrics {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
@@ -943,6 +1259,7 @@ select:focus {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+  padding: 1.1rem 1.25rem;
 }
 
 .teacher-cta-banner {
@@ -957,34 +1274,120 @@ select:focus {
   border-color: rgba(230, 184, 77, 0.3) !important;
 }
 
-/* Footer Polish */
+/* Light-Mode Complementary Porcelain-Champagne Footer & Social Media Section */
 .site-footer {
-  background: #111622;
-  color: #E2E8F0;
-  border-top: 1px solid rgba(230, 184, 77, 0.24);
+  background: linear-gradient(180deg, #FAF6ED 0%, #F1E8D5 100%) !important;
+  color: var(--text-secondary) !important;
+  border-top: 1px solid rgba(176, 119, 16, 0.24) !important;
+  padding: 3.5rem 0 2rem !important;
 }
 
-.site-footer h4,
+.site-footer .footer-brand p {
+  color: #475569 !important;
+}
+
 .site-footer .footer-heading {
-  color: #FFFFFF;
+  font-family: var(--font-heading);
+  color: #0F172A !important;
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.9rem;
+  position: relative;
 }
 
-.site-footer a {
-  color: #CBD5E1;
-  transition: color var(--transition-fast);
+.site-footer .footer-heading::after {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 2.5px;
+  background: linear-gradient(90deg, #D8AA3C 0%, #A36506 100%);
+  border-radius: 9999px;
+  margin-top: 0.35rem;
 }
 
-.site-footer a:hover {
-  color: var(--gold-300);
+.site-footer .footer-links a {
+  color: #475569 !important;
+  font-weight: 500;
+  transition: color var(--transition-fast), transform var(--transition-fast);
 }
 
+.site-footer .footer-links a:hover {
+  color: var(--gold-800) !important;
+  transform: translateX(2px);
+}
+
+.site-footer .footer-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #0F172A !important;
+  border: 1px solid rgba(176, 119, 16, 0.25) !important;
+  border-radius: var(--radius-full) !important;
+  padding: 0.45rem 0.95rem !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+  font-weight: 600;
+  font-size: 0.84rem;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+.site-footer .footer-social-link:hover {
+  transform: translateY(-2px);
+  background: #FFFFFF !important;
+  border-color: var(--gold-600) !important;
+  color: var(--gold-900) !important;
+  box-shadow: 0 6px 16px rgba(158, 98, 5, 0.14) !important;
+}
+
+.site-footer .footer-bottom {
+  border-top: 1px solid rgba(176, 119, 16, 0.18) !important;
+  color: #475569 !important;
+  padding-top: 1.35rem;
+  padding-right: 14.5rem;
+}
+
+.site-footer .footer-bottom a {
+  color: var(--gold-800) !important;
+  font-weight: 600;
+}
+
+/* Dark Mode Footer — Deep Obsidian ONLY when [data-theme="dark"] */
 [data-theme="dark"] .site-footer {
-  background: #07090E !important;
-  border-top-color: rgba(230, 184, 77, 0.26) !important;
+  background: linear-gradient(180deg, #0D111A 0%, #07090E 100%) !important;
+  color: #CBD5E1 !important;
+  border-top: 1px solid rgba(230, 184, 77, 0.24) !important;
+}
+
+[data-theme="dark"] .site-footer .footer-brand p,
+[data-theme="dark"] .site-footer .footer-links a,
+[data-theme="dark"] .site-footer .footer-bottom {
+  color: #CBD5E1 !important;
+}
+
+[data-theme="dark"] .site-footer .footer-heading {
+  color: #F8FAFC !important;
+}
+
+[data-theme="dark"] .site-footer .footer-links a:hover,
+[data-theme="dark"] .site-footer .footer-bottom a {
+  color: var(--gold-300) !important;
+}
+
+[data-theme="dark"] .site-footer .footer-social-link {
+  background: var(--bg-surface-alt) !important;
+  color: #F8FAFC !important;
+  border-color: rgba(230, 184, 77, 0.28) !important;
+}
+
+[data-theme="dark"] .site-footer .footer-social-link:hover {
+  background: var(--bg-surface-elevated) !important;
+  border-color: var(--gold-400) !important;
+  color: #FDE68A !important;
 }
 
 /* --------------------------------------------------------------------------
-   8. Data Tables, Schedule Grids & Word-Standard Certificates
+   9. Data Tables, Schedule Grids & Word-Standard Certificates
    -------------------------------------------------------------------------- */
 .data-table-container,
 .admin-table-container {
@@ -1058,7 +1461,7 @@ select:focus {
 }
 
 /* --------------------------------------------------------------------------
-   9. Modals, Backdrops, Status Pills, Empty States & Toasts
+   10. Modals, Backdrops, Status Pills, Empty States & Toasts
    -------------------------------------------------------------------------- */
 .modal-overlay {
   background: rgba(9, 13, 22, 0.62);
@@ -1118,7 +1521,6 @@ select:focus {
   color: #FFFFFF !important;
 }
 
-/* Status Pills — Crisp semantic tokens */
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -1183,7 +1585,6 @@ select:focus {
   border-color: rgba(252, 165, 165, 0.28) !important;
 }
 
-/* Empty States */
 .empty-state,
 .buddy-empty-state {
   border-radius: var(--radius-lg);
@@ -1199,7 +1600,6 @@ select:focus {
   background: rgba(23, 28, 42, 0.65) !important;
 }
 
-/* Toast Notifications */
 .toast {
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color-strong);
@@ -1216,10 +1616,8 @@ select:focus {
 }
 
 /* --------------------------------------------------------------------------
-   10. Role Portals: Student, Teacher, Buddy & Admin Consistency
+   11. Role Portals: Student, Teacher, Buddy & Admin Consistency
    -------------------------------------------------------------------------- */
-
-/* Student & Teacher Portal Headers */
 .portal-header {
   background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-surface-alt) 100%);
   border: 1px solid var(--border-color);
@@ -1237,7 +1635,6 @@ select:focus {
   font-weight: 700;
 }
 
-/* Auth Card Surface Refinement (preserving teacher application dark title & scroll) */
 #view-login .auth-page-card,
 #view-signup .auth-page-card,
 #view-forgot-password .auth-page-card,
@@ -1246,7 +1643,6 @@ select:focus {
   box-shadow: var(--shadow-lg);
 }
 
-/* Ensure Student Overview KPI Numbers Adapt in Light & Dark Mode */
 #student-stat-upcoming,
 #student-stat-pending,
 #student-stat-completed,
@@ -1254,7 +1650,6 @@ select:focus {
   color: var(--text-primary);
 }
 
-/* Teacher Application Card Polish while keeping readable dark heading & end-to-end height */
 #view-teacher-application .application-form-card {
   border-radius: var(--radius-xl);
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22);
@@ -1277,7 +1672,6 @@ select:focus {
   transform: translateY(-1px);
 }
 
-/* Admin Layout Full-Bleed Sidebar & Polished Workspace */
 .admin-layout {
   background: var(--bg-main);
 }
@@ -1362,7 +1756,6 @@ select:focus {
   border-color: rgba(255, 255, 255, 0.09) !important;
 }
 
-/* Aviora Buddy Co-Learning Arena Polish */
 .buddy-hero-banner {
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-gold);
@@ -1380,7 +1773,6 @@ select:focus {
   border-color: rgba(230, 184, 77, 0.25) !important;
 }
 
-/* AI Assistant Floating Chatbot Cohesion */
 .aviora-chat-launcher {
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24), 0 0 0 1px rgba(230, 184, 77, 0.35);
   transition: transform var(--transition-bounce), box-shadow var(--transition-fast);
@@ -1403,18 +1795,99 @@ select:focus {
 }
 
 /* --------------------------------------------------------------------------
-   11. Responsive Refinements (Desktop, Tablet, Mobile)
+   12. Responsive Breakpoints (Tablet & Mobile Polish)
    -------------------------------------------------------------------------- */
 @media (max-width: 1024px) {
   .container {
     padding-left: 1.5rem;
     padding-right: 1.5rem;
   }
+
+  .header-ribbon-meta,
+  .header-ribbon-sep {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  :root {
+    --header-height: 74px;
+  }
+
+  .header-top-ribbon {
+    display: none !important;
+  }
+
+  .nav-links {
+    display: none;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color-strong);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    flex-shrink: 0;
+  }
+
+  [data-theme="dark"] .mobile-menu-btn {
+    background: var(--bg-surface-alt) !important;
+    border-color: rgba(230, 184, 77, 0.3) !important;
+    color: var(--text-primary) !important;
+  }
+
+  .nav-container {
+    justify-content: space-between !important;
+    gap: 0.75rem !important;
+  }
 }
 
 @media (max-width: 768px) {
   :root {
-    --header-height: 70px;
+    --header-height: 68px;
+  }
+
+  .nav-container {
+    min-height: 68px;
+    height: 68px;
+    padding: 0 1rem !important;
+    gap: 0.5rem !important;
+  }
+
+  .brand-link {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .brand-logo {
+    height: 38px !important;
+  }
+
+  .brand-wordmark {
+    height: 24px !important;
+    max-width: 110px;
+    width: auto;
+    object-fit: contain;
+  }
+
+  .nav-actions {
+    flex-shrink: 0;
+    gap: 0.45rem !important;
+  }
+
+  #nav-guest-actions {
+    gap: 0.35rem !important;
+  }
+
+  #nav-guest-actions .nav-link {
+    padding: 0.35rem 0.55rem;
+    font-size: 0.82rem;
   }
 
   .container {
@@ -1457,9 +1930,17 @@ select:focus {
   .admin-broadcast-row {
     grid-template-columns: 1fr !important;
   }
+
+  .site-footer .footer-bottom {
+    padding-right: 0;
+  }
 }
 
 @media (max-width: 640px) {
+  .settings-fields-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
   .btn-lg {
     padding: 0.78rem 1.25rem;
     font-size: 0.94rem;

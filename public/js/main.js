@@ -844,13 +844,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     BookLesson.setupEventListeners();
   }
 
-  // Initialize Real-Time Analytics & Student Work Showcase
+  // Initialize Real-Time Analytics, Student Work Showcase & Subtle Scroll Reveal
   initRealTimeAnalytics();
   initStudentWorkShowcase();
+  if (typeof initScrollReveal === 'function') {
+    initScrollReveal();
+  }
 
   // Initialize Router
   Router.init();
 });
+
+// Subtle viewport-based section/card reveal animation (accessible & fallback-safe)
+function initScrollReveal() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (typeof IntersectionObserver === 'undefined') return;
+  const targets = document.querySelectorAll('.hero-pillar-card, .category-card, .step-card, .testimonial-card, .pricing-card, .teacher-cta-banner, .about-founder-card');
+  if (!targets.length) return;
+
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('aviora-revealed');
+        obs.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+
+  targets.forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.height === 0 || (rect.top < window.innerHeight && rect.bottom > 0)) return;
+    el.classList.add('aviora-reveal-ready');
+    obs.observe(el);
+  });
+}
 
 // =========================================
 // REAL-TIME ANALYTICS MODULE (LINE CHART)

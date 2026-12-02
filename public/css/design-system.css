@@ -137,6 +137,46 @@ h1, h2, h3, h4, h5, h6,
   letter-spacing: normal !important;
 }
 
+/* Strategic Black + Luxurious Gold Palette Across All Page & Section Titles */
+.section-title,
+.section-header .portal-title,
+.simple-login-title,
+.page-title-duotone {
+  color: #0F172A;
+}
+
+.section-title .text-gold,
+.portal-title .text-gold,
+.simple-login-title .text-gold,
+.page-title-duotone .text-gold {
+  display: inline;
+  background: linear-gradient(135deg, #C68A28 0%, #9E6205 55%, #764A03 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+[data-theme="dark"] .section-title,
+[data-theme="dark"] .section-header .portal-title,
+[data-theme="dark"] .simple-login-title,
+[data-theme="dark"] .page-title-duotone {
+  color: #FFFFFF !important;
+}
+
+[data-theme="dark"] .section-title .text-gold,
+[data-theme="dark"] .portal-title .text-gold,
+[data-theme="dark"] .simple-login-title .text-gold,
+[data-theme="dark"] .page-title-duotone .text-gold,
+[data-theme="dark"] .teacher-cta-title .text-gold,
+[data-theme="dark"] .hero-content .hero-headline .text-gold {
+  background: linear-gradient(135deg, #FCE39D 0%, #E5A93C 52%, #C68A28 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
 .section-header {
   text-align: center;
   max-width: 780px;

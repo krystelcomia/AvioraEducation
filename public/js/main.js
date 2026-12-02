@@ -645,6 +645,18 @@ const Router = {
       window.scrollTo(0, 0);
     }
 
+    // Smooth entrance animation on newly active view without retaining transforms
+    document.querySelectorAll('.app-page-view').forEach(v => {
+      if (v.style.display === 'block' || v.style.display === 'flex') {
+        v.classList.remove('aviora-view-enter');
+        void v.offsetWidth;
+        v.classList.add('aviora-view-enter');
+        setTimeout(() => v.classList.remove('aviora-view-enter'), 340);
+      } else {
+        v.classList.remove('aviora-view-enter');
+      }
+    });
+
     if (typeof I18n !== 'undefined' && I18n.applyLanguage) {
       I18n.applyLanguage(I18n.currentLanguage, false);
     }
@@ -680,9 +692,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       navLinks.style.top = 'var(--header-height)';
       navLinks.style.left = '0';
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      navLinks.style.background = isDark ? '#000000' : 'rgba(250, 247, 242, 0.98)';
+      navLinks.style.background = isDark ? 'rgba(17, 21, 30, 0.98)' : 'rgba(255, 255, 255, 0.98)';
+      navLinks.style.backdropFilter = 'blur(16px)';
       navLinks.style.padding = '1.5rem';
-      navLinks.style.borderBottom = isDark ? '1px solid rgba(216, 170, 60, 0.35)' : '1px solid rgba(198, 138, 40, 0.2)';
+      navLinks.style.borderBottom = isDark ? '1px solid rgba(230, 184, 77, 0.28)' : '1px solid rgba(176, 119, 16, 0.2)';
       navLinks.style.boxShadow = isDark ? '0 16px 36px rgba(0, 0, 0, 0.6)' : '0 16px 36px rgba(0, 0, 0, 0.08)';
     });
   }

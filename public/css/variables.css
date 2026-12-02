@@ -1,75 +1,79 @@
 :root {
   /* =========================================
      AVIORA EDUCATION - LUXURY EDTECH PALETTE
-     Dirty White / Cream Theme with Warm Gold Accents
+     Warm Academic Porcelain Theme with Calibrated Gold Accents
      ========================================= */
-  --bg-main: #FAF7F2;          /* Primary Dirty White / Warm Cream Canvas */
+  --bg-main: #FAF8F4;          /* Warm Porcelain Academic Canvas */
   --bg-surface: #FFFFFF;       /* Crisp White Surface for Elevated Cards */
-  --bg-surface-alt: #F3EFE6;   /* Subtle Cream Alternate Surface */
+  --bg-surface-alt: #F4EFE7;   /* Subtle Linen Alternate Surface */
   --bg-surface-elevated: #FFFFFF;
-  --border-color: rgba(0, 0, 0, 0.08);
-  --border-color-strong: rgba(0, 0, 0, 0.14);
-  --border-gold: rgba(184, 126, 20, 0.28);
+  --bg-glass: rgba(255, 255, 255, 0.88);
+  --border-color: rgba(15, 23, 42, 0.08);
+  --border-color-strong: rgba(15, 23, 42, 0.14);
+  --border-gold: rgba(176, 122, 18, 0.28);
+  --focus-ring: 0 0 0 3px rgba(176, 122, 18, 0.24);
 
-  /* Warm Gold Palette - Calibrated for high contrast on light backgrounds */
+  /* Warm Gold Palette - Calibrated for accessible contrast on light & dark surfaces */
   --gold-50: #FFFDF5;
   --gold-100: #FBF4E2;
   --gold-200: #F4E4BC;
   --gold-300: #E6C878;
   --gold-400: #D8AA3C;
-  --gold-500: #C68A28; /* Core Brand Yellow-Gold */
-  --gold-600: #B87E14;
-  --gold-700: #9E6B15;
-  --gold-800: #7A4F05;
+  --gold-500: #C68A28; /* Brand Gold Accent */
+  --gold-600: #B07710;
+  --gold-700: #935F05;
+  --gold-800: #764A03;
   --gold-900: #553502;
-  --gold-primary: #C68A28;
-  --gold-light: #B87E14;
-  --gold-dark: #8C5C05;
+  --gold-primary: #B07710;
+  --gold-light: #C68A28;
+  --gold-dark: #7C4B02;
 
-  /* Cream & Dirty White Neutrals */
-  --cream-bg: #FAF7F2;
+  /* Cream & Porcelain Neutrals */
+  --cream-bg: #FAF8F4;
   --cream-50: #FDFCFA;
-  --cream-100: #F6F2E9;
-  --cream-200: #EEE8DC;
+  --cream-100: #F6F2EA;
+  --cream-200: #EDE7DC;
   --cream-300: #DFD7C7;
   --cream-400: #CFC5B2;
   
   --white: #FFFFFF;
 
-  /* Typography Neutrals (Near-Black & Slate Charcoal) */
-  --text-primary: #14171E;
-  --text-secondary: #4A5262;
-  --text-muted: #6B768C;
+  /* Typography Neutrals (Deep Navy Slate & Ink Charcoal) */
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
 
-  --charcoal-950: #14171E;
-  --charcoal-900: #1C2029;
-  --charcoal-850: #262B37;
-  --charcoal-800: #323847;
-  --charcoal-700: #444C5E;
-  --charcoal-600: #555F73;
-  --charcoal-500: #6B768C;
-  --charcoal-400: #60697B;
-  --charcoal-300: #4A5262;
-  --charcoal-200: #333A48;
-  --charcoal-100: #1D222C;
+  --charcoal-950: #0F172A;
+  --charcoal-900: #172033;
+  --charcoal-850: #1E293B;
+  --charcoal-800: #293548;
+  --charcoal-700: #3E4C63;
+  --charcoal-600: #4E5D75;
+  --charcoal-500: #64748B;
+  --charcoal-400: #5B677C;
+  --charcoal-300: #475569;
+  --charcoal-200: #334155;
+  --charcoal-100: #1E293B;
 
   /* Status Colors */
-  --success: #10B981;
+  --success: #059669;
   --success-bg: rgba(16, 185, 129, 0.12);
-  --warning: #F59E0B;
+  --warning: #D97706;
   --warning-bg: rgba(245, 158, 11, 0.12);
-  --danger: #EF4444;
+  --danger: #DC2626;
   --danger-bg: rgba(239, 68, 68, 0.12);
-  --info: #3B82F6;
+  --info: #2563EB;
   --info-bg: rgba(59, 130, 246, 0.12);
 
   /* Gradients */
-  --gradient-gold: linear-gradient(135deg, #E5A93C 0%, #C68A28 100%);
-  --gradient-gold-hover: linear-gradient(135deg, #F0B84A 0%, #B87E14 100%);
+  --gradient-gold: linear-gradient(135deg, #D99B26 0%, #B07710 100%);
+  --gradient-gold-hover: linear-gradient(135deg, #E5AA34 0%, #9E6709 100%);
+  --gradient-gold-btn: linear-gradient(135deg, #A36506 0%, #7C4B02 100%);
+  --gradient-gold-btn-hover: linear-gradient(135deg, #B57209 0%, #8E5603 100%);
   --gradient-gold-soft: linear-gradient(135deg, rgba(198, 138, 40, 0.12) 0%, rgba(184, 126, 20, 0.04) 100%);
-  --gradient-gold-text: linear-gradient(135deg, #B87E14 0%, #9E6B15 50%, #7A4F05 100%);
-  --gradient-dark: linear-gradient(180deg, #FFFFFF 0%, #FAF7F2 100%);
-  --gradient-dark-card: linear-gradient(145deg, #FFFFFF 0%, #FAF7F2 100%);
+  --gradient-gold-text: linear-gradient(135deg, #B07710 0%, #8E5603 55%, #6A3F02 100%);
+  --gradient-dark: linear-gradient(180deg, #FFFFFF 0%, #FAF8F4 100%);
+  --gradient-dark-card: linear-gradient(145deg, #FFFFFF 0%, #FAF8F4 100%);
   --gradient-glow: radial-gradient(circle at 50% 0%, rgba(198, 138, 40, 0.12) 0%, transparent 70%);
 
   /* Typography */
@@ -77,73 +81,78 @@
   --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  /* Formal Institutional Radius */
-  --radius-xs: 3px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* Modern Institutional Radius Scale */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
   --radius-full: 9999px;
 
-  /* Shadows - Warm Soft Natural Elevation */
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.07);
-  --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.09);
-  --shadow-gold: 0 8px 30px rgba(184, 126, 20, 0.12);
-  --shadow-gold-lg: 0 12px 40px rgba(184, 126, 20, 0.18);
-  --shadow-inner-gold: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+  /* Multi-Layered Ambient Shadows */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 10px rgba(15, 23, 42, 0.05), 0 12px 28px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.07), 0 24px 48px rgba(15, 23, 42, 0.1);
+  --shadow-gold: 0 8px 24px rgba(158, 98, 5, 0.16);
+  --shadow-gold-lg: 0 14px 36px rgba(158, 98, 5, 0.24);
+  --shadow-inner-gold: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.08);
 
   /* Transitions */
   --transition-fast: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-smooth: 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   --transition-bounce: 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  /* Layout - Full Edge-to-Edge Fluidity */
-  --max-width: 100%;
-  --header-height: 86px;
+  /* Layout - Balanced Wide Desktop Container */
+  --max-width: 1460px;
+  --header-height: 82px;
 }
 
 /* =========================================
-   AVIORA EDUCATION - DARK MODE PALETTE
+   AVIORA EDUCATION - OBSIDIAN DARK PALETTE
+   Layered Depth: #090B10 Canvas -> #11151E Surface -> #171C2A Elevated
    ========================================= */
 [data-theme="dark"] {
-  --bg-main: #000000;
-  --bg-surface: #050505;
-  --bg-surface-alt: #0a0a0a;
-  --bg-surface-elevated: #111111;
-  --border-color: rgba(255, 255, 255, 0.12);
-  --border-color-strong: rgba(255, 255, 255, 0.2);
-  --border-gold: rgba(216, 170, 60, 0.4);
+  --bg-main: #090B10;
+  --bg-surface: #11151E;
+  --bg-surface-alt: #171C2A;
+  --bg-surface-elevated: #1D2436;
+  --bg-glass: rgba(13, 17, 26, 0.86);
+  --border-color: rgba(255, 255, 255, 0.09);
+  --border-color-strong: rgba(255, 255, 255, 0.17);
+  --border-gold: rgba(230, 184, 77, 0.34);
+  --focus-ring: 0 0 0 3px rgba(230, 184, 77, 0.26);
 
-  --cream-bg: #000000;
-  --cream-50: #050505;
-  --cream-100: #0a0a0a;
-  --cream-200: #111111;
-  --cream-300: #1a1a1a;
-  --cream-400: #2a2a2a;
-  --white: #000000;
+  --cream-bg: #090B10;
+  --cream-50: #11151E;
+  --cream-100: #171C2A;
+  --cream-200: #1D2436;
+  --cream-300: #263046;
+  --cream-400: #33405C;
+  --white: #11151E;
 
-  --text-primary: #FFFFFF;
-  --text-secondary: #E5E7EB;
-  --text-muted: #9CA3AF;
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
 
-  --charcoal-950: #FFFFFF;
-  --charcoal-900: #FFFFFF;
-  --charcoal-850: #F3F4F6;
-  --charcoal-800: #E5E7EB;
-  --charcoal-700: #D1D5DB;
-  --charcoal-600: #CBD5E1;
-  --charcoal-500: #9CA3AF;
+  --charcoal-950: #F8FAFC;
+  --charcoal-900: #F1F5F9;
+  --charcoal-850: #E2E8F0;
+  --charcoal-800: #CBD5E1;
+  --charcoal-700: #B8C4D4;
+  --charcoal-600: #94A3B8;
+  --charcoal-500: #7D8BA1;
   --charcoal-400: #E5A93C;
   --charcoal-300: #D4AF37;
-  --charcoal-200: #F3F4F6;
-  --charcoal-100: #FFFFFF;
+  --charcoal-200: #E2E8F0;
+  --charcoal-100: #F8FAFC;
 
-  --gradient-dark: linear-gradient(180deg, #050505 0%, #000000 100%);
-  --gradient-dark-card: linear-gradient(145deg, #0a0a0a 0%, #000000 100%);
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.8);
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.9);
-  --shadow-lg: 0 16px 36px rgba(0, 0, 0, 0.95);
+  --gradient-gold-btn: linear-gradient(135deg, #C68A28 0%, #9A6105 100%);
+  --gradient-gold-btn-hover: linear-gradient(135deg, #D89B35 0%, #B0720B 100%);
+  --gradient-dark: linear-gradient(180deg, #0D111A 0%, #090B10 100%);
+  --gradient-dark-card: linear-gradient(145deg, #151A28 0%, #0F131D 100%);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 18px 42px rgba(0, 0, 0, 0.65);
 }
 
 /* Base Body & Main in Dark Mode */
@@ -152,8 +161,6 @@
 [data-theme="dark"] main,
 [data-theme="dark"] #app-viewport,
 [data-theme="dark"] .app-page-view,
-[data-theme="dark"] section,
-[data-theme="dark"] .section,
 [data-theme="dark"] .hero-section,
 [data-theme="dark"] .analytics-section,
 [data-theme="dark"] .student-works-section,
@@ -162,10 +169,9 @@
 [data-theme="dark"] .tutor-hero-section,
 [data-theme="dark"] .sub-hero-section,
 [data-theme="dark"] .about-hero-section {
-  background: #000000 !important;
-  background-color: #000000 !important;
-  background-image: none !important;
-  color: #FFFFFF !important;
+  background-color: var(--bg-main) !important;
+  background-image: radial-gradient(ellipse 80% 45% at 50% -8%, rgba(216, 170, 60, 0.06), transparent) !important;
+  color: var(--text-primary) !important;
   font-family: var(--font-body) !important;
   -webkit-font-smoothing: antialiased !important;
   -moz-osx-font-smoothing: grayscale !important;
@@ -174,8 +180,10 @@
 
 /* Header & Navigation in Dark Mode */
 [data-theme="dark"] .site-header {
-  background: #000000 !important;
-  border-bottom: 1px solid rgba(216, 170, 60, 0.3) !important;
+  background: rgba(9, 11, 16, 0.86) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  border-bottom: 1px solid rgba(230, 184, 77, 0.22) !important;
 }
 
 /* ========================================================
@@ -314,13 +322,13 @@
 [data-theme="dark"] #sub-enroll-tutor-preview,
 [data-theme="dark"] #sub-enroll-tutor-select,
 [data-theme="dark"] #inq-modal-message {
-  background-color: #000000 !important;
+  background-color: var(--bg-surface) !important;
   background-image: none !important;
-  border-color: rgba(216, 170, 60, 0.35) !important;
-  color: #FFFFFF !important;
+  border-color: rgba(230, 184, 77, 0.24) !important;
+  color: var(--text-primary) !important;
 }
 
-/* Override any inline light backgrounds */
+/* Override any inline light backgrounds cleanly with dimensional dark surface */
 [data-theme="dark"] [style*="background: #FFF"],
 [data-theme="dark"] [style*="background: #fff"],
 [data-theme="dark"] [style*="background:#FFF"],
@@ -361,17 +369,17 @@
 [data-theme="dark"] [style*="background: linear-gradient(135deg, #FAF7F2"],
 [data-theme="dark"] [style*="background: linear-gradient(135deg, rgba(251, 244, 226"],
 [data-theme="dark"] [style*="background:linear-gradient(135deg, rgba(251, 244, 226"] {
-  background: #000000 !important;
+  background: var(--bg-surface) !important;
   background-image: none !important;
-  border-color: rgba(216, 170, 60, 0.35) !important;
-  color: #FFFFFF !important;
+  border-color: rgba(230, 184, 77, 0.24) !important;
+  color: var(--text-primary) !important;
 }
 
 /* Theme picker active selection card */
 [data-theme="dark"] .theme-picker-card.active {
-  background-color: #050505 !important;
-  border-color: var(--gold-500) !important;
-  box-shadow: 0 0 0 1px var(--gold-500), 0 4px 14px rgba(198, 138, 40, 0.35) !important;
+  background-color: var(--bg-surface-alt) !important;
+  border-color: var(--gold-400) !important;
+  box-shadow: 0 0 0 1px var(--gold-400), 0 8px 20px rgba(198, 138, 40, 0.28) !important;
 }
 
 /* ========================================================

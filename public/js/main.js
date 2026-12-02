@@ -813,6 +813,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  // Initialize Public AI Student Assistant Chatbot immediately (works for guests & all logged-in users)
+  if (typeof AvioraChatbot !== 'undefined' && AvioraChatbot.init) {
+    AvioraChatbot.init();
+  }
+
   // Initialize Modules
   await Auth.init();
   await Tutors.init();

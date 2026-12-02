@@ -26,6 +26,7 @@ const {
 } = require('./database/db');
 const { inspectDocument } = require('./utils/documentDetector');
 const createAdminModulesRouter = require('./routes/adminModules');
+const createChatbotRouter = require('./routes/chatbot');
 let adminModulesHooks = null;
 
 try {
@@ -16647,6 +16648,11 @@ adminModulesHooks = createAdminModulesRouter({
   emitRealtimeMessage
 });
 app.use(adminModulesHooks.router);
+
+// ==========================================
+// PUBLIC AI STUDENT ASSISTANT CHATBOT ROUTER (GUEST & AUTHENTICATED ACCESS)
+// ==========================================
+app.use(createChatbotRouter({ db }));
 
 // Scheduled notification periodic dispatcher (non-serverless background tick)
 if (!isVercel && typeof adminModulesHooks.dispatchDueScheduledAnnouncements === 'function') {

@@ -152,6 +152,8 @@ const API = {
   getSubscriptionStats: () => apiRequest('/public/subscription-stats'),
   getAnalytics: () => apiRequest('/public/analytics'),
   getStudentWork: () => apiRequest('/public/student-work'),
+  chatbotBootstrap: () => apiRequest('/public/chatbot/bootstrap'),
+  chatbotMessage: (body) => apiRequest('/public/chatbot/message', { method: 'POST', body }),
   getTutors: (params = '') => apiRequest(`/tutors?${params}`),
   getTutorById: (id) => apiRequest(`/tutors/${id}`),
   sendMessageToTutor: (tutorId, body) => apiRequest(`/tutors/${tutorId}/messages`, { method: 'POST', body }),

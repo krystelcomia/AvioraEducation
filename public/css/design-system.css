@@ -119,17 +119,21 @@ h1, h2, h3, h4, h5, h6,
 }
 
 /* Luxury Cursive Hero Headline ("Your Potential. Your Path. Your Future.") */
+.hero-content .hero-headline {
+  font-size: clamp(3.1rem, 6vw, 5rem);
+}
+
 .hero-content .hero-headline,
 .hero-content .hero-headline .text-gold {
   font-family: 'Alex Brush', cursive;
-  font-weight: 400;
+  font-weight: 700;
   letter-spacing: normal;
 }
 
 [data-theme="dark"] .hero-content .hero-headline,
 [data-theme="dark"] .hero-content .hero-headline .text-gold {
   font-family: 'Alex Brush', cursive !important;
-  font-weight: 400 !important;
+  font-weight: 700 !important;
   letter-spacing: normal !important;
 }
 

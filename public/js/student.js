@@ -203,7 +203,7 @@ const Student = {
             if (data.trial_used) localStorage.setItem('aviora_trial_used_' + cleanE, '1');
             else localStorage.removeItem('aviora_trial_used_' + cleanE);
           }
-        } catch (e) {}
+        } catch (e) { }
         if (typeof StudentSub !== 'undefined' && StudentSub.syncTrialVisibility) {
           StudentSub.syncTrialVisibility(data.trial_used);
         }
@@ -337,7 +337,7 @@ const Student = {
         const hourStr = new Intl.DateTimeFormat('en-US', { timeZone: viewerTz, hour: 'numeric', hour12: false }).format(now);
         const parsedHour = parseInt(hourStr, 10);
         if (!Number.isNaN(parsedHour)) hour = parsedHour % 24;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     let greeting = 'Welcome back,';
@@ -1927,6 +1927,9 @@ const Student = {
 
         if (prevSig && prevSig !== nextSig) {
           if (prevState === 'pending_approval' && s.state === 'active') {
+            if (typeof AvioraBuddy !== 'undefined' && AvioraBuddy.resetQuestionState) {
+              AvioraBuddy.resetQuestionState();
+            }
             showToast(`Your ${s.plan_name || 'subscription'} was APPROVED by Admin! Active until ${s.formatted_expires_at || ''}.`, 'success');
           } else if (prevState === 'pending_approval' && s.state === 'rejected') {
             showToast(`Your ${s.plan_name || 'subscription'} payment was rejected by Admin. Please review billing notes.`, 'warning');
@@ -1939,7 +1942,7 @@ const Student = {
             }
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     checkLiveClass();
@@ -2249,7 +2252,7 @@ const Student = {
     if (!hub) return;
 
     if (!this.requests || this.requests.length === 0) {
-      await this.loadDashboard().catch(() => {});
+      await this.loadDashboard().catch(() => { });
     }
 
     try {
@@ -2274,7 +2277,7 @@ const Student = {
             for (const localMsg of (this.studentMessages || [])) {
               const isTemp = String(localMsg.id).startsWith('temp-');
               if (isTemp) {
-                const alreadySynced = incoming.some(m => 
+                const alreadySynced = incoming.some(m =>
                   m.sender_role === localMsg.sender_role &&
                   (m.content || m.text || '') === (localMsg.content || localMsg.text || '') &&
                   (m.attachment_url || null) === (localMsg.attachment_url || null)
@@ -2295,7 +2298,7 @@ const Student = {
               this.updateActiveHeaderPresence(activeConv);
               this.syncActiveThreadMessages(activeConv);
             }
-          } catch (e) {}
+          } catch (e) { }
         }
       }, 1500);
     }
@@ -2518,7 +2521,7 @@ const Student = {
 
   selectTutorConversation(tutorId) {
     this.activeTutorId = String(tutorId);
-    API.markConversationRead(tutorId).catch(() => {});
+    API.markConversationRead(tutorId).catch(() => { });
     (this.studentMessages || []).forEach(m => {
       const id = String(m.tutor_user_id || (m.sender_role === 'student' ? m.receiver_id : m.sender_id));
       if (id === this.activeTutorId) {
@@ -2994,8 +2997,8 @@ const Student = {
 
     if (m.attachment_url) {
       const isImg = (m.attachment_type && m.attachment_type.startsWith('image/')) ||
-                    /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(m.attachment_url) ||
-                    /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(m.attachment_name || '');
+        /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(m.attachment_url) ||
+        /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(m.attachment_name || '');
       if (isImg) {
         html += `
           <div class="messenger-bubble-img-wrap">
@@ -3178,7 +3181,7 @@ const Student = {
             attachment_type: attachment ? attachment.type : null,
             attachment_size: attachment ? attachment.size : null
           });
-        } catch (e) {}
+        } catch (e) { }
       }
       if (!res) {
         res = await API.sendMessageToTutor(targetTutorId, {

@@ -621,7 +621,7 @@
 
 
 /* ==========================================
-   CONVERSATIONAL QUESTIONS STAGE (1 - 50)
+   CONVERSATIONAL QUESTIONS STAGE
    ========================================== */
 .conversational-board {
   width: 100%;
@@ -636,7 +636,7 @@
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
-  padding: 1.35rem 1.5rem;
+  padding: 1.25rem 1.5rem;
   text-align: center;
 }
 
@@ -645,7 +645,7 @@
   font-size: 1.2rem;
   font-weight: 800;
   color: #FFFFFF;
-  margin-bottom: 0.3rem;
+  margin-bottom: 0.35rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -653,79 +653,10 @@
 }
 
 .conversational-subtitle {
-  font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.68);
+  font-size: 0.84rem;
+  color: rgba(255, 255, 255, 0.72);
   margin-bottom: 1rem;
-}
-
-/* 50 Numbers Grid */
-.questions-number-grid {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 0.45rem;
-  margin-top: 0.85rem;
-}
-
-@media (max-width: 768px) {
-  .questions-number-grid {
-    grid-template-columns: repeat(5, 1fr);
-    gap: 0.35rem;
-  }
-}
-
-.question-num-btn {
-  aspect-ratio: 1;
-  min-height: 38px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.85);
-  font-family: var(--font-heading);
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  user-select: none;
-}
-
-.question-num-btn:hover {
-  background: rgba(198, 138, 40, 0.22);
-  border-color: var(--gold-400);
-  color: #FFFFFF;
-  transform: translateY(-2px);
-}
-
-.question-num-btn.active {
-  background: linear-gradient(135deg, var(--gold-500, #C68A28), var(--gold-700, #9E6B15));
-  border-color: #FBBF24;
-  color: #12151A;
-  font-weight: 900;
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.45);
-  transform: scale(1.08);
-  z-index: 2;
-}
-
-.question-num-btn.discussed {
-  border-color: rgba(16, 185, 129, 0.55);
-}
-
-.question-num-btn.discussed::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #10B981;
-}
-
-.question-num-btn.dimmed {
-  opacity: 0.35;
+  line-height: 1.5;
 }
 
 /* Revealed Question Card */

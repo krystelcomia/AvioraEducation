@@ -26,6 +26,7 @@ const {
   flushRemoteDbSnapshot
 } = require('./database/db');
 const { inspectDocument } = require('./utils/documentDetector');
+const { BUDDY_QUESTION_CATEGORIES } = require('./utils/buddyQuestions');
 const createAdminModulesRouter = require('./routes/adminModules');
 const createChatbotRouter = require('./routes/chatbot');
 let adminModulesHooks = null;
@@ -13221,6 +13222,193 @@ app.post('/api/buddy/session/:id/rate', authenticateToken, (req, res) => {
   } catch (error) {
     console.error('Rate buddy partner error:', error);
     res.status(500).json({ error: 'Failed to submit Aviora Buddy partner rating.' });
+  }
+});
+
+// ==========================================
+// AVIORA BUDDY: NATURAL CONVERSATIONAL QUESTIONS & PER-STUDENT HISTORY
+// ==========================================
+function formatBuddyQuestionRow(row, discussed = false) {
+  if (!row) return null;
+  let followUps = [];
+  try {
+    followUps = Array.isArray(row.follow_ups)
+      ? row.follow_ups
+      : JSON.parse(row.follow_ups_json || '[]');
+  } catch (e) {
+    followUps = [];
+  }
+  return {
+    question_key: row.question_key,
+    concept_key: row.concept_key,
+    category_key: row.category_key,
+    category_label: row.category_label,
+    prompt_topic: row.prompt_topic,
+    question: row.question_text,
+    follow_ups: followUps,
+    discussed: Boolean(discussed)
+  };
+}
+
+// Guest preview endpoint (randomized prompt without saving history)
+app.get('/api/buddy/questions/preview', (req, res) => {
+  try {
+    const category = String(req.query.category || 'all').trim();
+    const excludeKey = String(req.query.exclude_key || '').trim();
+    let pool = category !== 'all'
+      ? db.prepare('SELECT * FROM buddy_conversational_questions WHERE is_active = 1 AND category_key = ?').all(category)
+      : db.prepare('SELECT * FROM buddy_conversational_questions WHERE is_active = 1').all();
+
+    if (excludeKey && pool.length > 1) {
+      pool = pool.filter(r => r.question_key !== excludeKey);
+    }
+    if (!pool || pool.length === 0) {
+      pool = db.prepare('SELECT * FROM buddy_conversational_questions WHERE is_active = 1').all();
+    }
+    const chosen = pool.length > 0 ? pool[crypto.randomInt(0, pool.length)] : null;
+    res.json({
+      success: true,
+      categories: BUDDY_QUESTION_CATEGORIES,
+      question: formatBuddyQuestionRow(chosen, false),
+      is_preview: true
+    });
+  } catch (error) {
+    console.error('Preview buddy conversational question error:', error);
+    res.status(500).json({ error: 'Failed to load conversational question preview.' });
+  }
+});
+
+// Draw & permanently record a fresh unseen conversational question for the authenticated student
+app.post('/api/buddy/questions/next', authenticateToken, (req, res) => {
+  try {
+    const userId = req.user.id;
+    const category = String(req.body?.category || 'all').trim();
+    const rawSessionId = req.body?.session_id ? parseInt(req.body.session_id, 10) : null;
+    let validSessionId = null;
+    if (rawSessionId && Number.isFinite(rawSessionId)) {
+      const sessExists = db.prepare('SELECT id FROM buddy_sessions WHERE id = ?').get(rawSessionId);
+      if (sessExists) validSessionId = sessExists.id;
+    }
+
+    const result = db.transaction(() => {
+      const unseenAll = db.prepare(`
+        SELECT q.*
+        FROM buddy_conversational_questions q
+        WHERE q.is_active = 1
+          AND q.question_key NOT IN (SELECT question_key FROM student_question_history WHERE user_id = ?)
+          AND q.concept_key NOT IN (SELECT concept_key FROM student_question_history WHERE user_id = ?)
+      `).all(userId, userId);
+
+      const totalPoolCount = db.prepare('SELECT COUNT(*) as c FROM buddy_conversational_questions WHERE is_active = 1').get().c;
+      const seenCount = db.prepare('SELECT COUNT(*) as c FROM student_question_history WHERE user_id = ?').get(userId).c;
+
+      const candidates = category !== 'all'
+        ? unseenAll.filter(r => r.category_key === category)
+        : unseenAll;
+
+      if (!candidates || candidates.length === 0) {
+        return {
+          exhausted: true,
+          category_exhausted: true,
+          question: null,
+          remaining_in_category: 0,
+          total_remaining: unseenAll.length,
+          seen_count: seenCount,
+          total_pool: totalPoolCount
+        };
+      }
+
+      const chosen = candidates[crypto.randomInt(0, candidates.length)];
+      db.prepare(`
+        INSERT INTO student_question_history (
+          user_id, question_id, question_key, concept_key, session_id, discussed, presented_at
+        ) VALUES (?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP)
+      `).run(userId, chosen.id, chosen.question_key, chosen.concept_key, validSessionId);
+
+      return {
+        exhausted: false,
+        category_exhausted: false,
+        question: formatBuddyQuestionRow(chosen, false),
+        remaining_in_category: Math.max(0, candidates.length - 1),
+        total_remaining: Math.max(0, unseenAll.length - 1),
+        seen_count: seenCount + 1,
+        total_pool: totalPoolCount
+      };
+    })();
+
+    res.json({
+      success: true,
+      categories: BUDDY_QUESTION_CATEGORIES,
+      ...result
+    });
+  } catch (error) {
+    console.error('Next buddy conversational question error:', error);
+    res.status(500).json({ error: 'Failed to generate a fresh conversational question.' });
+  }
+});
+
+// Mark or unmark a presented question as discussed on the student's permanent record
+app.post('/api/buddy/questions/discussed', authenticateToken, (req, res) => {
+  try {
+    const userId = req.user.id;
+    const questionKey = String(req.body?.question_key || '').trim();
+    const discussedFlag = req.body?.discussed === false || req.body?.discussed === 0 ? 0 : 1;
+
+    if (!questionKey) {
+      return res.status(400).json({ error: 'Question key is required.' });
+    }
+
+    const row = db.prepare('SELECT id FROM student_question_history WHERE user_id = ? AND question_key = ?').get(userId, questionKey);
+    if (!row) {
+      return res.status(404).json({ error: 'Question record not found in your account history.' });
+    }
+
+    db.prepare('UPDATE student_question_history SET discussed = ? WHERE id = ?').run(discussedFlag, row.id);
+    res.json({ success: true, question_key: questionKey, discussed: Boolean(discussedFlag) });
+  } catch (error) {
+    console.error('Mark question discussed error:', error);
+    res.status(500).json({ error: 'Failed to update conversational question status.' });
+  }
+});
+
+// Fetch independent question history stats for authenticated student
+app.get('/api/buddy/questions/history', authenticateToken, (req, res) => {
+  try {
+    const userId = req.user.id;
+    const totalPool = db.prepare('SELECT COUNT(*) as c FROM buddy_conversational_questions WHERE is_active = 1').get().c;
+    const historyRows = db.prepare(`
+      SELECT sqh.question_key, sqh.concept_key, sqh.session_id, sqh.discussed, sqh.presented_at,
+             q.category_key, q.category_label, q.prompt_topic, q.question_text
+      FROM student_question_history sqh
+      LEFT JOIN buddy_conversational_questions q ON q.question_key = sqh.question_key
+      WHERE sqh.user_id = ?
+      ORDER BY sqh.id DESC
+    `).all(userId);
+
+    const unseenAll = db.prepare(`
+      SELECT category_key FROM buddy_conversational_questions
+      WHERE is_active = 1
+        AND question_key NOT IN (SELECT question_key FROM student_question_history WHERE user_id = ?)
+        AND concept_key NOT IN (SELECT concept_key FROM student_question_history WHERE user_id = ?)
+    `).all(userId, userId);
+
+    const remainingByCat = {};
+    for (const row of unseenAll) {
+      remainingByCat[row.category_key] = (remainingByCat[row.category_key] || 0) + 1;
+    }
+
+    res.json({
+      success: true,
+      categories: BUDDY_QUESTION_CATEGORIES,
+      seen_count: historyRows.length,
+      total_pool: totalPool,
+      total_remaining: unseenAll.length,
+      remaining_by_category: remainingByCat,
+      history: historyRows
+    });
+  } catch (error) {
+    console.error('Get question history error:', error);
+    res.status(500).json({ error: 'Failed to fetch conversational question history.' });
   }
 });
 

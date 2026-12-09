@@ -10,13 +10,22 @@ const AvioraBuddy = {
   peersList: [],
   currentGame: 'quiz_bee', // 'quiz_bee' | 'math_duel' | 'word_scramble' | 'concept_match' | 'logic_quest' | 'discussion' | 'whiteboard'
   
-  // Conversational Questions State (50 Questions)
-  selectedQuestionId: 1,
+  // Conversational Questions State (Randomized, DB-backed per-student unique history)
   currentQuestionFilter: 'all',
-  discussedQuestionIds: new Set(),
-  discussionIndex: 0,
-  currentDiscussionFilter: 'all',
-  discussedIds: new Set(),
+  currentConversationalQuestion: null,
+  currentQuestionOwnerKey: null,
+  questionLoading: false,
+  questionExhausted: false,
+  totalRemainingQuestions: null,
+  remainingInCategory: null,
+  questionCategories: [
+    { key: 'all', label: 'Any Topic', icon: '✨' },
+    { key: 'lifestyle_habits', label: 'Lifestyle & Habits', icon: '🌿' },
+    { key: 'routines', label: 'Daily Routines', icon: '☀️' },
+    { key: 'hobbies_interests', label: 'Hobbies & Interests', icon: '🎨' },
+    { key: 'experiences', label: 'Experiences', icon: '✈️' },
+    { key: 'preferences', label: 'Personal Preferences', icon: '💛' }
+  ],
   
   // Game States
   quizIndex: 0,
@@ -116,614 +125,29 @@ const AvioraBuddy = {
     { id: 12, text: "eˣ + C", matchKey: "expintegral" }
   ],
 
-  // Conversational Questions Bank (50 Questions focused on Lifestyle, Daily Routines & Career)
-  discussionBank: [
-    {
-      id: 1,
-      title: "Defining a Rich & Intentional Lifestyle",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Outside of financial milestones, what does a genuinely fulfilling everyday lifestyle look like to you right now, and which part of that vision feels hardest to protect?",
-      guidePoints: [
-        "Describe your ideal ordinary Tuesday from morning to evening rather than a rare vacation day.",
-        "Compare what society portrays as a 'successful lifestyle' with what actually brings you peace.",
-        "Identify one lifestyle shift you could make this month without waiting for a future milestone."
-      ]
-    },
-    {
-      id: 2,
-      title: "Digital Minimalism & Attention Boundaries",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "How has constant smartphone connectivity reshaped your free time and attention span, and what boundaries actually work to reclaim calm, screen-free hours?",
-      guidePoints: [
-        "Share which apps drain your time without leaving you feeling refreshed afterward.",
-        "Compare practical tactics: grayscale screens, charging outside the bedroom, or app timers.",
-        "Discuss how being less reachable online affects real-life friendships."
-      ]
-    },
-    {
-      id: 3,
-      title: "Hobbies Purely for Joy vs. Hustle Culture",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "In a culture that encourages monetizing every skill into a side hustle, how important is it to keep at least one hobby that you practice purely for enjoyment—even imperfectly?",
-      guidePoints: [
-        "Name an activity you enjoy purely because no grades, followers, or income depend on it.",
-        "Discuss how performance pressure can take the magic out of creative pursuits.",
-        "Explore how playful hobbies secretly recharge focus for serious academic and career goals."
-      ]
-    },
-    {
-      id: 4,
-      title: "Intentional Minimalism vs. Comfort & Collecting",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Do you feel clearer and lighter owning fewer possessions, or do meaningful objects, books, and keepsakes make your environment feel grounded and personal?",
-      guidePoints: [
-        "Share the physical clutter or digital clutter that silently adds the most stress to your week.",
-        "Contrast minimalist spaces with curated spaces filled with memories.",
-        "Discuss one category of spending you rarely regret versus one that loses value fast."
-      ]
-    },
-    {
-      id: 5,
-      title: "Designing Your Living Space for Calm & Clarity",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "How strongly do lighting, cleanliness, noise, and layout in your home or room influence your daily mood, patience, and willingness to start difficult tasks?",
-      guidePoints: [
-        "Describe the single detail in your room or study corner that instantly helps you feel settled.",
-        "Discuss how sharing space with family or roommates affects personal quiet time.",
-        "Identify one 10-minute reset habit that keeps your space welcoming."
-      ]
-    },
-    {
-      id: 6,
-      title: "How Your Social Circle Shapes Everyday Habits",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "They say we absorb the energy and habits of the people closest to us. How have your friends or family positively shaped your daily lifestyle—and where do you have to set your own course?",
-      guidePoints: [
-        "Reflect on a healthy lifestyle habit you picked up simply by spending time around someone.",
-        "Discuss the awkwardness of outgrowing social routines that no longer fit your values.",
-        "Explore what kind of friend you try to be for people around you."
-      ]
-    },
-    {
-      id: 7,
-      title: "Sleep Hygiene & Respecting Physical Recovery",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Why is sleep often the very first thing ambitious people sacrifice when life gets busy, and how noticeably do your mood, decisions, and memory change on 8 hours vs. 5 hours?",
-      guidePoints: [
-        "Identify the late-night habit that most often pushes bedtime past your intention.",
-        "Contrast staying up late to 'catch up' with waking up rested and working twice as fast.",
-        "Share one change that visibly improves your sleep quality."
-      ]
-    },
-    {
-      id: 8,
-      title: "Financial Mindset: Delayed Gratification vs. Living Today",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "How do you decide when to save carefully for future freedom versus when to spend on experiences, health, or memories right now?",
-      guidePoints: [
-        "Discuss where your earliest beliefs about money and spending came from.",
-        "Compare impulse convenience purchases with thoughtful investments in experiences.",
-        "Share one financial rule of thumb you want to live by as an adult."
-      ]
-    },
-    {
-      id: 9,
-      title: "Travel Style: Slow Immersion vs. Packed Checklists",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "When you travel or explore a new city, do you prefer packing in every landmark from sunrise to midnight, or staying in one neighborhood to live like a local for a week?",
-      guidePoints: [
-        "Recall a trip or local day-out that felt genuinely restorative rather than exhausting.",
-        "Discuss what visiting unfamiliar cultures teaches us about our own daily assumptions.",
-        "Name one destination you want to experience slowly someday and why."
-      ]
-    },
-    {
-      id: 10,
-      title: "Food, Cooking & Mindful Daily Nourishment",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "How does your relationship with cooking and meals change between calm weeks and stressful deadlines, and how does eating well impact your daily clarity?",
-      guidePoints: [
-        "Compare cooking a simple homemade meal with relying on quick takeout under pressure.",
-        "Discuss how eating around a table without screens changes conversations with loved ones.",
-        "Share a go-to nourishing meal or drink that boosts your focus."
-      ]
-    },
-    {
-      id: 11,
-      title: "Slow Living Inside an Urgent Culture",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Modern culture celebrates being constantly busy as a badge of importance. How can someone maintain strong ambition while refusing to rush through meals, conversations, and weekends?",
-      guidePoints: [
-        "Notice when 'being busy' becomes a shield against thinking clearly about priorities.",
-        "Share one everyday ritual you deliberately refuse to hurry.",
-        "Discuss how slowing down improves the quality of both friendships and creative work."
-      ]
-    },
-    {
-      id: 12,
-      title: "Movement for Longevity & Mental Reset",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Beyond grades, sports trophies, or mirror goals, what role does regular physical movement play in stabilizing your stress, sleep, and emotional resilience?",
-      guidePoints: [
-        "Compare intense workouts you dread with movement you look forward to (walking, cycling, swimming).",
-        "Share how a short walk outside changes a frustrating mental block.",
-        "Discuss building an active lifestyle that stays sustainable past school years."
-      ]
-    },
-    {
-      id: 13,
-      title: "Curating Your Media Diet & Mental Inputs",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Just as food fuels the body, articles, videos, podcasts, and feeds shape our mood and worldview. How intentionally do you curate what enters your mind each week?",
-      guidePoints: [
-        "Name a book, podcast, or creator that left you noticeably calmer, wiser, or more curious.",
-        "Discuss the emotional difference between long-form reading and short algorithmic video clips.",
-        "Identify one source of background noise you want to cut down."
-      ]
-    },
-    {
-      id: 14,
-      title: "Weekends That Actually Restore Energy",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Have you ever finished a weekend feeling just as tired as Friday night? What separates true psychological rest from passive scrolling or over-scheduling chores?",
-      guidePoints: [
-        "Distinguish active rest (nature, music, cooking, deep talks) from numbing distractions.",
-        "Compare getting chores done Saturday morning versus letting errands drag all weekend.",
-        "Design your ideal balanced Saturday and Sunday."
-      ]
-    },
-    {
-      id: 15,
-      title: "Maintaining Meaningful Friendships Across Busy Seasons",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "As school, work, and schedules grow more demanding, friendships stop happening automatically in hallways. How do you stay genuinely present for people who matter?",
-      guidePoints: [
-        "Share small low-pressure habits that keep long-distance or busy friendships warm.",
-        "Contrast liking social posts with sending a thoughtful voice note or grabbing coffee.",
-        "Discuss why showing up during ordinary weeks matters as much as big celebrations."
-      ]
-    },
-    {
-      id: 16,
-      title: "Sustainable & Mindful Everyday Consumption",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Between convenience delivery, fast trends, and single-use habits, which realistic daily lifestyle swaps feel both sustainable for the planet and genuinely practical?",
-      guidePoints: [
-        "Discuss the value of repairing, thrifting, or buying one durable item instead of five cheap ones.",
-        "Explore how consuming less mindlessly also saves time and mental bandwidth.",
-        "Reflect on a small habit change that turned out easier than expected."
-      ]
-    },
-    {
-      id: 17,
-      title: "Lifestyle Trade-Offs Worth Making This Season",
-      category: "Lifestyle",
-      categoryKey: "lifestyle",
-      question: "Every season of life requires saying no to good things so you can say yes to great ones. What temporary sacrifice are you willingly making right now for a lifestyle you want later?",
-      guidePoints: [
-        "Clarify what you refuse to sacrifice (health, family ties, integrity) even during ambitious seasons.",
-        "Discuss how knowing your 'season' removes guilt about not doing everything at once.",
-        "Share one habit you are protecting fiercely this year."
-      ]
-    },
-    {
-      id: 18,
-      title: "Winning the First 60 Minutes of Your Morning",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "How differently does your entire day unfold when you start intentionally—hydrating, moving, or getting sunlight—versus checking notifications within thirty seconds of waking?",
-      guidePoints: [
-        "Walk through your realistic morning timeline on a good weekday.",
-        "Identify the biggest morning bottleneck: snoozing, phone scrolling, or rushing out unprepared.",
-        "Design a 15-minute minimum morning routine that still works on hectic days."
-      ]
-    },
-    {
-      id: 19,
-      title: "Deep Focus Blocks vs. Constant Context Switching",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Checking messages every ten minutes fragments concentration without feeling like a break. How do you structure protected focus blocks for your hardest daily work?",
-      guidePoints: [
-        "Compare timed focus sprints (Pomodoro / 50-10) with uninterrupted 90-minute deep sessions.",
-        "Share your trick for handling sudden distracting thoughts mid-study (like a distraction notepad).",
-        "Notice how much earlier you finish work when multitasking stops."
-      ]
-    },
-    {
-      id: 20,
-      title: "Habit Stacking: Building Routines That Stick",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Willpower fades when you're tired, yet anchored routines run on autopilot. Which small habit have you anchored onto an existing part of your day so you never forget it?",
-      guidePoints: [
-        "Try the formula: 'After I [current daily habit], I will [2-minute new habit].'",
-        "Discuss why starting absurdly small beats grand 2-hour New Year commitments.",
-        "Pick one positive habit you'd like to stack onto breakfast or brushing your teeth."
-      ]
-    },
-    {
-      id: 21,
-      title: "Evening Shutdown Rituals That Guard Tomorrow",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Do you have a clear mental cutoff where work and school officially stop for the night, or do unfinished tasks follow you into bed on your phone?",
-      guidePoints: [
-        "Explore a 5-minute shutdown ritual: closing tabs, tidying your desk, and writing tomorrow's top 3 tasks.",
-        "Discuss how guilt-free rest improves sleep far more than half-working until midnight.",
-        "Share what helps you mentally shift from 'output mode' into evening calm."
-      ]
-    },
-    {
-      id: 22,
-      title: "Navigating the Mid-Afternoon Energy Slump",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Between 2:00 PM and 4:00 PM, many people hit a mental wall. Do you push through with caffeine, switch to lighter admin tasks, stretch, or take a short power nap?",
-      guidePoints: [
-        "Observe how lunch choices and afternoon hydration affect your concentration.",
-        "Discuss matching low-energy hours with routine tasks (organizing files, emails, flashcards).",
-        "Share your healthiest reliable way to reset energy mid-day."
-      ]
-    },
-    {
-      id: 23,
-      title: "Night-Before Planning vs. Morning Improvisation",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "When you sit down at your desk without a plan, decision fatigue steals your best early focus. Do you prefer mapping your Top 3 priorities the night before or with morning coffee?",
-      guidePoints: [
-        "Discuss why a shortlist of 3 key outcomes beats a stressful 25-item to-do list.",
-        "Compare paper planners, calendar time-blocking, and minimalist digital notes.",
-        "Share how you handle unexpected interruptions without throwing away the whole day."
-      ]
-    },
-    {
-      id: 24,
-      title: "Notification Hygiene & Scheduled Check-Ins",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Leaving every chat badge and alert turned on turns your schedule over to everyone else's urgency. What notification rules keep you responsive without derailing deep work?",
-      guidePoints: [
-        "Identify which notifications truly need instant sound versus batching twice or three times daily.",
-        "Discuss using Do Not Disturb or Focus modes during study and class blocks.",
-        "Notice how calmer your nervous system feels when alerts aren't buzzing constantly."
-      ]
-    },
-    {
-      id: 25,
-      title: "Daily Journaling, Reflection & Mental Decluttering",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Writing even three sentences a day can untangle hidden stress and show patterns over months. Have you ever kept a reflection log, habit tracker, or gratitude note—and what stuck?",
-      guidePoints: [
-        "Compare structured prompts (one win, one lesson, one priority) with free-form writing.",
-        "Discuss why people quit journaling (making it too long or treating it like perfectionism).",
-        "Explore how tracking moods alongside sleep reveals clear cause and effect."
-      ]
-    },
-    {
-      id: 26,
-      title: "Resetting After a Chaotic or Off-Track Day",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Everybody sleeps late, misses workouts, or falls into distraction traps occasionally. What separates a single off-day from an entire lost week?",
-      guidePoints: [
-        "Discuss the 'never miss twice' rule for staying consistent without self-criticism.",
-        "Share how to salvage the remaining afternoon after a sluggish morning instead of writing off the whole day.",
-        "Reflect on why harsh guilt rarely helps rebuild momentum."
-      ]
-    },
-    {
-      id: 27,
-      title: "Friction Engineering: Making Good Habits Effortless",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "How much of daily discipline is actually environment design—laying out gym clothes, prepping water, and putting distracting devices in another room?",
-      guidePoints: [
-        "Identify one positive routine you can trigger in under 20 seconds by prepping ahead.",
-        "Identify one unhelpful habit you can slow down by adding 20 seconds of friction.",
-        "Share a clever environment tweak that dramatically improved your consistency."
-      ]
-    },
-    {
-      id: 28,
-      title: "Restorative Micro-Breaks Between Tasks",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Scrolling social feeds during a 10-minute study break often leaves your eyes and mind more fatigued. What short breaks genuinely refresh your focus for round two?",
-      guidePoints: [
-        "Compare stretching, drinking tea, stepping on a balcony, or petting a pet vs. phone breaks.",
-        "Discuss taking real breaks before burnout forces one.",
-        "Share your favorite 5-minute reset between lessons or deep work."
-      ]
-    },
-    {
-      id: 29,
-      title: "Respecting Your Chronotype: Early Bird vs. Night Owl",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "When during the 24-hour clock does your brain feel sharpest for creative or analytical thinking, and how well does your daily schedule align with your natural rhythm?",
-      guidePoints: [
-        "Contrast forcing a 5:00 AM routine as a night owl vs. optimizing peak biological windows.",
-        "Discuss practical constraints like early classes or fixed team standups.",
-        "Identify the 2-hour daily window you should protect for your hardest task."
-      ]
-    },
-    {
-      id: 30,
-      title: "Fitting Consistent Exercise Into Busy Weekdays",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Waiting for an empty 90-minute gap often means skipping exercise for weeks. How do busy students and professionals reliably fit movement into realistic weekday schedules?",
-      guidePoints: [
-        "Compare morning workouts before schedules derail vs. afternoon transitions between school and evening.",
-        "Discuss why a 20-minute routine done consistently beats a rare 2-hour session.",
-        "Share how putting workouts on a calendar changes follow-through."
-      ]
-    },
-    {
-      id: 31,
-      title: "Low-Stress Meal & Hydration Routines on Workdays",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Deciding what to eat three times a day when tired eats up time and energy. Do you batch-prep ingredients, rotate five easy favorite meals, or improvise daily?",
-      guidePoints: [
-        "Share a fast 10-minute meal or snack routine that keeps your brain steady without sugar crashes.",
-        "Discuss simple hydration triggers (like finishing one glass before coffee).",
-        "Explore how removing daily lunch decision fatigue preserves willpower."
-      ]
-    },
-    {
-      id: 32,
-      title: "Sunday Weekly Resets for a Calm Monday",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "What 45-minute weekly reset on Sunday afternoon—reviewing deadlines, clearing inbox clutter, choosing outfits, or tidying your bag—makes Monday morning feel effortless?",
-      guidePoints: [
-        "Compare a structured weekly review against Sunday-night dread.",
-        "Identify the recurring weekly chaos point you could eliminate with 15 minutes on Sunday.",
-        "Share one Sunday habit you genuinely look forward to."
-      ]
-    },
-    {
-      id: 33,
-      title: "Breaking Through Routine Procrastination",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "Procrastination is rarely laziness—it's usually avoiding uncomfortable emotions like overwhelm, boredom, or fear of doing badly. How do you trick yourself into taking the very first step?",
-      guidePoints: [
-        "Discuss the 5-minute rule: commit to working on a dreaded task for just five minutes.",
-        "Share how breaking vague tasks ('study chapter') into tiny physical actions ('solve 3 problems') unlocks action.",
-        "Identify which task you tend to put off most in your daily routine."
-      ]
-    },
-    {
-      id: 34,
-      title: "Balancing Helpful Structure with Spontaneity",
-      category: "Daily Routines",
-      categoryKey: "routines",
-      question: "A great daily routine creates freedom and peace, while an overly rigid schedule turns life into a checklist. How do you know when your routine needs tweaking—or an unexpected day off?",
-      guidePoints: [
-        "Distinguish comforting structure that lowers anxiety from rigid perfectionism.",
-        "Discuss adjusting routines gracefully between exam seasons and calmer weeks.",
-        "Share how you leave room for spontaneous dinners, walks, or creative inspiration."
-      ]
-    },
-    {
-      id: 35,
-      title: "Purpose, Craftsmanship & Practical Career Stability",
-      category: "Career",
-      categoryKey: "career",
-      question: "When weighing future career paths, how do you balance chasing deep personal passion with choosing stable skills that give you freedom, income security, and options?",
-      guidePoints: [
-        "Explore Cal Newport's idea that passion often grows out of becoming genuinely good at a rare, valuable skill.",
-        "Compare 'follow your bliss' with 'solve real problems for real people while mastering your craft.'",
-        "Discuss what financial stability unlocks outside of work."
-      ]
-    },
-    {
-      id: 36,
-      title: "Envisioning an Ordinary Workday Five Years Ahead",
-      category: "Career",
-      categoryKey: "career",
-      question: "Instead of only thinking about prestigious job titles, imagine what you want to actually be doing from 9 AM to 5 PM five years from now—collaborating, coding, creating, teaching, or leading?",
-      guidePoints: [
-        "Examine the mismatch between how a glamorous job sounds and what the daily workflow actually feels like.",
-        "Identify which work environments energize you (quiet solo craft, fast labs, outdoors, client-facing teams).",
-        "Share one career curiosity you'd love to shadow for a week."
-      ]
-    },
-    {
-      id: 37,
-      title: "Deep Specialist vs. Versatile Generalist",
-      category: "Career",
-      categoryKey: "career",
-      question: "Is your career better served by mastering one narrow technical niche deeply, or combining two or three distinct domains—like engineering plus communication, design, or healthcare?",
-      guidePoints: [
-        "Discuss the strength of 'skill stacking': combining solid proficiency across unexpected fields.",
-        "Compare early-career exploration with mid-career focus.",
-        "Name two different skills you have or are learning that complement each other well."
-      ]
-    },
-    {
-      id: 38,
-      title: "Entrepreneurship & Autonomy vs. Established Teams",
-      category: "Career",
-      categoryKey: "career",
-      question: "Does the idea of building your own business, freelance practice, or product excite you—or do you prefer thriving inside an established organization with scale, mentorship, and shared resources?",
-      guidePoints: [
-        "Weigh entrepreneurial autonomy and risk against team camaraderie, benefits, and big-mission scale.",
-        "Discuss whether working inside strong companies first teaches crucial skills before launching out.",
-        "Evaluate your personal comfort level with financial uncertainty."
-      ]
-    },
-    {
-      id: 39,
-      title: "Finding Mentors Who Stretch Your Ambition",
-      category: "Career",
-      categoryKey: "career",
-      question: "Great mentors rarely appear from cold mass emails—they notice curiosity, reliability, and genuine follow-through. What qualities make someone worth learning from in your future field?",
-      guidePoints: [
-        "Describe a mentor, coach, or senior peer who widened what you believed possible.",
-        "Discuss simple ways students can stand out respectfully when asking someone experienced for advice.",
-        "Reflect on how peer accountability partners complement older mentors."
-      ]
-    },
-    {
-      id: 40,
-      title: "Proof of Work: Building Portfolios Beyond Transcripts",
-      category: "Career",
-      categoryKey: "career",
-      question: "In modern hiring, a transcript opens doors, but tangible work—research notes, shipped apps, essays, designs, or real results—proves what you can actually do. What project would best showcase your strengths?",
-      guidePoints: [
-        "Compare listing skills on a resume versus demonstrating them through a concrete case study.",
-        "Brainstorm a small weekend or semester project someone in your dream role could build right now.",
-        "Discuss why documenting your process publicly helps attract opportunities."
-      ]
-    },
-    {
-      id: 41,
-      title: "Handling Tough Feedback Without Taking It Personally",
-      category: "Career",
-      categoryKey: "career",
-      question: "Early in school or any job, sharp feedback on an essay, design, or presentation can sting. How do you train yourself to extract useful lessons from critique without losing confidence?",
-      guidePoints: [
-        "Separate your identity and self-worth from the draft or work-in-progress being critiqued.",
-        "Notice the difference between constructive tough standards and unhelpful negativity.",
-        "Share a piece of critical feedback that initially hurt but ultimately leveled you up."
-      ]
-    },
-    {
-      id: 42,
-      title: "Authentic Professional Relationships Over Fake Networking",
-      category: "Career",
-      categoryKey: "career",
-      question: "Many people dread 'networking' because collecting contacts purely for favors feels transactional. How do you build sincere, generous professional friendships over years?",
-      guidePoints: [
-        "Shift from 'what can this person do for me?' to 'what genuine insight, curiosity, or help can I share?'",
-        "Discuss staying in touch with classmates and collaborators before you ever need a job referral.",
-        "Reflect on an authentic connection that sparked an unexpected opportunity."
-      ]
-    },
-    {
-      id: 43,
-      title: "Future-Proofing Your Career in an AI-Shaped Economy",
-      category: "Career",
-      categoryKey: "career",
-      question: "As AI automates routine coding, drafting, and data summaries, which deeply human capabilities—judgment, empathy, taste, physical craft, and problem framing—become your strongest career edge?",
-      guidePoints: [
-        "Discuss how treating AI as an amplifier rather than a crutch changes your daily edge.",
-        "Examine fields where trust, accountability, and human relationship remain irreplaceable.",
-        "Name one foundational skill you're prioritizing to stay adaptable over the next decade."
-      ]
-    },
-    {
-      id: 44,
-      title: "What Matters Most in a Role Beyond Compensation",
-      category: "Career",
-      categoryKey: "career",
-      question: "Suppose two job offers pay comfortably enough to cover your needs. What non-salary factors—manager quality, flexible schedule, commute, growth speed, or ethical mission—tip the scale for you?",
-      guidePoints: [
-        "Rank autonomy, learning velocity, supportive teammates, and schedule flexibility.",
-        "Discuss how toxic leadership quickly cancels out a prestigious company logo.",
-        "Consider which factors matter most at age 22 versus age 35."
-      ]
-    },
-    {
-      id: 45,
-      title: "High Career Ambition Without Chronic Burnout",
-      category: "Career",
-      categoryKey: "career",
-      question: "How do driven people distinguish intense, purposeful sprints toward big milestones from unsustainable overwork that erodes health, relationships, and long-term creativity?",
-      guidePoints: [
-        "Recognize early personal warning signs of burnout before hitting empty.",
-        "Compare steady marathon consistency with boom-and-bust crunch cycles.",
-        "Discuss how clear personal priorities keep career ambition in a healthy lane."
-      ]
-    },
-    {
-      id: 46,
-      title: "Knowing When to Persist vs. When to Pivot Careers",
-      category: "Career",
-      categoryKey: "career",
-      question: "Every rewarding path hits steep learning valleys where things feel hard. How do you tell the difference between temporary beginner struggle worth pushing through and the wrong career fit?",
-      guidePoints: [
-        "Ask: 'Do I envy the people five steps ahead of me in this field, or does their day-to-day look miserable?'",
-        "Normalize smart career pivots: why skills learned in an earlier field rarely go to waste.",
-        "Reflect on a moment changing direction turned out to be the best call."
-      ]
-    },
-    {
-      id: 47,
-      title: "Leadership Style: Empowering People vs. Driving Results",
-      category: "Career",
-      categoryKey: "career",
-      question: "When you're leading a group project, club, or future team, do you naturally lean toward caring for team morale or pushing hard toward ambitious standards—and how do great leaders merge both?",
-      guidePoints: [
-        "Describe the best team leader, captain, or manager you have personally worked under.",
-        "Discuss how clear expectations actually reduce team anxiety rather than creating it.",
-        "Explore what leadership habit you're actively working to improve."
-      ]
-    },
-    {
-      id: 48,
-      title: "Navigating Competitive Internships & First Interviews",
-      category: "Career",
-      categoryKey: "career",
-      question: "When hundreds of qualified candidates hold similar grades for an internship or graduate role, what storytelling, preparation, and thoughtful questions set someone memorably apart?",
-      guidePoints: [
-        "Practice turning one challenge you solved into a crisp 60-second story (situation, action, measurable result).",
-        "Discuss smart questions candidates can ask interviewers to test mutual fit.",
-        "Share how practicing mock conversations lowers interview nerves."
-      ]
-    },
-    {
-      id: 49,
-      title: "Working Through Imposter Syndrome in New Rooms",
-      category: "Career",
-      categoryKey: "career",
-      question: "Almost everyone feels out of place the first week in an elite lab, company, or advanced seminar. How can curiosity replace fear when you feel like everyone else knows more?",
-      guidePoints: [
-        "Reframe 'I don't belong here' into 'I'm here specifically because I'm ready to grow fast.'",
-        "Discuss asking honest clarifying questions early rather than pretending to understand.",
-        "Notice how often experienced leaders admit they are still figuring things out."
-      ]
-    },
-    {
-      id: 50,
-      title: "Designing a Career That Serves Your Whole Life",
-      category: "Career",
-      categoryKey: "career",
-      question: "If work sits inside your life rather than swallowing your entire identity, what non-negotiables—time with family, creative freedom, location, or community impact—must your career path make room for?",
-      guidePoints: [
-        "Align the three pillars: your daily routines today, your lifestyle values, and your long-term career.",
-        "Discuss defining success on your own scorecard rather than comparing timelines on social feeds.",
-        "Share one bold yet realistic step toward that career vision over the next 6 months."
-      ]
+  resetQuestionState() {
+    this.currentConversationalQuestion = null;
+    this.currentQuestionOwnerKey = null;
+    this.questionLoading = false;
+    this.questionExhausted = false;
+    this.totalRemainingQuestions = null;
+    this.remainingInCategory = null;
+    this.currentQuestionFilter = 'all';
+  },
+
+  getAuthUser() {
+    const u = (typeof Auth !== 'undefined' && Auth.currentUser) ? Auth.currentUser : null;
+    if (u) return u;
+    try {
+      return (typeof Storage !== 'undefined' && Storage.getUser) ? Storage.getUser() : null;
+    } catch (e) {
+      return null;
     }
-  ],
+  },
 
   isAuthenticatedUser() {
     const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : null;
-    const user = (typeof Auth !== 'undefined') ? Auth.currentUser : null;
-    return Boolean(token && user);
+    return Boolean(token);
   },
 
   redirectGuestJoinAttempt() {
@@ -1740,180 +1164,232 @@ const AvioraBuddy = {
   },
 
   // ==========================================
-  // GAME 6: CONVERSATIONAL QUESTIONS (1 - 50)
+  // GAME 6: NATURAL CONVERSATIONAL QUESTIONS (DB-TRACKED PER STUDENT)
   // ==========================================
-  selectQuestion(id) {
-    const num = parseInt(id, 10);
-    if (isNaN(num) || num < 1 || num > 50) return;
-    this.selectedQuestionId = num;
-    this.discussionIndex = num - 1;
+  async loadNextConversationalQuestion(categoryKey = this.currentQuestionFilter) {
+    if (this.questionLoading) return;
+    this.questionLoading = true;
+    const targetCategory = categoryKey || 'all';
+    const authUser = this.getAuthUser();
+    const userId = (authUser && authUser.id) ? authUser.id : (this.isAuthenticatedUser() ? 'auth' : 'guest');
+    const sessId = (this.activeSession && this.activeSession.id) ? this.activeSession.id : null;
+    const ownerKey = `${userId}|${sessId || 'demo'}`;
+
     const stage = document.getElementById('buddy-game-stage');
-    if (stage) {
+    if (stage && this.currentGame === 'discussion') {
       this.renderConversationalQuestions(stage);
+    }
+
+    try {
+      let res = null;
+      if (this.isAuthenticatedUser() && typeof API !== 'undefined' && API.getNextBuddyQuestion) {
+        res = await API.getNextBuddyQuestion({
+          category: targetCategory,
+          session_id: sessId
+        });
+      } else if (typeof API !== 'undefined' && API.previewBuddyQuestion) {
+        res = await API.previewBuddyQuestion(targetCategory, this.currentConversationalQuestion?.question_key || '');
+      }
+
+      if (res) {
+        if (Array.isArray(res.categories) && res.categories.length > 0) {
+          this.questionCategories = res.categories;
+        }
+        this.currentQuestionOwnerKey = ownerKey;
+        this.questionExhausted = Boolean(res.exhausted || !res.question);
+        this.currentConversationalQuestion = res.question || null;
+        this.totalRemainingQuestions = typeof res.total_remaining === 'number' ? res.total_remaining : null;
+        this.remainingInCategory = typeof res.remaining_in_category === 'number' ? res.remaining_in_category : null;
+      }
+    } catch (err) {
+      console.warn('Could not load conversational question:', err);
+      if (typeof showToast === 'function') {
+        showToast(err.message || 'Unable to load a fresh conversational prompt right now.', 'error');
+      }
+    } finally {
+      this.questionLoading = false;
+      const stageAfter = document.getElementById('buddy-game-stage');
+      if (stageAfter && this.currentGame === 'discussion') {
+        this.renderConversationalQuestions(stageAfter);
+      }
     }
   },
 
   filterQuestions(categoryKey) {
-    this.currentQuestionFilter = categoryKey;
-    const stage = document.getElementById('buddy-game-stage');
-    if (stage) {
-      this.renderConversationalQuestions(stage);
-    }
+    this.currentQuestionFilter = categoryKey || 'all';
+    this.questionExhausted = false;
+    this.loadNextConversationalQuestion(this.currentQuestionFilter);
   },
 
   pickRandomQuestion() {
-    let pool = this.discussionBank;
-    if (this.currentQuestionFilter && this.currentQuestionFilter !== 'all') {
-      pool = pool.filter(q => q.categoryKey === this.currentQuestionFilter);
-    }
-    if (!pool || pool.length === 0) pool = this.discussionBank;
-    const rand = pool[Math.floor(Math.random() * pool.length)];
-    this.selectQuestion(rand.id);
+    this.loadNextConversationalQuestion(this.currentQuestionFilter);
   },
 
-  toggleDiscussed(id) {
-    const num = parseInt(id, 10);
-    if (this.discussedQuestionIds.has(num)) {
-      this.discussedQuestionIds.delete(num);
-      this.discussedIds.delete(num);
-    } else {
-      this.discussedQuestionIds.add(num);
-      this.discussedIds.add(num);
-    }
+  async toggleDiscussed() {
+    const q = this.currentConversationalQuestion;
+    if (!q || !q.question_key) return;
+    const nextState = !q.discussed;
+    q.discussed = nextState;
+
     const stage = document.getElementById('buddy-game-stage');
     if (stage) {
       this.renderConversationalQuestions(stage);
     }
+
+    if (this.isAuthenticatedUser() && typeof API !== 'undefined' && API.markBuddyQuestionDiscussed) {
+      try {
+        await API.markBuddyQuestionDiscussed({
+          question_key: q.question_key,
+          discussed: nextState
+        });
+      } catch (e) {}
+    }
   },
 
-  sendQuestionToChat(id) {
-    const num = parseInt(id, 10);
-    const q = this.discussionBank.find(item => item.id === num);
-    if (!q) return;
-    const msg = `💬 Conversational Question #${q.id} ("${q.title}"):\n"${q.question}"`;
+  sendQuestionToChat() {
+    const q = this.currentConversationalQuestion;
+    if (!q || !q.question) return;
+    const msg = `💬 ${q.category_label} (${q.prompt_topic}):\n"${q.question}"`;
     this.sendChatMessage(msg);
     if (typeof showToast === 'function') {
-      showToast(`Question #${q.id} posted to Buddy Chat!`, 'success');
+      showToast('Conversational prompt shared in Buddy Chat!', 'success');
     }
   },
 
   renderConversationalQuestions(stage) {
-    const activeId = this.selectedQuestionId || 1;
-    const q = this.discussionBank.find(item => item.id === activeId) || this.discussionBank[0];
-    const isDiscussed = this.discussedQuestionIds.has(q.id);
+    const authUser = this.getAuthUser();
+    const userId = (authUser && authUser.id) ? authUser.id : (this.isAuthenticatedUser() ? 'auth' : 'guest');
+    const sessId = (this.activeSession && this.activeSession.id) ? this.activeSession.id : 'demo';
+    const ownerKey = `${userId}|${sessId}`;
 
-    // Filter pills
-    const filterPills = [
-      { key: 'all', label: 'All Questions (1–50)' },
-      { key: 'lifestyle', label: '🌿 Lifestyle (#1–17)' },
-      { key: 'routines', label: '⏰ Daily Routines (#18–34)' },
-      { key: 'career', label: '💼 Career (#35–50)' }
-    ];
+    // Automatically draw a fresh unseen prompt when a user logs in, switches accounts, or enters a new session
+    if (this.currentQuestionOwnerKey !== ownerKey && !this.questionLoading && !this.questionExhausted) {
+      this.loadNextConversationalQuestion(this.currentQuestionFilter);
+    }
+
+    const filterPills = (Array.isArray(this.questionCategories) && this.questionCategories.length > 0)
+      ? this.questionCategories
+      : [
+          { key: 'all', label: 'Any Topic', icon: '✨' },
+          { key: 'lifestyle_habits', label: 'Lifestyle & Habits', icon: '🌿' },
+          { key: 'routines', label: 'Daily Routines', icon: '☀️' },
+          { key: 'hobbies_interests', label: 'Hobbies & Interests', icon: '🎨' },
+          { key: 'experiences', label: 'Experiences', icon: '✈️' },
+          { key: 'preferences', label: 'Personal Preferences', icon: '💛' }
+        ];
 
     const filterPillsHtml = filterPills.map(f => `
-      <button type="button" 
-              class="discussion-filter-pill ${this.currentQuestionFilter === f.key ? 'active' : ''}" 
-              onclick="AvioraBuddy.filterQuestions('${f.key}')">
-        ${f.label}
+      <button type="button"
+              class="discussion-filter-pill ${this.currentQuestionFilter === f.key ? 'active' : ''}"
+              onclick="AvioraBuddy.filterQuestions('${this.escapeHtml(f.key)}')">
+        ${this.escapeHtml(f.icon || '')} ${this.escapeHtml(f.label)}
       </button>
     `).join('');
 
-    // Numbers Grid (1 to 50)
-    const numbersGridHtml = this.discussionBank.map(item => {
-      const isSelected = item.id === activeId;
-      const discussed = this.discussedQuestionIds.has(item.id);
-      const isDimmed = this.currentQuestionFilter !== 'all' && item.categoryKey !== this.currentQuestionFilter;
-      return `
-        <button type="button" 
-                class="question-num-btn ${isSelected ? 'active' : ''} ${discussed ? 'discussed' : ''} ${isDimmed ? 'dimmed' : ''}" 
-                onclick="AvioraBuddy.selectQuestion(${item.id})"
-                title="Question #${item.id}: ${item.title}">
-          ${item.id}
-        </button>
-      `;
-    }).join('');
+    const q = this.currentConversationalQuestion;
+    let bodyCardHtml = '';
 
-    // Guide points list
-    const guidePointsHtml = (q.guidePoints || []).map(pt => `<li>${pt}</li>`).join('');
-
-    stage.innerHTML = `
-      <div class="conversational-board">
-        <!-- Top Number Selector Bar -->
-        <div class="conversational-header-box">
-          <div class="conversational-title">
-            <span>💬</span>
-            <span>Conversational Questions</span>
-            <span class="badge-gold" style="font-size: 0.72rem; padding: 0.15rem 0.5rem; font-weight: 800;">50 Questions</span>
-          </div>
-          <div class="conversational-subtitle">
-            Select any number from 1 through 50 below to reveal a lifestyle, daily routine, or career prompt for you and your peer to discuss.
-          </div>
-
-          <!-- Category Filter Bar -->
-          <div class="discussion-filter-pills">
-            ${filterPillsHtml}
-          </div>
-
-          <!-- 50 Numbers Grid -->
-          <div class="questions-number-grid">
-            ${numbersGridHtml}
-          </div>
+    if (this.questionLoading) {
+      bodyCardHtml = `
+        <div class="revealed-question-card" style="text-align: center; padding: 2.5rem 1.75rem;">
+          <div style="font-size: 1.5rem; margin-bottom: 0.6rem;">✨</div>
+          <div style="font-family: var(--font-heading); font-size: 1.1rem; font-weight: 800; color: #FFFFFF;">Picking a fresh conversation starter...</div>
+          <p style="font-size: 0.84rem; color: rgba(255,255,255,0.68); margin: 0.35rem 0 0;">Choosing an unseen prompt tailored to your account history.</p>
         </div>
+      `;
+    } else if (this.questionExhausted || !q) {
+      const hasOtherCategories = this.currentQuestionFilter !== 'all' && Number(this.totalRemainingQuestions) > 0;
+      bodyCardHtml = `
+        <div class="revealed-question-card" style="text-align: center; padding: 2.25rem 1.75rem;">
+          <div style="font-size: 1.75rem; margin-bottom: 0.55rem;">🎉</div>
+          <div class="revealed-question-title" style="margin-bottom: 0.45rem;">
+            ${hasOtherCategories ? 'You Have Explored Every Prompt in This Topic' : 'You Have Explored All Available Prompts'}
+          </div>
+          <p style="color: rgba(255,255,255,0.82); font-size: 0.92rem; max-width: 500px; margin: 0 auto 1.25rem; line-height: 1.55;">
+            ${hasOtherCategories
+              ? 'Every prompt in this topic has already appeared on your account, so nothing is repeated. Switch back to Any Topic to continue with fresh unseen conversations!'
+              : 'Every single conversational prompt in the pool has already been presented on your account across your sessions—zero repeats guaranteed.'}
+          </p>
+          ${hasOtherCategories ? `
+            <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.filterQuestions('all')" style="font-weight: 700;">
+              ✨ Switch to Any Topic
+            </button>
+          ` : ''}
+        </div>
+      `;
+    } else {
+      const followUps = Array.isArray(q.follow_ups) ? q.follow_ups : [];
+      const followUpsHtml = followUps.map(pt => `<li>${this.escapeHtml(pt)}</li>`).join('');
+      const isDiscussed = Boolean(q.discussed);
 
-        <!-- Revealed Question Card -->
+      bodyCardHtml = `
         <div class="revealed-question-card">
           <div class="revealed-question-topbar">
             <div class="revealed-question-meta">
-              <span class="revealed-question-badge">Question #${q.id} of 50</span>
-              <span class="badge-accent" style="font-size: 0.72rem; font-weight: 700;">${q.category}</span>
-              ${isDiscussed ? '<span class="badge-gold" style="font-size: 0.7rem; background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 700;">✓ Topic Discussed</span>' : ''}
+              <span class="revealed-question-badge">${this.escapeHtml(q.category_label)}</span>
+              <span class="badge-accent" style="font-size: 0.72rem; font-weight: 700;">${this.escapeHtml(q.prompt_topic)}</span>
+              ${isDiscussed ? '<span class="badge-gold" style="font-size: 0.7rem; background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 700;">✓ Talked About</span>' : ''}
             </div>
             <div>
               <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.pickRandomQuestion()" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;">
-                🎲 Pick Random
+                🎲 Fresh Prompt
               </button>
             </div>
           </div>
 
-          <div class="revealed-question-title">${q.title}</div>
-          
           <div class="revealed-question-text">
-            "${q.question}"
+            "${this.escapeHtml(q.question)}"
           </div>
 
-          <!-- Guided Discussion Angles for Duo -->
-          <div class="revealed-guide-box">
-            <div class="revealed-guide-header">
-              <span>💡</span>
-              <span>Key Discussion Angles for Peer Duo:</span>
+          ${followUpsHtml ? `
+            <div class="revealed-guide-box">
+              <div class="revealed-guide-header">
+                <span>💡</span>
+                <span>Natural Follow-Up Sparks:</span>
+              </div>
+              <ul class="revealed-guide-list">
+                ${followUpsHtml}
+              </ul>
             </div>
-            <ul class="revealed-guide-list">
-              ${guidePointsHtml}
-            </ul>
-          </div>
+          ` : ''}
 
-          <!-- Action Buttons -->
           <div class="revealed-actions-row">
             <div class="revealed-actions-left">
-              <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.sendQuestionToChat(${q.id})" style="display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.sendQuestionToChat()" style="display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 700;">
                 <span>💬</span>
-                <span>Send Topic to Buddy Chat</span>
+                <span>Share Prompt in Buddy Chat</span>
               </button>
-              <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.toggleDiscussed(${q.id})" style="font-weight: 600;">
+              <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.toggleDiscussed()" style="font-weight: 600;">
                 ${isDiscussed ? '✓ Marked as Discussed' : 'Mark as Discussed'}
               </button>
             </div>
 
             <div class="revealed-actions-right">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.selectQuestion(${q.id > 1 ? q.id - 1 : 50})" style="padding: 0.35rem 0.75rem;">
-                ← Prev (#${q.id > 1 ? q.id - 1 : 50})
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.selectQuestion(${q.id < 50 ? q.id + 1 : 1})" style="padding: 0.35rem 0.75rem;">
-                Next (#${q.id < 50 ? q.id + 1 : 1}) →
+              <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.pickRandomQuestion()" style="padding: 0.35rem 0.85rem; font-weight: 700;">
+                Next Fresh Question →
               </button>
             </div>
           </div>
         </div>
+      `;
+    }
+
+    stage.innerHTML = `
+      <div class="conversational-board">
+        <div class="conversational-header-box">
+          <div class="conversational-title">
+            <span>💬</span>
+            <span>Conversational Questions</span>
+          </div>
+          <div class="conversational-subtitle">
+            Enjoy spontaneous, natural conversations about daily routines, lifestyle habits, hobbies, experiences, and personal preferences—always fresh and never repeated on your account.
+          </div>
+          <div class="discussion-filter-pills">
+            ${filterPillsHtml}
+          </div>
+        </div>
+
+        ${bodyCardHtml}
       </div>
     `;
   },

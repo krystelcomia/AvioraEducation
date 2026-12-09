@@ -4,6 +4,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const { BUDDY_CONVERSATIONAL_QUESTIONS } = require('../utils/buddyQuestions');
 
 function normalizeCanonicalEmail(rawEmail) {
   const clean = String(rawEmail || '').toLowerCase().trim();
@@ -703,7 +704,68 @@ function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_buddy_ratings_session ON buddy_ratings(session_id);
     CREATE INDEX IF NOT EXISTS idx_buddy_ratings_reviewed ON buddy_ratings(reviewed_user_id);
+
+    CREATE TABLE IF NOT EXISTS buddy_conversational_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      question_key TEXT UNIQUE NOT NULL,
+      concept_key TEXT UNIQUE NOT NULL,
+      category_key TEXT NOT NULL,
+      category_label TEXT NOT NULL,
+      prompt_topic TEXT NOT NULL,
+      question_text TEXT NOT NULL,
+      follow_ups_json TEXT DEFAULT '[]',
+      is_active INTEGER DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_buddy_q_pool_cat ON buddy_conversational_questions(category_key, is_active);
+
+    CREATE TABLE IF NOT EXISTS student_question_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      question_id INTEGER REFERENCES buddy_conversational_questions(id) ON DELETE SET NULL,
+      question_key TEXT NOT NULL,
+      concept_key TEXT NOT NULL,
+      session_id INTEGER REFERENCES buddy_sessions(id) ON DELETE SET NULL,
+      discussed INTEGER DEFAULT 0,
+      presented_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, question_key),
+      UNIQUE(user_id, concept_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_student_q_history_user ON student_question_history(user_id, presented_at DESC);
   `);
+
+  // Synchronize curated natural conversational question pool cleanly into SQLite
+  try {
+    const upsertBuddyQuestion = db.prepare(`
+      INSERT INTO buddy_conversational_questions (
+        question_key, concept_key, category_key, category_label, prompt_topic, question_text, follow_ups_json, is_active
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+      ON CONFLICT(question_key) DO UPDATE SET
+        concept_key = excluded.concept_key,
+        category_key = excluded.category_key,
+        category_label = excluded.category_label,
+        prompt_topic = excluded.prompt_topic,
+        question_text = excluded.question_text,
+        follow_ups_json = excluded.follow_ups_json,
+        is_active = 1
+    `);
+    const syncPoolTx = db.transaction((items) => {
+      for (const item of items) {
+        upsertBuddyQuestion.run(
+          item.question_key,
+          item.concept_key,
+          item.category_key,
+          item.category_label,
+          item.prompt_topic,
+          item.question,
+          JSON.stringify(item.follow_ups || [])
+        );
+      }
+    });
+    syncPoolTx(BUDDY_CONVERSATIONAL_QUESTIONS);
+  } catch (e) {
+    console.warn('Buddy conversational question pool sync notice:', e.message);
+  }
 
   // Ensure existing payment_settings tables have PayPal email & GCash columns
   try {

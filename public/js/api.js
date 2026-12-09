@@ -220,6 +220,10 @@ const API = {
   toggleOccupiedSlot: (body) => apiRequest('/teacher/schedule/toggle-slot', { method: 'POST', body }),
   setDayAvailability: (body) => apiRequest('/teacher/schedule/set-day-availability', { method: 'POST', body }),
   getTeacherBuddySessions: () => apiRequest('/teacher/buddy-sessions'),
+  previewBuddyQuestion: (category = 'all', excludeKey = '') => apiRequest(`/buddy/questions/preview?category=${encodeURIComponent(category)}&exclude_key=${encodeURIComponent(excludeKey || '')}`),
+  getNextBuddyQuestion: (body = {}) => apiRequest('/buddy/questions/next', { method: 'POST', body }),
+  markBuddyQuestionDiscussed: (body = {}) => apiRequest('/buddy/questions/discussed', { method: 'POST', body }),
+  getBuddyQuestionHistory: () => apiRequest('/buddy/questions/history'),
 
   // Admin
   getAdminDashboard: () => apiRequest('/admin/dashboard'),

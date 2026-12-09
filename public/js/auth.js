@@ -3143,6 +3143,10 @@ const Auth = {
       StudentSub.resetState();
     }
 
+    if (typeof AvioraBuddy !== 'undefined' && AvioraBuddy.resetQuestionState) {
+      AvioraBuddy.resetQuestionState();
+    }
+
     showToast('You have been securely logged out.', 'info');
     window.location.hash = '#home';
     Router.handleRoute();

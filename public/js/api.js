@@ -177,6 +177,7 @@ const API = {
   validateVoucher: (code) => apiRequest('/student/vouchers/validate', { method: 'POST', body: { code } }),
   purchaseSubscription: (payload) => apiRequest('/student/subscription/purchase', { method: 'POST', body: typeof payload === 'string' ? { package_key: payload } : payload }),
   createRequest: (body) => apiRequest('/student/requests', { method: 'POST', body }),
+  createBatchWalletRequests: (body) => apiRequest('/student/requests/batch-wallet', { method: 'POST', body }),
   cancelRequest: (id, body = {}) => apiRequest(`/student/requests/${id}/cancel`, { method: 'POST', body }),
   rescheduleRequest: (id, body = {}) => apiRequest(`/student/requests/${id}/reschedule`, { method: 'POST', body }),
   getPreviousSubscriptionSchedule: () => apiRequest('/student/subscriptions/previous-schedule'),

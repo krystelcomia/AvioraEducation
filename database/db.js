@@ -534,6 +534,42 @@ function initSchema() {
       UNIQUE(student_id, source_type, source_id)
     );
 
+    CREATE TABLE IF NOT EXISTS student_tutor_credits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tutor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      balance REAL NOT NULL DEFAULT 0.00,
+      refunded_total REAL NOT NULL DEFAULT 0.00,
+      spent_total REAL NOT NULL DEFAULT 0.00,
+      forfeited_total REAL NOT NULL DEFAULT 0.00,
+      expires_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(student_id, tutor_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_student_tutor_credits_student
+      ON student_tutor_credits(student_id);
+
+    CREATE TABLE IF NOT EXISTS wallet_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tutor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      request_id INTEGER REFERENCES tutoring_requests(id) ON DELETE SET NULL,
+      batch_key TEXT,
+      tx_type TEXT NOT NULL CHECK(tx_type IN ('credit', 'debit', 'refund', 'forfeiture', 'adjustment')),
+      amount REAL NOT NULL,
+      balance_after REAL,
+      description TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_wallet_transactions_student_tutor
+      ON wallet_transactions(student_id, tutor_id);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_transactions_req_type
+      ON wallet_transactions(student_id, request_id, tx_type)
+      WHERE request_id IS NOT NULL;
+
     CREATE TABLE IF NOT EXISTS vouchers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT UNIQUE NOT NULL,

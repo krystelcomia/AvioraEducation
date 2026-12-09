@@ -2209,6 +2209,8 @@ function reconcileStudentWallet(studentId) {
     let storedBalance = student ? (parseFloat(student.wallet_balance) || 0) : 0;
 
     // 1. Cancelled paid tutor lessons (refunded to wallet per tutor, chronological FIFO)
+    // IMPORTANT: Exclude payment_method = 'wallet' so rebooking with wallet credit and later cancelling
+    // does not double-count the original refunded credit.
     const cancelledTutorRows = db.prepare(`
       SELECT 
         tr.id,
@@ -2226,12 +2228,18 @@ function reconcileStudentWallet(studentId) {
         u.name as tutor_name,
         u.avatar_url as tutor_avatar,
         tp.id as tutor_profile_id,
-        tp.headline as tutor_headline
+        tp.headline as tutor_headline,
+        tp.hourly_rate as tutor_hourly_rate,
+        tp.subject_rates as tutor_subject_rates,
+        tp.subjects as tutor_subjects,
+        tp.rating as tutor_rating,
+        tp.total_sessions as tutor_total_sessions
       FROM tutoring_requests tr
       JOIN users u ON tr.tutor_id = u.id
       LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
       WHERE tr.student_id = ?
         AND tr.status = 'cancelled'
+        AND COALESCE(tr.payment_method, 'card') != 'wallet'
         AND (tr.payment_method != 'subscription' OR (tr.total_amount IS NOT NULL AND tr.total_amount > 0))
       ORDER BY COALESCE(tr.wallet_refunded_at, tr.updated_at, tr.created_at) ASC, tr.id ASC
     `).all(studentId);
@@ -2348,6 +2356,11 @@ function reconcileStudentWallet(studentId) {
         name: firstRow.tutor_name || 'Educator',
         avatar_url: firstRow.tutor_avatar || '',
         headline: firstRow.tutor_headline || 'Verified Educator',
+        hourly_rate: parseFloat(firstRow.tutor_hourly_rate) || 0,
+        subject_rates: firstRow.tutor_subject_rates || null,
+        subjects: firstRow.tutor_subjects || '',
+        rating: firstRow.tutor_rating || 5.0,
+        total_sessions: firstRow.tutor_total_sessions || 0,
         refunded_total: 0,
         spent_total: 0,
         forfeited_total: 0,
@@ -2732,7 +2745,8 @@ function reconcileStudentWallet(studentId) {
         }
       } else if (fallbackTutorId) {
         const tUser = db.prepare(`
-          SELECT u.id, u.name, u.avatar_url, tp.id as tutor_profile_id, tp.headline
+          SELECT u.id, u.name, u.avatar_url, tp.id as tutor_profile_id, tp.headline,
+                 tp.hourly_rate, tp.subject_rates, tp.subjects, tp.rating, tp.total_sessions
           FROM users u
           LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
           WHERE u.id = ?
@@ -2754,6 +2768,7 @@ function reconcileStudentWallet(studentId) {
             }
           }
 
+          const seedSpentTotal = round2((spentEventsByTutor.get(tUser.id) || []).reduce((s, ev) => s + (ev.amount || 0), 0));
           if (!tutorCreditsMap.has(tUser.id)) {
             tutorCreditsMap.set(tUser.id, {
               key: `tutor_${tUser.id}`,
@@ -2763,8 +2778,13 @@ function reconcileStudentWallet(studentId) {
               name: tUser.name,
               avatar_url: tUser.avatar_url || '',
               headline: tUser.headline || 'Verified Educator',
-              refunded_total: diff,
-              spent_total: 0,
+              hourly_rate: parseFloat(tUser.hourly_rate) || 0,
+              subject_rates: tUser.subject_rates || null,
+              subjects: tUser.subjects || '',
+              rating: tUser.rating || 5.0,
+              total_sessions: tUser.total_sessions || 0,
+              refunded_total: round2(diff + seedSpentTotal),
+              spent_total: seedSpentTotal,
               forfeited_total: 0,
               balance: diff,
               earliest_expires_ms: seedMeta.expires_ms,
@@ -2779,6 +2799,11 @@ function reconcileStudentWallet(studentId) {
             const existing = tutorCreditsMap.get(tUser.id);
             existing.balance = round2(existing.balance + diff);
             existing.refunded_total = round2(existing.refunded_total + diff);
+            existing.hourly_rate = existing.hourly_rate || parseFloat(tUser.hourly_rate) || 0;
+            existing.subject_rates = existing.subject_rates || tUser.subject_rates || null;
+            existing.subjects = existing.subjects || tUser.subjects || '';
+            existing.rating = existing.rating || tUser.rating || 5.0;
+            existing.total_sessions = existing.total_sessions || tUser.total_sessions || 0;
             if (!existing.earliest_expires_ms || seedMeta.expires_ms < existing.earliest_expires_ms) {
               existing.earliest_expires_ms = seedMeta.expires_ms;
               existing.expires_at = seedMeta.expires_at;
@@ -2834,6 +2859,43 @@ function reconcileStudentWallet(studentId) {
       db.prepare('UPDATE users SET wallet_balance = ?, wallet_tutor_id = ? WHERE id = ?').run(computedTotal, primaryTutorId, studentId);
     }
 
+    // Persist exact per-tutor prepaid credit balances in student_tutor_credits
+    try {
+      const upsertCreditStmt = db.prepare(`
+        INSERT INTO student_tutor_credits (
+          student_id, tutor_id, balance, refunded_total, spent_total, forfeited_total, expires_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(student_id, tutor_id) DO UPDATE SET
+          balance = excluded.balance,
+          refunded_total = excluded.refunded_total,
+          spent_total = excluded.spent_total,
+          forfeited_total = excluded.forfeited_total,
+          expires_at = excluded.expires_at,
+          updated_at = CURRENT_TIMESTAMP
+      `);
+      const activeCreditTutorIds = new Set();
+      for (const tc of tutorCreditsList) {
+        activeCreditTutorIds.add(Number(tc.tutor_id));
+        upsertCreditStmt.run(
+          studentId,
+          tc.tutor_id,
+          round2(tc.balance || 0),
+          round2(tc.refunded_total || 0),
+          round2(tc.spent_total || 0),
+          round2(tc.forfeited_total || 0),
+          tc.expires_at || null
+        );
+      }
+      const existingCreditRows = db.prepare('SELECT id, tutor_id FROM student_tutor_credits WHERE student_id = ?').all(studentId);
+      for (const ec of existingCreditRows) {
+        if (!activeCreditTutorIds.has(Number(ec.tutor_id))) {
+          db.prepare('UPDATE student_tutor_credits SET balance = 0.00, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(ec.id);
+        }
+      }
+    } catch (creditSyncErr) {
+      console.warn('student_tutor_credits sync warning:', creditSyncErr.message);
+    }
+
     // Dispatch one-week-prior expiration warnings & 60-day forfeiture notices (in-app + Gmail)
     for (const w of pendingWarnings) {
       sendNotification(
@@ -2856,13 +2918,22 @@ function reconcileStudentWallet(studentId) {
 
     let tutorInfo = null;
     if (primaryTutorId) {
-      const tUser = db.prepare('SELECT id, name, avatar_url FROM users WHERE id = ?').get(primaryTutorId);
+      const tUser = db.prepare(`
+        SELECT u.id, u.name, u.avatar_url, tp.id as tutor_profile_id, tp.headline, tp.hourly_rate, tp.rating
+        FROM users u
+        LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
+        WHERE u.id = ?
+      `).get(primaryTutorId);
       if (tUser) {
         const tCredit = tutorCreditsMap.get(primaryTutorId);
         tutorInfo = {
           id: tUser.id,
+          tutor_profile_id: tUser.tutor_profile_id || tUser.id,
           name: tUser.name,
           avatar_url: tUser.avatar_url,
+          headline: tUser.headline || 'Verified Educator',
+          hourly_rate: parseFloat(tUser.hourly_rate) || 0,
+          rating: tUser.rating || 5.0,
           balance: tCredit ? tCredit.balance : computedTotal
         };
       }
@@ -2876,7 +2947,11 @@ function reconcileStudentWallet(studentId) {
         u.name,
         u.avatar_url,
         tp.headline,
-        tp.hourly_rate
+        tp.hourly_rate,
+        tp.subject_rates,
+        tp.subjects,
+        tp.rating,
+        tp.total_sessions
       FROM tutoring_requests tr
       JOIN users u ON tr.tutor_id = u.id
       LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
@@ -2891,6 +2966,11 @@ function reconcileStudentWallet(studentId) {
         name: t.name,
         avatar_url: t.avatar_url,
         headline: t.headline,
+        hourly_rate: parseFloat(t.hourly_rate) || 0,
+        subject_rates: t.subject_rates || null,
+        subjects: t.subjects || '',
+        rating: t.rating || 5.0,
+        total_sessions: t.total_sessions || 0,
         balance: cEntry ? cEntry.balance : 0,
         expires_at: cEntry ? cEntry.expires_at : null,
         expires_label: cEntry ? cEntry.expires_label : null,
@@ -2909,6 +2989,11 @@ function reconcileStudentWallet(studentId) {
           name: tc.name,
           avatar_url: tc.avatar_url,
           headline: tc.headline,
+          hourly_rate: tc.hourly_rate || 0,
+          subject_rates: tc.subject_rates || null,
+          subjects: tc.subjects || '',
+          rating: tc.rating || 5.0,
+          total_sessions: tc.total_sessions || 0,
           balance: tc.balance,
           expires_at: tc.expires_at,
           expires_label: tc.expires_label,
@@ -2977,6 +3062,22 @@ function reconcileStudentWallet(studentId) {
     `).all(studentId);
     const forfeitedTotal = round2(forfeitures.reduce((s, f) => s + (parseFloat(f.amount) || 0), 0));
 
+    let transactions = [];
+    try {
+      transactions = db.prepare(`
+        SELECT wt.id, wt.student_id, wt.tutor_id, wt.request_id, wt.batch_key, wt.tx_type,
+               wt.amount, wt.balance_after, wt.description, wt.created_at,
+               u.name as tutor_name
+        FROM wallet_transactions wt
+        LEFT JOIN users u ON wt.tutor_id = u.id
+        WHERE wt.student_id = ?
+        ORDER BY wt.created_at DESC, wt.id DESC
+        LIMIT 50
+      `).all(studentId);
+    } catch (txQueryErr) {
+      transactions = [];
+    }
+
     return {
       balance: computedTotal,
       tutor_balance: tutorTotalBalance,
@@ -2988,6 +3089,7 @@ function reconcileStudentWallet(studentId) {
       cancellations: allCancellations,
       booked_tutors: bookedTutors,
       all_buddy_sessions: studentBuddySessions,
+      transactions,
       validity_days: WALLET_VALIDITY_DAYS,
       warning_days_before_expiry: WALLET_WARNING_DAYS_BEFORE_EXPIRY,
       soonest_expires_at: soonestExpiresAt,
@@ -8388,6 +8490,7 @@ app.get('/api/student/wallet', authenticateToken, requireRole('student'), (req, 
       cancellations: walletData.cancellations,
       booked_tutors: walletData.booked_tutors,
       all_buddy_sessions: walletData.all_buddy_sessions,
+      transactions: walletData.transactions || [],
       validity_days: walletData.validity_days,
       warning_days_before_expiry: walletData.warning_days_before_expiry,
       soonest_expires_at: walletData.soonest_expires_at,
@@ -9241,8 +9344,9 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
 // Student sends a tutoring request
 app.post('/api/student/requests', authenticateToken, requireRole('student'), (req, res) => {
   try {
-    const { tutor_user_id, subject, grade_level, requested_date, requested_time, duration_hours, notes, payment_method } = req.body;
+    const { tutor_user_id, subject, grade_level, requested_date, requested_time, duration_hours, notes, payment_method, idempotency_key, batch_key } = req.body;
     const studentId = req.user.id;
+    const requestBatchKey = String(idempotency_key || batch_key || '').trim() || null;
 
     if (!tutor_user_id || !subject || !requested_date || !requested_time) {
       return res.status(400).json({ error: 'Please provide tutor, subject, date, and preferred time slot.' });
@@ -9252,16 +9356,6 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
     const tutorProfile = db.prepare('SELECT hourly_rate, is_active, subjects, subject_rates FROM tutor_profiles WHERE user_id = ?').get(tutor_user_id);
     if (!tutorProfile || !tutorProfile.is_active) {
       return res.status(400).json({ error: 'Selected tutor is not currently accepting requests.' });
-    }
-
-    const slotCheck = checkScheduleConflict({
-      studentId,
-      tutorUserId: tutor_user_id,
-      requestedDate: requested_date,
-      requestedTime: requested_time
-    });
-    if (slotCheck.hasConflict) {
-      return res.status(400).json({ error: slotCheck.error });
     }
 
     // Minimum 3 hours notice requirement (evaluated in student's resolved timezone)
@@ -9294,92 +9388,153 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
 
     let finalPaymentMethod = payment_method === 'subscription' ? 'subscription' : 'wallet';
     let remainingCreditsAfter = null;
+    let insertedRequestId = null;
+    let tutorRemainingAfter = null;
 
-    if (finalPaymentMethod === 'subscription') {
-      reconcileStudentSubscriptions(studentId);
-      const activeSub = db.prepare(`
-        SELECT * FROM student_subscriptions
-        WHERE user_id = ? AND status = 'active' AND lessons_remaining > 0 AND expires_at > CURRENT_TIMESTAMP
-        ORDER BY id DESC LIMIT 1
-      `).get(studentId);
-
-      if (!activeSub) {
-        return res.status(400).json({ error: 'No active subscription lessons remaining. Please choose Wallet, Card payment, or renew your subscription package.' });
-      }
-
-      const newRemaining = activeSub.lessons_remaining - 1;
-      const newStatus = newRemaining === 0 ? 'exhausted' : 'active';
-
-      db.prepare(`
-        UPDATE student_subscriptions
-        SET lessons_remaining = ?, status = ?
-        WHERE id = ?
-      `).run(newRemaining, newStatus, activeSub.id);
-
-      remainingCreditsAfter = newRemaining;
-    } else if (finalPaymentMethod === 'wallet') {
-      const walletState = reconcileStudentWallet(studentId);
-      const currentWallet = walletState.balance || 0;
-
-      if (currentWallet <= 0) {
-        return res.status(400).json({
-          error: 'A new lesson can only be booked if there is a balance available in your wallet.'
-        });
-      }
-
-      // Check the wallet balance specifically associated with the selected tutor
-      const tutorCreditEntry = (walletState.tutor_credits || []).find(tc => parseInt(tc.tutor_id, 10) === parseInt(tutor_user_id, 10));
-      const tutorSpecificBalance = tutorCreditEntry ? (parseFloat(tutorCreditEntry.balance) || 0) : 0;
-
-      if (tutorSpecificBalance <= 0) {
-        const otherTutor = (walletState.tutor_credits || []).find(tc => tc.balance > 0);
-        if (otherTutor) {
-          return res.status(400).json({
-            error: `You have $0.00 wallet credit with ${tutorUser?.name || 'this tutor'}. Your tutor lesson credit ($${otherTutor.balance.toFixed(2)}) is associated with ${otherTutor.name}.`
-          });
+    const executeBooking = db.transaction(() => {
+      if (finalPaymentMethod === 'wallet' && requestBatchKey) {
+        const dupTx = db.prepare(`
+          SELECT id FROM wallet_transactions
+          WHERE student_id = ? AND batch_key = ?
+          LIMIT 1
+        `).get(studentId, requestBatchKey);
+        if (dupTx) {
+          const err = new Error('This wallet booking has already been processed.');
+          err.httpStatus = 409;
+          throw err;
         }
-        if (walletState.buddy_balance > 0) {
-          return res.status(400).json({
-            error: `You have $0.00 tutor lesson credit with ${tutorUser?.name || 'this tutor'}. Your $${walletState.buddy_balance.toFixed(2)} balance is an Aviora Buddy credit and can be used for Aviora Buddy sessions.`
-          });
+      }
+
+      const slotCheck = checkScheduleConflict({
+        studentId,
+        tutorUserId: tutor_user_id,
+        requestedDate: requested_date,
+        requestedTime: requested_time
+      });
+      if (slotCheck.hasConflict) {
+        const err = new Error(slotCheck.error);
+        err.httpStatus = 400;
+        throw err;
+      }
+
+      if (finalPaymentMethod === 'subscription') {
+        reconcileStudentSubscriptions(studentId);
+        const activeSub = db.prepare(`
+          SELECT * FROM student_subscriptions
+          WHERE user_id = ? AND status = 'active' AND lessons_remaining > 0 AND expires_at > CURRENT_TIMESTAMP
+          ORDER BY id DESC LIMIT 1
+        `).get(studentId);
+
+        if (!activeSub) {
+          const err = new Error('No active subscription lessons remaining. Please choose Wallet, Card payment, or renew your subscription package.');
+          err.httpStatus = 400;
+          throw err;
         }
-        return res.status(400).json({
-          error: `You have $0.00 wallet credit associated with ${tutorUser?.name || 'this tutor'}.`
-        });
+
+        const newRemaining = activeSub.lessons_remaining - 1;
+        const newStatus = newRemaining === 0 ? 'exhausted' : 'active';
+
+        db.prepare(`
+          UPDATE student_subscriptions
+          SET lessons_remaining = ?, status = ?
+          WHERE id = ?
+        `).run(newRemaining, newStatus, activeSub.id);
+
+        remainingCreditsAfter = newRemaining;
+      } else if (finalPaymentMethod === 'wallet') {
+        const walletState = reconcileStudentWallet(studentId);
+        const currentWallet = walletState.balance || 0;
+
+        if (currentWallet <= 0) {
+          const err = new Error('A new lesson can only be booked if there is a balance available in your wallet.');
+          err.httpStatus = 400;
+          throw err;
+        }
+
+        const tutorCreditEntry = (walletState.tutor_credits || []).find(tc => parseInt(tc.tutor_id, 10) === parseInt(tutor_user_id, 10));
+        const tutorSpecificBalance = tutorCreditEntry ? (parseFloat(tutorCreditEntry.balance) || 0) : 0;
+
+        if (tutorSpecificBalance <= 0) {
+          const otherTutor = (walletState.tutor_credits || []).find(tc => tc.balance > 0);
+          let errMsg = `You have $0.00 wallet credit associated with ${tutorUser?.name || 'this tutor'}.`;
+          if (otherTutor) {
+            errMsg = `You have $0.00 wallet credit with ${tutorUser?.name || 'this tutor'}. Your tutor lesson credit ($${otherTutor.balance.toFixed(2)}) is locked exclusively to ${otherTutor.name}.`;
+          } else if (walletState.buddy_balance > 0) {
+            errMsg = `You have $0.00 tutor lesson credit with ${tutorUser?.name || 'this tutor'}. Your $${walletState.buddy_balance.toFixed(2)} balance is an Aviora Buddy credit and can be used for Aviora Buddy sessions.`;
+          }
+          const err = new Error(errMsg);
+          err.httpStatus = 400;
+          throw err;
+        }
+
+        if (tutorSpecificBalance < calculatedAmount) {
+          const err = new Error(`Insufficient wallet balance for ${tutorUser?.name || 'this tutor'} ($${tutorSpecificBalance.toFixed(2)} available for this tutor). This lesson costs $${calculatedAmount.toFixed(2)}. Please choose another payment method.`);
+          err.httpStatus = 400;
+          throw err;
+        }
+
+        const newBalance = Math.max(0, Math.round((currentWallet - calculatedAmount) * 100) / 100);
+        tutorRemainingAfter = Math.max(0, Math.round((tutorSpecificBalance - calculatedAmount) * 100) / 100);
+        let remainingTutorForUser = null;
+        if (newBalance > 0) {
+          if (tutorRemainingAfter > 0) {
+            remainingTutorForUser = tutor_user_id;
+          } else {
+            const otherActive = (walletState.tutor_credits || []).find(tc => parseInt(tc.tutor_id, 10) !== parseInt(tutor_user_id, 10) && tc.balance > 0);
+            remainingTutorForUser = otherActive ? otherActive.tutor_id : null;
+          }
+        }
+        db.prepare('UPDATE users SET wallet_balance = ?, wallet_tutor_id = ? WHERE id = ?').run(newBalance, remainingTutorForUser, studentId);
       }
 
-      if (tutorSpecificBalance < calculatedAmount) {
-        return res.status(400).json({
-          error: `Insufficient wallet balance for ${tutorUser?.name || 'this tutor'} ($${tutorSpecificBalance.toFixed(2)} available for this tutor). This lesson costs $${calculatedAmount.toFixed(2)}. Please choose another payment method.`
-        });
-      }
+      const insert = db.prepare(`
+        INSERT INTO tutoring_requests (
+          student_id, tutor_id, subject, grade_level, requested_date,
+          requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method, student_timezone
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+      `);
 
-      const newBalance = Math.max(0, Math.round((currentWallet - calculatedAmount) * 100) / 100);
-      const remainingTutorForUser = newBalance > 0 ? (walletState.tutorId || tutor_user_id) : null;
-      db.prepare('UPDATE users SET wallet_balance = ?, wallet_tutor_id = ? WHERE id = ?').run(newBalance, remainingTutorForUser, studentId);
+      const result = insert.run(
+        studentId,
+        tutor_user_id,
+        subject,
+        grade_level || 'High School',
+        requested_date,
+        requested_time,
+        duration,
+        subjectRate,
+        finalPaymentMethod === 'free_trial' ? 0.00 : calculatedAmount,
+        notes || '',
+        finalPaymentMethod,
+        studentTimezone
+      );
+      insertedRequestId = result.lastInsertRowid;
+
+      if (finalPaymentMethod === 'wallet') {
+        db.prepare(`
+          INSERT OR IGNORE INTO wallet_transactions (
+            student_id, tutor_id, request_id, batch_key, tx_type, amount, balance_after, description
+          ) VALUES (?, ?, ?, ?, 'debit', ?, ?, ?)
+        `).run(
+          studentId,
+          tutor_user_id,
+          insertedRequestId,
+          requestBatchKey,
+          calculatedAmount,
+          tutorRemainingAfter,
+          `Booked ${subject} (${requested_date} ${requested_time}) with ${tutorUser?.name || 'Tutor'}`
+        );
+      }
+    });
+
+    try {
+      executeBooking();
+    } catch (bookingErr) {
+      if (bookingErr.httpStatus) {
+        return res.status(bookingErr.httpStatus).json({ error: bookingErr.message });
+      }
+      throw bookingErr;
     }
-
-    const insert = db.prepare(`
-      INSERT INTO tutoring_requests (
-        student_id, tutor_id, subject, grade_level, requested_date,
-        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method, student_timezone
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
-    `);
-
-    const result = insert.run(
-      studentId,
-      tutor_user_id,
-      subject,
-      grade_level || 'High School',
-      requested_date,
-      requested_time,
-      duration,
-      subjectRate,
-      finalPaymentMethod === 'free_trial' ? 0.00 : calculatedAmount,
-      notes || '',
-      finalPaymentMethod,
-      studentTimezone
-    );
 
     // Notify tutor
     sendNotification(
@@ -9422,7 +9577,7 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
 
     res.status(201).json({
       message: `Tutoring lesson scheduled successfully! ${paymentMsg}`,
-      requestId: result.lastInsertRowid,
+      requestId: insertedRequestId,
       paymentMethod: finalPaymentMethod,
       remainingLessons: remainingCreditsAfter,
       new_wallet_balance: updatedWalletBal,
@@ -9432,6 +9587,263 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
   } catch (error) {
     console.error('Create tutoring request error:', error);
     res.status(500).json({ error: 'Failed to create tutoring request.' });
+  }
+});
+
+// Student batch booking of 1 or multiple lessons using tutor-locked prepaid wallet balance
+app.post('/api/student/requests/batch-wallet', authenticateToken, requireRole('student'), (req, res) => {
+  try {
+    const {
+      tutor_user_id,
+      subject,
+      grade_level,
+      notes,
+      student_timezone,
+      timezone,
+      bookings,
+      idempotency_key
+    } = req.body || {};
+    const studentId = req.user.id;
+    const batchKey = String(idempotency_key || '').trim() || `wallet_batch_${studentId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    if (!tutor_user_id) {
+      return res.status(400).json({ error: 'Please select a tutor.' });
+    }
+    if (!Array.isArray(bookings) || bookings.length === 0) {
+      return res.status(400).json({ error: 'Please add at least one lesson date and time slot.' });
+    }
+    if (bookings.length > 20) {
+      return res.status(400).json({ error: 'You can book up to 20 lessons in a single batch.' });
+    }
+
+    const tutorUser = db.prepare('SELECT id, name FROM users WHERE id = ?').get(tutor_user_id);
+    const tutorProfile = db.prepare('SELECT hourly_rate, is_active, subjects, subject_rates FROM tutor_profiles WHERE user_id = ?').get(tutor_user_id);
+    if (!tutorUser || !tutorProfile || !tutorProfile.is_active) {
+      return res.status(400).json({ error: 'Selected tutor is not currently accepting requests.' });
+    }
+
+    const effectiveTimezone = resolveEffectiveTimezone(student_timezone || timezone, studentId);
+    const preparedItems = [];
+    const seenBatchSlots = new Set();
+
+    for (let idx = 0; idx < bookings.length; idx++) {
+      const item = bookings[idx] || {};
+      const itemDate = String(item.requested_date || '').trim();
+      const itemTime = String(item.requested_time || '').trim();
+      const itemSubject = String(item.subject || subject || '').trim();
+      if (!itemDate || !itemTime || !itemSubject) {
+        return res.status(400).json({ error: `Lesson #${idx + 1} is missing subject, date, or time slot.` });
+      }
+
+      const slotKey = `${itemDate}__${itemTime.toUpperCase().replace(/\s+/g, ' ')}`;
+      if (seenBatchSlots.has(slotKey)) {
+        return res.status(400).json({ error: `Duplicate lesson slot selected: ${itemDate} at ${itemTime}. Please remove the duplicate slot.` });
+      }
+      seenBatchSlots.add(slotKey);
+
+      const bookingPolicy = computeSessionCancellationPolicy({
+        entityType: 'lesson',
+        status: 'pending',
+        scheduledDate: itemDate,
+        scheduledTime: itemTime,
+        timezone: effectiveTimezone,
+        userId: studentId
+      });
+      if (bookingPolicy.hours_remaining !== null && bookingPolicy.hours_remaining < CANCELLATION_CUTOFF_HOURS) {
+        return res.status(400).json({ error: `Lesson on ${itemDate} at ${itemTime} requires at least 3 hours advance notice before class start time.` });
+      }
+
+      const requestedDuration = parseFloat(item.duration_hours) || 1.0;
+      if (requestedDuration > 1.0) {
+        return res.status(400).json({ error: 'All subjects are a maximum of 50 minutes of class.' });
+      }
+      const duration = Math.min(requestedDuration, 1.0);
+      const subjectRate = getRateForTutorSubject(tutorProfile, itemSubject);
+      const itemAmount = Math.round(duration * subjectRate * 100) / 100;
+
+      preparedItems.push({
+        requested_date: itemDate,
+        requested_time: itemTime,
+        subject: itemSubject,
+        duration_hours: duration,
+        hourly_rate: subjectRate,
+        amount: itemAmount,
+        notes: String(item.notes !== undefined ? item.notes : (notes || ''))
+      });
+    }
+
+    const totalBatchCost = Math.round(preparedItems.reduce((sum, x) => sum + x.amount, 0) * 100) / 100;
+    const createdBookings = [];
+    let tutorBalanceAfter = 0;
+
+    const executeBatchWalletBooking = db.transaction(() => {
+      if (idempotency_key) {
+        const existingBatch = db.prepare(`
+          SELECT id FROM wallet_transactions
+          WHERE student_id = ? AND batch_key = ?
+          LIMIT 1
+        `).get(studentId, batchKey);
+        if (existingBatch) {
+          const err = new Error('This wallet booking batch was already processed.');
+          err.httpStatus = 409;
+          throw err;
+        }
+      }
+
+      const walletState = reconcileStudentWallet(studentId);
+      const currentWallet = walletState.balance || 0;
+      const tutorCreditEntry = (walletState.tutor_credits || []).find(tc => parseInt(tc.tutor_id, 10) === parseInt(tutor_user_id, 10));
+      const tutorSpecificBalance = tutorCreditEntry ? (parseFloat(tutorCreditEntry.balance) || 0) : 0;
+
+      if (currentWallet <= 0 || tutorSpecificBalance <= 0) {
+        const otherTutor = (walletState.tutor_credits || []).find(tc => tc.balance > 0);
+        const msg = otherTutor
+          ? `You have $0.00 wallet credit with ${tutorUser.name}. Your remaining credit ($${otherTutor.balance.toFixed(2)}) is locked exclusively to ${otherTutor.name} and cannot be transferred or combined across tutors.`
+          : `You have $0.00 prepaid wallet credit remaining with ${tutorUser.name}.`;
+        const err = new Error(msg);
+        err.httpStatus = 400;
+        throw err;
+      }
+
+      if (tutorSpecificBalance < totalBatchCost) {
+        const err = new Error(`Insufficient prepaid credit for ${tutorUser.name} ($${tutorSpecificBalance.toFixed(2)} available vs $${totalBatchCost.toFixed(2)} total). Reduce selected lessons or use PayPal / Subscription for remaining sessions.`);
+        err.httpStatus = 400;
+        throw err;
+      }
+
+      const insertStmt = db.prepare(`
+        INSERT INTO tutoring_requests (
+          student_id, tutor_id, subject, grade_level, requested_date,
+          requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method, student_timezone
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'wallet', ?)
+      `);
+      const txStmt = db.prepare(`
+        INSERT OR IGNORE INTO wallet_transactions (
+          student_id, tutor_id, request_id, batch_key, tx_type, amount, balance_after, description
+        ) VALUES (?, ?, ?, ?, 'debit', ?, ?, ?)
+      `);
+
+      let runningTutorBalance = tutorSpecificBalance;
+      for (const item of preparedItems) {
+        const slotCheck = checkScheduleConflict({
+          studentId,
+          tutorUserId: tutor_user_id,
+          requestedDate: item.requested_date,
+          requestedTime: item.requested_time
+        });
+        if (slotCheck.hasConflict) {
+          const err = new Error(slotCheck.error);
+          err.httpStatus = 400;
+          throw err;
+        }
+
+        const ins = insertStmt.run(
+          studentId,
+          tutor_user_id,
+          item.subject,
+          grade_level || 'High School',
+          item.requested_date,
+          item.requested_time,
+          item.duration_hours,
+          item.hourly_rate,
+          item.amount,
+          item.notes,
+          effectiveTimezone
+        );
+        const reqId = ins.lastInsertRowid;
+        runningTutorBalance = Math.max(0, Math.round((runningTutorBalance - item.amount) * 100) / 100);
+
+        txStmt.run(
+          studentId,
+          tutor_user_id,
+          reqId,
+          batchKey,
+          item.amount,
+          runningTutorBalance,
+          `Booked ${item.subject} (${item.requested_date} ${item.requested_time}) with ${tutorUser.name}`
+        );
+
+        createdBookings.push({
+          requestId: reqId,
+          subject: item.subject,
+          requested_date: item.requested_date,
+          requested_time: item.requested_time,
+          amount: item.amount
+        });
+      }
+
+      const newGlobalBalance = Math.max(0, Math.round((currentWallet - totalBatchCost) * 100) / 100);
+      tutorBalanceAfter = Math.max(0, Math.round((tutorSpecificBalance - totalBatchCost) * 100) / 100);
+      let remainingTutorForUser = null;
+      if (newGlobalBalance > 0) {
+        if (tutorBalanceAfter > 0) {
+          remainingTutorForUser = tutor_user_id;
+        } else {
+          const otherActive = (walletState.tutor_credits || []).find(tc => parseInt(tc.tutor_id, 10) !== parseInt(tutor_user_id, 10) && tc.balance > 0);
+          remainingTutorForUser = otherActive ? otherActive.tutor_id : null;
+        }
+      }
+
+      db.prepare('UPDATE users SET wallet_balance = ?, wallet_tutor_id = ? WHERE id = ?').run(newGlobalBalance, remainingTutorForUser, studentId);
+    });
+
+    try {
+      executeBatchWalletBooking();
+    } catch (batchErr) {
+      if (batchErr.httpStatus) {
+        return res.status(batchErr.httpStatus).json({ error: batchErr.message });
+      }
+      throw batchErr;
+    }
+
+    const scheduleSummary = createdBookings.map(b => `${b.requested_date} (${b.requested_time})`).join(', ');
+    sendNotification(
+      tutor_user_id,
+      createdBookings.length > 1 ? `New ${createdBookings.length}-Lesson Wallet Booking Received` : 'New Tutoring Request Received',
+      `${req.user.name} booked ${createdBookings.length} ${subject} session${createdBookings.length > 1 ? 's' : ''} using prepaid Aviora Wallet credit: ${scheduleSummary}.`,
+      'request',
+      '/#teacher-requests'
+    );
+
+    try {
+      const reqAdmins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
+      reqAdmins.forEach(a => sendNotification(
+        a.id,
+        'New Tutoring Booking Request',
+        `${req.user.name} booked ${createdBookings.length} session${createdBookings.length > 1 ? 's' : ''} with ${tutorUser.name} via Wallet ($${totalBatchCost.toFixed(2)}).`,
+        'request',
+        '#admin-portal?section=requests'
+      ));
+    } catch (e) { }
+
+    const updatedWalletState = reconcileStudentWallet(studentId);
+    const updatedWalletBal = updatedWalletState.balance || 0;
+    const updatedTutorCredit = (updatedWalletState.tutor_credits || []).find(tc => parseInt(tc.tutor_id, 10) === parseInt(tutor_user_id, 10));
+    const exactRemainingTutorCredit = updatedTutorCredit ? (parseFloat(updatedTutorCredit.balance) || 0) : tutorBalanceAfter;
+
+    sendNotification(
+      studentId,
+      createdBookings.length > 1 ? `${createdBookings.length} Lessons Booked via Wallet` : 'Tutoring Session Confirmed',
+      `Booked ${createdBookings.length} ${subject} session${createdBookings.length > 1 ? 's' : ''} with ${tutorUser.name} ($${totalBatchCost.toFixed(2)} deducted). Remaining credit with ${tutorUser.name}: $${exactRemainingTutorCredit.toFixed(2)}.`,
+      'booking',
+      '#student-lessons'
+    );
+
+    res.status(201).json({
+      success: true,
+      message: `${createdBookings.length} lesson${createdBookings.length > 1 ? 's' : ''} booked with ${tutorUser.name}! $${totalBatchCost.toFixed(2)} deducted from your tutor credit. Remaining credit for ${tutorUser.name}: $${exactRemainingTutorCredit.toFixed(2)}.`,
+      bookings: createdBookings,
+      requestId: createdBookings[0]?.requestId || null,
+      count: createdBookings.length,
+      total_deducted: totalBatchCost,
+      tutor_balance_after: exactRemainingTutorCredit,
+      new_wallet_balance: updatedWalletBal,
+      wallet_tutor: updatedWalletState.tutorInfo,
+      wallet_details: updatedWalletState
+    });
+  } catch (error) {
+    console.error('Batch wallet booking error:', error);
+    res.status(500).json({ error: 'Failed to process batch wallet booking.' });
   }
 });
 
@@ -9532,12 +9944,34 @@ app.post('/api/student/requests/:id/cancel', authenticateToken, requireRole('stu
             SET wallet_refunded_at = CURRENT_TIMESTAMP
             WHERE id = ?
           `).run(requestId);
+          const hasNonWalletCreditForTutor = db.prepare(`
+            SELECT 1 FROM tutoring_requests
+            WHERE student_id = ? AND tutor_id = ? AND status = 'cancelled' AND COALESCE(payment_method, 'card') != 'wallet'
+            LIMIT 1
+          `).get(studentId, request.tutor_id);
+          const shouldPointSeedTutor = request.payment_method === 'wallet' && !hasNonWalletCreditForTutor;
           db.prepare(`
             UPDATE users
             SET wallet_balance = ROUND(COALESCE(wallet_balance, 0) + ?, 2),
-                wallet_tutor_id = ?
+                wallet_tutor_id = CASE WHEN ? = 1 THEN ? ELSE COALESCE(NULLIF(wallet_tutor_id, 0), ?) END
             WHERE id = ?
-          `).run(refundAmount, request.tutor_id, studentId);
+          `).run(refundAmount, shouldPointSeedTutor ? 1 : 0, request.tutor_id, request.tutor_id, studentId);
+          try {
+            const curCreditRow = db.prepare('SELECT balance FROM student_tutor_credits WHERE student_id = ? AND tutor_id = ?').get(studentId, request.tutor_id);
+            const estAfter = Math.round(((curCreditRow ? (parseFloat(curCreditRow.balance) || 0) : 0) + refundAmount) * 100) / 100;
+            db.prepare(`
+              INSERT OR IGNORE INTO wallet_transactions (
+                student_id, tutor_id, request_id, tx_type, amount, balance_after, description
+              ) VALUES (?, ?, ?, 'refund', ?, ?, ?)
+            `).run(
+              studentId,
+              request.tutor_id,
+              requestId,
+              refundAmount,
+              estAfter,
+              `Cancelled ${request.subject} (${request.requested_date} ${request.requested_time}) — credit restored`
+            );
+          } catch (txRefErr) { }
         }
       }
 

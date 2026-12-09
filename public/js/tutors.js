@@ -2147,7 +2147,7 @@ const Tutors = {
       this.closeBookingModal();
       showToast(res.message, 'success');
       if (typeof res.new_wallet_balance !== 'undefined' && typeof Auth !== 'undefined' && Auth.updateWalletBalance) {
-        Auth.updateWalletBalance(res.new_wallet_balance, res.wallet_tutor);
+        Auth.updateWalletBalance(res.new_wallet_balance, res.wallet_tutor, res.wallet_details);
       }
 
       // Refresh student dashboard if on dashboard

@@ -8,10 +8,14 @@ const BookLesson = {
   selectedSubject: '',
   selectedDate: null,
   selectedTime: null,
+  selectedSlots: [],
   studentSubscription: null,
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth(),
   paymentMethod: 'subscription',
+  preferWalletMode: false,
+  fromWalletRedirect: false,
+  _isSubmitting: false,
 
   async init() {
     this.setupEventListeners();
@@ -75,17 +79,17 @@ const BookLesson = {
           opt.checked = true;
           this.setPaymentMethod('wallet');
         } else {
-          const userWallet = (Auth.currentUser && parseFloat(Auth.currentUser.wallet_balance)) || 0;
-          const eligibleTutorId = (Auth.currentUser && Auth.currentUser.wallet_tutor_id) || (Auth.walletTutor && Auth.walletTutor.id);
-          const eligibleTutorName = (Auth.walletTutor && Auth.walletTutor.name) || 'the original tutor';
-          const isSameTutor = !eligibleTutorId || (this.selectedTutor && (this.selectedTutor.id == eligibleTutorId || this.selectedTutor.user_id == eligibleTutorId));
+          const tutorWalletBal = this.getSelectedTutorCreditBalance();
+          const requiredAmt = this.selectedSlots.length > 0 ? this.getTotalSelectedCost() : this.getSingleLessonPrice();
+          const selTutorName = this.selectedTutor ? this.selectedTutor.name : 'this tutor';
+          const otherCreditTutor = (Auth.walletDetails?.tutor_credits || []).find(tc => tc.balance > 0);
 
-          if (userWallet <= 0) {
-            showToast('A new lesson can only be booked if there is a balance available in your wallet.', 'warning');
-          } else if (!isSameTutor) {
-            showToast(`The lesson can only be booked with the same tutor whose previous session was cancelled (${eligibleTutorName}).`, 'warning');
+          if (tutorWalletBal <= 0 && otherCreditTutor) {
+            showToast(`You have $0.00 credit with ${selTutorName}. Your remaining wallet credit ($${otherCreditTutor.balance.toFixed(2)}) is locked exclusively to ${otherCreditTutor.name}.`, 'warning');
+          } else if (tutorWalletBal <= 0) {
+            showToast(`No prepaid wallet credit available for ${selTutorName}.`, 'warning');
           } else {
-            showToast(`Insufficient wallet credit ($${userWallet.toFixed(2)} available).`, 'warning');
+            showToast(`Insufficient credit for ${selTutorName}: $${tutorWalletBal.toFixed(2)} available vs $${requiredAmt.toFixed(2)} needed.`, 'warning');
           }
         }
       });
@@ -108,6 +112,28 @@ const BookLesson = {
     return Number.isNaN(expMs) ? true : expMs > Date.now();
   },
 
+  getSelectedTutorCreditBalance(tutor = this.selectedTutor) {
+    if (!tutor || typeof Auth === 'undefined' || !Auth.getTutorWalletBalance) return 0;
+    const uid = tutor.user_id || tutor.id;
+    return Math.round((parseFloat(Auth.getTutorWalletBalance(uid, tutor)) || 0) * 100) / 100;
+  },
+
+  getSingleLessonPrice() {
+    return Math.round((this.getTutorSubjectRate(this.selectedTutor, this.selectedSubject) || 0) * 100) / 100;
+  },
+
+  getTotalSelectedCost() {
+    if (!this.selectedSlots || this.selectedSlots.length === 0) return 0;
+    return Math.round((this.selectedSlots.length * this.getSingleLessonPrice()) * 100) / 100;
+  },
+
+  isMultiSlotWalletActive() {
+    if (!this.selectedTutor) return false;
+    const singlePrice = this.getSingleLessonPrice();
+    const tutorBal = this.getSelectedTutorCreditBalance();
+    return this.paymentMethod === 'wallet' || (this.preferWalletMode && singlePrice > 0 && tutorBal >= singlePrice);
+  },
+
   async loadPage() {
     const user = Auth.currentUser;
     if (!user) {
@@ -116,23 +142,28 @@ const BookLesson = {
       return;
     }
 
-    // 1. Fetch Subscription
-    try {
-      const subRes = await API.getStudentSubscription();
-      this.studentSubscription = this.isSubscriptionValid(subRes.activeSubscription) ? subRes.activeSubscription : null;
-    } catch (e) {
-      this.studentSubscription = null;
+    // Parse URL parameters (#book-lesson?tutor_id=2&use_wallet=1)
+    const hashParts = window.location.hash.split('?');
+    let preselectedId = null;
+    let useWalletParam = false;
+    if (hashParts.length > 1) {
+      const params = new URLSearchParams(hashParts[1]);
+      preselectedId = params.get('tutor_id') || params.get('tutorId') || params.get('id');
+      useWalletParam = params.get('use_wallet') === '1' || params.get('wallet') === '1';
     }
+    this.fromWalletRedirect = Boolean(useWalletParam);
+    this.preferWalletMode = Boolean(useWalletParam);
 
+    // 1. Fetch Subscription, Wallet & Tutors in parallel for immediate DB accuracy
+    const [subRes, , data] = await Promise.all([
+      API.getStudentSubscription().catch(() => ({ activeSubscription: null })),
+      (Auth.refreshWallet ? Auth.refreshWallet() : Promise.resolve()),
+      API.getTutors().catch(() => ({ tutors: [] }))
+    ]);
+
+    this.studentSubscription = this.isSubscriptionValid(subRes?.activeSubscription) ? subRes.activeSubscription : null;
     this.renderSubscriptionCard();
-
-    // 2. Fetch Tutors
-    try {
-      const data = await API.getTutors();
-      this.allTutors = data.tutors || [];
-    } catch (e) {
-      this.allTutors = [];
-    }
+    this.allTutors = data?.tutors || [];
 
     if (this.allTutors.length === 0) {
       const list = document.getElementById('page-tutor-selection-list');
@@ -140,22 +171,24 @@ const BookLesson = {
       return;
     }
 
-    // Check if a specific tutor was requested in query (e.g. #book-lesson?tutor_id=2)
-    const hashParts = window.location.hash.split('?');
-    let preselectedId = null;
-    if (hashParts.length > 1) {
-      const params = new URLSearchParams(hashParts[1]);
-      preselectedId = params.get('tutor_id') || params.get('tutorId') || params.get('id');
+    if (!preselectedId && useWalletParam) {
+      const firstCreditTutor = (Auth.walletDetails?.tutor_credits || []).find(tc => tc.balance > 0);
+      preselectedId = firstCreditTutor?.tutor_id || Auth.walletTutor?.id || user.wallet_tutor_id || null;
     }
 
     let defaultTutor = this.allTutors[0];
     if (preselectedId) {
-      const found = this.allTutors.find(t => t.id == preselectedId || t.user_id == preselectedId);
+      const found = this.allTutors.find(t => t.user_id == preselectedId) || this.allTutors.find(t => t.id == preselectedId);
       if (found) defaultTutor = found;
     }
 
     this.renderTutorPicker();
-    this.selectTutor(defaultTutor);
+    this.selectTutor(defaultTutor, { preserveWalletIntent: true });
+
+    const selItem = document.querySelector(`.tutor-picker-item[data-tutor-id="${defaultTutor.id}"]`);
+    if (selItem && typeof selItem.scrollIntoView === 'function') {
+      selItem.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
   },
 
   renderSubscriptionCard() {
@@ -206,7 +239,12 @@ const BookLesson = {
     const container = document.getElementById('page-tutor-selection-list');
     if (!container) return;
 
-    container.innerHTML = this.allTutors.map(t => `
+    container.innerHTML = this.allTutors.map(t => {
+      const tCredit = this.getSelectedTutorCreditBalance(t);
+      const creditBadgeHtml = tCredit > 0
+        ? `<div class="tutor-credit-chip">Wallet Credit: $${tCredit.toFixed(2)}</div>`
+        : '';
+      return `
       <div class="tutor-picker-item ${this.selectedTutor?.id === t.id ? 'selected' : ''}" data-tutor-id="${t.id}">
         <div class="tutor-picker-meta">
           <img src="${t.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}" alt="${t.name}" class="tutor-picker-avatar" />
@@ -214,6 +252,7 @@ const BookLesson = {
             <div class="tutor-picker-name">${t.name}</div>
             <div class="tutor-picker-sub">${t.headline || t.institution || 'Verified Specialist'}</div>
             <div style="font-size: 0.72rem; color: var(--gold-800); font-weight: 600; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.2rem;">${Icons.star(12)} ${t.rating ? t.rating.toFixed(1) : '5.0'} (${t.reviews_count || 0} reviews)</div>
+            ${creditBadgeHtml}
           </div>
         </div>
         <div class="tutor-picker-rate">
@@ -221,14 +260,217 @@ const BookLesson = {
           <div class="tutor-picker-badge">per 50-min</div>
         </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     container.querySelectorAll('.tutor-picker-item').forEach(item => {
       item.addEventListener('click', () => {
         const id = item.dataset.tutorId;
         const tutor = this.allTutors.find(t => t.id == id);
-        if (tutor) this.selectTutor(tutor);
+        if (tutor) this.selectTutor(tutor, { preserveWalletIntent: false });
       });
+    });
+  },
+
+  renderWalletTutorBanner() {
+    const banner = document.getElementById('page-wallet-tutor-banner');
+    if (!banner || !this.selectedTutor) {
+      if (banner) banner.style.display = 'none';
+      return;
+    }
+
+    const tutor = this.selectedTutor;
+    const tutorCredit = this.getSelectedTutorCreditBalance(tutor);
+    if (tutorCredit <= 0 && !this.fromWalletRedirect) {
+      banner.style.display = 'none';
+      return;
+    }
+
+    const singlePrice = this.getSingleLessonPrice();
+    const fmtRate = (typeof AvioraCurrency !== 'undefined')
+      ? AvioraCurrency.formatTutorRate(singlePrice, tutor)
+      : `$${singlePrice.toFixed(2)}`;
+    const queuedCount = this.selectedSlots.length;
+    const queuedCost = this.paymentMethod === 'wallet' ? this.getTotalSelectedCost() : 0;
+    const remainingAfter = Math.max(0, Math.round((tutorCredit - queuedCost) * 100) / 100);
+    const fullLessonsPossible = singlePrice > 0 ? Math.floor(tutorCredit / singlePrice) : 0;
+    const isShortForNext = (tutorCredit > 0 && tutorCredit < singlePrice) ||
+      (this.paymentMethod === 'wallet' && queuedCount > 0 && remainingAfter > 0 && remainingAfter < singlePrice);
+
+    banner.style.display = 'flex';
+    banner.innerHTML = `
+      <div class="wallet-tutor-banner-profile">
+        <img src="${tutor.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}" alt="${tutor.name}" class="wallet-tutor-banner-avatar" />
+        <div style="min-width: 0;">
+          <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.2rem;">
+            <span class="badge-gold" style="font-size: 0.68rem;">Selected Tutor Prepaid Credit</span>
+            <span style="font-size: 0.72rem; font-weight: 700; color: var(--gold-800);">${Icons.star(12)} ${tutor.rating ? tutor.rating.toFixed(1) : '5.0'} • ${fmtRate} / 50-min</span>
+          </div>
+          <div style="font-size: 1.05rem; font-weight: 800; color: var(--charcoal-950);">${tutor.name}</div>
+          <div style="font-size: 0.8rem; color: var(--charcoal-600);">${tutor.headline || tutor.institution || 'Verified University Educator'}</div>
+          <div style="font-size: 0.73rem; color: ${isShortForNext ? '#92400E' : 'var(--charcoal-600)'}; margin-top: 0.25rem; font-weight: 600;">
+            ${tutorCredit <= 0
+              ? `No remaining wallet balance for ${tutor.name}. Use PayPal / GCash or Subscription below.`
+              : tutorCredit < singlePrice
+                ? `Remaining credit $${tutorCredit.toFixed(2)} is below 1 full lesson (${fmtRate}). Use PayPal / GCash or Subscription.`
+                : `Prepaid credit locked exclusively to ${tutor.name} — covers up to ${fullLessonsPossible} full lesson${fullLessonsPossible === 1 ? '' : 's'} (${queuedCount > 0 && this.paymentMethod === 'wallet' ? 'click slots to add or remove lessons' : 'select dates & slots below'}).`}
+          </div>
+        </div>
+      </div>
+      <div class="wallet-tutor-banner-stats">
+        <div class="wallet-tutor-stat-box">
+          <div class="wallet-tutor-stat-label">Available Credit</div>
+          <div class="wallet-tutor-stat-val" id="banner-tutor-credit-available">$${tutorCredit.toFixed(2)}</div>
+        </div>
+        <div class="wallet-tutor-stat-box">
+          <div class="wallet-tutor-stat-label">Queued Booking</div>
+          <div class="wallet-tutor-stat-val" id="banner-tutor-queued-cost" style="color: var(--charcoal-900);">${queuedCount} ($${(queuedCount * singlePrice).toFixed(2)})</div>
+        </div>
+        <div class="wallet-tutor-stat-box">
+          <div class="wallet-tutor-stat-label">Remaining After</div>
+          <div class="wallet-tutor-stat-val" id="banner-tutor-credit-remaining" style="color: ${remainingAfter > 0 && remainingAfter < singlePrice ? '#B45309' : '#059669'};">$${remainingAfter.toFixed(2)}</div>
+        </div>
+      </div>
+    `;
+  },
+
+  renderSelectedSlotsSummary() {
+    const box = document.getElementById('page-selected-slots-box');
+    const summaryDT = document.getElementById('page-pay-summary-datetime');
+    const summaryDuration = document.getElementById('page-pay-summary-duration');
+    const summaryAmountLabel = document.getElementById('page-pay-summary-amount-label');
+    const summaryAmount = document.getElementById('page-pay-summary-amount');
+    const paypalAmount = document.getElementById('page-pay-paypal-amount');
+    const walletAfterRow = document.getElementById('page-pay-summary-wallet-row');
+    const walletAfterVal = document.getElementById('page-pay-summary-wallet-after');
+    const insNote = document.getElementById('page-wallet-insufficiency-note');
+
+    const singlePrice = this.getSingleLessonPrice();
+    const fmtSingle = (typeof AvioraCurrency !== 'undefined')
+      ? AvioraCurrency.formatTutorRate(singlePrice, this.selectedTutor)
+      : `$${singlePrice.toFixed(2)}`;
+    const count = this.selectedSlots.length;
+    const totalCost = count > 0 ? this.getTotalSelectedCost() : singlePrice;
+    const fmtTotal = (typeof AvioraCurrency !== 'undefined')
+      ? AvioraCurrency.formatTutorRate(totalCost, this.selectedTutor)
+      : `$${totalCost.toFixed(2)}`;
+    const tutorCredit = this.getSelectedTutorCreditBalance();
+    const remainingAfter = Math.max(0, Math.round((tutorCredit - (this.paymentMethod === 'wallet' && count > 0 ? totalCost : 0)) * 100) / 100);
+
+    if (box) {
+      if (count === 0) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+      } else {
+        const canAddMoreWallet = this.paymentMethod === 'wallet' && remainingAfter >= singlePrice;
+        box.style.display = 'block';
+        box.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <span style="font-size: 0.76rem; font-weight: 800; color: var(--charcoal-900); text-transform: uppercase; letter-spacing: 0.03em;">Selected Lesson${count > 1 ? 's' : ''} (${count})</span>
+            ${count > 1 ? '<button type="button" onclick="BookLesson.clearQueuedSlots()" style="border:none;background:transparent;color:var(--gold-800);font-size:0.72rem;font-weight:700;cursor:pointer;">Clear All</button>' : ''}
+          </div>
+          ${canAddMoreWallet ? `<div style="font-size: 0.7rem; color: var(--gold-800); font-weight: 600; margin-top: 0.2rem;">You can select additional date/time slots within your $${remainingAfter.toFixed(2)} remaining balance.</div>` : ''}
+          <div class="selected-slots-list">
+            ${this.selectedSlots.map((s, idx) => `
+              <div class="selected-slot-pill">
+                <div style="min-width: 0;">
+                  <div style="font-weight: 700; color: var(--charcoal-900);">${s.formattedDateTime}</div>
+                  <div style="font-size: 0.68rem; color: var(--charcoal-500);">Lesson #${idx + 1} • ${fmtSingle}</div>
+                </div>
+                <button type="button" class="selected-slot-remove" title="Remove slot" onclick="BookLesson.removeQueuedSlot(${idx})">×</button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+    }
+
+    if (summaryDT) {
+      if (count === 0) {
+        summaryDT.textContent = '-';
+      } else if (count === 1) {
+        summaryDT.textContent = this.selectedSlots[0].formattedDateTime;
+      } else {
+        summaryDT.textContent = `${count} lessons queued (see list above)`;
+      }
+    }
+    if (summaryDuration) {
+      summaryDuration.textContent = count > 1 ? `${count} × 50 Minutes` : '50 Minutes';
+    }
+    if (summaryAmountLabel) {
+      summaryAmountLabel.textContent = count > 1 ? `Total (${count} Lessons):` : 'Session Amount:';
+    }
+    if (summaryAmount) summaryAmount.textContent = count > 0 ? fmtTotal : fmtSingle;
+    if (paypalAmount) paypalAmount.textContent = fmtSingle;
+
+    if (walletAfterRow && walletAfterVal) {
+      if (tutorCredit > 0 && this.paymentMethod === 'wallet' && count > 0) {
+        walletAfterRow.style.display = 'flex';
+        walletAfterVal.textContent = `$${remainingAfter.toFixed(2)}`;
+        walletAfterVal.style.color = remainingAfter < singlePrice ? '#B45309' : '#059669';
+      } else {
+        walletAfterRow.style.display = 'none';
+      }
+    }
+
+    if (insNote) {
+      const selTutorName = this.selectedTutor ? this.selectedTutor.name : 'this tutor';
+      const hasSubCredits = this.studentSubscription && this.studentSubscription.status === 'active' && this.studentSubscription.lessons_remaining > 0;
+      const altOptionsText = hasSubCredits
+        ? 'available payment options below (Active Subscription Credit or PayPal / GCash)'
+        : 'PayPal / GCash below (or purchase an Aviora Subscription plan)';
+
+      if (tutorCredit > 0 && tutorCredit < singlePrice) {
+        const shortfall = Math.max(0, Math.round((singlePrice - tutorCredit) * 100) / 100);
+        insNote.style.display = 'block';
+        insNote.innerHTML = `<strong>Insufficient Credit for Full Lesson:</strong> Your remaining balance with <strong>${selTutorName}</strong> is <strong>$${tutorCredit.toFixed(2)}</strong> ($${shortfall.toFixed(2)} short for a $${singlePrice.toFixed(2)} lesson). Unused credits stay saved in your account — choose ${altOptionsText}.`;
+      } else if (this.paymentMethod === 'wallet' && count > 0 && remainingAfter > 0 && remainingAfter < singlePrice) {
+        const shortfall = Math.max(0, Math.round((singlePrice - remainingAfter) * 100) / 100);
+        insNote.style.display = 'block';
+        insNote.innerHTML = `<strong>Remaining Balance After Booking: $${remainingAfter.toFixed(2)}</strong> — insufficient for another complete $${singlePrice.toFixed(2)} lesson with ${selTutorName} ($${shortfall.toFixed(2)} short). Confirm these ${count} lesson(s) now, and book additional sessions via ${altOptionsText}.`;
+      } else {
+        insNote.style.display = 'none';
+        insNote.innerHTML = '';
+      }
+    }
+  },
+
+  removeQueuedSlot(index) {
+    if (!Array.isArray(this.selectedSlots) || index < 0 || index >= this.selectedSlots.length) return;
+    this.selectedSlots.splice(index, 1);
+    const last = this.selectedSlots[this.selectedSlots.length - 1] || null;
+    if (last) {
+      this.selectedDate = last.date;
+      this.selectedTime = last.time;
+    } else {
+      this.selectedTime = null;
+    }
+    this.renderCalendar();
+    this.refreshSlotButtonStates();
+    this.configurePaymentOptions();
+    this.renderWalletTutorBanner();
+    this.renderSelectedSlotsSummary();
+    this.updateButtonText();
+  },
+
+  clearQueuedSlots() {
+    this.selectedSlots = [];
+    this.selectedTime = null;
+    this.renderCalendar();
+    this.refreshSlotButtonStates();
+    this.configurePaymentOptions();
+    this.renderWalletTutorBanner();
+    this.renderSelectedSlotsSummary();
+    this.updateButtonText();
+  },
+
+  refreshSlotButtonStates() {
+    const buttons = document.querySelectorAll('#page-booking-slots-container .slot-pill-btn[data-slot-date][data-slot-key]');
+    buttons.forEach(btn => {
+      const sDate = btn.dataset.slotDate;
+      const sKey = btn.dataset.slotKey;
+      const isActive = this.selectedSlots.some(s => s.date === sDate && s.time === sKey);
+      btn.classList.toggle('active', isActive);
     });
   },
 
@@ -253,22 +495,26 @@ const BookLesson = {
       ? AvioraCurrency.formatTutorRate(activeRate, this.selectedTutor)
       : `$${activeRate.toFixed(2)}`;
     const subjSummary = document.getElementById('page-pay-summary-subject');
-    const summaryAmount = document.getElementById('page-pay-summary-amount');
-    const paypalAmount = document.getElementById('page-pay-paypal-amount');
     const calTutorLabel = document.getElementById('page-cal-tutor-label');
 
     if (subjSummary) subjSummary.textContent = `${this.selectedSubject || 'Tutoring Session'} (${fmtRate}/hr)`;
-    if (summaryAmount) summaryAmount.textContent = fmtRate;
-    if (paypalAmount) paypalAmount.textContent = fmtRate;
     if (calTutorLabel) calTutorLabel.textContent = `Showing live schedule for ${this.selectedTutor.name} • ${fmtRate}/hour (${this.selectedSubject})`;
 
+    this.configurePaymentOptions();
+    this.renderWalletTutorBanner();
+    this.renderSelectedSlotsSummary();
     this.updateButtonText();
   },
 
-  selectTutor(tutor) {
+  selectTutor(tutor, opts = {}) {
+    if (!opts.preserveWalletIntent) {
+      this.fromWalletRedirect = false;
+      this.preferWalletMode = false;
+    }
     this.selectedTutor = tutor;
     this.selectedDate = null;
     this.selectedTime = null;
+    this.selectedSlots = [];
     this.showCheckoutStep('review');
 
     // Update active highlight in picker list
@@ -312,24 +558,15 @@ const BookLesson = {
       : `$${activeRate.toFixed(2)}`;
     const summaryTutor = document.getElementById('page-pay-summary-tutor');
     const summarySubj = document.getElementById('page-pay-summary-subject');
-    const summaryAmount = document.getElementById('page-pay-summary-amount');
-    const paypalAmount = document.getElementById('page-pay-paypal-amount');
 
     if (summaryTutor) summaryTutor.textContent = `${tutor.name} (${tutor.highest_degree || 'Specialist'})`;
     if (summarySubj) summarySubj.textContent = `${this.selectedSubject || (tutor.subjects && tutor.subjects[0]) || 'Tutoring Session'} (${fmtRate}/hr)`;
-    if (summaryAmount) summaryAmount.textContent = fmtRate;
-    if (paypalAmount) paypalAmount.textContent = fmtRate;
 
-    // Configure payment radio availability
+    // Configure payment radio availability, banner, and slots summary
     this.configurePaymentOptions();
-
-    // Reset button
-    const confirmBtn = document.getElementById('btn-page-confirm-booking');
-    if (confirmBtn) {
-      confirmBtn.disabled = true;
-      const textElem = document.getElementById('page-btn-pay-text');
-      if (textElem) textElem.textContent = 'Please Select a Date & Time Slot First';
-    }
+    this.renderWalletTutorBanner();
+    this.renderSelectedSlotsSummary();
+    this.updateButtonText();
   },
 
   renderCalendar() {
@@ -367,6 +604,7 @@ const BookLesson = {
       const dateStr = `${this.calYear}-${String(this.calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const isSelected = this.selectedDate === dateStr;
       const isDateOccupied = !isPast && typeof Tutors !== 'undefined' && Tutors.isTutorDateOccupied(this.selectedTutor, dateStr, dayOfWeekName);
+      const hasQueuedOnDate = this.selectedSlots.some(s => s.date === dateStr);
       const blocks = typeof Tutors !== 'undefined'
         ? Tutors.getTutorDateBlocks(this.selectedTutor, dateStr, dayOfWeekName)
         : ((this.selectedTutor?.availability_schedule || {})[dayOfWeekName] || []);
@@ -378,6 +616,7 @@ const BookLesson = {
       cell.className = 'cal-day-cell';
 
       if (isToday) cell.classList.add('is-today');
+      if (hasQueuedOnDate) cell.classList.add('has-queued-slot');
 
       if (isDateOccupied) {
         cell.classList.add('date-occupied');
@@ -407,7 +646,6 @@ const BookLesson = {
 
   selectDate(dateStr) {
     this.selectedDate = dateStr;
-    this.selectedTime = null;
 
     this.renderCalendar();
 
@@ -418,12 +656,7 @@ const BookLesson = {
 
     const label = document.getElementById('page-booking-date-label');
     const slotsContainer = document.getElementById('page-booking-slots-container');
-    const confirmBtn = document.getElementById('btn-page-confirm-booking');
-    if (confirmBtn) {
-      confirmBtn.disabled = true;
-      const textElem = document.getElementById('page-btn-pay-text');
-      if (textElem) textElem.textContent = 'Please Pick a 50-Minute Slot';
-    }
+    this.updateButtonText();
 
     const isDateOccupied = typeof Tutors !== 'undefined' && Tutors.isTutorDateOccupied(this.selectedTutor, dateStr, dayName);
     if (isDateOccupied) {
@@ -550,28 +783,71 @@ const BookLesson = {
         btn.disabled = true;
         btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.65rem;">&lt; 3h notice</span>`;
       } else {
+        btn.dataset.slotDate = dateStr;
+        btn.dataset.slotKey = slot.key;
+        if (this.selectedSlots.some(s => s.date === dateStr && s.time === slot.key)) {
+          btn.classList.add('active');
+        }
         btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub">50 min class</span>`;
         btn.addEventListener('click', () => {
-          document.querySelectorAll('#page-booking-slots-container .slot-pill-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          this.selectSlot(slot.key, `${dateFormatted} at ${displayLabel}`);
+          this.selectSlot(slot.key, `${dateFormatted} at ${displayLabel}`, dateStr, displayLabel);
         });
       }
       slotsContainer.appendChild(btn);
     });
   },
 
-  selectSlot(slotKey, formattedDateTime) {
-    this.selectedTime = slotKey;
+  selectSlot(slotKey, formattedDateTime, dateStr = this.selectedDate, displayLabel = slotKey) {
+    if (!dateStr) return;
+    const singlePrice = this.getSingleLessonPrice();
+    const tutorCredit = this.getSelectedTutorCreditBalance();
+    const tutorName = this.selectedTutor ? this.selectedTutor.name : 'this tutor';
 
-    const summaryDT = document.getElementById('page-pay-summary-datetime');
-    if (summaryDT) summaryDT.textContent = formattedDateTime;
-
-    const confirmBtn = document.getElementById('btn-page-confirm-booking');
-    if (confirmBtn) {
-      confirmBtn.disabled = false;
-      this.updateButtonText();
+    if (this.isMultiSlotWalletActive()) {
+      const existingIdx = this.selectedSlots.findIndex(s => s.date === dateStr && s.time === slotKey);
+      if (existingIdx !== -1) {
+        this.selectedSlots.splice(existingIdx, 1);
+      } else {
+        if (this.selectedSlots.length >= 20) {
+          showToast('Maximum 20 lessons per booking batch.', 'warning');
+          return;
+        }
+        const currentCost = this.getTotalSelectedCost();
+        const projectedCost = Math.round((currentCost + singlePrice) * 100) / 100;
+        if (projectedCost > tutorCredit) {
+          const remainingLeft = Math.max(0, Math.round((tutorCredit - currentCost) * 100) / 100);
+          showToast(
+            `Remaining credit for ${tutorName} is $${remainingLeft.toFixed(2)} — insufficient for another $${singlePrice.toFixed(2)} lesson. Confirm these ${this.selectedSlots.length} session(s) first or switch to PayPal / Subscription for additional lessons.`,
+            'warning'
+          );
+          return;
+        }
+        this.selectedSlots.push({
+          date: dateStr,
+          time: slotKey,
+          displayLabel,
+          formattedDateTime
+        });
+      }
+    } else {
+      this.selectedSlots = [{
+        date: dateStr,
+        time: slotKey,
+        displayLabel,
+        formattedDateTime
+      }];
     }
+
+    const lastSlot = this.selectedSlots[this.selectedSlots.length - 1] || null;
+    this.selectedDate = lastSlot ? lastSlot.date : dateStr;
+    this.selectedTime = lastSlot ? lastSlot.time : null;
+
+    this.renderCalendar();
+    this.refreshSlotButtonStates();
+    this.configurePaymentOptions();
+    this.renderWalletTutorBanner();
+    this.renderSelectedSlotsSummary();
+    this.updateButtonText();
   },
 
   configurePaymentOptions() {
@@ -587,55 +863,11 @@ const BookLesson = {
                              this.studentSubscription.status === 'active' &&
                              this.studentSubscription.lessons_remaining > 0;
 
-    if (walletOptEl) walletOptEl.checked = false;
-    if (walletCardEl) walletCardEl.classList.remove('selected');
-
-    if (hasActiveCredits) {
-      const remaining = this.studentSubscription.lessons_remaining;
-      if (subOption) {
-        subOption.disabled = false;
-        subOption.checked = true;
-      }
-      if (paypalOption) paypalOption.checked = false;
-      this.paymentMethod = 'subscription';
-
-      if (subCardBox) {
-        subCardBox.classList.add('selected');
-        subCardBox.classList.remove('disabled');
-      }
-      if (paypalCardBox) paypalCardBox.classList.remove('selected');
-
-      if (subDesc) {
-        subDesc.textContent = `Deduct 1 lesson from your active plan (${remaining} lessons remaining) — $0.00 due today`;
-      }
-    } else {
-      if (subOption) {
-        subOption.disabled = true;
-        subOption.checked = false;
-      }
-      if (paypalOption) paypalOption.checked = true;
-      this.paymentMethod = 'paypal';
-
-      if (subCardBox) {
-        subCardBox.classList.add('disabled');
-        subCardBox.classList.remove('selected');
-      }
-      if (paypalCardBox) paypalCardBox.classList.add('selected');
-
-      if (subDesc) subDesc.textContent = 'No subscription lesson credits remaining on your account.';
-    }
-
-    // Configure Wallet Option (Display balance specifically associated with the selected tutor)
-    const walletOption = document.getElementById('page-pay-opt-wallet');
-    const walletCardBox = document.getElementById('page-pay-method-wallet');
-    const walletBalLabel = document.getElementById('page-pay-wallet-balance');
-    const walletDesc = document.getElementById('page-pay-wallet-desc');
-    const walletStatus = document.getElementById('page-pay-wallet-status');
-    const tutorWalletBal = (typeof Auth !== 'undefined' && Auth.getTutorWalletBalance && this.selectedTutor)
-      ? Auth.getTutorWalletBalance(this.selectedTutor.user_id || this.selectedTutor.id, this.selectedTutor)
-      : ((Auth.currentUser && parseFloat(Auth.currentUser.wallet_balance)) || 0);
+    const tutorWalletBal = this.getSelectedTutorCreditBalance();
     const totalWalletBal = (Auth.currentUser && parseFloat(Auth.currentUser.wallet_balance)) || 0;
-    const price = this.getTutorSubjectRate(this.selectedTutor, this.selectedSubject);
+    const singlePrice = this.getSingleLessonPrice();
+    const queuedCount = this.selectedSlots.length;
+    const requiredWalletAmt = queuedCount > 0 ? this.getTotalSelectedCost() : singlePrice;
 
     if (this.selectedTutor && typeof Auth !== 'undefined' && Auth.selectWalletEntity && Auth.isTutorBookedInWallet) {
       const uid = this.selectedTutor.user_id || this.selectedTutor.id;
@@ -644,71 +876,143 @@ const BookLesson = {
       }
     }
 
+    // Configure Wallet Option (Display balance specifically associated with the selected tutor)
+    const walletBalLabel = document.getElementById('page-pay-wallet-balance');
+    const walletDesc = document.getElementById('page-pay-wallet-desc');
+    const walletStatus = document.getElementById('page-pay-wallet-status');
+
     if (walletBalLabel) walletBalLabel.textContent = `$${tutorWalletBal.toFixed(2)}`;
 
     const otherCreditTutor = (Auth.walletDetails?.tutor_credits || []).find(tc => tc.balance > 0);
     const eligibleTutorName = (otherCreditTutor && otherCreditTutor.name) || (Auth.walletTutor && Auth.walletTutor.name) || 'another tutor';
     const selTutorName = this.selectedTutor ? this.selectedTutor.name : 'this tutor';
+    const canUseWallet = tutorWalletBal > 0 && tutorWalletBal >= requiredWalletAmt;
 
     if (tutorWalletBal <= 0 && totalWalletBal <= 0) {
-      if (walletCardBox) walletCardBox.style.opacity = '0.55';
-      if (walletOption) walletOption.disabled = true;
+      if (walletCardEl) {
+        walletCardEl.classList.add('disabled');
+        walletCardEl.style.opacity = '0.55';
+        walletCardEl.style.cursor = 'not-allowed';
+      }
+      if (walletOptEl) walletOptEl.disabled = true;
       if (walletDesc) walletDesc.textContent = `Balance with ${selTutorName}: $0.00. A new lesson can only be booked with wallet credit if you have a balance for this tutor.`;
       if (walletStatus) {
         walletStatus.textContent = '$0.00 Tutor Balance';
         walletStatus.style.color = 'var(--charcoal-500)';
       }
     } else if (tutorWalletBal <= 0 && totalWalletBal > 0) {
-      if (walletCardBox) {
-        walletCardBox.classList.add('disabled');
-        walletCardBox.style.opacity = '0.55';
-        walletCardBox.style.cursor = 'not-allowed';
+      if (walletCardEl) {
+        walletCardEl.classList.add('disabled');
+        walletCardEl.style.opacity = '0.55';
+        walletCardEl.style.cursor = 'not-allowed';
       }
-      if (walletOption) walletOption.disabled = true;
-      if (walletDesc) walletDesc.textContent = `Balance with ${selTutorName}: $0.00. Your existing wallet credit is associated with ${eligibleTutorName} or Aviora Buddy.`;
+      if (walletOptEl) walletOptEl.disabled = true;
+      if (walletDesc) walletDesc.textContent = `Balance with ${selTutorName}: $0.00. Your existing wallet credit is locked to ${eligibleTutorName} or Aviora Buddy.`;
       if (walletStatus) {
         walletStatus.textContent = '$0.00 for This Tutor';
         walletStatus.style.color = 'var(--danger)';
       }
-    } else if (tutorWalletBal >= price) {
-      if (walletCardBox) {
-        walletCardBox.classList.remove('disabled');
-        walletCardBox.style.opacity = '1';
-        walletCardBox.style.cursor = 'pointer';
+    } else if (canUseWallet) {
+      const remainingAfter = Math.max(0, Math.round((tutorWalletBal - requiredWalletAmt) * 100) / 100);
+      if (walletCardEl) {
+        walletCardEl.classList.remove('disabled');
+        walletCardEl.style.opacity = '1';
+        walletCardEl.style.cursor = 'pointer';
       }
-      if (walletOption) walletOption.disabled = false;
-      if (walletDesc) walletDesc.textContent = `Use $${price.toFixed(2)} from your $${tutorWalletBal.toFixed(2)} credited balance associated with ${selTutorName}.`;
+      if (walletOptEl) walletOptEl.disabled = false;
+      if (walletDesc) {
+        walletDesc.textContent = queuedCount > 1
+          ? `Deduct $${requiredWalletAmt.toFixed(2)} (${queuedCount} lessons) from $${tutorWalletBal.toFixed(2)} — $${remainingAfter.toFixed(2)} left for ${selTutorName}.`
+          : `Use $${requiredWalletAmt.toFixed(2)} from $${tutorWalletBal.toFixed(2)} credited to ${selTutorName} — $${remainingAfter.toFixed(2)} remaining.`;
+      }
       if (walletStatus) {
         walletStatus.textContent = 'Eligible Tutor Balance';
         walletStatus.style.color = 'var(--success)';
       }
     } else {
-      if (walletCardBox) walletCardBox.style.opacity = '0.65';
-      if (walletOption) walletOption.disabled = true;
-      if (walletDesc) walletDesc.textContent = `Balance for ${selTutorName}: $${tutorWalletBal.toFixed(2)} (Insufficient for this $${price.toFixed(2)} lesson)`;
+      const shortfall = Math.max(0, Math.round((requiredWalletAmt - tutorWalletBal) * 100) / 100);
+      if (walletCardEl) {
+        walletCardEl.classList.add('disabled');
+        walletCardEl.style.opacity = '0.65';
+        walletCardEl.style.cursor = 'not-allowed';
+      }
+      if (walletOptEl) walletOptEl.disabled = true;
+      if (walletDesc) walletDesc.textContent = `Balance for ${selTutorName}: $${tutorWalletBal.toFixed(2)} ($${shortfall.toFixed(2)} short for $${requiredWalletAmt.toFixed(2)}). Choose another payment option.`;
       if (walletStatus) {
-        walletStatus.textContent = `$${tutorWalletBal.toFixed(2)} Available`;
-        walletStatus.style.color = 'var(--charcoal-500)';
+        walletStatus.textContent = `$${tutorWalletBal.toFixed(2)} Remaining`;
+        walletStatus.style.color = '#B45309';
       }
     }
+
+    if (hasActiveCredits) {
+      const remaining = this.studentSubscription.lessons_remaining;
+      if (subOption) subOption.disabled = false;
+      if (subCardBox) subCardBox.classList.remove('disabled');
+      if (subDesc) {
+        subDesc.textContent = `Deduct 1 lesson from your active plan (${remaining} lessons remaining) — $0.00 due today`;
+      }
+    } else {
+      if (subOption) {
+        subOption.disabled = true;
+        subOption.checked = false;
+      }
+      if (subCardBox) {
+        subCardBox.classList.add('disabled');
+        subCardBox.classList.remove('selected');
+      }
+      if (subDesc) subDesc.textContent = 'No subscription lesson credits remaining on your account.';
+    }
+
+    // Decide active selected payment method cleanly:
+    // Priority: explicit wallet redirect with sufficient tutor credit > stay on wallet if still eligible > subscription (for <=1 slot) > paypal
+    let chosenMethod = this.paymentMethod;
+    if (this.preferWalletMode && canUseWallet) {
+      chosenMethod = 'wallet';
+    } else if (chosenMethod === 'wallet' && canUseWallet) {
+      chosenMethod = 'wallet';
+    } else if (hasActiveCredits && queuedCount <= 1 && chosenMethod !== 'paypal') {
+      chosenMethod = 'subscription';
+    } else if (!canUseWallet && chosenMethod === 'wallet') {
+      chosenMethod = hasActiveCredits && queuedCount <= 1 ? 'subscription' : 'paypal';
+    } else if (!chosenMethod || (chosenMethod === 'subscription' && !hasActiveCredits)) {
+      chosenMethod = canUseWallet && tutorWalletBal >= singlePrice ? 'wallet' : 'paypal';
+    }
+
+    this.paymentMethod = chosenMethod;
+    if (subOption) subOption.checked = (chosenMethod === 'subscription');
+    if (walletOptEl) walletOptEl.checked = (chosenMethod === 'wallet');
+    if (paypalOption) paypalOption.checked = (chosenMethod === 'paypal');
+    if (subCardBox) subCardBox.classList.toggle('selected', chosenMethod === 'subscription');
+    if (walletCardEl) walletCardEl.classList.toggle('selected', chosenMethod === 'wallet');
+    if (paypalCardBox) paypalCardBox.classList.toggle('selected', chosenMethod === 'paypal');
 
     this.updateButtonText();
   },
 
   setPaymentMethod(method) {
-    const tutorWalletBal = (typeof Auth !== 'undefined' && Auth.getTutorWalletBalance && this.selectedTutor)
-      ? Auth.getTutorWalletBalance(this.selectedTutor.user_id || this.selectedTutor.id, this.selectedTutor)
-      : ((Auth.currentUser && parseFloat(Auth.currentUser.wallet_balance)) || 0);
-    const price = this.getTutorSubjectRate(this.selectedTutor, this.selectedSubject);
+    const tutorWalletBal = this.getSelectedTutorCreditBalance();
+    const queuedCount = this.selectedSlots.length;
+    const singlePrice = this.getSingleLessonPrice();
+    const requiredAmt = queuedCount > 0 ? this.getTotalSelectedCost() : singlePrice;
 
     if (method === 'wallet') {
       if (tutorWalletBal <= 0) {
         showToast(`You have $0.00 wallet credit associated with ${this.selectedTutor ? this.selectedTutor.name : 'this tutor'}.`, 'warning');
         return;
       }
-      if (tutorWalletBal < price) {
-        showToast(`Insufficient wallet credit for ${this.selectedTutor ? this.selectedTutor.name : 'this tutor'} ($${tutorWalletBal.toFixed(2)} available, $${price.toFixed(2)} required).`, 'warning');
+      if (tutorWalletBal < requiredAmt) {
+        showToast(`Insufficient wallet credit for ${this.selectedTutor ? this.selectedTutor.name : 'this tutor'} ($${tutorWalletBal.toFixed(2)} available, $${requiredAmt.toFixed(2)} required).`, 'warning');
         return;
+      }
+      this.preferWalletMode = true;
+    } else {
+      this.preferWalletMode = false;
+      if (this.selectedSlots.length > 1) {
+        this.selectedSlots = [this.selectedSlots[this.selectedSlots.length - 1]];
+        const kept = this.selectedSlots[0];
+        this.selectedDate = kept.date;
+        this.selectedTime = kept.time;
+        showToast('Single-lesson mode applies to PayPal / Subscription — kept your latest selected slot.', 'info');
       }
     }
 
@@ -729,25 +1033,46 @@ const BookLesson = {
     if (walletCardBox) walletCardBox.classList.toggle('selected', method === 'wallet');
     if (paypalCardBox) paypalCardBox.classList.toggle('selected', method === 'paypal');
 
+    this.renderCalendar();
+    this.refreshSlotButtonStates();
+    this.renderWalletTutorBanner();
+    this.renderSelectedSlotsSummary();
     this.updateButtonText();
   },
 
   updateButtonText() {
+    const confirmBtn = document.getElementById('btn-page-confirm-booking');
     const btnText = document.getElementById('page-btn-pay-text');
     if (!btnText) return;
 
-    if (!this.selectedDate || !this.selectedTime) {
+    const count = this.selectedSlots.length;
+    if (count === 0) {
+      if (confirmBtn) confirmBtn.disabled = true;
       btnText.textContent = 'Please Select a Date & Time Slot First';
       return;
     }
 
-    const price = this.getTutorSubjectRate(this.selectedTutor, this.selectedSubject);
-    const disp = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.formatTutorRate(price, this.selectedTutor) : `$${price.toFixed(2)}`;
+    const totalCost = this.getTotalSelectedCost();
+    const tutorCredit = this.getSelectedTutorCreditBalance();
+
+    if (this.paymentMethod === 'wallet' && totalCost > tutorCredit) {
+      if (confirmBtn) confirmBtn.disabled = true;
+      btnText.textContent = `Insufficient Credit ($${tutorCredit.toFixed(2)} Available vs $${totalCost.toFixed(2)})`;
+      return;
+    }
+
+    if (confirmBtn) confirmBtn.disabled = false;
+
+    const disp = (typeof AvioraCurrency !== 'undefined')
+      ? AvioraCurrency.formatTutorRate(totalCost, this.selectedTutor)
+      : `$${totalCost.toFixed(2)}`;
 
     if (this.paymentMethod === 'subscription') {
       btnText.textContent = 'Confirm Booking (Use 1 Lesson Credit — $0.00)';
     } else if (this.paymentMethod === 'wallet') {
-      btnText.textContent = `Pay ${disp} with Wallet Credit & Confirm`;
+      btnText.textContent = count > 1
+        ? `Confirm ${count} Lessons (${disp} from Wallet Credit)`
+        : `Pay ${disp} with Wallet Credit & Confirm`;
     } else {
       btnText.textContent = `Continue to Payment Step (${disp}) →`;
     }
@@ -766,7 +1091,8 @@ const BookLesson = {
   },
 
   async handleBookingSubmit() {
-    if (!this.selectedTutor || !this.selectedDate || !this.selectedTime) {
+    if (this._isSubmitting) return;
+    if (!this.selectedTutor || this.selectedSlots.length === 0) {
       showToast('Please select a tutor, date, and 50-minute time slot.', 'warning');
       return;
     }
@@ -779,8 +1105,13 @@ const BookLesson = {
 
     const notes = document.getElementById('page-booking-notes')?.value.trim() || '';
     const submitBtn = document.getElementById('btn-page-confirm-booking');
+    const viewerTz = (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.getViewerTimezone === 'function')
+      ? AvioraGeo.getViewerTimezone()
+      : Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const primarySlot = this.selectedSlots[0];
 
     try {
+      this._isSubmitting = true;
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<span>Processing Booking &amp; Invoice...</span>';
@@ -793,8 +1124,8 @@ const BookLesson = {
             item_type: 'single_lesson',
             tutor_user_id: this.selectedTutor.user_id,
             subject,
-            requested_date: this.selectedDate,
-            requested_time: this.selectedTime,
+            requested_date: primarySlot.date,
+            requested_time: primarySlot.time,
             duration_hours: 1.0,
             notes
           }
@@ -803,24 +1134,67 @@ const BookLesson = {
         return;
       }
 
-      const payload = {
-        tutor_user_id: this.selectedTutor.user_id,
-        subject,
-        requested_date: this.selectedDate,
-        requested_time: this.selectedTime,
-        duration_hours: 1.0,
-        notes,
-        payment_method: this.paymentMethod,
-        student_timezone: (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.getViewerTimezone === 'function')
-          ? AvioraGeo.getViewerTimezone()
-          : Intl.DateTimeFormat().resolvedOptions().timeZone
-      };
+      const idempotencyKey = `bk_${this.selectedTutor.user_id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      let res = null;
 
-      const res = await API.createRequest(payload);
+      if (this.paymentMethod === 'wallet') {
+        const tutorWalletBal = this.getSelectedTutorCreditBalance();
+        const totalCost = this.getTotalSelectedCost();
+        if (totalCost > tutorWalletBal) {
+          showToast(`Insufficient credit for ${this.selectedTutor.name}: $${tutorWalletBal.toFixed(2)} available vs $${totalCost.toFixed(2)} required.`, 'warning');
+          return;
+        }
+
+        if (this.selectedSlots.length > 1 && typeof API.createBatchWalletRequests === 'function') {
+          res = await API.createBatchWalletRequests({
+            tutor_user_id: this.selectedTutor.user_id,
+            subject,
+            notes,
+            student_timezone: viewerTz,
+            idempotency_key: idempotencyKey,
+            bookings: this.selectedSlots.map(s => ({
+              requested_date: s.date,
+              requested_time: s.time,
+              duration_hours: 1.0,
+              subject
+            }))
+          });
+        } else {
+          res = await API.createRequest({
+            tutor_user_id: this.selectedTutor.user_id,
+            subject,
+            requested_date: primarySlot.date,
+            requested_time: primarySlot.time,
+            duration_hours: 1.0,
+            notes,
+            payment_method: 'wallet',
+            idempotency_key: idempotencyKey,
+            student_timezone: viewerTz
+          });
+        }
+      } else {
+        res = await API.createRequest({
+          tutor_user_id: this.selectedTutor.user_id,
+          subject,
+          requested_date: primarySlot.date,
+          requested_time: primarySlot.time,
+          duration_hours: 1.0,
+          notes,
+          payment_method: this.paymentMethod,
+          student_timezone: viewerTz
+        });
+      }
+
       showToast(res.message, 'success');
       if (typeof res.new_wallet_balance !== 'undefined' && typeof Auth !== 'undefined' && Auth.updateWalletBalance) {
         Auth.updateWalletBalance(res.new_wallet_balance, res.wallet_tutor, res.wallet_details);
       }
+      if (typeof Auth !== 'undefined' && Auth.refreshWallet) {
+        await Auth.refreshWallet();
+      }
+
+      this.selectedSlots = [];
+      this.selectedTime = null;
 
       // Refresh student dashboard data
       if (typeof Student !== 'undefined' && Student.loadDashboard) {
@@ -833,8 +1207,9 @@ const BookLesson = {
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
+      this._isSubmitting = false;
       if (submitBtn) {
-        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<span id="page-btn-pay-text"></span>';
         this.updateButtonText();
       }
     }

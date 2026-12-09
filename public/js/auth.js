@@ -3181,17 +3181,25 @@ const Auth = {
     if (!tutorIdOrProfileId && !tutorObj) return 0;
     const d = this.walletDetails;
     if (d && Array.isArray(d.tutor_credits)) {
-      const match = d.tutor_credits.find(tc =>
-        tc.tutor_id == tutorIdOrProfileId ||
-        tc.tutor_profile_id == tutorIdOrProfileId ||
-        (tutorObj && (tc.tutor_id == tutorObj.user_id || tc.tutor_id == tutorObj.id || tc.tutor_profile_id == tutorObj.id))
-      );
+      let match = null;
+      if (tutorObj && tutorObj.user_id) {
+        match = d.tutor_credits.find(tc => Number(tc.tutor_id) === Number(tutorObj.user_id));
+      } else if (tutorIdOrProfileId) {
+        match = d.tutor_credits.find(tc => Number(tc.tutor_id) === Number(tutorIdOrProfileId))
+          || d.tutor_credits.find(tc => Number(tc.tutor_profile_id) === Number(tutorIdOrProfileId));
+      }
+      if (!match && tutorObj && tutorObj.id && !tutorObj.user_id) {
+        match = d.tutor_credits.find(tc => Number(tc.tutor_profile_id) === Number(tutorObj.id) || Number(tc.tutor_id) === Number(tutorObj.id));
+      }
       if (match) return parseFloat(match.balance) || 0;
       return 0;
     }
     const eligibleTutorId = (this.currentUser && this.currentUser.wallet_tutor_id) || (this.walletTutor && this.walletTutor.id);
-    if (eligibleTutorId && (eligibleTutorId == tutorIdOrProfileId || (tutorObj && (eligibleTutorId == tutorObj.user_id || eligibleTutorId == tutorObj.id)))) {
-      return (this.currentUser && parseFloat(this.currentUser.wallet_balance)) || 0;
+    if (eligibleTutorId) {
+      const targetUserId = tutorObj?.user_id || tutorIdOrProfileId;
+      if (Number(eligibleTutorId) === Number(targetUserId)) {
+        return (this.currentUser && parseFloat(this.currentUser.wallet_balance)) || 0;
+      }
     }
     return 0;
   },
@@ -3213,8 +3221,9 @@ const Auth = {
     if (!d) return false;
     const booked = Array.isArray(d.booked_tutors) ? d.booked_tutors : [];
     const credits = Array.isArray(d.tutor_credits) ? d.tutor_credits : [];
-    return booked.some(t => t.tutor_id == tutorIdOrProfileId || t.tutor_profile_id == tutorIdOrProfileId) ||
-           credits.some(tc => tc.tutor_id == tutorIdOrProfileId || tc.tutor_profile_id == tutorIdOrProfileId);
+    return booked.some(t => Number(t.tutor_id) === Number(tutorIdOrProfileId)) ||
+           credits.some(tc => Number(tc.tutor_id) === Number(tutorIdOrProfileId)) ||
+           (!booked.some(t => t.tutor_id) && booked.some(t => Number(t.tutor_profile_id) === Number(tutorIdOrProfileId)));
   },
 
   setWalletCategoryFilter(cat) {
@@ -3587,14 +3596,23 @@ const Auth = {
           : allCancellations.filter(c => c.entity_key === this.selectedWalletEntity);
       }
 
-      if (filteredCancels.length > 0) {
-        cancelContainer.innerHTML = `
+      let filteredTx = Array.isArray(this.walletDetails?.transactions) ? this.walletDetails.transactions : [];
+      if (String(this.selectedWalletEntity).startsWith('tutor_')) {
+        const selTId = Number(String(this.selectedWalletEntity).replace('tutor_', ''));
+        filteredTx = filteredTx.filter(tx => Number(tx.tutor_id) === selTId);
+      } else if (this.selectedWalletEntity === 'category_tutor') {
+        filteredTx = filteredTx.filter(tx => Boolean(tx.tutor_id));
+      } else if (String(this.selectedWalletEntity).startsWith('buddy')) {
+        filteredTx = [];
+      }
+
+      const ledgerHtml = filteredCancels.length > 0 ? `
           <div style="border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 0.55rem 0.65rem; background: #FFFFFF;">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem;">
               <span style="font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--charcoal-700);">Cancellations &amp; Refund Ledger</span>
               <span style="font-size: 0.64rem; font-weight: 800; color: #B45309; background: rgba(245, 158, 11, 0.14); padding: 0.15rem 0.45rem; border-radius: 999px; white-space: nowrap; flex-shrink: 0;">Cannot Be Withdrawn</span>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 120px; overflow-y: auto;">
+            <div style="display: flex; flex-direction: column; gap: 0.35rem; max-height: 110px; overflow-y: auto;">
               ${filteredCancels.map(c => {
                 const isForfeited = Boolean(c.is_forfeited);
                 const amountText = isForfeited ? `-${fmt(c.forfeited_amount || c.amount)}` : `+${fmt(c.amount)}`;
@@ -3615,14 +3633,36 @@ const Auth = {
               }).join('')}
             </div>
           </div>
-        `;
-      } else {
-        cancelContainer.innerHTML = `
+      ` : `
           <div style="border: 1px dashed rgba(0,0,0,0.12); border-radius: 8px; padding: 0.45rem 0.65rem; font-size: 0.72rem; color: var(--charcoal-500); text-align: center;">
             No cancelled sessions recorded for this selection.
           </div>
-        `;
-      }
+      `;
+
+      const txHistoryHtml = filteredTx.length > 0 ? `
+          <div style="border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; padding: 0.5rem 0.65rem; background: #FFFFFF; margin-top: 0.45rem;">
+            <div style="font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--charcoal-700); margin-bottom: 0.3rem;">Credit Transaction History</div>
+            <div style="display: flex; flex-direction: column; gap: 0.25rem; max-height: 95px; overflow-y: auto;">
+              ${filteredTx.slice(0, 8).map(tx => {
+                const isDebit = tx.tx_type === 'debit' || tx.tx_type === 'forfeiture';
+                const sign = isDebit ? '-' : '+';
+                const col = isDebit ? '#B45309' : '#059669';
+                const balLabel = tx.balance_after !== null && tx.balance_after !== undefined ? ` • Bal: ${fmt(tx.balance_after)}` : '';
+                return `
+                  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.4rem; padding: 0.25rem 0.4rem; border-radius: 5px; background: rgba(250, 247, 242, 0.7); font-size: 0.69rem;">
+                    <div style="min-width: 0; color: var(--charcoal-800); font-weight: 600;">
+                      <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${tx.description || tx.tx_type}</div>
+                      <div style="font-size: 0.63rem; color: var(--charcoal-500);">${tx.tutor_name ? tx.tutor_name : 'Wallet'}${balLabel}</div>
+                    </div>
+                    <span style="color: ${col}; font-weight: 800; white-space: nowrap;">${sign}${fmt(tx.amount || 0)}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+      ` : '';
+
+      cancelContainer.innerHTML = ledgerHtml + txHistoryHtml;
     }
 
     // Update Action Button
@@ -3649,24 +3689,24 @@ const Auth = {
           bookBtn.disabled = false;
           bookBtn.style.opacity = '1';
           bookBtn.style.cursor = 'pointer';
-          bookBtn.textContent = `Book Lesson with ${activeTutorObj.name} (${fmt(activeTutorObj.balance)})`;
+          bookBtn.textContent = `Book Lesson (${fmt(activeTutorObj.balance)})`;
         }
       } else {
         if (totalBal <= 0) {
           bookBtn.disabled = true;
           bookBtn.style.opacity = '0.55';
           bookBtn.style.cursor = 'not-allowed';
-          bookBtn.textContent = 'Book Another Lesson (Requires Balance)';
+          bookBtn.textContent = 'Book Lesson (Requires Balance)';
         } else {
           bookBtn.disabled = false;
           bookBtn.style.opacity = '1';
           bookBtn.style.cursor = 'pointer';
           if (activeTutorObj && activeTutorObj.balance > 0) {
-            bookBtn.textContent = `Book Lesson with ${activeTutorObj.name}`;
+            bookBtn.textContent = `Book Lesson (${fmt(activeTutorObj.balance)})`;
           } else if (buddyTotalBal > 0) {
             bookBtn.textContent = `Book Aviora Buddy (${fmt(buddyTotalBal)} Credit)`;
           } else {
-            bookBtn.textContent = 'Book Another Lesson';
+            bookBtn.textContent = 'Book Lesson';
           }
         }
       }
@@ -3697,7 +3737,7 @@ const Auth = {
 
     const tutorBal = tutorId ? this.getTutorWalletBalance(tutorId) : 0;
     if (tutorBal <= 0) {
-      if ((this.walletDetails?.buddy_balance || 0) > 0) {
+      if ((this.walletDetails?.buddy_balance || 0) > 0 && !String(this.selectedWalletEntity).startsWith('tutor_')) {
         window.location.hash = '#student-buddy';
         setTimeout(() => {
           if (typeof AvioraBuddy !== 'undefined' && AvioraBuddy.openPeerModal) {
@@ -3706,14 +3746,17 @@ const Auth = {
         }, 250);
         return;
       }
-      showToast('A new lesson can only be booked if there is a balance available for that tutor.', 'warning');
+      showToast('A new lesson can only be booked if there is a remaining credit available for that tutor.', 'warning');
       return;
     }
 
-    if (typeof Tutors !== 'undefined' && Tutors.openBookingModal) {
-      Tutors.openBookingModal(tutorId);
+    const targetHash = `#book-lesson?tutor_id=${encodeURIComponent(tutorId)}&use_wallet=1`;
+    if (window.location.hash === targetHash) {
+      if (typeof Router !== 'undefined' && Router.handleRoute) {
+        Router.handleRoute();
+      }
     } else {
-      window.location.hash = '#tutors';
+      window.location.hash = targetHash;
     }
   },
 

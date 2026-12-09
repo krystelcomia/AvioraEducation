@@ -264,13 +264,31 @@ function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       plan_name TEXT NOT NULL,
+      plan_key TEXT,
       lessons_total INTEGER NOT NULL,
       lessons_remaining INTEGER NOT NULL,
       price_paid REAL NOT NULL,
-      purchase_date DATETIME DEFAULT CURRENT_TIMESTAMP,
-      expires_at DATETIME NOT NULL,
-      status TEXT DEFAULT 'active' CHECK(status IN ('active', 'expired', 'exhausted')),
+      purchase_date DATETIME,
+      expires_at DATETIME,
+      status TEXT DEFAULT 'pending_approval' CHECK(status IN ('pending_approval', 'pending', 'active', 'rejected', 'expired', 'exhausted', 'cancelled', 'overdue')),
       is_trial INTEGER DEFAULT 0,
+      duration_days INTEGER DEFAULT 30,
+      voucher_code TEXT,
+      discount_percent REAL DEFAULT 0,
+      discount_amount REAL DEFAULT 0,
+      original_price REAL,
+      invoice_id INTEGER,
+      payment_id INTEGER,
+      approved_by INTEGER REFERENCES users(id),
+      approved_at DATETIME,
+      rejected_by INTEGER REFERENCES users(id),
+      rejected_at DATETIME,
+      admin_notes TEXT,
+      expired_at DATETIME,
+      cancelled_by INTEGER,
+      cancellation_reason TEXT,
+      cancelled_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -1037,7 +1055,12 @@ function initSchema() {
             trial_used_at = COALESCE(trial_used_at, CURRENT_TIMESTAMP)
         WHERE COALESCE(trial_used, 0) = 0
           AND (
-            EXISTS (SELECT 1 FROM student_subscriptions ss WHERE ss.user_id = users.id AND COALESCE(ss.is_trial, 0) = 1)
+            EXISTS (
+              SELECT 1 FROM student_subscriptions ss
+              WHERE ss.user_id = users.id
+                AND COALESCE(ss.is_trial, 0) = 1
+                AND LOWER(COALESCE(ss.status, '')) IN ('active', 'expired', 'exhausted', 'overdue')
+            )
             OR EXISTS (
               SELECT 1 FROM tutoring_requests tr
               WHERE tr.student_id = users.id
@@ -1487,10 +1510,10 @@ function initSchema() {
     }
   } catch (e) {}
 
-  // 4. Allow 'pending', 'cancelled', 'overdue' statuses on student_subscriptions cleanly
+  // 4. Support strict Pending Approval -> Active / Rejected / Expired / Cancelled / Overdue lifecycle on student_subscriptions
   safeRecreateTablePreserveColumns(
     'student_subscriptions',
-    (sql) => !sql.includes("'cancelled'") || !sql.includes("'overdue'"),
+    (sql) => !sql.includes("'pending_approval'") || !sql.includes("'rejected'") || !sql.includes('approved_at') || sql.includes('expires_at DATETIME NOT NULL'),
     `CREATE TABLE student_subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1499,32 +1522,54 @@ function initSchema() {
       lessons_total INTEGER NOT NULL,
       lessons_remaining INTEGER NOT NULL,
       price_paid REAL NOT NULL,
-      purchase_date DATETIME DEFAULT CURRENT_TIMESTAMP,
-      expires_at DATETIME NOT NULL,
-      status TEXT DEFAULT 'active' CHECK(status IN ('active', 'expired', 'exhausted', 'pending', 'cancelled', 'overdue')),
+      purchase_date DATETIME,
+      expires_at DATETIME,
+      status TEXT DEFAULT 'pending_approval' CHECK(status IN ('pending_approval', 'pending', 'active', 'rejected', 'expired', 'exhausted', 'cancelled', 'overdue')),
       is_trial INTEGER DEFAULT 0,
+      duration_days INTEGER DEFAULT 30,
       voucher_code TEXT,
       discount_percent REAL DEFAULT 0,
       discount_amount REAL DEFAULT 0,
       original_price REAL,
       expired_at DATETIME,
       invoice_id INTEGER,
+      payment_id INTEGER,
+      approved_by INTEGER REFERENCES users(id),
+      approved_at DATETIME,
+      rejected_by INTEGER REFERENCES users(id),
+      rejected_at DATETIME,
+      admin_notes TEXT,
       cancelled_by INTEGER,
       cancellation_reason TEXT,
       cancelled_at DATETIME,
-      updated_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
-    `CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON student_subscriptions(user_id);`
+    `CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON student_subscriptions(user_id);
+     CREATE INDEX IF NOT EXISTS idx_subscriptions_user_status ON student_subscriptions(user_id, status);`
   );
   try {
     const subCols2 = db.prepare("PRAGMA table_info(student_subscriptions)").all();
     if (subCols2.length > 0) {
       if (!subCols2.some(c => c.name === 'plan_key')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN plan_key TEXT").run();
       if (!subCols2.some(c => c.name === 'invoice_id')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN invoice_id INTEGER").run();
+      if (!subCols2.some(c => c.name === 'payment_id')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN payment_id INTEGER").run();
+      if (!subCols2.some(c => c.name === 'duration_days')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN duration_days INTEGER DEFAULT 30").run();
+      if (!subCols2.some(c => c.name === 'approved_by')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN approved_by INTEGER").run();
+      if (!subCols2.some(c => c.name === 'approved_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN approved_at DATETIME").run();
+      if (!subCols2.some(c => c.name === 'rejected_by')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN rejected_by INTEGER").run();
+      if (!subCols2.some(c => c.name === 'rejected_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN rejected_at DATETIME").run();
+      if (!subCols2.some(c => c.name === 'admin_notes')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN admin_notes TEXT").run();
       if (!subCols2.some(c => c.name === 'cancelled_by')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancelled_by INTEGER").run();
       if (!subCols2.some(c => c.name === 'cancellation_reason')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancellation_reason TEXT").run();
       if (!subCols2.some(c => c.name === 'cancelled_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancelled_at DATETIME").run();
+
+      db.prepare(`
+        UPDATE student_subscriptions
+        SET approved_at = COALESCE(approved_at, purchase_date, created_at),
+            duration_days = COALESCE(duration_days, CASE WHEN COALESCE(is_trial, 0) = 1 OR lessons_total >= 12 THEN 60 ELSE 30 END)
+        WHERE status IN ('active', 'expired', 'exhausted')
+      `).run();
     }
   } catch (e) {}
 

@@ -2859,10 +2859,10 @@ function markStudentTrialUsed(studentId) {
 }
 
 /**
- * Authoritative check for whether an account has already utilized (or is pending verification for) its one-time trial lesson.
- * Backfills permanent users.trial_used = 1 if historical/active trial records exist.
+ * Authoritative check for whether an account has already utilized (or has a pending verification for) its one-time trial lesson.
+ * Rejects/cancelled trial attempts do NOT lock the trial unless permanent users.trial_used = 1 or an accepted/active/pending trial exists.
  */
-function hasStudentUtilizedTrial(studentId) {
+function hasStudentUtilizedTrial(studentId, excludeInvoiceId = null) {
   if (!studentId) return false;
   try {
     const userRow = db.prepare('SELECT COALESCE(trial_used, 0) as trial_used FROM users WHERE id = ?').get(studentId);
@@ -2870,8 +2870,16 @@ function hasStudentUtilizedTrial(studentId) {
       return true;
     }
 
-    const subRow = db.prepare('SELECT id FROM student_subscriptions WHERE user_id = ? AND COALESCE(is_trial, 0) = 1 LIMIT 1').get(studentId);
-    if (subRow) {
+    const exclId = excludeInvoiceId ? parseInt(excludeInvoiceId, 10) : 0;
+
+    const usedSubRow = db.prepare(`
+      SELECT id FROM student_subscriptions
+      WHERE user_id = ?
+        AND COALESCE(is_trial, 0) = 1
+        AND LOWER(COALESCE(status, '')) IN ('active', 'expired', 'exhausted', 'overdue')
+      LIMIT 1
+    `).get(studentId);
+    if (usedSubRow) {
       markStudentTrialUsed(studentId);
       return true;
     }
@@ -2888,13 +2896,26 @@ function hasStudentUtilizedTrial(studentId) {
       return true;
     }
 
+    const pendingSubRow = db.prepare(`
+      SELECT id FROM student_subscriptions
+      WHERE user_id = ?
+        AND COALESCE(is_trial, 0) = 1
+        AND LOWER(COALESCE(status, '')) IN ('pending_approval', 'pending')
+        AND (? = 0 OR COALESCE(invoice_id, 0) != ?)
+      LIMIT 1
+    `).get(studentId, exclId, exclId);
+    if (pendingSubRow) {
+      return true;
+    }
+
     const invRow = db.prepare(`
       SELECT id, status, fulfilled FROM invoices
       WHERE student_id = ?
         AND item_type = 'trial_lesson'
+        AND (? = 0 OR id != ?)
         AND (COALESCE(fulfilled, 0) = 1 OR LOWER(COALESCE(status, '')) IN ('accepted', 'pending_verification'))
       LIMIT 1
-    `).get(studentId);
+    `).get(studentId, exclId, exclId);
     if (invRow) {
       if (Number(invRow.fulfilled) === 1 || String(invRow.status || '').toLowerCase() === 'accepted') {
         markStudentTrialUsed(studentId);
@@ -2905,6 +2926,281 @@ function hasStudentUtilizedTrial(studentId) {
   } catch (e) {
     return false;
   }
+}
+
+function getStudentTrialStatus(studentId) {
+  if (!studentId) return { trial_used: false, permanently_used: false, pending_approval: false, can_claim_trial: true };
+  try {
+    const userRow = db.prepare('SELECT COALESCE(trial_used, 0) as trial_used FROM users WHERE id = ?').get(studentId);
+    const permanentlyUsed = Boolean(userRow && Number(userRow.trial_used) === 1)
+      || Boolean(db.prepare(`
+          SELECT id FROM student_subscriptions
+          WHERE user_id = ? AND COALESCE(is_trial, 0) = 1
+            AND LOWER(COALESCE(status, '')) IN ('active', 'expired', 'exhausted', 'overdue')
+          LIMIT 1
+        `).get(studentId))
+      || Boolean(db.prepare(`
+          SELECT id FROM tutoring_requests
+          WHERE student_id = ? AND LOWER(COALESCE(payment_method, '')) IN ('trial', 'free_trial')
+            AND LOWER(COALESCE(status, '')) != 'cancelled'
+          LIMIT 1
+        `).get(studentId));
+
+    const pendingApproval = !permanentlyUsed && (
+      Boolean(db.prepare(`
+        SELECT id FROM student_subscriptions
+        WHERE user_id = ? AND COALESCE(is_trial, 0) = 1
+          AND LOWER(COALESCE(status, '')) IN ('pending_approval', 'pending')
+        LIMIT 1
+      `).get(studentId))
+      || Boolean(db.prepare(`
+        SELECT id FROM invoices
+        WHERE student_id = ? AND item_type = 'trial_lesson'
+          AND LOWER(COALESCE(status, '')) = 'pending_verification'
+        LIMIT 1
+      `).get(studentId))
+    );
+
+    const utilized = permanentlyUsed || pendingApproval;
+    return {
+      trial_used: utilized,
+      permanently_used: permanentlyUsed,
+      pending_approval: pendingApproval,
+      can_claim_trial: !utilized
+    };
+  } catch (e) {
+    return { trial_used: false, permanently_used: false, pending_approval: false, can_claim_trial: true };
+  }
+}
+
+/**
+ * Prevents duplicate / concurrent overlapping subscriptions & pending checkouts.
+ */
+function getBlockingStudentSubscription(studentId, excludeInvoiceId = null, requestedPkgKey = null) {
+  if (!studentId) return null;
+  try {
+    reconcileStudentSubscriptions(studentId);
+    const exclId = excludeInvoiceId ? parseInt(excludeInvoiceId, 10) : 0;
+
+    const pendingSub = db.prepare(`
+      SELECT id, plan_name, plan_key, status, invoice_id, created_at
+      FROM student_subscriptions
+      WHERE user_id = ?
+        AND LOWER(COALESCE(status, '')) IN ('pending_approval', 'pending')
+        AND (? = 0 OR COALESCE(invoice_id, 0) != ?)
+      ORDER BY id DESC LIMIT 1
+    `).get(studentId, exclId, exclId);
+    if (pendingSub) {
+      return {
+        reason: 'pending_approval',
+        subscription: pendingSub,
+        error: `You already have a subscription (${pendingSub.plan_name}) pending Administrator approval. Please wait for verification before subscribing again.`
+      };
+    }
+
+    const pendingInv = db.prepare(`
+      SELECT id, invoice_number, title, item_type
+      FROM invoices
+      WHERE student_id = ?
+        AND item_type IN ('subscription_package', 'trial_lesson')
+        AND status = 'pending_verification'
+        AND (? = 0 OR id != ?)
+      ORDER BY id DESC LIMIT 1
+    `).get(studentId, exclId, exclId);
+    if (pendingInv) {
+      return {
+        reason: 'pending_verification',
+        invoice: pendingInv,
+        error: `Invoice ${pendingInv.invoice_number} (${pendingInv.title}) is currently Pending Administrator approval. Duplicate subscriptions are not allowed while a payment is under review.`
+      };
+    }
+
+    const cleanReqKey = String(requestedPkgKey || '').toLowerCase().trim();
+    const isRequestingTrial = cleanReqKey === 'trial' || cleanReqKey === 'free_trial';
+
+    const activeRegularSub = db.prepare(`
+      SELECT id, plan_name, plan_key, expires_at, is_trial
+      FROM student_subscriptions
+      WHERE user_id = ?
+        AND status = 'active'
+        AND COALESCE(is_trial, 0) = 0
+        AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+        AND (? = 0 OR COALESCE(invoice_id, 0) != ?)
+      ORDER BY id DESC LIMIT 1
+    `).get(studentId, exclId, exclId);
+
+    if (activeRegularSub) {
+      const expMs = parseSqlUtcMs(activeRegularSub.expires_at);
+      const expLabel = expMs ? formatWalletDateLabel(expMs) : 'its expiration date';
+      return {
+        reason: 'active_duplicate',
+        subscription: activeRegularSub,
+        error: `You already have an active subscription (${activeRegularSub.plan_name}) valid until ${expLabel}. Duplicate subscriptions are prevented until your current plan expires.`
+      };
+    }
+
+    if (isRequestingTrial && hasStudentUtilizedTrial(studentId, exclId)) {
+      return {
+        reason: 'trial_used',
+        error: 'The Trial Lesson is strictly limited to one use per student account and has already been used.'
+      };
+    }
+
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function getSubscriptionStatusLabel(statusKey) {
+  switch (String(statusKey || '').toLowerCase()) {
+    case 'pending_approval':
+    case 'pending':
+      return 'Pending Approval';
+    case 'active':
+      return 'Active';
+    case 'rejected':
+      return 'Rejected';
+    case 'expired':
+      return 'Expired';
+    case 'exhausted':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'overdue':
+      return 'Overdue';
+    default:
+      return 'No Subscription';
+  }
+}
+
+function formatSubscriptionRecord(sub) {
+  if (!sub) return null;
+  const rawStatus = String(sub.status || '').toLowerCase();
+  const normalizedStatus = rawStatus === 'pending' ? 'pending_approval' : rawStatus;
+  const totalLessons = Number(sub.lessons_total) || 0;
+  const validityDays = Number(sub.duration_days) || ((!Number(sub.is_trial) && (totalLessons === 4 || totalLessons === 8)) ? 30 : 60);
+
+  const isApprovedOrEnded = ['active', 'expired', 'exhausted', 'overdue', 'cancelled'].includes(normalizedStatus);
+  const startRaw = isApprovedOrEnded ? (sub.approved_at || sub.purchase_date || null) : null;
+  const startMs = startRaw ? parseSqlUtcMs(startRaw) : null;
+  const expRaw = isApprovedOrEnded ? (sub.expires_at || null) : null;
+  const expMs = expRaw ? parseSqlUtcMs(expRaw) : null;
+  const nowMs = Date.now();
+  const daysRemaining = (normalizedStatus === 'active' && expMs !== null)
+    ? Math.max(0, Math.ceil((expMs - nowMs) / (1000 * 60 * 60 * 24)))
+    : 0;
+
+  const fmtDateLong = (ms) => (ms !== null && !Number.isNaN(ms))
+    ? new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    : null;
+
+  const submittedMs = sub.created_at ? parseSqlUtcMs(sub.created_at) : null;
+  const rejectedMs = sub.rejected_at ? parseSqlUtcMs(sub.rejected_at) : null;
+
+  return {
+    ...sub,
+    status: rawStatus,
+    normalized_status: normalizedStatus,
+    status_label: getSubscriptionStatusLabel(normalizedStatus),
+    validity_days: validityDays,
+    duration_days: validityDays,
+    days_remaining: daysRemaining,
+    start_date: startRaw,
+    approved_at: sub.approved_at || (isApprovedOrEnded ? sub.purchase_date : null),
+    formatted_start_date: fmtDateLong(startMs),
+    formatted_purchase_date: fmtDateLong(startMs) || (normalizedStatus === 'pending_approval' ? 'Pending Admin Approval' : '—'),
+    formatted_approved_at: fmtDateLong(startMs),
+    formatted_expires_at: fmtDateLong(expMs) || (normalizedStatus === 'pending_approval' ? 'Calculated upon Admin approval' : 'N/A'),
+    formatted_submitted_at: fmtDateLong(submittedMs),
+    formatted_rejected_at: fmtDateLong(rejectedMs)
+  };
+}
+
+function getStudentSubscriptionOverview(studentId) {
+  reconcileStudentSubscriptions(studentId);
+  const rows = db.prepare(`
+    SELECT ss.*,
+           inv.invoice_number, inv.status as invoice_status, inv.amount as invoice_amount,
+           inv.currency_code as invoice_currency_code, inv.currency_symbol as invoice_currency_symbol,
+           pp.transaction_code, pp.status as payment_status, pp.submitted_at as payment_submitted_at,
+           pp.admin_notes as payment_admin_notes
+    FROM student_subscriptions ss
+    LEFT JOIN invoices inv ON inv.id = ss.invoice_id
+    LEFT JOIN paypal_payments pp ON pp.id = COALESCE(
+      ss.payment_id,
+      (SELECT id FROM paypal_payments WHERE invoice_id = ss.invoice_id ORDER BY id DESC LIMIT 1)
+    )
+    WHERE ss.user_id = ?
+    ORDER BY datetime(COALESCE(ss.updated_at, ss.created_at)) DESC, ss.id DESC
+  `).all(studentId).map(formatSubscriptionRecord);
+
+  const pendingSubscriptions = rows.filter(r => r.normalized_status === 'pending_approval');
+  const activeSubscriptions = rows.filter(r => {
+    if (r.normalized_status !== 'active') return false;
+    const expMs = r.expires_at ? parseSqlUtcMs(r.expires_at) : null;
+    return expMs === null || expMs > Date.now();
+  });
+  const rejectedSubscriptions = rows.filter(r => r.normalized_status === 'rejected');
+  const expiredSubscriptions = rows.filter(r => r.normalized_status === 'expired');
+
+  const latestSubscription = pendingSubscriptions[0]
+    || activeSubscriptions[0]
+    || rows[0]
+    || null;
+
+  const summaryState = pendingSubscriptions[0]
+    ? 'pending_approval'
+    : (activeSubscriptions[0]
+      ? 'active'
+      : (latestSubscription ? latestSubscription.normalized_status : 'none'));
+
+  const summaryTarget = pendingSubscriptions[0] || activeSubscriptions[0] || latestSubscription || null;
+
+  return {
+    activeSubscription: activeSubscriptions[0] || null,
+    activeSubscriptions,
+    pendingSubscriptions,
+    rejectedSubscriptions,
+    expiredSubscriptions,
+    allSubscriptions: rows,
+    latestSubscription,
+    subscriptionStatusSummary: summaryTarget ? {
+      id: summaryTarget.id,
+      state: summaryState,
+      label: getSubscriptionStatusLabel(summaryState),
+      plan_name: summaryTarget.plan_name,
+      plan_key: summaryTarget.plan_key,
+      is_trial: Number(summaryTarget.is_trial) === 1,
+      lessons_total: summaryTarget.lessons_total,
+      lessons_remaining: summaryTarget.lessons_remaining,
+      duration_days: summaryTarget.duration_days,
+      days_remaining: summaryTarget.days_remaining,
+      start_date: summaryTarget.start_date,
+      approved_at: summaryTarget.approved_at,
+      expires_at: summaryTarget.expires_at,
+      formatted_start_date: summaryTarget.formatted_start_date,
+      formatted_expires_at: summaryTarget.formatted_expires_at,
+      formatted_submitted_at: summaryTarget.formatted_submitted_at,
+      formatted_rejected_at: summaryTarget.formatted_rejected_at,
+      admin_notes: summaryTarget.admin_notes || summaryTarget.payment_admin_notes || null,
+      invoice_number: summaryTarget.invoice_number || null,
+      transaction_code: summaryTarget.transaction_code || null,
+      updated_at: summaryTarget.updated_at || summaryTarget.created_at
+    } : {
+      state: 'none',
+      label: 'No Active Plan',
+      plan_name: null,
+      duration_days: 0,
+      days_remaining: 0,
+      start_date: null,
+      approved_at: null,
+      expires_at: null,
+      formatted_start_date: null,
+      formatted_expires_at: null
+    },
+    trialStatus: getStudentTrialStatus(studentId)
+  };
 }
 
 function getRoleDefaultAvatar(role) {
@@ -7148,19 +7444,19 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
       total_hours: requests.filter(r => r.status === 'completed').reduce((acc, r) => acc + (r.duration_hours || 0), 0)
     };
 
-    reconcileStudentSubscriptions(studentId);
-
-    const activeSub = db.prepare(`
-      SELECT * FROM student_subscriptions
-      WHERE user_id = ? AND status = 'active' AND expires_at > CURRENT_TIMESTAMP
-      ORDER BY id DESC LIMIT 1
-    `).get(studentId);
+    const subOverview = getStudentSubscriptionOverview(studentId);
+    const activeSub = subOverview.activeSubscription;
 
     const walletData = reconcileStudentWallet(studentId);
     res.json({
       stats,
       requests,
       subscription: activeSub || null,
+      latestSubscription: subOverview.latestSubscription,
+      pendingSubscriptions: subOverview.pendingSubscriptions,
+      subscriptionStatusSummary: subOverview.subscriptionStatusSummary,
+      trialStatus: subOverview.trialStatus,
+      trial_used: subOverview.trialStatus.trial_used,
       wallet_balance: walletData.balance,
       tutor_balance: walletData.tutor_balance,
       buddy_balance: walletData.buddy_balance,
@@ -7371,24 +7667,15 @@ app.get('/api/public/subscription-stats', (req, res) => {
 app.get('/api/student/subscription', authenticateToken, requireRole('student'), (req, res) => {
   try {
     const studentId = req.user.id;
+    const overview = getStudentSubscriptionOverview(studentId);
+    const activeSubs = overview.activeSubscriptions;
+    const trialUsed = overview.trialStatus.trial_used;
 
-    // Expire & reset any subscriptions whose validity period has elapsed before querying active plans
-    reconcileStudentSubscriptions(studentId);
-
-    // Check all active subscriptions (supports multiple concurrent plans)
-    const activeSubs = db.prepare(`
-      SELECT * FROM student_subscriptions
-      WHERE user_id = ? AND status = 'active' AND expires_at > CURRENT_TIMESTAMP
-      ORDER BY id DESC
-    `).all(studentId);
-    const activeSub = activeSubs[0] || null;
-
-    // Check if trial was ever used (authoritative account-level + historical trial check)
-    const trialUsed = hasStudentUtilizedTrial(studentId);
-
-    // Calculate total spending: subscriptions + booked sessions
+    // Calculate total spending: approved subscriptions + non-cancelled booked sessions
     const subSpendingRow = db.prepare(`
-      SELECT COALESCE(SUM(price_paid), 0) as total FROM student_subscriptions WHERE user_id = ?
+      SELECT COALESCE(SUM(price_paid), 0) as total
+      FROM student_subscriptions
+      WHERE user_id = ? AND status IN ('active', 'expired', 'exhausted', 'overdue')
     `).get(studentId);
 
     const sessionSpendingRow = db.prepare(`
@@ -7428,28 +7715,9 @@ app.get('/api/student/subscription', authenticateToken, requireRole('student'), 
       ORDER BY session_count DESC
     `).all(studentId);
 
-    // Formatted active sub details (supporting multi-plan concurrent subscriptions)
-    const formattedActiveSubs = activeSubs.map(sub => {
-      const nowMs = Date.now();
-      const expMs = parseSqlUtcMs(sub.expires_at);
-      const expDate = expMs !== null ? new Date(expMs) : new Date(sub.expires_at);
-      const diffMs = expDate.getTime() - nowMs;
-      const daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-      const purchaseMs = parseSqlUtcMs(sub.purchase_date);
-      const purchaseDateObj = purchaseMs !== null ? new Date(purchaseMs) : new Date(sub.purchase_date);
-      const totalLessons = Number(sub.lessons_total) || 0;
-      const validityDays = (!Number(sub.is_trial) && (totalLessons === 4 || totalLessons === 8)) ? 30 : 60;
-
-      return {
-        ...sub,
-        validity_days: validityDays,
-        days_remaining: daysRemaining,
-        formatted_expires_at: expDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-        formatted_purchase_date: purchaseDateObj.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-      };
-    });
-
-    const subscriptionData = formattedActiveSubs[0] || null;
+    // Formatted active sub details come directly from getStudentSubscriptionOverview(studentId)
+    const formattedActiveSubs = activeSubs;
+    const subscriptionData = overview.activeSubscription;
 
     // Default subjects fallback if student has few sessions
     let mostStudiedSubjects = subjectRows;
@@ -7596,8 +7864,15 @@ app.get('/api/student/subscription', authenticateToken, requireRole('student'), 
     res.json({
       activeSubscription: subscriptionData,
       activeSubscriptions: formattedActiveSubs,
+      pendingSubscriptions: overview.pendingSubscriptions,
+      rejectedSubscriptions: overview.rejectedSubscriptions,
+      expiredSubscriptions: overview.expiredSubscriptions,
+      latestSubscription: overview.latestSubscription,
+      allSubscriptions: overview.allSubscriptions,
+      subscriptionStatusSummary: overview.subscriptionStatusSummary,
       totalSpending: Math.max(totalSpending, 0.00),
       trialUsed,
+      trialStatus: overview.trialStatus,
       mostStudiedSubjects,
       preferredTutors,
       packages,
@@ -7607,6 +7882,25 @@ app.get('/api/student/subscription', authenticateToken, requireRole('student'), 
   } catch (error) {
     console.error('Student subscription error:', error);
     res.status(500).json({ error: 'Failed to retrieve subscription details.' });
+  }
+});
+
+// Lightweight real-time sync check for Student subscription status & one-time trial lock
+app.get('/api/student/subscription/sync', authenticateToken, requireRole('student'), (req, res) => {
+  try {
+    const overview = getStudentSubscriptionOverview(req.user.id);
+    res.json({
+      subscriptionStatusSummary: overview.subscriptionStatusSummary,
+      activeSubscription: overview.activeSubscription,
+      latestSubscription: overview.latestSubscription,
+      pendingSubscriptions: overview.pendingSubscriptions,
+      rejectedSubscriptions: overview.rejectedSubscriptions,
+      expiredSubscriptions: overview.expiredSubscriptions,
+      trialUsed: overview.trialStatus.trial_used,
+      trialStatus: overview.trialStatus
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to sync subscription state.' });
   }
 });
 
@@ -7718,6 +8012,15 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
       } else {
         selectedPkg = packageMap['4_lessons'];
       }
+    }
+
+    const duplicateBlock = getBlockingStudentSubscription(studentId, null, selectedPkg?.key);
+    if (duplicateBlock) {
+      return res.status(409).json({
+        error: duplicateBlock.error,
+        reason: duplicateBlock.reason,
+        trialUsed: hasStudentUtilizedTrial(studentId)
+      });
     }
 
     // Check if multi-lesson selection setup is submitted
@@ -7858,104 +8161,121 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
       }
 
       const durationHours = selectedPkg.is_trial ? (selectedPkg.duration_minutes / 60) : (50 / 60);
-      const paymentMethod = selectedPkg.is_trial ? 'trial' : 'subscription';
-
-      const insertSession = db.prepare(`
-        INSERT INTO tutoring_requests (
-          student_id, tutor_id, subject, grade_level, requested_date,
-          requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?)
-      `);
-
-      for (const vl of validatedLessons) {
-        const sessionNotes = notes
-          ? `${notes} (${selectedPkg.name}: Lesson ${vl.index} of ${selectedPkg.lessons} with ${vl.tutor_name} - ${vl.subject})`
-          : `${selectedPkg.name}: Lesson ${vl.index} of ${selectedPkg.lessons} with ${vl.tutor_name} (${vl.subject})`;
-
-        insertSession.run(
-          studentId,
-          vl.tutor_id,
-          vl.subject,
-          'High School',
-          vl.scheduled_date,
-          vl.scheduled_time,
-          durationHours,
-          vl.rate,
-          vl.discounted_rate,
-          sessionNotes,
-          paymentMethod
-        );
-
-        // Notify tutor
-        sendNotification(
-          vl.tutor_id,
-          'New Session Scheduled',
-          `${req.user.name} scheduled Lesson ${vl.index} of ${selectedPkg.lessons} (${vl.subject}, ${selectedPkg.duration_minutes} min) for ${vl.scheduled_date} (${item_time_label(vl.scheduled_time)}) at $${vl.rate.toFixed(2)}.`,
-          'booking',
-          '/#teacher-requests'
-        );
-      }
-
-      function item_time_label(t) { return t || ''; }
-
-      // Multi-Plan Support: Active subscriptions remain concurrent and active! Previous plans are NOT deactivated.
-
-      // Insert new subscription
-      const insertSub = db.prepare(`
-        INSERT INTO student_subscriptions (
-          user_id, plan_name, lessons_total, lessons_remaining, price_paid,
-          voucher_code, discount_percent, discount_amount, original_price,
-          purchase_date, expires_at, status, is_trial
-        ) VALUES (
-          ?, ?, ?, 0, ?,
-          ?, ?, ?, ?,
-          CURRENT_TIMESTAMP, datetime('now', '+' || ? || ' days'), 'active', ?
-        )
-      `);
-
-      insertSub.run(
-        studentId,
-        selectedPkg.name,
-        selectedPkg.lessons,
-        finalCalculatedPrice,
-        appliedVoucher ? appliedVoucher.code : null,
-        discountPercent,
-        discountAmount,
-        subtotalCalculatedPrice,
-        selectedPkg.days,
-        selectedPkg.is_trial
-      );
-
-      if (selectedPkg.is_trial) {
-        markStudentTrialUsed(studentId);
-      }
-
-      if (appliedVoucher) {
-        db.prepare('UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1 WHERE id = ?').run(appliedVoucher.id);
-      }
-
+      const billingCurrency = resolveUserBillingCurrency(studentId);
+      const invoiceNumber = generateUniquePaymentCode('INV', 'invoices', 'invoice_number');
+      const txCode = generateUniquePaymentCode('PAY', 'paypal_payments', 'transaction_code');
       const voucherNote = appliedVoucher
         ? ` (${discountPercent}% voucher '${appliedVoucher.code}' saved $${discountAmount.toFixed(2)})`
         : '';
 
-      // Student notification
+      const metadataObj = {
+        package_key: selectedPkg.key,
+        plan_name: selectedPkg.name,
+        lessons_count: selectedPkg.lessons,
+        days: selectedPkg.days,
+        is_trial: selectedPkg.is_trial ? 1 : 0,
+        duration_minutes: selectedPkg.duration_minutes,
+        notes: String(notes || '').trim(),
+        lessons: validatedLessons.map(vl => ({
+          index: vl.index,
+          tutor_id: vl.tutor_id,
+          tutor_name: vl.tutor_name,
+          subject: vl.subject,
+          scheduled_date: vl.scheduled_date,
+          scheduled_time: vl.scheduled_time,
+          rate_usd: vl.rate,
+          rate_billing: vl.rate
+        }))
+      };
+
+      const pendingCreated = db.transaction(() => {
+        const invIns = db.prepare(`
+          INSERT INTO invoices (
+            invoice_number, student_id, item_type, title, description,
+            currency_code, currency_symbol, amount, base_amount_usd,
+            voucher_code, discount_percent, discount_amount, metadata_json, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_verification')
+        `).run(
+          invoiceNumber,
+          studentId,
+          selectedPkg.is_trial ? 'trial_lesson' : 'subscription_package',
+          `${selectedPkg.name} (${validatedLessons[0]?.tutor_name || 'Faculty'})`,
+          `${selectedPkg.lessons} scheduled session${selectedPkg.lessons > 1 ? 's' : ''} • ${selectedPkg.days}-day validity${voucherNote}`,
+          billingCurrency.code,
+          billingCurrency.symbol,
+          0,
+          0,
+          appliedVoucher ? appliedVoucher.code : null,
+          discountPercent,
+          discountAmount,
+          JSON.stringify(metadataObj)
+        );
+
+        const invoiceId = invIns.lastInsertRowid;
+        const payIns = db.prepare(`
+          INSERT INTO paypal_payments (
+            transaction_code, invoice_id, invoice_number, student_id, payment_channel,
+            amount, currency_code, currency_symbol, recipient_name, recipient_contact,
+            paypal_reference_number, payment_date, proof_image_data, proof_filename,
+            proof_mime_type, proof_file_size, status, admin_notes
+          ) VALUES (?, ?, ?, ?, 'paypal_manual', 0, ?, ?, 'Aviora Admin Verification', 'Voucher / $0 Order', ?, ?, ?, 'voucher-confirmation.txt', 'text/plain', 0, 'pending', ?)
+        `).run(
+          txCode,
+          invoiceId,
+          invoiceNumber,
+          studentId,
+          billingCurrency.code,
+          billingCurrency.symbol,
+          appliedVoucher ? `VOUCHER-${appliedVoucher.code}` : 'ZERO-TOTAL',
+          new Date().toISOString().slice(0, 10),
+          'data:text/plain;base64,' + Buffer.from(`100% Voucher / $0 Order ${invoiceNumber}`).toString('base64'),
+          `Awaiting explicit Administrator approval before activating (${selectedPkg.name}).`
+        );
+
+        const subIns = db.prepare(`
+          INSERT INTO student_subscriptions (
+            user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
+            voucher_code, discount_percent, discount_amount, original_price, invoice_id, payment_id,
+            duration_days, purchase_date, expires_at, approved_at, status, is_trial
+          ) VALUES (
+            ?, ?, ?, ?, 0, 0,
+            ?, ?, ?, ?, ?, ?,
+            ?, NULL, NULL, NULL, 'pending_approval', ?
+          )
+        `).run(
+          studentId,
+          selectedPkg.name,
+          selectedPkg.key,
+          selectedPkg.lessons,
+          appliedVoucher ? appliedVoucher.code : null,
+          discountPercent,
+          discountAmount,
+          subtotalCalculatedPrice,
+          invoiceId,
+          payIns.lastInsertRowid,
+          selectedPkg.days,
+          selectedPkg.is_trial ? 1 : 0
+        );
+
+        return { invoiceId, paymentId: payIns.lastInsertRowid, subscriptionId: subIns.lastInsertRowid };
+      })();
+
       sendNotification(
         studentId,
-        `${selectedPkg.name} Confirmed`,
-        `Your ${selectedPkg.name} enrollment has been confirmed! Total cost paid: $${finalCalculatedPrice.toFixed(2)}${voucherNote}. All ${selectedPkg.lessons} lesson${selectedPkg.lessons > 1 ? 's have' : ' has'} been scheduled.`,
+        `${selectedPkg.name} — Pending Admin Approval`,
+        `Your ${selectedPkg.name} request (${invoiceNumber}) was submitted and is now Pending Approval. Your subscription will activate with its start and expiration dates calculated from the exact date the Administrator approves it.`,
         'subscription',
         '#subscriptions'
       );
 
-      // Admin notification so subscription enrollment appears immediately in Admin Subscriptions
       try {
         const admRows = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
         admRows.forEach(a => sendNotification(
           a.id,
-          'New Student Subscription Enrolled',
-          `${req.user.name} enrolled in ${selectedPkg.name} ($${finalCalculatedPrice.toFixed(2)}).`,
-          'subscription',
-          '#admin-portal?section=subscriptions'
+          'Subscription Pending Admin Approval',
+          `${req.user.name} submitted ${selectedPkg.name} (${invoiceNumber}) for verification. Explicit Admin approval is required before activation.`,
+          'payment',
+          '#admin-portal?section=paypal-payments'
         ));
       } catch (e) {}
 
@@ -7963,8 +8283,12 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
 
       return res.status(201).json({
         success: true,
-        message: `Successfully enrolled in ${selectedPkg.name}! All ${selectedPkg.lessons} lesson${selectedPkg.lessons > 1 ? 's have' : ' has'} been scheduled for a total of $${finalCalculatedPrice.toFixed(2)}${voucherNote}.`,
+        pendingApproval: true,
+        subscriptionStatus: 'pending_approval',
+        message: `${selectedPkg.name} submitted! Status is Pending Approval — your plan will become Active once verified and approved by the Administrator.`,
         plan: selectedPkg.name,
+        subscription_id: pendingCreated.subscriptionId,
+        invoice_number: invoiceNumber,
         lessons_total: selectedPkg.lessons,
         validityDays: selectedPkg.days,
         subtotal: subtotalCalculatedPrice,
@@ -7974,169 +8298,19 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
         total_paid: finalCalculatedPrice,
         remainingLessons: 0,
         isTrial: !!selectedPkg.is_trial,
+        trialUsed: hasStudentUtilizedTrial(studentId),
         trialDuration: selectedPkg.is_trial ? selectedPkg.duration_minutes : null,
         popularityStats: updatedPopularity,
-        hasScheduledLesson: true
+        hasScheduledLesson: false
       });
     }
 
-    // Fallback for single-lesson legacy or trial packages
+    // Legacy fallback: require full lesson schedule & PayPal/Admin approval flow rather than direct activation
     if (!selectedPkg) {
       return res.status(400).json({ error: 'Invalid subscription package selected.' });
     }
-
-    if (selectedPkg.is_trial) {
-      if (hasStudentUtilizedTrial(studentId)) {
-        return res.status(400).json({ error: 'The trial lesson is strictly limited to one use per account and has already been used.' });
-      }
-    }
-
-    let tutorUser = null;
-    let tutorProfile = null;
-    let allocatedLessons = selectedPkg.lessons;
-
-    if (tutor_id) {
-      tutorProfile = db.prepare('SELECT id, user_id, hourly_rate, is_active, subjects FROM tutor_profiles WHERE user_id = ?').get(tutor_id);
-      if (!tutorProfile) {
-        tutorProfile = db.prepare('SELECT id, user_id, hourly_rate, is_active, subjects FROM tutor_profiles WHERE id = ?').get(tutor_id);
-      }
-      if (tutorProfile) {
-        tutorUser = db.prepare('SELECT id, name FROM users WHERE id = ?').get(tutorProfile.user_id);
-      }
-      if (!tutorUser || !tutorProfile || !tutorProfile.is_active) {
-        return res.status(400).json({ error: 'Selected educator is not currently active.' });
-      }
-
-      if (selectedPkg.is_trial) {
-        allocatedLessons = 1;
-      } else {
-        const parsedCount = parseInt(lessons_with_tutor, 10);
-        allocatedLessons = !isNaN(parsedCount) ? Math.min(Math.max(1, parsedCount), selectedPkg.lessons) : selectedPkg.lessons;
-      }
-    }
-
-    let hasScheduledLesson = false;
-    let finalRemainingLessons = selectedPkg.lessons;
-
-    if (tutor_id && scheduled_date && scheduled_time) {
-      // 3-hour notice check
-      const timeStart = (scheduled_time.split(' - ')[0] || scheduled_time).trim();
-      const requestedDateTime = new Date(`${scheduled_date}T${timeStart.length === 5 ? timeStart : timeStart.padStart(5, '0')}:00`);
-      if (!isNaN(requestedDateTime.getTime())) {
-        const diffHours = (requestedDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
-        if (diffHours < 3) {
-          return res.status(400).json({ error: 'Bookings require at least 3 hours advance notice before class start time.' });
-        }
-      }
-
-      const lessonDurationHours = selectedPkg.is_trial ? 0.5 : (50 / 60);
-      const chosenSubject = subject || (tutorProfile?.subjects ? tutorProfile.subjects.split(',')[0].trim() : 'General Tutoring');
-
-      const insertSession = db.prepare(`
-        INSERT INTO tutoring_requests (
-          student_id, tutor_id, subject, grade_level, requested_date,
-          requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, ?)
-      `);
-
-      const sessionNotes = notes
-        ? `${notes} (Enrolled in ${selectedPkg.name} - ${allocatedLessons} lesson${allocatedLessons > 1 ? 's' : ''} planned with ${tutorUser.name})`
-        : (selectedPkg.is_trial
-          ? `One-Time Trial Lesson (${selectedPkg.duration_minutes} Minutes)`
-          : `Enrolled via ${selectedPkg.name} (${allocatedLessons} lesson${allocatedLessons > 1 ? 's' : ''} allocated with ${tutorUser.name})`);
-
-      const sessionTotalAmt = selectedPkg.is_trial ? 0.00 : (tutorProfile.hourly_rate * lessonDurationHours);
-      insertSession.run(
-        studentId,
-        tutor_id,
-        chosenSubject,
-        'High School',
-        scheduled_date,
-        scheduled_time,
-        lessonDurationHours,
-        tutorProfile.hourly_rate,
-        sessionTotalAmt,
-        sessionNotes,
-        selectedPkg.is_trial ? 'free_trial' : 'subscription'
-      );
-
-      hasScheduledLesson = true;
-      finalRemainingLessons = Math.max(0, selectedPkg.lessons - 1);
-
-      // Notify tutor
-      sendNotification(
-        tutor_id,
-        'New Session Scheduled',
-        `${req.user.name} scheduled a ${selectedPkg.duration_minutes}-minute ${chosenSubject} session for ${scheduled_date} (${scheduled_time}) via ${selectedPkg.name}.`,
-        'booking',
-        '/#teacher-requests'
-      );
-    }
-
-    // Multi-Plan Support: Active subscriptions remain concurrent and active! Previous plans are NOT deactivated.
-
-    // Dynamic price calculation if tutor chosen
-    const calculatedPrice = (!selectedPkg.is_trial && tutorProfile?.hourly_rate)
-      ? (tutorProfile.hourly_rate * selectedPkg.lessons)
-      : selectedPkg.price;
-
-    if (calculatedPrice > 0) {
-      return res.status(400).json({
-        error: 'Paid packages require Official PayPal payment and Administrator verification before activation. Please generate an invoice via /api/student/invoices.'
-      });
-    }
-
-    // Insert new subscription
-    const insertSub = db.prepare(`
-      INSERT INTO student_subscriptions (
-        user_id, plan_name, lessons_total, lessons_remaining, price_paid,
-        purchase_date, expires_at, status, is_trial
-      ) VALUES (
-        ?, ?, ?, ?, ?,
-        CURRENT_TIMESTAMP, datetime('now', '+' || ? || ' days'), 'active', ?
-      )
-    `);
-
-    insertSub.run(
-      studentId,
-      selectedPkg.name,
-      selectedPkg.lessons,
-      finalRemainingLessons,
-      calculatedPrice,
-      selectedPkg.days,
-      selectedPkg.is_trial
-    );
-
-    if (selectedPkg.is_trial) {
-      markStudentTrialUsed(studentId);
-    }
-
-    // Notification for student
-    const studentNotifMsg = hasScheduledLesson
-      ? `Your ${selectedPkg.name} is confirmed! 1 lesson (${selectedPkg.duration_minutes} min) is scheduled with ${tutorUser?.name || 'your tutor'} on ${scheduled_date} at ${scheduled_time}. Remaining lessons: ${finalRemainingLessons}. Total paid: $${calculatedPrice.toFixed(2)}.`
-      : `Your ${selectedPkg.name} ($${calculatedPrice.toFixed(2)}) has been successfully activated with ${selectedPkg.lessons} lessons valid for ${selectedPkg.days} days.`;
-
-    sendNotification(
-      studentId,
-      selectedPkg.is_trial ? 'Trial Lesson Activated & Scheduled' : 'Subscription Activated',
-      studentNotifMsg,
-      'subscription',
-      '#subscriptions'
-    );
-
-    res.status(201).json({
-      success: true,
-      message: hasScheduledLesson
-        ? (selectedPkg.is_trial
-          ? `Your ${selectedPkg.duration_minutes}-minute Trial Lesson with ${tutorUser?.name || 'your tutor'} on ${scheduled_date} at ${scheduled_time} is confirmed!`
-          : `Successfully enrolled in ${selectedPkg.name}! Your lesson with ${tutorUser?.name || 'your tutor'} on ${scheduled_date} at ${scheduled_time} is confirmed (${finalRemainingLessons} remaining lesson${finalRemainingLessons === 1 ? '' : 's'}). Total: $${calculatedPrice.toFixed(2)}.`)
-        : `Successfully enrolled in ${selectedPkg.name}! Your ${selectedPkg.lessons} lessons are now available for scheduling (valid for ${selectedPkg.days} days). Total: $${calculatedPrice.toFixed(2)}.`,
-      plan: selectedPkg.name,
-      validityDays: selectedPkg.days,
-      remainingLessons: finalRemainingLessons,
-      isTrial: selectedPkg.is_trial === 1,
-      hasScheduledLesson,
-      total_paid: calculatedPrice
+    return res.status(400).json({
+      error: 'Subscription enrollments require selecting your tutor/lessons and submitting payment for Administrator approval. Please complete enrollment through the subscription wizard.'
     });
   } catch (error) {
     console.error('Purchase subscription error:', error);
@@ -15336,10 +15510,12 @@ function computeInvoiceDetails(studentId, body = {}) {
     if (!Array.isArray(lessons) || lessons.length !== selectedPkg.lessons) {
       throw Object.assign(new Error(`Please schedule all ${selectedPkg.lessons} lessons before generating the PayPal invoice.`), { statusCode: 400 });
     }
-    if (selectedPkg.is_trial) {
-      if (hasStudentUtilizedTrial(studentId)) {
-        throw Object.assign(new Error('The trial session is limited to one use per account and has already been used.'), { statusCode: 400 });
-      }
+    if (selectedPkg.is_trial && hasStudentUtilizedTrial(studentId)) {
+      throw Object.assign(new Error('The trial session is limited to one use per account and has already been used.'), { statusCode: 409 });
+    }
+    const duplicateBlock = getBlockingStudentSubscription(studentId, null, selectedPkg.key);
+    if (duplicateBlock) {
+      throw Object.assign(new Error(duplicateBlock.error), { statusCode: 409 });
     }
 
     let appliedVoucher = null;
@@ -15411,7 +15587,7 @@ function computeInvoiceDetails(studentId, body = {}) {
     return {
       itemType: selectedPkg.is_trial ? 'trial_lesson' : 'subscription_package',
       title: `${selectedPkg.name} (${validatedLessons[0]?.tutor_name || 'Faculty'})`,
-      description: `${selectedPkg.lessons} scheduled session${selectedPkg.lessons > 1 ? 's' : ''} • ${selectedPkg.validityDays || selectedPkg.days}-day validity`,
+      description: `${selectedPkg.lessons} scheduled session${selectedPkg.lessons > 1 ? 's' : ''} • ${selectedPkg.days}-day validity`,
       currencyCode: billingCurrency.code,
       currencySymbol: billingCurrency.symbol,
       amount: finalAmount,
@@ -15458,7 +15634,7 @@ function computeInvoiceDetails(studentId, body = {}) {
   throw Object.assign(new Error('Unsupported invoice item type.'), { statusCode: 400 });
 }
 
-function fulfillAcceptedInvoice(invoice) {
+function fulfillAcceptedInvoice(invoice, adminActor = null) {
   if (!invoice || invoice.fulfilled) return null;
   const meta = safeParseObject(invoice.metadata_json) || {};
   const student = db.prepare('SELECT id, name FROM users WHERE id = ?').get(invoice.student_id);
@@ -15495,9 +15671,20 @@ function fulfillAcceptedInvoice(invoice) {
   }
 
   if (invoice.item_type === 'subscription_package' || invoice.item_type === 'trial_lesson') {
+    const isTrial = Boolean(meta.is_trial || invoice.item_type === 'trial_lesson');
+    if (isTrial && hasStudentUtilizedTrial(invoice.student_id, invoice.id)) {
+      throw Object.assign(new Error('This student account has already used its one-time trial lesson.'), { statusCode: 409 });
+    }
+    const blockCheck = getBlockingStudentSubscription(invoice.student_id, invoice.id, meta.package_key);
+    if (blockCheck) {
+      throw Object.assign(new Error(blockCheck.error), { statusCode: 409 });
+    }
+
     const lessonsList = Array.isArray(meta.lessons) ? meta.lessons : [];
-    const durationHours = meta.is_trial ? ((meta.duration_minutes || 25) / 60) : (50 / 60);
-    const payMethod = meta.is_trial ? 'trial' : 'paypal';
+    const lessonsCount = Number(meta.lessons_count) || lessonsList.length || 1;
+    const durationDays = Number(meta.days) || ((!isTrial && (lessonsCount === 4 || lessonsCount === 8)) ? 30 : 60);
+    const durationHours = isTrial ? ((meta.duration_minutes || 25) / 60) : (50 / 60);
+    const payMethod = isTrial ? 'trial' : 'paypal';
     const insertSess = db.prepare(`
       INSERT INTO tutoring_requests (
         student_id, tutor_id, subject, grade_level, requested_date,
@@ -15510,8 +15697,8 @@ function fulfillAcceptedInvoice(invoice) {
       const rateUsd = Number(l.rate_usd) || 0;
       const netUsd = Math.round(rateUsd * discountFactor * 100) / 100;
       const sessionNotes = meta.notes
-        ? `${meta.notes} (${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} • PayPal ${invoice.invoice_number})`
-        : `${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} (${l.subject}) • PayPal ${invoice.invoice_number}`;
+        ? `${meta.notes} (${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} • Approved ${invoice.invoice_number})`
+        : `${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} (${l.subject}) • Approved ${invoice.invoice_number}`;
       insertSess.run(invoice.student_id, l.tutor_id, l.subject, l.scheduled_date, l.scheduled_time, durationHours, rateUsd, netUsd, sessionNotes, payMethod);
       sendNotification(
         l.tutor_id,
@@ -15522,36 +15709,88 @@ function fulfillAcceptedInvoice(invoice) {
       );
     }
 
-    const subIns = db.prepare(`
-      INSERT INTO student_subscriptions (
-        user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
-        voucher_code, discount_percent, discount_amount, original_price, invoice_id,
-        purchase_date, expires_at, status, is_trial
-      ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, datetime('now', '+' || ? || ' days'), 'active', ?)
-    `).run(
-      invoice.student_id,
-      meta.plan_name || 'Package',
-      meta.package_key || null,
-      meta.lessons_count || lessonsList.length || 1,
-      invoice.base_amount_usd,
-      invoice.voucher_code || null,
-      invoice.discount_percent || 0,
-      invoice.discount_amount || 0,
-      Math.round(((invoice.base_amount_usd || 0) / (discountFactor || 1)) * 100) / 100,
-      invoice.id,
-      meta.days || 30,
-      meta.is_trial ? 1 : 0
-    );
+    const existingSub = db.prepare(`
+      SELECT id FROM student_subscriptions
+      WHERE invoice_id = ?
+      ORDER BY id DESC LIMIT 1
+    `).get(invoice.id);
 
-    if (meta.is_trial || invoice.item_type === 'trial_lesson') {
+    let subId = null;
+    if (existingSub) {
+      db.prepare(`
+        UPDATE student_subscriptions
+        SET status = 'active',
+            duration_days = ?,
+            price_paid = ?,
+            purchase_date = CURRENT_TIMESTAMP,
+            approved_at = CURRENT_TIMESTAMP,
+            approved_by = ?,
+            expires_at = datetime('now', '+' || ? || ' days'),
+            rejected_by = NULL,
+            rejected_at = NULL,
+            admin_notes = COALESCE(?, admin_notes),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(
+        durationDays,
+        invoice.base_amount_usd,
+        adminActor?.id || null,
+        durationDays,
+        adminActor?.notes || null,
+        existingSub.id
+      );
+      subId = existingSub.id;
+    } else {
+      const subIns = db.prepare(`
+        INSERT INTO student_subscriptions (
+          user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
+          voucher_code, discount_percent, discount_amount, original_price, invoice_id, payment_id,
+          duration_days, approved_by, approved_at, admin_notes,
+          purchase_date, expires_at, status, is_trial
+        ) VALUES (
+          ?, ?, ?, ?, 0, ?,
+          ?, ?, ?, ?, ?, ?,
+          ?, ?, CURRENT_TIMESTAMP, ?,
+          CURRENT_TIMESTAMP, datetime('now', '+' || ? || ' days'), 'active', ?
+        )
+      `).run(
+        invoice.student_id,
+        meta.plan_name || 'Package',
+        meta.package_key || null,
+        lessonsCount,
+        invoice.base_amount_usd,
+        invoice.voucher_code || null,
+        invoice.discount_percent || 0,
+        invoice.discount_amount || 0,
+        Math.round(((invoice.base_amount_usd || 0) / (discountFactor || 1)) * 100) / 100,
+        invoice.id,
+        adminActor?.paymentId || null,
+        durationDays,
+        adminActor?.id || null,
+        adminActor?.notes || null,
+        durationDays,
+        isTrial ? 1 : 0
+      );
+      subId = subIns.lastInsertRowid;
+    }
+
+    if (isTrial) {
       markStudentTrialUsed(invoice.student_id);
+    } else {
+      try {
+        db.prepare(`
+          UPDATE student_subscriptions
+          SET status = 'exhausted', updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ? AND id != ? AND COALESCE(is_trial, 0) = 1 AND status = 'active' AND COALESCE(lessons_remaining, 0) <= 0
+        `).run(invoice.student_id, subId);
+      } catch (e) {}
     }
 
     if (invoice.voucher_code) {
       try { db.prepare('UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1 WHERE LOWER(code) = LOWER(?)').run(invoice.voucher_code); } catch (e) {}
     }
-    db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(subIns.lastInsertRowid, invoice.id);
-    return subIns.lastInsertRowid;
+    db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(subId, invoice.id);
+    return subId;
   }
 
   if (invoice.item_type === 'buddy_session') {
@@ -15737,12 +15976,12 @@ app.post('/api/student/invoices', authenticateToken, requireRole('student'), (re
   try {
     const studentId = req.user.id;
     const computed = computeInvoiceDetails(studentId, req.body);
-    if (computed.itemType === 'trial_lesson') {
-      // Remove any abandoned zero-payment unpaid trial draft so only one active unpaid trial invoice exists
+    if (computed.itemType === 'trial_lesson' || computed.itemType === 'subscription_package') {
+      // Remove any abandoned zero-payment unpaid drafts so stale unpaid records do not accumulate
       db.prepare(`
         DELETE FROM invoices
         WHERE student_id = ?
-          AND item_type = 'trial_lesson'
+          AND item_type IN ('trial_lesson', 'subscription_package')
           AND status = 'unpaid'
           AND id NOT IN (SELECT invoice_id FROM paypal_payments)
       `).run(studentId);
@@ -15999,8 +16238,20 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
       if (invoice.status === 'accepted') {
         return res.status(409).json({ error: 'This invoice has already been accepted. Duplicate submissions are not permitted.' });
       }
-      if (invoice.item_type === 'trial_lesson' && hasStudentUtilizedTrial(req.user.id)) {
+      if (!['unpaid', 'not_received'].includes(String(invoice.status || '').toLowerCase())) {
+        return res.status(409).json({ error: 'A payment proof for this invoice is already pending Administrator approval.' });
+      }
+
+      const invoiceMeta = safeParseObject(invoice.metadata_json) || {};
+      const isSubOrTrial = invoice.item_type === 'subscription_package' || invoice.item_type === 'trial_lesson';
+      if (invoice.item_type === 'trial_lesson' && hasStudentUtilizedTrial(req.user.id, invoice.id)) {
         return res.status(409).json({ error: 'The trial lesson is strictly limited to one use per account and has already been used or submitted for verification.' });
+      }
+      if (isSubOrTrial) {
+        const dupBlock = getBlockingStudentSubscription(req.user.id, invoice.id, invoiceMeta.package_key);
+        if (dupBlock) {
+          return res.status(409).json({ error: dupBlock.error });
+        }
       }
 
       const activePayment = db.prepare("SELECT id, status FROM paypal_payments WHERE invoice_id = ? AND status IN ('pending', 'accepted')").get(invoice.id);
@@ -16082,6 +16333,61 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
           WHERE id = ?
         `).run(invoice.id);
 
+        if (isSubOrTrial) {
+          const isTrialFlag = (invoice.item_type === 'trial_lesson' || Boolean(invoiceMeta.is_trial)) ? 1 : 0;
+          const lessonsCount = Number(invoiceMeta.lessons_count) || (Array.isArray(invoiceMeta.lessons) ? invoiceMeta.lessons.length : 1) || 1;
+          const durationDays = Number(invoiceMeta.days) || ((!isTrialFlag && (lessonsCount === 4 || lessonsCount === 8)) ? 30 : 60);
+          const existingSubRow = db.prepare(`
+            SELECT id FROM student_subscriptions WHERE invoice_id = ? ORDER BY id DESC LIMIT 1
+          `).get(invoice.id);
+
+          if (existingSubRow) {
+            db.prepare(`
+              UPDATE student_subscriptions
+              SET status = 'pending_approval',
+                  payment_id = ?,
+                  duration_days = ?,
+                  purchase_date = NULL,
+                  expires_at = NULL,
+                  approved_by = NULL,
+                  approved_at = NULL,
+                  rejected_by = NULL,
+                  rejected_at = NULL,
+                  admin_notes = NULL,
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).run(payIns.lastInsertRowid, durationDays, existingSubRow.id);
+          } else {
+            const discountFactor = invoice.discount_percent > 0 ? (1 - invoice.discount_percent / 100) : 1;
+            const origPrice = Math.round(((invoice.base_amount_usd || 0) / (discountFactor || 1)) * 100) / 100;
+            db.prepare(`
+              INSERT INTO student_subscriptions (
+                user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
+                voucher_code, discount_percent, discount_amount, original_price, invoice_id, payment_id,
+                duration_days, purchase_date, expires_at, approved_at, status, is_trial
+              ) VALUES (
+                ?, ?, ?, ?, 0, ?,
+                ?, ?, ?, ?, ?, ?,
+                ?, NULL, NULL, NULL, 'pending_approval', ?
+              )
+            `).run(
+              req.user.id,
+              invoiceMeta.plan_name || invoice.title || 'Subscription Package',
+              invoiceMeta.package_key || null,
+              lessonsCount,
+              invoice.base_amount_usd,
+              invoice.voucher_code || null,
+              invoice.discount_percent || 0,
+              invoice.discount_amount || 0,
+              origPrice,
+              invoice.id,
+              payIns.lastInsertRowid,
+              durationDays,
+              isTrialFlag
+            );
+          }
+        }
+
         logPaymentAudit({
           paymentId: payIns.lastInsertRowid,
           invoiceId: invoice.id,
@@ -16126,11 +16432,15 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
         FROM paypal_payments WHERE id = ?
       `).get(paymentId);
 
+      const latestOverview = getStudentSubscriptionOverview(req.user.id);
       return res.status(201).json({
-        message: `Proof of payment submitted! Status is Pending Administrator verification (${txCode}).`,
+        message: `Proof of payment submitted! Status is Pending Approval (${txCode}). Subscription will activate only after Administrator approval.`,
         payment: savedPayment,
         invoice: db.prepare('SELECT * FROM invoices WHERE id = ?').get(invoice.id),
-        trial_used: hasStudentUtilizedTrial(req.user.id)
+        subscription_status: isSubOrTrial ? 'pending_approval' : null,
+        subscriptionStatusSummary: latestOverview.subscriptionStatusSummary,
+        trial_used: latestOverview.trialStatus.trial_used,
+        trialStatus: latestOverview.trialStatus
       });
     } catch (err) {
       console.error('Submit proof of payment error:', err);
@@ -16201,147 +16511,368 @@ app.get('/api/admin/paypal-payments', authenticateToken, requireRole('admin'), (
   }
 });
 
-// Admin Action A: Accept Payment (only after verifying actual funds received in PayPal)
+// Shared transactional helpers for explicit Admin Approval & Rejection (used by both PayPal Payments & Subscriptions Modules)
+function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
+  const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(parseInt(paymentId, 10));
+  if (!payment) {
+    throw Object.assign(new Error('Payment record not found.'), { statusCode: 404 });
+  }
+  const invoice = db.prepare('SELECT * FROM invoices WHERE id = ?').get(payment.invoice_id);
+  if (!invoice) {
+    throw Object.assign(new Error('Associated invoice not found.'), { statusCode: 404 });
+  }
+  if (payment.status === 'accepted' || invoice.status === 'accepted' || Number(invoice.fulfilled) === 1) {
+    throw Object.assign(new Error('This invoice payment has already been approved and activated.'), { statusCode: 409 });
+  }
+  if (payment.status !== 'pending') {
+    throw Object.assign(new Error('Only pending payment confirmations can be approved. Student must submit a valid proof of payment first.'), { statusCode: 400 });
+  }
+  if (!Number.isFinite(Number(payment.amount)) || Math.abs(Number(payment.amount) - Number(invoice.amount)) > 0.01) {
+    throw Object.assign(new Error('Payment amount mismatch against exact invoice total. Approval blocked.'), { statusCode: 400 });
+  }
+
+  const appLabel = String(payment.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal';
+  const noteStr = (adminNotes && String(adminNotes).trim())
+    || `Funds verified in Admin ${appLabel} account (${payment.recipient_name || 'Admin'}).`;
+
+  const refId = db.transaction(() => {
+    db.prepare(`
+      UPDATE paypal_payments
+      SET status = 'accepted',
+          admin_notes = ?,
+          verified_by = ?,
+          verified_by_name = ?,
+          verified_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(noteStr, adminUser.id, adminUser.name, payment.id);
+
+    db.prepare(`
+      UPDATE invoices
+      SET status = 'accepted', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(invoice.id);
+
+    const fulfilledId = fulfillAcceptedInvoice(invoice, {
+      id: adminUser.id,
+      name: adminUser.name,
+      notes: noteStr,
+      paymentId: payment.id
+    });
+
+    logPaymentAudit({
+      paymentId: payment.id,
+      invoiceId: invoice.id,
+      actor: adminUser,
+      action: 'admin_accepted',
+      previousStatus: payment.status,
+      newStatus: 'accepted',
+      amount: payment.amount,
+      currencyCode: payment.currency_code,
+      notes: noteStr
+    });
+
+    return fulfilledId;
+  })();
+
+  let activatedSub = null;
+  if (invoice.item_type === 'subscription_package' || invoice.item_type === 'trial_lesson') {
+    activatedSub = formatSubscriptionRecord(
+      db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(refId)
+    );
+  }
+
+  const dateDetail = activatedSub && activatedSub.formatted_start_date && activatedSub.formatted_expires_at
+    ? ` Start date: ${activatedSub.formatted_start_date} • Expires: ${activatedSub.formatted_expires_at} (${activatedSub.duration_days}-day window).`
+    : '';
+
+  sendNotification(
+    payment.student_id,
+    activatedSub ? 'Subscription Approved & Activated' : `${appLabel} Payment Accepted`,
+    activatedSub
+      ? `Great news! Your ${activatedSub.plan_name} payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was verified and APPROVED by Administrator.${dateDetail}`
+      : `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and ACCEPTED by the Administrator. Your lessons are now active!`,
+    activatedSub ? 'subscription' : 'payment',
+    activatedSub ? '#student-subscriptions' : '#student-payments'
+  );
+
+  return {
+    payment,
+    invoice,
+    fulfilled_ref_id: refId,
+    subscription: activatedSub
+  };
+}
+
+function rejectPaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
+  const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(parseInt(paymentId, 10));
+  if (!payment) {
+    throw Object.assign(new Error('Payment record not found.'), { statusCode: 404 });
+  }
+  if (payment.status === 'accepted') {
+    throw Object.assign(new Error('Accepted payments cannot be marked as Rejected / Not Received.'), { statusCode: 409 });
+  }
+  const invoice = db.prepare('SELECT * FROM invoices WHERE id = ?').get(payment.invoice_id);
+  if (!invoice) {
+    throw Object.assign(new Error('Associated invoice not found.'), { statusCode: 404 });
+  }
+  if (invoice.status === 'accepted' || Number(invoice.fulfilled) === 1) {
+    throw Object.assign(new Error('Already fulfilled invoices cannot be rejected.'), { statusCode: 409 });
+  }
+
+  const appLabel = String(payment.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal';
+  const noteText = (adminNotes && String(adminNotes).trim())
+    || `Payment not received or screenshot verification insufficient. Please check your ${appLabel} transfer and upload a clearer confirmation screenshot.`;
+  const isSubOrTrial = invoice.item_type === 'subscription_package' || invoice.item_type === 'trial_lesson';
+  const invoiceMeta = safeParseObject(invoice.metadata_json) || {};
+
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE paypal_payments
+      SET status = 'not_received',
+          admin_notes = ?,
+          verified_by = ?,
+          verified_by_name = ?,
+          verified_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(noteText, adminUser.id, adminUser.name, payment.id);
+
+    db.prepare(`
+      UPDATE invoices
+      SET status = 'not_received', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(invoice.id);
+
+    if (isSubOrTrial) {
+      const existingSub = db.prepare('SELECT id FROM student_subscriptions WHERE invoice_id = ? ORDER BY id DESC LIMIT 1').get(invoice.id);
+      if (existingSub) {
+        db.prepare(`
+          UPDATE student_subscriptions
+          SET status = 'rejected',
+              payment_id = ?,
+              rejected_by = ?,
+              rejected_at = CURRENT_TIMESTAMP,
+              admin_notes = ?,
+              purchase_date = NULL,
+              approved_by = NULL,
+              approved_at = NULL,
+              expires_at = NULL,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(payment.id, adminUser.id, noteText, existingSub.id);
+      } else {
+        const isTrialFlag = (invoice.item_type === 'trial_lesson' || Boolean(invoiceMeta.is_trial)) ? 1 : 0;
+        const lessonsCount = Number(invoiceMeta.lessons_count) || 1;
+        const durationDays = Number(invoiceMeta.days) || ((!isTrialFlag && (lessonsCount === 4 || lessonsCount === 8)) ? 30 : 60);
+        db.prepare(`
+          INSERT INTO student_subscriptions (
+            user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
+            voucher_code, discount_percent, discount_amount, original_price, invoice_id, payment_id,
+            duration_days, rejected_by, rejected_at, admin_notes, purchase_date, expires_at, status, is_trial
+          ) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, NULL, NULL, 'rejected', ?)
+        `).run(
+          invoice.student_id,
+          invoiceMeta.plan_name || invoice.title || 'Subscription Package',
+          invoiceMeta.package_key || null,
+          lessonsCount,
+          invoice.base_amount_usd,
+          invoice.voucher_code || null,
+          invoice.discount_percent || 0,
+          invoice.discount_amount || 0,
+          invoice.base_amount_usd,
+          invoice.id,
+          payment.id,
+          durationDays,
+          adminUser.id,
+          noteText,
+          isTrialFlag
+        );
+      }
+    }
+
+    logPaymentAudit({
+      paymentId: payment.id,
+      invoiceId: invoice.id,
+      actor: adminUser,
+      action: 'admin_marked_not_received',
+      previousStatus: payment.status,
+      newStatus: 'not_received',
+      amount: payment.amount,
+      currencyCode: payment.currency_code,
+      notes: noteText
+    });
+  })();
+
+  sendNotification(
+    payment.student_id,
+    isSubOrTrial ? 'Subscription Payment Rejected' : 'Payment Marked as Not Received',
+    isSubOrTrial
+      ? `Your subscription payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was REJECTED / Not Received: "${noteText}". Please verify your payment and submit a new proof.`
+      : `Your payment proof (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was marked as Not Received: "${noteText}". Please verify your ${appLabel} transfer and submit a new proof screenshot.`,
+    isSubOrTrial ? 'subscription' : 'payment',
+    isSubOrTrial ? '#student-subscriptions' : `#student-payments?invoice=${encodeURIComponent(invoice.invoice_number)}`
+  );
+
+  return { payment, invoice, noteText };
+}
+
+function approveSubscriptionByAdmin({ subscriptionId, adminUser, adminNotes = '' }) {
+  const sub = db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(parseInt(subscriptionId, 10));
+  if (!sub) {
+    throw Object.assign(new Error('Student subscription record not found.'), { statusCode: 404 });
+  }
+  const st = String(sub.status || '').toLowerCase();
+  if (st === 'active') {
+    throw Object.assign(new Error('This subscription is already active.'), { statusCode: 409 });
+  }
+  if (!['pending_approval', 'pending'].includes(st)) {
+    throw Object.assign(new Error(`Only Pending Approval subscriptions can be approved (current status: ${sub.status}).`), { statusCode: 400 });
+  }
+
+  if (sub.invoice_id) {
+    const payment = db.prepare('SELECT * FROM paypal_payments WHERE invoice_id = ? ORDER BY id DESC LIMIT 1').get(sub.invoice_id);
+    if (payment) {
+      return approvePaymentByAdmin({ paymentId: payment.id, adminUser, adminNotes });
+    }
+    const invoice = db.prepare('SELECT * FROM invoices WHERE id = ?').get(sub.invoice_id);
+    if (!invoice) {
+      throw Object.assign(new Error('Linked payment invoice not found. Cannot verify payment.'), { statusCode: 404 });
+    }
+    if (invoice.status !== 'pending_verification' && Number(invoice.amount) > 0) {
+      throw Object.assign(new Error('Payment proof has not been submitted for this subscription yet.'), { statusCode: 400 });
+    }
+    const noteStr = (adminNotes && String(adminNotes).trim()) || 'Approved by Administrator after payment verification.';
+    const fulfilledId = db.transaction(() => {
+      db.prepare("UPDATE invoices SET status = 'accepted', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(invoice.id);
+      return fulfillAcceptedInvoice(invoice, { id: adminUser.id, name: adminUser.name, notes: noteStr });
+    })();
+    const updatedSub = formatSubscriptionRecord(db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(fulfilledId || sub.id));
+    sendNotification(
+      sub.user_id,
+      'Subscription Approved & Activated',
+      `Your ${updatedSub.plan_name} subscription has been APPROVED and activated! Start date: ${updatedSub.formatted_start_date} • Expires: ${updatedSub.formatted_expires_at} (${updatedSub.duration_days}-day window).`,
+      'subscription',
+      '#student-subscriptions'
+    );
+    return { subscription: updatedSub, fulfilled_ref_id: updatedSub.id };
+  }
+
+  // Fallback for legacy pending row without invoice_id
+  const durationDays = Number(sub.duration_days) || ((!Number(sub.is_trial) && (Number(sub.lessons_total) === 4 || Number(sub.lessons_total) === 8)) ? 30 : 60);
+  const noteStr = (adminNotes && String(adminNotes).trim()) || 'Approved by Administrator.';
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE student_subscriptions
+      SET status = 'active',
+          duration_days = ?,
+          purchase_date = CURRENT_TIMESTAMP,
+          approved_at = CURRENT_TIMESTAMP,
+          approved_by = ?,
+          admin_notes = ?,
+          expires_at = datetime('now', '+' || ? || ' days'),
+          rejected_by = NULL,
+          rejected_at = NULL,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(durationDays, adminUser.id, noteStr, durationDays, sub.id);
+    if (Number(sub.is_trial) === 1) {
+      markStudentTrialUsed(sub.user_id);
+    }
+  })();
+  const updatedSub = formatSubscriptionRecord(db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(sub.id));
+  sendNotification(
+    sub.user_id,
+    'Subscription Approved & Activated',
+    `Your ${updatedSub.plan_name} subscription has been APPROVED and activated! Start date: ${updatedSub.formatted_start_date} • Expires: ${updatedSub.formatted_expires_at}.`,
+    'subscription',
+    '#student-subscriptions'
+  );
+  return { subscription: updatedSub, fulfilled_ref_id: updatedSub.id };
+}
+
+function rejectSubscriptionByAdmin({ subscriptionId, adminUser, adminNotes = '' }) {
+  const sub = db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(parseInt(subscriptionId, 10));
+  if (!sub) {
+    throw Object.assign(new Error('Student subscription record not found.'), { statusCode: 404 });
+  }
+  const st = String(sub.status || '').toLowerCase();
+  if (st === 'active') {
+    throw Object.assign(new Error('Active subscriptions cannot be rejected as unreceived. Use policy cancel if needed.'), { statusCode: 409 });
+  }
+  if (!['pending_approval', 'pending'].includes(st)) {
+    throw Object.assign(new Error(`Only Pending Approval subscriptions can be rejected (current status: ${sub.status}).`), { statusCode: 400 });
+  }
+  if (sub.invoice_id) {
+    const payment = db.prepare('SELECT * FROM paypal_payments WHERE invoice_id = ? ORDER BY id DESC LIMIT 1').get(sub.invoice_id);
+    if (payment && payment.status !== 'accepted') {
+      return rejectPaymentByAdmin({ paymentId: payment.id, adminUser, adminNotes });
+    }
+  }
+  const noteStr = (adminNotes && String(adminNotes).trim()) || 'Payment not verified or rejected by Administrator.';
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE student_subscriptions
+      SET status = 'rejected',
+          rejected_by = ?,
+          rejected_at = CURRENT_TIMESTAMP,
+          admin_notes = ?,
+          purchase_date = NULL,
+          approved_by = NULL,
+          approved_at = NULL,
+          expires_at = NULL,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(adminUser.id, noteStr, sub.id);
+    if (sub.invoice_id) {
+      db.prepare("UPDATE invoices SET status = 'not_received', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status != 'accepted'").run(sub.invoice_id);
+    }
+  })();
+  sendNotification(
+    sub.user_id,
+    'Subscription Payment Rejected',
+    `Your "${sub.plan_name}" subscription payment was REJECTED: "${noteStr}".`,
+    'subscription',
+    '#student-subscriptions'
+  );
+  return { subscription: formatSubscriptionRecord(db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(sub.id)) };
+}
+
+// Admin Action A: Accept Payment (only after verifying actual funds received in PayPal/GCash)
 app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireRole('admin'), (req, res) => {
   try {
-    const paymentId = parseInt(req.params.paymentId, 10);
-    const { admin_notes } = req.body || {};
-    const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(paymentId);
-    if (!payment) {
-      return res.status(404).json({ error: 'Payment record not found.' });
-    }
-    const invoice = db.prepare('SELECT * FROM invoices WHERE id = ?').get(payment.invoice_id);
-    if (!invoice) {
-      return res.status(404).json({ error: 'Associated invoice not found.' });
-    }
-    if (payment.status === 'accepted' || invoice.status === 'accepted') {
-      return res.status(409).json({ error: 'This invoice payment has already been accepted.' });
-    }
-
-    const appLabel = String(payment.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal';
-    const txResult = db.transaction(() => {
-      db.prepare(`
-        UPDATE paypal_payments
-        SET status = 'accepted',
-            admin_notes = ?,
-            verified_by = ?,
-            verified_by_name = ?,
-            verified_at = CURRENT_TIMESTAMP,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(
-        (admin_notes && String(admin_notes).trim()) || `Funds verified in Admin ${appLabel} account (${payment.recipient_name || 'Admin'}).`,
-        req.user.id,
-        req.user.name,
-        payment.id
-      );
-
-      db.prepare(`
-        UPDATE invoices
-        SET status = 'accepted', updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(invoice.id);
-
-      const refId = fulfillAcceptedInvoice(invoice);
-
-      logPaymentAudit({
-        paymentId: payment.id,
-        invoiceId: invoice.id,
-        actor: req.user,
-        action: 'admin_accepted',
-        previousStatus: payment.status,
-        newStatus: 'accepted',
-        amount: payment.amount,
-        currencyCode: payment.currency_code,
-        notes: (admin_notes && String(admin_notes).trim()) || `Accepted after confirming ${appLabel} funds receipt.`
-      });
-
-      return refId;
-    })();
-
-    sendNotification(
-      payment.student_id,
-      `${appLabel} Payment Accepted`,
-      `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and ACCEPTED by the Administrator. Your lessons are now active!`,
-      'payment',
-      '#student-payments'
-    );
-
+    const result = approvePaymentByAdmin({
+      paymentId: req.params.paymentId,
+      adminUser: req.user,
+      adminNotes: req.body?.admin_notes
+    });
     return res.json({
-      message: `Payment ${payment.transaction_code} marked as Accepted and student booking activated.`,
-      fulfilled_ref_id: txResult
+      message: result.subscription
+        ? `Payment ${result.payment.transaction_code} verified and Subscription ACTIVATED (Start: ${result.subscription.formatted_start_date}, Expires: ${result.subscription.formatted_expires_at}).`
+        : `Payment ${result.payment.transaction_code} marked as Accepted and student booking activated.`,
+      fulfilled_ref_id: result.fulfilled_ref_id,
+      subscription: result.subscription || null
     });
   } catch (err) {
     console.error('Admin accept payment error:', err);
-    return res.status(500).json({ error: err.message || 'Failed to accept payment.' });
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to accept payment.' });
   }
 });
 
-// Admin Action B: Mark as Not Received (student notified and can retry)
+// Admin Action B: Reject / Mark as Not Received (student notified and can retry)
 app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireRole('admin'), (req, res) => {
   try {
-    const paymentId = parseInt(req.params.paymentId, 10);
-    const { admin_notes } = req.body || {};
-    const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(paymentId);
-    if (!payment) {
-      return res.status(404).json({ error: 'Payment record not found.' });
-    }
-    if (payment.status === 'accepted') {
-      return res.status(409).json({ error: 'Accepted payments cannot be marked as Not Received.' });
-    }
-    const invoice = db.prepare('SELECT * FROM invoices WHERE id = ?').get(payment.invoice_id);
-    if (!invoice) {
-      return res.status(404).json({ error: 'Associated invoice not found.' });
-    }
-
-    const appLabel = String(payment.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal';
-    const noteText = (admin_notes && String(admin_notes).trim()) || `Payment not received or screenshot verification insufficient. Please check your ${appLabel} transfer and upload a clearer confirmation screenshot.`;
-
-    db.transaction(() => {
-      db.prepare(`
-        UPDATE paypal_payments
-        SET status = 'not_received',
-            admin_notes = ?,
-            verified_by = ?,
-            verified_by_name = ?,
-            verified_at = CURRENT_TIMESTAMP,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(noteText, req.user.id, req.user.name, payment.id);
-
-      db.prepare(`
-        UPDATE invoices
-        SET status = 'not_received', updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(invoice.id);
-
-      logPaymentAudit({
-        paymentId: payment.id,
-        invoiceId: invoice.id,
-        actor: req.user,
-        action: 'admin_marked_not_received',
-        previousStatus: payment.status,
-        newStatus: 'not_received',
-        amount: payment.amount,
-        currencyCode: payment.currency_code,
-        notes: noteText
-      });
-    })();
-
-    sendNotification(
-      payment.student_id,
-      'Payment Marked as Not Received',
-      `Your payment proof (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was marked as Not Received: "${noteText}". Please verify your ${appLabel} transfer and submit a new proof screenshot.`,
-      'payment',
-      `#student-payments?invoice=${encodeURIComponent(invoice.invoice_number)}`
-    );
-
+    const result = rejectPaymentByAdmin({
+      paymentId: req.params.paymentId,
+      adminUser: req.user,
+      adminNotes: req.body?.admin_notes
+    });
     return res.json({
-      message: `Payment ${payment.transaction_code} marked as Not Received and student notified.`
+      message: `Payment ${result.payment.transaction_code} rejected / marked as Not Received and student notified.`
     });
   } catch (err) {
     console.error('Admin reject payment error:', err);
-    return res.status(500).json({ error: err.message || 'Failed to update payment status.' });
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Failed to update payment status.' });
   }
 });
 
@@ -16614,7 +17145,10 @@ adminModulesHooks = createAdminModulesRouter({
   isUserOnline,
   getPublicAppBaseUrl,
   isVercel,
-  emitRealtimeMessage
+  emitRealtimeMessage,
+  approveSubscriptionByAdmin,
+  rejectSubscriptionByAdmin,
+  reconcileStudentSubscriptions
 });
 app.use(adminModulesHooks.router);
 

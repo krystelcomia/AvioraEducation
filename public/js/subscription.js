@@ -513,8 +513,13 @@ const StudentSub = {
   },
 
   isTrialUsed() {
-    if (this.data && this.data.trialUsed) return true;
+    if (this.data && typeof this.data.trialUsed === 'boolean') {
+      return this.data.trialUsed;
+    }
     if (typeof Auth !== 'undefined' && Auth.currentUser) {
+      if (typeof Auth.currentUser.trial_used === 'boolean') {
+        return Auth.currentUser.trial_used;
+      }
       if (Auth.currentUser.trial_used) return true;
       if (Auth.currentUser.email) {
         try {
@@ -525,6 +530,24 @@ const StudentSub = {
       }
     }
     return false;
+  },
+
+  clearLocalTrialUsed(email = null) {
+    const cleanEmail = String(email || Auth?.currentUser?.email || '').toLowerCase().trim();
+    if (cleanEmail) {
+      try {
+        localStorage.removeItem('aviora_trial_used_' + cleanEmail);
+      } catch (e) {}
+    }
+    if (typeof Auth !== 'undefined' && Auth.currentUser) {
+      Auth.currentUser.trial_used = false;
+      try {
+        if (typeof Storage !== 'undefined' && Storage.setUser) Storage.setUser(Auth.currentUser);
+      } catch (e) {}
+    }
+    if (this.data) {
+      this.data.trialUsed = false;
+    }
   },
 
   markLocalTrialUsed(email = null) {
@@ -604,7 +627,9 @@ const StudentSub = {
     if (nameEl && user) nameEl.textContent = user.name;
     if (avatarEl && user && user.avatar_url) avatarEl.src = user.avatar_url;
 
-    // Active subscription card
+    const summary = data.subscriptionStatusSummary || {};
+    const pendingSub = Array.isArray(data.pendingSubscriptions) && data.pendingSubscriptions[0] ? data.pendingSubscriptions[0] : null;
+    const latestSub = data.latestSubscription || null;
     const activeSub = this.isSubscriptionValid(data.activeSubscription) ? data.activeSubscription : null;
     const activePlanEl = document.getElementById('sub-active-plan-name');
     const activeStatusEl = document.getElementById('sub-active-status');
@@ -614,30 +639,120 @@ const StudentSub = {
     const progressFill = document.getElementById('sub-lessons-progress');
     const expiryDateEl = document.getElementById('sub-active-expiry-date');
     const daysLeftEl = document.getElementById('sub-active-days-left');
+    const statusDescEl = document.getElementById('sub-active-plan-desc');
 
-    if (activeSub) {
+    const applyStatusBadgeStyle = (el, stateKey) => {
+      if (!el) return;
+      el.style.background = '';
+      el.style.color = '';
+      el.style.borderColor = '';
+      if (stateKey === 'pending_approval') {
+        el.style.background = 'rgba(245, 158, 11, 0.16)';
+        el.style.color = '#B45309';
+        el.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+      } else if (stateKey === 'active') {
+        el.style.background = 'rgba(16, 185, 129, 0.16)';
+        el.style.color = '#065F46';
+        el.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+      } else if (stateKey === 'rejected') {
+        el.style.background = 'rgba(239, 68, 68, 0.16)';
+        el.style.color = '#B91C1C';
+        el.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+      } else if (stateKey === 'expired') {
+        el.style.background = 'rgba(100, 116, 139, 0.16)';
+        el.style.color = '#334155';
+        el.style.borderColor = 'rgba(100, 116, 139, 0.35)';
+      }
+    };
+
+    if (pendingSub) {
+      const totalL = Number(pendingSub.lessons_total) || 1;
+      const vDays = pendingSub.duration_days || pendingSub.validity_days || ((!Number(pendingSub.is_trial) && (totalL === 4 || totalL === 8)) ? 30 : 60);
+      if (activePlanEl) activePlanEl.textContent = `${pendingSub.plan_name}`;
+      if (activeStatusEl) {
+        activeStatusEl.textContent = 'Pending Approval';
+        applyStatusBadgeStyle(activeStatusEl, 'pending_approval');
+      }
+      if (validityCycleEl) validityCycleEl.textContent = `${vDays}-Day Cycle • Awaiting Admin Verification`;
+      if (lessonsRemEl) lessonsRemEl.textContent = '0';
+      if (lessonsTotEl) lessonsTotEl.textContent = `${totalL}`;
+      if (progressFill) progressFill.style.width = '18%';
+      if (expiryDateEl) expiryDateEl.textContent = `Starts & expires (${vDays}d) upon Admin approval`;
+      if (daysLeftEl) daysLeftEl.textContent = 'Pending Approval';
+      if (statusDescEl) {
+        statusDescEl.textContent = `Your payment${pendingSub.invoice_number ? ' (' + pendingSub.invoice_number + ')' : ''} was submitted and is awaiting explicit Administrator confirmation. Subscription validity does not begin until the Admin approves your payment.`;
+      }
+    } else if (activeSub) {
       const totalL = Number(activeSub.lessons_total) || 0;
-      const vDays = activeSub.validity_days || ((!Number(activeSub.is_trial) && (totalL === 4 || totalL === 8)) ? 30 : 60);
+      const vDays = activeSub.duration_days || activeSub.validity_days || ((!Number(activeSub.is_trial) && (totalL === 4 || totalL === 8)) ? 30 : 60);
       if (activePlanEl) activePlanEl.textContent = activeSub.plan_name;
-      if (activeStatusEl) activeStatusEl.textContent = 'Active • Upfront Paid';
-      if (validityCycleEl) validityCycleEl.textContent = `${vDays}-Day Validity Cycle`;
-      if (lessonsRemEl) lessonsRemEl.textContent = activeSub.lessons_remaining;
-      if (lessonsTotEl) lessonsTotEl.textContent = activeSub.lessons_total;
+      if (activeStatusEl) {
+        activeStatusEl.textContent = `Active • Approved ${activeSub.formatted_start_date || activeSub.formatted_purchase_date || ''}`;
+        applyStatusBadgeStyle(activeStatusEl, 'active');
+      }
+      if (validityCycleEl) validityCycleEl.textContent = `${vDays}-Day Validity Cycle • Started ${activeSub.formatted_start_date || 'Upon Approval'}`;
+      if (lessonsRemEl) lessonsRemEl.textContent = String(activeSub.lessons_remaining > 0 ? activeSub.lessons_remaining : totalL);
+      if (lessonsTotEl) lessonsTotEl.textContent = `${totalL}`;
       if (progressFill) {
-        const pct = Math.min(100, Math.round((activeSub.lessons_remaining / activeSub.lessons_total) * 100));
+        const pct = totalL > 0
+          ? (activeSub.lessons_remaining > 0 ? Math.min(100, Math.round((activeSub.lessons_remaining / totalL) * 100)) : 100)
+          : 100;
         progressFill.style.width = `${pct}%`;
       }
       if (expiryDateEl) expiryDateEl.textContent = activeSub.formatted_expires_at;
       if (daysLeftEl) daysLeftEl.textContent = `${activeSub.days_remaining} Days Remaining`;
+      if (statusDescEl) {
+        statusDescEl.textContent = `Your subscription is Active (approved on ${activeSub.formatted_start_date || 'record'}) and valid through ${activeSub.formatted_expires_at}.`;
+      }
+    } else if (summary.state === 'rejected' || (latestSub && latestSub.normalized_status === 'rejected')) {
+      const rej = summary.state === 'rejected' ? summary : latestSub;
+      if (activePlanEl) activePlanEl.textContent = `${rej.plan_name || 'Subscription'} (Rejected)`;
+      if (activeStatusEl) {
+        activeStatusEl.textContent = 'Rejected';
+        applyStatusBadgeStyle(activeStatusEl, 'rejected');
+      }
+      if (validityCycleEl) validityCycleEl.textContent = 'Payment Not Verified';
+      if (lessonsRemEl) lessonsRemEl.textContent = '0';
+      if (lessonsTotEl) lessonsTotEl.textContent = `${rej.lessons_total || 0}`;
+      if (progressFill) progressFill.style.width = '0%';
+      if (expiryDateEl) expiryDateEl.textContent = 'Not Activated';
+      if (daysLeftEl) daysLeftEl.textContent = 'Rejected';
+      if (statusDescEl) {
+        statusDescEl.textContent = rej.admin_notes
+          ? `Administrator Note: ${rej.admin_notes} You may verify your payment and retry proof upload or start a new subscription.`
+          : 'Your previous payment could not be verified. Please retry with clear proof of payment.';
+      }
+    } else if (summary.state === 'expired' || (latestSub && latestSub.normalized_status === 'expired')) {
+      const exp = summary.state === 'expired' ? summary : latestSub;
+      if (activePlanEl) activePlanEl.textContent = `${exp.plan_name || 'Subscription'} (Expired)`;
+      if (activeStatusEl) {
+        activeStatusEl.textContent = 'Expired';
+        applyStatusBadgeStyle(activeStatusEl, 'expired');
+      }
+      if (validityCycleEl) validityCycleEl.textContent = `${exp.duration_days || 30}-Day Validity Ended`;
+      if (lessonsRemEl) lessonsRemEl.textContent = '0';
+      if (lessonsTotEl) lessonsTotEl.textContent = `${exp.lessons_total || 0}`;
+      if (progressFill) progressFill.style.width = '0%';
+      if (expiryDateEl) expiryDateEl.textContent = exp.formatted_expires_at || 'Expired';
+      if (daysLeftEl) daysLeftEl.textContent = 'Expired';
+      if (statusDescEl) {
+        statusDescEl.textContent = `This plan started ${exp.formatted_start_date || 'previously'} and expired on ${exp.formatted_expires_at || 'its end date'}. You can enroll in a new package anytime.`;
+      }
     } else {
       if (activePlanEl) activePlanEl.textContent = 'No Active Subscription';
-      if (activeStatusEl) activeStatusEl.textContent = 'Inactive';
+      if (activeStatusEl) {
+        activeStatusEl.textContent = 'Inactive';
+        applyStatusBadgeStyle(activeStatusEl, 'none');
+      }
       if (validityCycleEl) validityCycleEl.textContent = '30-Day (4/8) • 60-Day (Others)';
       if (lessonsRemEl) lessonsRemEl.textContent = '0';
       if (lessonsTotEl) lessonsTotEl.textContent = '0';
       if (progressFill) progressFill.style.width = '0%';
       if (expiryDateEl) expiryDateEl.textContent = 'N/A';
       if (daysLeftEl) daysLeftEl.textContent = '0 Days';
+      if (statusDescEl) {
+        statusDescEl.textContent = 'Your bespoke subscription grants you dedicated 1-on-1 tutoring sessions with accredited Aviora faculty. Start date and expiry begin upon Administrator approval.';
+      }
     }
 
     // Render concurrent active subscriptions if > 1
@@ -719,10 +834,12 @@ const StudentSub = {
       `).join('');
     }
 
-    // Visibility & Limit Enforcement for Free Trial (Strictly 1-Time Use)
+    // Visibility & Limit Enforcement for Free Trial (Strictly 1-Time Use from DB state)
     const isTrialUsed = !!data.trialUsed;
     if (isTrialUsed) {
       this.markLocalTrialUsed(user?.email);
+    } else {
+      this.clearLocalTrialUsed(user?.email);
     }
 
     if (data.popularityStats) {
@@ -900,7 +1017,7 @@ const StudentSub = {
   // OPEN INTERACTIVE SUBSCRIPTION & LESSONS SCHEDULING STUDIO
   async openEnrollmentModal(packageKey = '4_lessons') {
     const user = typeof Auth !== 'undefined' ? Auth.currentUser : null;
-    if (user && user.role === 'student' && !this.data) {
+    if (user && user.role === 'student') {
       try {
         const res = await API.getStudentSubscription();
         this.data = res;
@@ -909,9 +1026,20 @@ const StudentSub = {
     }
 
     if (this.isTrialUsed() && (packageKey === 'trial' || packageKey === 'free_trial')) {
-      packageKey = '4_lessons';
       this.syncTrialVisibility(true);
-      showToast('The free trial is limited to one use per account and has already been used.', 'info');
+      showToast('The Trial Lesson is strictly limited to one use per account and has already been used.', 'warning');
+      return;
+    }
+    if (user && user.role === 'student' && this.data) {
+      if (Array.isArray(this.data.pendingSubscriptions) && this.data.pendingSubscriptions.length > 0) {
+        showToast(`You already have a subscription (${this.data.pendingSubscriptions[0].plan_name}) Pending Admin Approval. Please wait for verification.`, 'warning');
+        return;
+      }
+      const activeRegular = (this.data.activeSubscriptions || []).find(s => !Number(s.is_trial) && this.isSubscriptionValid(s));
+      if (activeRegular) {
+        showToast(`You already have an active subscription (${activeRegular.plan_name}) until ${activeRegular.formatted_expires_at || 'its expiry date'}. Duplicate subscriptions are not allowed.`, 'warning');
+        return;
+      }
     }
     if (!user) {
       sessionStorage.setItem('pending_subscription_package', packageKey);
@@ -2099,18 +2227,21 @@ const StudentSub = {
       if (res && res.popularityStats) {
         this.applyPopularityStats(res.popularityStats);
       }
-      if (res && res.isTrial) {
+      if (res && (res.trialUsed || (res.isTrial && res.subscriptionStatus === 'active'))) {
         this.markLocalTrialUsed(Auth?.currentUser?.email);
         this.syncTrialVisibility(true);
       }
-      showToast(res.message, 'success');
+      showToast(res.message, res?.pendingApproval ? 'info' : 'success');
 
       this.closeEnrollmentModal();
       await this.loadSubscriptionHub();
 
-      // Refresh student dashboard, tutors banner, and requests if loaded
+      // Refresh student dashboard, billing summary, tutors banner, and requests if loaded
       if (typeof Student !== 'undefined' && Student.loadDashboard) {
         Student.loadDashboard();
+      }
+      if (typeof AvioraPayments !== 'undefined' && AvioraPayments.renderStudentDashboardBillingSummary) {
+        AvioraPayments.renderStudentDashboardBillingSummary();
       }
       if (typeof Tutors !== 'undefined' && Tutors.renderTutorsSubBanner) {
         Tutors.renderTutorsSubBanner();

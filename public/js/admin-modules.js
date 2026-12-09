@@ -2524,11 +2524,11 @@ const AdminModules = {
 
       panel.innerHTML = `
         <div class="admin-kpi-strip">
+          <div class="admin-kpi-box"><div class="admin-kpi-label">Pending Approval</div><div class="admin-kpi-value" style="color:#F59E0B;">${c.pending_approval || c.pending || 0}</div></div>
           <div class="admin-kpi-box"><div class="admin-kpi-label">Active Plans</div><div class="admin-kpi-value" style="color:#10B981;">${c.active || 0}</div></div>
-          <div class="admin-kpi-box"><div class="admin-kpi-label">Expired</div><div class="admin-kpi-value">${c.expired || 0}</div></div>
-          <div class="admin-kpi-box"><div class="admin-kpi-label">Exhausted</div><div class="admin-kpi-value">${c.exhausted || 0}</div></div>
-          <div class="admin-kpi-box"><div class="admin-kpi-label">Pending / Overdue</div><div class="admin-kpi-value" style="color:#F59E0B;">${(c.pending || 0) + (c.overdue || 0)}</div></div>
-          <div class="admin-kpi-box"><div class="admin-kpi-label">Cancelled</div><div class="admin-kpi-value" style="color:#EF4444;">${c.cancelled || 0}</div></div>
+          <div class="admin-kpi-box"><div class="admin-kpi-label">Rejected</div><div class="admin-kpi-value" style="color:#EF4444;">${c.rejected || 0}</div></div>
+          <div class="admin-kpi-box"><div class="admin-kpi-label">Expired / Completed</div><div class="admin-kpi-value">${(c.expired || 0) + (c.exhausted || 0)}</div></div>
+          <div class="admin-kpi-box"><div class="admin-kpi-label">Cancelled / Overdue</div><div class="admin-kpi-value" style="color:#94A3B8;">${(c.cancelled || 0) + (c.overdue || 0)}</div></div>
         </div>
 
         <div class="admin-filter-row">
@@ -2563,14 +2563,15 @@ const AdminModules = {
         ` : `
           <div class="admin-filter-row">
             <input type="text" class="form-control" style="max-width:250px;" placeholder="Search student, plan, invoice..." value="${this.esc(this.state.subSearch)}" oninput="AdminModules.onSubSearch(this.value)" />
-            <select class="form-control" style="max-width:170px;" onchange="AdminModules.state.subStatus=this.value;AdminModules.loadSubscriptionsModule()">
+            <select class="form-control" style="max-width:190px;" onchange="AdminModules.state.subStatus=this.value;AdminModules.loadSubscriptionsModule()">
               <option value="all" ${this.state.subStatus === 'all' ? 'selected' : ''}>All Statuses</option>
-              <option value="active" ${this.state.subStatus === 'active' ? 'selected' : ''}>Active</option>
-              <option value="expired" ${this.state.subStatus === 'expired' ? 'selected' : ''}>Expired</option>
-              <option value="exhausted" ${this.state.subStatus === 'exhausted' ? 'selected' : ''}>Exhausted</option>
-              <option value="pending" ${this.state.subStatus === 'pending' ? 'selected' : ''}>Pending</option>
-              <option value="overdue" ${this.state.subStatus === 'overdue' ? 'selected' : ''}>Overdue</option>
-              <option value="cancelled" ${this.state.subStatus === 'cancelled' ? 'selected' : ''}>Cancelled</option>
+              <option value="pending_approval" ${['pending_approval', 'pending'].includes(this.state.subStatus) ? 'selected' : ''}>Pending Approval (${c.pending_approval || 0})</option>
+              <option value="active" ${this.state.subStatus === 'active' ? 'selected' : ''}>Active (${c.active || 0})</option>
+              <option value="rejected" ${this.state.subStatus === 'rejected' ? 'selected' : ''}>Rejected (${c.rejected || 0})</option>
+              <option value="expired" ${this.state.subStatus === 'expired' ? 'selected' : ''}>Expired (${c.expired || 0})</option>
+              <option value="exhausted" ${this.state.subStatus === 'exhausted' ? 'selected' : ''}>Exhausted (${c.exhausted || 0})</option>
+              <option value="overdue" ${this.state.subStatus === 'overdue' ? 'selected' : ''}>Overdue (${c.overdue || 0})</option>
+              <option value="cancelled" ${this.state.subStatus === 'cancelled' ? 'selected' : ''}>Cancelled (${c.cancelled || 0})</option>
             </select>
           </div>
           <div class="data-table-container">
@@ -2581,28 +2582,50 @@ const AdminModules = {
                   <th>Student</th>
                   <th>Plan &amp; Credits</th>
                   <th>Amount &amp; Invoice</th>
-                  <th>Validity &amp; Renewal</th>
+                  <th>Approval &amp; Validity</th>
                   <th>Status</th>
                   <th>Policy Actions</th>
                 </tr>
               </thead>
               <tbody>
-                ${subs.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);">No student subscriptions found matching your filter.</td></tr>` : subs.map(s => `
+                ${subs.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);">No student subscriptions found matching your filter.</td></tr>` : subs.map(s => {
+                  const st = String(s.effective_status || s.status || '').toLowerCase();
+                  const isPending = st === 'pending_approval' || st === 'pending';
+                  const isRejected = st === 'rejected';
+                  const isActive = st === 'active';
+                  const statusLabel = isPending ? 'Pending Approval' : (isRejected ? 'Rejected' : this.esc(s.effective_status));
+                  const statusPillCls = isActive ? 'active' : (isPending ? 'pending' : 'suspended');
+                  const amtDisplay = s.invoice_amount != null
+                    ? `${this.esc(s.invoice_currency_symbol || '$')}${Number(s.invoice_amount).toFixed(2)}`
+                    : this.fmtMoney(s.price_paid);
+                  return `
                   <tr>
                     <td><strong>${this.esc(s.student_name)}</strong><div style="font-size:0.75rem;color:var(--text-secondary);">${this.esc(s.student_email)}</div></td>
-                    <td><strong>${this.esc(s.plan_name)}</strong><div style="font-size:0.76rem;color:var(--gold-800);">${s.lessons_remaining} / ${s.lessons_total} lessons left</div></td>
-                    <td><strong>${this.fmtMoney(s.price_paid)}</strong><div style="font-size:0.74rem;color:var(--text-secondary);">${this.esc(s.invoice_number || s.transaction_code || 'Direct Record')}</div></td>
-                    <td style="font-size:0.78rem;"><div>Start: ${this.fmtDate(s.purchase_date)}</div><div>Exp: ${this.fmtDate(s.expires_at)} (${s.days_remaining}d left)</div></td>
-                    <td><span class="status-pill ${s.effective_status === 'active' ? 'active' : 'suspended'}">${this.esc(s.effective_status)}</span></td>
+                    <td><strong>${this.esc(s.plan_name)}</strong><div style="font-size:0.76rem;color:var(--gold-800);">${s.lessons_total} lesson(s) • ${s.duration_days || 30}d window</div></td>
+                    <td><strong>${amtDisplay}</strong><div style="font-size:0.74rem;color:var(--text-secondary);">${this.esc(s.invoice_number || s.transaction_code || 'Direct Record')}</div></td>
+                    <td style="font-size:0.78rem;">
+                      ${isPending
+                        ? `<div style="color:#D97706;font-weight:700;">Awaiting Admin Verification</div><div>Submitted: ${this.fmtDate(s.payment_submitted_at || s.created_at)}</div>`
+                        : (isRejected
+                          ? `<div style="color:#EF4444;font-weight:700;">Not Activated</div><div style="color:var(--text-secondary);">${this.esc(s.admin_notes || 'Payment rejected')}</div>`
+                          : `<div>Approved/Start: ${this.fmtDate(s.start_date || s.approved_at || s.purchase_date)}</div><div>Exp: ${this.fmtDate(s.expires_at)} (${s.days_remaining}d left)</div>`)}
+                    </td>
+                    <td><span class="status-pill ${statusPillCls}">${statusLabel}</span></td>
                     <td>
                       <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
-                        <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'renew')">Renew +30d</button>
-                        ${s.effective_status !== 'overdue' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'mark_overdue')">Overdue</button>` : ''}
-                        ${s.effective_status !== 'cancelled' ? `<button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;" onclick="AdminModules.manageStudentSub(${s.id}, 'cancel')">Cancel</button>` : ''}
+                        ${s.payment_id ? `<button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.viewProofScreenshot(${s.payment_id})">View Proof</button>` : ''}
+                        ${isPending ? `
+                          <button type="button" class="btn btn-sm" style="background:#16A34A;color:#FFFFFF;border:none;font-weight:700;" onclick="AdminModules.manageStudentSub(${s.id}, 'approve')">Approve</button>
+                          <button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;border-color:rgba(239,68,68,0.45);" onclick="AdminModules.manageStudentSub(${s.id}, 'reject')">Reject</button>
+                        ` : `
+                          ${isActive || st === 'expired' || st === 'overdue' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'renew')">Renew +30d</button>` : ''}
+                          ${isActive ? `<button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'mark_overdue')">Overdue</button>` : ''}
+                          ${st !== 'cancelled' && !isRejected ? `<button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;" onclick="AdminModules.manageStudentSub(${s.id}, 'cancel')">Cancel</button>` : ''}
+                        `}
                       </div>
                     </td>
-                  </tr>
-                `).join('')}
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table>
             </div>
@@ -2686,14 +2709,30 @@ const AdminModules = {
 
   async manageStudentSub(subId, action) {
     let reason = '';
-    if (action === 'cancel') {
+    if (action === 'approve') {
+      const ok = window.confirm('Confirm that payment funds have been verified and approve this subscription? Start date and expiration date will be set from today.');
+      if (!ok) return;
+      reason = 'Payment verified and approved by administrator.';
+    } else if (action === 'reject') {
+      reason = window.prompt('Enter rejection reason (visible to student):', 'Payment funds not received / screenshot verification insufficient.');
+      if (reason === null) return;
+    } else if (action === 'cancel') {
       reason = window.prompt('Enter cancellation policy note:', 'Cancelled by administrator');
       if (reason === null) return;
     }
     try {
-      const res = await API.updateAdminStudentSubscriptionStatus(subId, { action, extend_days: 30, reason });
-      showToast(res.message, 'success');
+      const res = await API.updateAdminStudentSubscriptionStatus(subId, {
+        action,
+        extend_days: 30,
+        reason,
+        admin_notes: reason
+      });
+      showToast(res.message, action === 'reject' ? 'warning' : 'success');
       await this.loadSubscriptionsModule();
+      if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
+      if (typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
+        AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -2937,5 +2976,8 @@ const AvioraSiteSetup = {
         grid.appendChild(card);
       });
     });
+    if (typeof StudentSub !== 'undefined' && StudentSub.syncTrialVisibility) {
+      StudentSub.syncTrialVisibility();
+    }
   }
 };

@@ -191,6 +191,31 @@ const Student = {
         return Number.isNaN(ms) ? true : ms > Date.now();
       })());
       this.subscription = isSubActive ? rawSub : null;
+      this.subscriptionSummary = data.subscriptionStatusSummary || null;
+      this.latestSubscription = data.latestSubscription || null;
+      this.pendingSubscriptions = data.pendingSubscriptions || [];
+      if (typeof data.trial_used === 'boolean') {
+        user.trial_used = data.trial_used;
+        try {
+          if (typeof Storage !== 'undefined' && Storage.setUser) Storage.setUser(user);
+          if (user.email) {
+            const cleanE = String(user.email).toLowerCase().trim();
+            if (data.trial_used) localStorage.setItem('aviora_trial_used_' + cleanE, '1');
+            else localStorage.removeItem('aviora_trial_used_' + cleanE);
+          }
+        } catch (e) {}
+        if (typeof StudentSub !== 'undefined' && StudentSub.syncTrialVisibility) {
+          StudentSub.syncTrialVisibility(data.trial_used);
+        }
+      }
+      if (this.subscriptionSummary) {
+        this._lastSubSyncSignature = [
+          this.subscriptionSummary.state || 'none',
+          this.subscriptionSummary.id || 0,
+          this.subscriptionSummary.updated_at || '',
+          user.trial_used ? '1' : '0'
+        ].join('|');
+      }
       if (typeof data.wallet_balance !== 'undefined' && typeof Auth !== 'undefined' && Auth.updateWalletBalance) {
         Auth.updateWalletBalance(data.wallet_balance, data.wallet_tutor || null, data.wallet_details || null);
       }
@@ -231,17 +256,32 @@ const Student = {
       if (statCompleted) statCompleted.textContent = data.stats.completed || 0;
       if (statHours) statHours.textContent = `${data.stats.total_hours || 0} ${hrsUnit}`;
 
-      if (this.subscription) {
+      const subSummary = this.subscriptionSummary || { state: this.subscription ? 'active' : 'none' };
+      if (subSummary.state === 'pending_approval') {
+        if (statSubHours) statSubHours.textContent = 'Pending Approval';
+        if (statSubLabel) statSubLabel.textContent = `${subSummary.plan_name || 'Subscription'} • Awaiting Admin Verification`;
+      } else if (this.subscription && subSummary.state === 'active') {
+        const totalLessons = Number(this.subscription.lessons_total) || 0;
         const remaining = (this.subscription.lessons_remaining !== undefined ? this.subscription.lessons_remaining : this.subscription.hours_remaining) || 0;
-        if (statSubHours) statSubHours.textContent = curLang === 'en-US' ? `${remaining} ${remaining === 1 ? lessonWord : lessonsWord}` : `${remaining} ${lessonsWord}`;
-        if (statSubLabel) statSubLabel.textContent = `${this.subscription.plan_name} (${activeWord})`;
+        const displayCount = remaining > 0 ? remaining : totalLessons;
+        if (statSubHours) statSubHours.textContent = curLang === 'en-US' ? `${displayCount} ${displayCount === 1 ? lessonWord : lessonsWord}` : `${displayCount} ${lessonsWord}`;
+        if (statSubLabel) {
+          const expStr = subSummary.formatted_expires_at ? ` • Exp ${subSummary.formatted_expires_at}` : '';
+          statSubLabel.textContent = `${this.subscription.plan_name} (${activeWord})${expStr}`;
+        }
+      } else if (subSummary.state === 'rejected') {
+        if (statSubHours) statSubHours.textContent = 'Rejected';
+        if (statSubLabel) statSubLabel.textContent = `${subSummary.plan_name || 'Subscription'} • Payment Rejected (Check Billing)`;
+      } else if (subSummary.state === 'expired') {
+        if (statSubHours) statSubHours.textContent = 'Expired';
+        if (statSubLabel) statSubLabel.textContent = `${subSummary.plan_name || 'Subscription'} • Expired ${subSummary.formatted_expires_at || ''}`;
       } else {
         if (statSubHours) statSubHours.textContent = `0 ${lessonsWord}`;
         if (statSubLabel) statSubLabel.textContent = noActivePlanText;
       }
 
       // Update micro-visuals and progress meters
-      this.updateStatsVisuals(data.stats, this.subscription);
+      this.updateStatsVisuals(data.stats, this.subscription, subSummary);
 
       // Render comprehensive sub-components
       this.renderSpotlightSession();
@@ -334,7 +374,7 @@ const Student = {
     }
   },
 
-  updateStatsVisuals(stats, subscription) {
+  updateStatsVisuals(stats, subscription, subSummary = null) {
     // Hours progress bar (10 hours milestone)
     const hoursFill = document.getElementById('student-hours-progress-fill');
     if (hoursFill) {
@@ -343,19 +383,55 @@ const Student = {
       hoursFill.style.width = `${pct}%`;
     }
 
-    // Subscription progress fill
+    // Subscription progress fill & clear status badge
     const subFill = document.getElementById('student-sub-progress-fill');
     const subBadge = document.getElementById('student-sub-tier-badge');
-    if (subscription) {
-      if (subBadge) subBadge.textContent = 'Active Plan';
+    const summaryState = subSummary?.state || (subscription ? 'active' : 'none');
+
+    if (subBadge) {
+      subBadge.className = 'stat-trend-tag';
+      subBadge.style.background = '';
+      subBadge.style.color = '';
+      subBadge.style.borderColor = '';
+    }
+
+    if (summaryState === 'pending_approval') {
+      if (subBadge) {
+        subBadge.classList.add('pending');
+        subBadge.textContent = 'Pending Approval';
+      }
+      if (subFill) subFill.style.width = '20%';
+    } else if (subscription && summaryState === 'active') {
+      if (subBadge) {
+        subBadge.classList.add('positive');
+        subBadge.textContent = subSummary?.formatted_start_date
+          ? `Active • ${subSummary.formatted_start_date}`
+          : 'Active';
+      }
       if (subFill) {
-        const total = subscription.total_lessons || 8;
+        const total = subscription.lessons_total || subscription.total_lessons || 8;
         const rem = subscription.lessons_remaining !== undefined ? subscription.lessons_remaining : (subscription.hours_remaining || 0);
-        const pct = Math.min(100, Math.max(15, Math.round((rem / total) * 100)));
+        const pct = rem > 0 ? Math.min(100, Math.max(15, Math.round((rem / total) * 100))) : 100;
         subFill.style.width = `${pct}%`;
       }
+    } else if (summaryState === 'rejected') {
+      if (subBadge) {
+        subBadge.style.background = 'rgba(239, 68, 68, 0.14)';
+        subBadge.style.color = '#DC2626';
+        subBadge.textContent = 'Rejected';
+      }
+      if (subFill) subFill.style.width = '0%';
+    } else if (summaryState === 'expired') {
+      if (subBadge) {
+        subBadge.classList.add('info');
+        subBadge.textContent = 'Expired';
+      }
+      if (subFill) subFill.style.width = '0%';
     } else {
-      if (subBadge) subBadge.textContent = 'Standard';
+      if (subBadge) {
+        subBadge.classList.add('info');
+        subBadge.textContent = 'No Active Plan';
+      }
       if (subFill) subFill.style.width = '0%';
     }
 
@@ -1828,9 +1904,52 @@ const Student = {
       }
     };
 
-    // Immediate check + recurring poll every 2.5s
+    // Immediate check + recurring poll every 2.5s (with subscription status sync every ~5s)
+    this._pollTickCount = 0;
+    const syncStudentSubState = async () => {
+      const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+      if (!user || user.role !== 'student' || typeof API === 'undefined' || !API.syncStudentSubscription) return;
+      try {
+        const sync = await API.syncStudentSubscription();
+        if (!sync || !sync.subscriptionStatusSummary) return;
+        const s = sync.subscriptionStatusSummary;
+        const nextSig = [s.state || 'none', s.id || 0, s.updated_at || '', sync.trialUsed ? '1' : '0'].join('|');
+        const prevSig = this._lastSubSyncSignature || '';
+        const prevState = this.subscriptionSummary?.state || '';
+        this._lastSubSyncSignature = nextSig;
+
+        if (typeof sync.trialUsed === 'boolean') {
+          user.trial_used = sync.trialUsed;
+          if (typeof StudentSub !== 'undefined' && StudentSub.syncTrialVisibility) {
+            StudentSub.syncTrialVisibility(sync.trialUsed);
+          }
+        }
+
+        if (prevSig && prevSig !== nextSig) {
+          if (prevState === 'pending_approval' && s.state === 'active') {
+            showToast(`Your ${s.plan_name || 'subscription'} was APPROVED by Admin! Active until ${s.formatted_expires_at || ''}.`, 'success');
+          } else if (prevState === 'pending_approval' && s.state === 'rejected') {
+            showToast(`Your ${s.plan_name || 'subscription'} payment was rejected by Admin. Please review billing notes.`, 'warning');
+          }
+          await this.loadDashboard();
+          if (typeof StudentSub !== 'undefined' && StudentSub.loadSubscriptionHub) {
+            const subView = document.getElementById('view-student-subscription');
+            if (subView && subView.style.display !== 'none') {
+              StudentSub.loadSubscriptionHub();
+            }
+          }
+        }
+      } catch (e) {}
+    };
+
     checkLiveClass();
-    this.roomStatusPollTimer = setInterval(checkLiveClass, 2500);
+    this.roomStatusPollTimer = setInterval(() => {
+      checkLiveClass();
+      this._pollTickCount = (this._pollTickCount || 0) + 1;
+      if (this._pollTickCount % 2 === 0) {
+        syncStudentSubState();
+      }
+    }, 2500);
   },
 
   joinCurrentLiveClass() {

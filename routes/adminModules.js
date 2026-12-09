@@ -17,7 +17,10 @@ module.exports = function createAdminModulesRouter(deps) {
     isUserOnline,
     getPublicAppBaseUrl,
     isVercel,
-    emitRealtimeMessage
+    emitRealtimeMessage,
+    approveSubscriptionByAdmin,
+    rejectSubscriptionByAdmin,
+    reconcileStudentSubscriptions
   } = deps;
 
   const router = express.Router();
@@ -2960,6 +2963,13 @@ module.exports = function createAdminModulesRouter(deps) {
       const planFilter = String(req.query.plan || 'all').toLowerCase().trim();
       const search = String(req.query.search || '').trim().toLowerCase();
 
+      if (typeof reconcileStudentSubscriptions === 'function') {
+        try {
+          const usersToReconcile = db.prepare("SELECT DISTINCT user_id FROM student_subscriptions WHERE status IN ('active', 'exhausted')").all();
+          for (const row of usersToReconcile) reconcileStudentSubscriptions(row.user_id);
+        } catch (e) {}
+      }
+
       const plans = db.prepare('SELECT * FROM subscription_plans ORDER BY sort_order ASC, id ASC').all().map(p => ({
         ...p,
         features: safeJsonParse(p.features_json, []),
@@ -2972,40 +2982,64 @@ module.exports = function createAdminModulesRouter(deps) {
       const rawSubs = db.prepare(`
         SELECT ss.*,
                u.name as student_name, u.email as student_email, u.avatar_url as student_avatar,
-               inv.invoice_number, inv.status as invoice_status,
-               pp.transaction_code, pp.status as payment_status
+               inv.invoice_number, inv.status as invoice_status, inv.amount as invoice_amount,
+               inv.currency_code as invoice_currency_code, inv.currency_symbol as invoice_currency_symbol,
+               pp.id as payment_id, pp.transaction_code, pp.status as payment_status,
+               pp.payment_channel, pp.amount as payment_amount, pp.submitted_at as payment_submitted_at,
+               pp.proof_filename, pp.paypal_reference_number
         FROM student_subscriptions ss
         JOIN users u ON ss.user_id = u.id
-        LEFT JOIN invoices inv ON (inv.id = ss.invoice_id OR (inv.fulfilled_ref_id = ss.id AND inv.item_type = 'subscription_package'))
-        LEFT JOIN paypal_payments pp ON pp.invoice_id = inv.id
-        ORDER BY datetime(ss.purchase_date) DESC, ss.id DESC
+        LEFT JOIN invoices inv ON (inv.id = ss.invoice_id OR (inv.fulfilled_ref_id = ss.id AND inv.item_type IN ('subscription_package', 'trial_lesson')))
+        LEFT JOIN paypal_payments pp ON pp.id = COALESCE(
+          ss.payment_id,
+          (SELECT id FROM paypal_payments WHERE invoice_id = inv.id ORDER BY id DESC LIMIT 1)
+        )
+        ORDER BY
+          CASE LOWER(COALESCE(ss.status, ''))
+            WHEN 'pending_approval' THEN 0
+            WHEN 'pending' THEN 0
+            WHEN 'active' THEN 1
+            WHEN 'rejected' THEN 2
+            ELSE 3
+          END,
+          datetime(COALESCE(ss.updated_at, ss.created_at, ss.purchase_date)) DESC, ss.id DESC
       `).all();
 
       let subscriptions = rawSubs.map(s => {
         const expMs = s.expires_at ? Date.parse(String(s.expires_at).replace(' ', 'T') + (String(s.expires_at).includes('T') ? '' : 'Z')) : NaN;
-        let effectiveStatus = s.status;
-        if (s.status === 'active' && !Number.isNaN(expMs) && expMs < Date.now()) {
+        let effectiveStatus = String(s.status || '').toLowerCase();
+        if (effectiveStatus === 'pending') effectiveStatus = 'pending_approval';
+        if (effectiveStatus === 'active' && !Number.isNaN(expMs) && expMs < Date.now()) {
           effectiveStatus = 'expired';
         }
+        const totalL = Number(s.lessons_total) || 0;
+        const durationDays = Number(s.duration_days) || ((!Number(s.is_trial) && (totalL === 4 || totalL === 8)) ? 30 : 60);
         return {
           ...s,
+          duration_days: durationDays,
           effective_status: effectiveStatus,
-          days_remaining: !Number.isNaN(expMs) ? Math.max(0, Math.ceil((expMs - Date.now()) / 86400000)) : 0
+          start_date: ['active', 'expired', 'exhausted', 'overdue', 'cancelled'].includes(effectiveStatus) ? (s.approved_at || s.purchase_date || null) : null,
+          days_remaining: (effectiveStatus === 'active' && !Number.isNaN(expMs)) ? Math.max(0, Math.ceil((expMs - Date.now()) / 86400000)) : 0
         };
       });
 
       const counts = {
         all: subscriptions.length,
+        pending_approval: subscriptions.filter(s => s.effective_status === 'pending_approval').length,
         active: subscriptions.filter(s => s.effective_status === 'active').length,
+        rejected: subscriptions.filter(s => s.effective_status === 'rejected').length,
         expired: subscriptions.filter(s => s.effective_status === 'expired').length,
         exhausted: subscriptions.filter(s => s.effective_status === 'exhausted').length,
-        pending: subscriptions.filter(s => s.effective_status === 'pending').length,
+        pending: subscriptions.filter(s => s.effective_status === 'pending_approval').length,
         cancelled: subscriptions.filter(s => s.effective_status === 'cancelled').length,
         overdue: subscriptions.filter(s => s.effective_status === 'overdue').length
       };
 
       subscriptions = subscriptions.filter(s => {
-        if (statusFilter !== 'all' && s.effective_status !== statusFilter) return false;
+        if (statusFilter !== 'all') {
+          const normalizedFilter = statusFilter === 'pending' ? 'pending_approval' : statusFilter;
+          if (s.effective_status !== normalizedFilter) return false;
+        }
         if (planFilter !== 'all' && !String(s.plan_name || '').toLowerCase().includes(planFilter) && String(s.plan_key || '').toLowerCase() !== planFilter) return false;
         if (search) {
           const hit = (s.student_name || '').toLowerCase().includes(search)
@@ -3171,9 +3205,55 @@ module.exports = function createAdminModulesRouter(deps) {
       `).get(req.params.id);
       if (!sub) return res.status(404).json({ error: 'Student subscription record not found.' });
 
-      const { action, extend_days = 30, reason = '' } = req.body || {};
-      if (!['cancel', 'renew', 'mark_overdue', 'mark_expired'].includes(action)) {
+      const { action, extend_days = 30, reason = '', admin_notes = '' } = req.body || {};
+      if (!['approve', 'reject', 'cancel', 'renew', 'mark_overdue', 'mark_expired'].includes(action)) {
         return res.status(400).json({ error: 'Invalid subscription action.' });
+      }
+
+      if (action === 'approve') {
+        if (typeof approveSubscriptionByAdmin !== 'function') {
+          return res.status(500).json({ error: 'Subscription approval handler unavailable.' });
+        }
+        const approvalResult = approveSubscriptionByAdmin({
+          subscriptionId: sub.id,
+          adminUser: req.user,
+          adminNotes: (admin_notes || reason || '').trim()
+        });
+        logAdminActivity(req, {
+          module: 'subscriptions',
+          action: 'subscription_approve',
+          targetType: 'student_subscription',
+          targetId: sub.id,
+          details: `Approved and activated "${sub.plan_name}" for ${sub.student_name} starting ${approvalResult.subscription?.formatted_start_date || 'today'}`
+        });
+        return res.json({
+          success: true,
+          message: `Subscription "${sub.plan_name}" approved & activated! Start date: ${approvalResult.subscription?.formatted_start_date || 'today'} • Expires: ${approvalResult.subscription?.formatted_expires_at || ''}.`,
+          subscription: approvalResult.subscription || null
+        });
+      }
+
+      if (action === 'reject') {
+        if (typeof rejectSubscriptionByAdmin !== 'function') {
+          return res.status(500).json({ error: 'Subscription rejection handler unavailable.' });
+        }
+        const rejectResult = rejectSubscriptionByAdmin({
+          subscriptionId: sub.id,
+          adminUser: req.user,
+          adminNotes: (reason || admin_notes || '').trim()
+        });
+        logAdminActivity(req, {
+          module: 'subscriptions',
+          action: 'subscription_reject',
+          targetType: 'student_subscription',
+          targetId: sub.id,
+          details: `Rejected pending subscription "${sub.plan_name}" for ${sub.student_name}`
+        });
+        return res.json({
+          success: true,
+          message: `Subscription "${sub.plan_name}" rejected and student notified.`,
+          subscription: rejectResult.subscription || null
+        });
       }
 
       if (action === 'cancel') {
@@ -3191,6 +3271,9 @@ module.exports = function createAdminModulesRouter(deps) {
           '#student-subscriptions'
         );
       } else if (action === 'renew') {
+        if (['pending_approval', 'pending', 'rejected'].includes(String(sub.status || '').toLowerCase())) {
+          return res.status(400).json({ error: 'Pending or rejected subscriptions cannot be renewed without payment verification and approval.' });
+        }
         const addDays = Math.max(1, parseInt(extend_days, 10) || 30);
         const baseMs = Math.max(Date.now(), Date.parse(sub.expires_at) || Date.now());
         const nextExp = new Date(baseMs + addDays * 86400000).toISOString();
@@ -3237,7 +3320,7 @@ module.exports = function createAdminModulesRouter(deps) {
 
       res.json({ success: true, message: `Subscription ${action.replace('_', ' ')} applied.` });
     } catch (err) {
-      res.status(500).json({ error: 'Failed to update student subscription.' });
+      res.status(err.statusCode || 500).json({ error: err.message || 'Failed to update student subscription.' });
     }
   });
 

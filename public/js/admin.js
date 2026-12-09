@@ -34,6 +34,47 @@ const Admin = {
     this.setupEventListeners();
     await this.loadDashboardMetrics();
     this.startWalletChatPolling();
+    this.startAdminSyncPolling();
+  },
+
+  startAdminSyncPolling() {
+    if (this.adminSyncPollTimer) {
+      clearInterval(this.adminSyncPollTimer);
+      this.adminSyncPollTimer = null;
+    }
+    const tick = async () => {
+      const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+      if (!user || (user.role !== 'admin' && user.role !== 'employee')) return;
+      if (user.role !== 'admin') return;
+      try {
+        const data = await API.getAdminDashboard();
+        const m = data?.metrics || {};
+        const pendingPayCount = Number(m.pendingPayments) || 0;
+        const ppBadge = document.getElementById('admin-paypal-pending-badge');
+        if (ppBadge) {
+          if (pendingPayCount > 0) {
+            ppBadge.textContent = pendingPayCount;
+            ppBadge.style.display = 'inline-block';
+          } else {
+            ppBadge.style.display = 'none';
+          }
+        }
+        const sig = `${pendingPayCount}|${m.totalRequests || 0}|${m.platformVolume || 0}`;
+        if (this._lastAdminSyncSig && this._lastAdminSyncSig !== sig) {
+          this._lastAdminSyncSig = sig;
+          if (this.currentSection === 'paypal-payments' && typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
+            AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
+          } else if (this.currentSection === 'subscriptions' && typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) {
+            AdminModules.loadSubscriptionsModule();
+          } else if (this.currentSection === 'overview') {
+            this.loadDashboardMetrics();
+          }
+        } else {
+          this._lastAdminSyncSig = sig;
+        }
+      } catch (e) {}
+    };
+    this.adminSyncPollTimer = setInterval(tick, 6000);
   },
 
   setupEventListeners() {

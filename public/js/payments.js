@@ -77,9 +77,10 @@ const AvioraPayments = {
 
   statusMeta(status) {
     const s = String(status || 'unpaid').toLowerCase();
-    if (s === 'accepted') return { label: 'Accepted', cls: 'paypal-status-accepted' };
-    if (s === 'pending' || s === 'pending_verification') return { label: 'Pending Admin Review', cls: 'paypal-status-pending' };
-    if (s === 'not_received') return { label: 'Not Received', cls: 'paypal-status-rejected' };
+    if (s === 'accepted' || s === 'active') return { label: 'Approved • Active', cls: 'paypal-status-accepted' };
+    if (s === 'pending' || s === 'pending_verification' || s === 'pending_approval') return { label: 'Pending Approval', cls: 'paypal-status-pending' };
+    if (s === 'not_received' || s === 'rejected') return { label: 'Rejected / Not Received', cls: 'paypal-status-rejected' };
+    if (s === 'expired') return { label: 'Expired', cls: 'paypal-status-unpaid' };
     return { label: 'Awaiting Payment', cls: 'paypal-status-unpaid' };
   },
 
@@ -815,22 +816,25 @@ const AvioraPayments = {
 
       const res = await API.submitInvoiceProof(invoiceId, formData);
       this.clearProofSelection();
-      if ((inv && inv.item_type === 'trial_lesson') || (res && res.trial_used)) {
+      if (typeof res?.trial_used === 'boolean') {
         if (typeof Auth !== 'undefined' && Auth.currentUser) {
-          Auth.currentUser.trial_used = true;
+          Auth.currentUser.trial_used = res.trial_used;
           try {
             Storage.setUser(Auth.currentUser);
             if (Auth.currentUser.email) {
-              localStorage.setItem('aviora_trial_used_' + String(Auth.currentUser.email).toLowerCase().trim(), '1');
+              const cleanEmail = String(Auth.currentUser.email).toLowerCase().trim();
+              if (res.trial_used) localStorage.setItem('aviora_trial_used_' + cleanEmail, '1');
+              else localStorage.removeItem('aviora_trial_used_' + cleanEmail);
             }
           } catch (e) {}
         }
         if (typeof StudentSub !== 'undefined') {
-          if (StudentSub.markLocalTrialUsed) StudentSub.markLocalTrialUsed(Auth?.currentUser?.email);
-          if (StudentSub.syncTrialVisibility) StudentSub.syncTrialVisibility(true);
+          if (res.trial_used && StudentSub.markLocalTrialUsed) StudentSub.markLocalTrialUsed(Auth?.currentUser?.email);
+          else if (!res.trial_used && StudentSub.clearLocalTrialUsed) StudentSub.clearLocalTrialUsed(Auth?.currentUser?.email);
+          if (StudentSub.syncTrialVisibility) StudentSub.syncTrialVisibility(res.trial_used);
         }
       }
-      showToast(res.message || 'Proof of payment submitted! Status is Pending Admin Review.', 'success');
+      showToast(res.message || 'Proof of payment submitted! Status is Pending Approval until verified by Admin.', 'success');
 
       try {
         const data = await API.getStudentPayments();
@@ -844,6 +848,7 @@ const AvioraPayments = {
         try { await this.inlineOnSubmitted(res); } catch (e) {}
       }
       if (typeof Auth !== 'undefined' && Auth.loadNotifications) Auth.loadNotifications();
+      if (typeof StudentSub !== 'undefined' && StudentSub.loadSubscriptionHub) StudentSub.loadSubscriptionHub();
       if (typeof Student !== 'undefined' && Student.loadDashboard) Student.loadDashboard();
     } catch (err) {
       showToast(err.message || 'Failed to submit proof of payment.', 'error');
@@ -1194,20 +1199,21 @@ const AvioraPayments = {
     const appName = isGcash ? 'GCash' : 'PayPal';
     const dest = recipientContact || (isGcash ? '09945586658 (ST******E N****E M.)' : 'snmanalo26@gmail.com');
     showConfirm(
-      `Confirm that actual ${appName} funds of ${amtStr} for ${invoiceNum} have been received in ${dest}? Accepting will activate the student's booking.`,
+      `Confirm that actual ${appName} funds of ${amtStr} for ${invoiceNum} have been received in ${dest}? Approving will activate the student's subscription/booking starting today (Admin approval date).`,
       async () => {
         try {
           const res = await API.acceptAdminPayment(paymentId, {
             admin_notes: `Funds (${amtStr}) verified received in Admin ${appName} (${dest}).`
           });
-          showToast(res.message || 'Payment accepted!', 'success');
+          showToast(res.message || 'Payment approved & activated!', 'success');
           await this.loadAdminPayments(this.adminFilter || 'all');
           if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
+          if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
         } catch (err) {
           showToast(err.message || 'Failed to accept payment.', 'error');
         }
       },
-      { title: `Confirm ${appName} Funds Receipt`, confirmText: 'Accept Payment', cancelText: 'Cancel' }
+      { title: `Approve ${appName} Payment`, confirmText: 'Approve & Activate', cancelText: 'Cancel' }
     );
   },
 
@@ -1216,14 +1222,16 @@ const AvioraPayments = {
     const appName = isGcash ? 'GCash' : 'PayPal';
     const dest = recipientContact || (isGcash ? '09945586658' : 'snmanalo26@gmail.com');
     const reason = prompt(
-      `Enter reason for marking Invoice ${invoiceNum} as Not Received (visible to the student):`,
+      `Enter rejection reason for Invoice ${invoiceNum} (visible to the student):`,
       `Funds not yet reflected in ${appName} (${dest}) or screenshot unclear. Please verify exact amount and upload a new proof screenshot.`
     );
     if (reason === null) return;
     try {
       const res = await API.rejectAdminPayment(paymentId, { admin_notes: reason.trim() });
-      showToast(res.message || 'Marked as Not Received and student notified.', 'warning');
+      showToast(res.message || 'Marked as Rejected / Not Received and student notified.', 'warning');
       await this.loadAdminPayments(this.adminFilter || 'all');
+      if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
+      if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
     } catch (err) {
       showToast(err.message || 'Failed to mark payment as not received.', 'error');
     }

@@ -365,11 +365,14 @@ const Auth = {
         if (merged.studentProfile) data.studentProfile = merged.studentProfile;
 
         const emailKey = data.user?.email ? String(data.user.email).toLowerCase().trim() : '';
-        const localTrialFlag = emailKey ? localStorage.getItem(`aviora_trial_used_${emailKey}`) === '1' : false;
-        if (data.user && (data.user.trial_used || data.trialUsed || localTrialFlag)) {
-          data.user.trial_used = true;
+        const serverTrialFlag = Boolean(data.user?.trial_used || data.trialUsed);
+        if (data.user) {
+          data.user.trial_used = serverTrialFlag;
           if (emailKey) {
-            try { localStorage.setItem(`aviora_trial_used_${emailKey}`, '1'); } catch (e) {}
+            try {
+              if (serverTrialFlag) localStorage.setItem(`aviora_trial_used_${emailKey}`, '1');
+              else localStorage.removeItem(`aviora_trial_used_${emailKey}`);
+            } catch (e) {}
           }
         }
 
@@ -2060,11 +2063,12 @@ const Auth = {
       res.user = mergedLogin.user;
       if (res.user?.email) {
         const cleanLoginEmail = String(res.user.email).toLowerCase().trim();
-        const localTrial = localStorage.getItem(`aviora_trial_used_${cleanLoginEmail}`) === '1';
-        if (res.user.trial_used || localTrial) {
-          res.user.trial_used = true;
-          try { localStorage.setItem(`aviora_trial_used_${cleanLoginEmail}`, '1'); } catch (err) {}
-        }
+        const serverLoginTrial = Boolean(res.user.trial_used);
+        res.user.trial_used = serverLoginTrial;
+        try {
+          if (serverLoginTrial) localStorage.setItem(`aviora_trial_used_${cleanLoginEmail}`, '1');
+          else localStorage.removeItem(`aviora_trial_used_${cleanLoginEmail}`);
+        } catch (err) {}
       }
 
       Storage.setToken(res.token);

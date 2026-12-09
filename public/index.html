@@ -51,7 +51,7 @@
   <!-- Stylesheets -->
   <link rel="stylesheet" href="/css/variables.css?v=2.8" />
   <link rel="stylesheet" href="/css/style.css?v=2.7" />
-  <link rel="stylesheet" href="/css/components.css?v=3.3" />
+  <link rel="stylesheet" href="/css/components.css?v=3.6" />
   <link rel="stylesheet" href="/css/student.css?v=2.3" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.5" />
   <link rel="stylesheet" href="/css/admin.css?v=2.7" />
@@ -1097,7 +1097,8 @@
 
       <!-- ==========================================================================
            DAILY LUCKY SPIN WHEEL SECTION (PLACED AT BOTTOM OF HOMEPAGE)
-           Wide layout with prominent section header, enlarged info, and large wheel
+      <!-- ==========================================================================
+           HOME DAILY SPIN WHEEL SECTION (Balanced Two-Column Luxury Layout)
            ========================================================================== -->
       <section class="section home-spin-section" id="home-spin-wheel-section">
         <div class="container">
@@ -1110,56 +1111,14 @@
           </div>
 
           <div class="home-spin-card">
-            <!-- Horizontal 3-Column Wide Layout -->
-            <div class="home-spin-grid">
+            <div class="lucky-wheel-grid">
 
-              <!-- LEFT COLUMN: Enlarged Information, Guidelines & Features -->
-              <div class="home-spin-info-col">
-                <div class="home-spin-features">
-                  <div class="home-spin-feat-item">
-                    <div class="home-spin-feat-icon">🎯</div>
-                    <div class="home-spin-feat-text">
-                      <strong>1 Daily Free Spin</strong>
-                      <span>Every registered student receives 1 complimentary spin daily, automatically refreshed at
-                        midnight (00:00).</span>
-                    </div>
-                  </div>
-
-                  <div class="home-spin-feat-item">
-                    <div class="home-spin-feat-icon">⚡</div>
-                    <div class="home-spin-feat-text">
-                      <strong>Instant +1 Bonus Spins</strong>
-                      <span>Land on the +1 Spin slot to immediately unlock a consecutive free turn to roll again
-                        today!</span>
-                    </div>
-                  </div>
-
-                  <div class="home-spin-feat-item">
-                    <div class="home-spin-feat-icon">🎓</div>
-                    <div class="home-spin-feat-text">
-                      <strong>Trial Lessons &amp; Mentorship</strong>
-                      <span>Earn 1-on-1 trial lessons and multi-class curriculum coaching with verified faculty
-                        educators.</span>
-                    </div>
-                  </div>
-
-                  <div class="home-spin-feat-item">
-                    <div class="home-spin-feat-icon">🛡️</div>
-                    <div class="home-spin-feat-text">
-                      <strong>Automatic Account Sync</strong>
-                      <span>All rewards, bonus turns, and session credits are saved and synced directly to your student
-                        account.</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- CENTER COLUMN: Large Interactive Wheel Arena -->
-              <div class="home-spin-wheel-col">
+              <!-- LEFT COLUMN: Large Prominent Interactive Wheel -->
+              <div class="lucky-wheel-visual-col home-spin-wheel-col">
                 <div class="wheel-arena home-wheel-arena">
                   <!-- Pointer needle at 12 o'clock -->
                   <div class="wheel-pointer-pin" id="home-wheel-pointer-pin">
-                    <svg width="36" height="44" viewBox="0 0 32 38" fill="none">
+                    <svg width="38" height="46" viewBox="0 0 32 38" fill="none">
                       <path d="M16 38L3 10C1.5 6.5 4 2 8 2H24C28 2 30.5 6.5 29 10L16 38Z"
                         fill="url(#homeWheelPointerGrad)" stroke="#FFFFFF" stroke-width="2"
                         filter="drop-shadow(0 3px 6px rgba(0,0,0,0.35))" />
@@ -1175,9 +1134,9 @@
                     </svg>
                   </div>
 
-                  <!-- Rotating Wheel Container (Large) -->
+                  <!-- Rotating Wheel Container (Large 760x760 HiDPI) -->
                   <div class="wheel-rotator home-wheel-rotator" id="home-wheel-rotator">
-                    <canvas id="home-wheel-canvas" class="wheel-canvas" width="560" height="560"></canvas>
+                    <canvas id="home-wheel-canvas" class="wheel-canvas" width="760" height="760"></canvas>
                   </div>
 
                   <!-- Central Hub Button -->
@@ -1187,79 +1146,134 @@
                     </div>
                   </button>
                 </div>
-              </div>
-
-              <!-- RIGHT COLUMN: Spin Actions, Outcome Banner & Prize Breakdown Guide -->
-              <div class="home-spin-actions-col">
-                <!-- Status Row -->
-                <div class="home-spin-status-row">
-                  <span class="home-spin-status-label">Today's Spin Status</span>
-                  <div id="home-daily-spin-status-badge" class="spin-status-pill available">
-                    <span class="spin-status-dot"></span>
-                    <span id="home-daily-spin-status-text">1 Spin Available</span>
-                  </div>
-                </div>
-
-                <!-- Spin Trigger Button -->
-                <button type="button" id="home-btn-spin-now" class="btn btn-primary btn-spin-trigger home-btn-spin">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                    stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;">
-                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-                  </svg>
-                  <span id="home-btn-spin-now-label">Spin Wheel Now</span>
-                </button>
-
-                <!-- Live Outcome Alert Banner -->
-                <div id="home-spin-result-banner" class="spin-result-banner" style="display: none;">
-                  <span id="home-spin-result-emoji" class="spin-result-emoji">🍀</span>
-                  <div class="spin-result-body">
-                    <div id="home-spin-result-headline" class="spin-result-headline">Try Again</div>
-                    <div id="home-spin-result-subline" class="spin-result-subline">Better luck next time! Check back
-                      tomorrow for another daily spin.</div>
-                  </div>
-                </div>
-
-                <!-- Prize & Segment Breakdown Guide -->
-                <div class="home-spin-prize-guide">
-                  <div class="home-spin-prize-guide-header">
-                    <span>Wheel Prize Guide (7 Slices)</span>
-                  </div>
-                  <div class="home-spin-prize-grid">
-                    <div class="home-spin-prize-item">
-                      <span class="legend-swatch" style="background:#F59E0B;"></span>
-                      <span class="home-spin-prize-desc"><strong>Try Again (4 Slots)</strong>: Fresh chance
-                        tomorrow</span>
-                    </div>
-                    <div class="home-spin-prize-item">
-                      <span class="legend-swatch" style="background:#06B6D4;"></span>
-                      <span class="home-spin-prize-desc"><strong>+1 Spin (1 Slot)</strong>: Instant extra turn
-                        today</span>
-                    </div>
-                    <div class="home-spin-prize-item">
-                      <span class="legend-swatch" style="background:#10B981;"></span>
-                      <span class="home-spin-prize-desc"><strong>Free Trial (1 Slot)</strong>: Verified 1-on-1
-                        session</span>
-                    </div>
-                    <div class="home-spin-prize-item">
-                      <span class="legend-swatch" style="background:#EC4899;"></span>
-                      <span class="home-spin-prize-desc"><strong>4 Lessons Sub (1 Slot)</strong>: Complete study
-                        package</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Countdown & Frequency Note -->
-                <div class="spin-frequency-note" style="margin-top: 0.65rem; justify-content: flex-start;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polyline points="12 6 12 12 16 14"></polyline>
-                  </svg>
-                  <span id="home-daily-spin-timer-text">Limited to 1 spin per day • Resets daily at midnight</span>
+                <div class="lucky-wheel-tap-hint">
+                  <span>✨</span>
+                  <span>Tap the golden center hub or press Spin to play</span>
                 </div>
               </div>
 
-            </div><!-- END .home-spin-grid -->
+              <!-- RIGHT COLUMN: Controls, Game Instructions, Prize Legends & Reward Descriptions -->
+              <div class="lucky-wheel-details-col">
+
+                <!-- Spin Trigger, Status & Timer -->
+                <div class="lucky-spin-action-box">
+                  <div class="lucky-spin-status-row">
+                    <span class="lucky-spin-status-label">Today's Spin Status</span>
+                    <div id="home-daily-spin-status-badge" class="spin-status-pill available">
+                      <span class="spin-status-dot"></span>
+                      <span id="home-daily-spin-status-text">1 Spin Available</span>
+                    </div>
+                  </div>
+
+                  <button type="button" id="home-btn-spin-now" class="btn btn-primary btn-spin-trigger lucky-btn-spin">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                      stroke-linecap="round" stroke-linejoin="round" style="margin-right: 7px;">
+                      <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+                    </svg>
+                    <span id="home-btn-spin-now-label">Spin Wheel Now</span>
+                  </button>
+
+                  <!-- Live Outcome Alert Banner -->
+                  <div id="home-spin-result-banner" class="spin-result-banner" style="display: none;">
+                    <span id="home-spin-result-emoji" class="spin-result-emoji">🍀</span>
+                    <div class="spin-result-body">
+                      <div id="home-spin-result-headline" class="spin-result-headline">Try Again</div>
+                      <div id="home-spin-result-subline" class="spin-result-subline">Better luck next time! Check back
+                        tomorrow for another daily spin.</div>
+                    </div>
+                  </div>
+
+                  <div class="lucky-spin-timer-chip">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span id="home-daily-spin-timer-text">Limited to 1 spin per day • Resets daily at midnight</span>
+                  </div>
+                </div>
+
+                <!-- Game Instructions -->
+                <div class="lucky-instructions-box">
+                  <div class="lucky-sub-heading">How It Works</div>
+                  <div class="lucky-instructions-grid">
+                    <div class="lucky-step-card">
+                      <span class="lucky-step-num">1</span>
+                      <div class="lucky-step-body">
+                        <strong>Daily Free Turn</strong>
+                        <span>Students get 1 free spin every day resetting at 00:00.</span>
+                      </div>
+                    </div>
+                    <div class="lucky-step-card">
+                      <span class="lucky-step-num">2</span>
+                      <div class="lucky-step-body">
+                        <strong>Unlock Bonus Turns</strong>
+                        <span>Hit +1 Spin for an immediate extra roll the same day.</span>
+                      </div>
+                    </div>
+                    <div class="lucky-step-card">
+                      <span class="lucky-step-num">3</span>
+                      <div class="lucky-step-body">
+                        <strong>Account Synced</strong>
+                        <span>Turns and prizes sync automatically to your profile.</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Prize Legends & Reward Descriptions -->
+                <div class="lucky-prizes-box">
+                  <div class="lucky-sub-heading">Wheel Prize Legends &amp; Rewards (7 Slices)</div>
+                  <div class="lucky-prize-grid">
+                    <div class="lucky-prize-card" data-prize-type="try_again">
+                      <span class="lucky-prize-badge" style="background: #F59E0B;">🍀</span>
+                      <div class="lucky-prize-info">
+                        <div class="lucky-prize-top">
+                          <span class="lucky-prize-title">Try Again</span>
+                          <span class="lucky-prize-slots">4 Slots</span>
+                        </div>
+                        <div class="lucky-prize-desc">No reward this turn — your free spin refreshes at midnight.</div>
+                      </div>
+                    </div>
+
+                    <div class="lucky-prize-card" data-prize-type="bonus">
+                      <span class="lucky-prize-badge" style="background: #06B6D4;">⚡</span>
+                      <div class="lucky-prize-info">
+                        <div class="lucky-prize-top">
+                          <span class="lucky-prize-title">+1 Bonus Spin</span>
+                          <span class="lucky-prize-slots">1 Slot</span>
+                        </div>
+                        <div class="lucky-prize-desc">Credits an instant extra spin so you can roll again today.</div>
+                      </div>
+                    </div>
+
+                    <div class="lucky-prize-card" data-prize-type="trial">
+                      <span class="lucky-prize-badge" style="background: #10B981;">🎓</span>
+                      <div class="lucky-prize-info">
+                        <div class="lucky-prize-top">
+                          <span class="lucky-prize-title">Free Trial Lesson</span>
+                          <span class="lucky-prize-slots">1 Slot</span>
+                        </div>
+                        <div class="lucky-prize-desc">Complimentary 1-on-1 introductory coaching with verified faculty.</div>
+                      </div>
+                    </div>
+
+                    <div class="lucky-prize-card" data-prize-type="sub">
+                      <span class="lucky-prize-badge" style="background: #EC4899;">🎁</span>
+                      <div class="lucky-prize-info">
+                        <div class="lucky-prize-top">
+                          <span class="lucky-prize-title">4 Lessons Sub</span>
+                          <span class="lucky-prize-slots">1 Slot</span>
+                        </div>
+                        <div class="lucky-prize-desc">Complete 4-session 1-on-1 mentorship curriculum package.</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+
+            </div><!-- END .lucky-wheel-grid -->
           </div><!-- END .home-spin-card -->
         </div><!-- END .container -->
       </section>
@@ -4325,95 +4339,174 @@
                   placeholder="e.g. Calculus BC, Physics Mechanics, Python, Organic Chemistry" />
               </div>
 
-              <!-- Daily Lucky Spin Game Section -->
+              <!-- Daily Lucky Spin Game Section (Balanced Two-Column Layout) -->
               <div id="profile-daily-spin-card" class="profile-spin-card" style="margin-top: auto; margin-bottom: 0;">
-                <div class="spin-card-header">
-                  <div>
-                    <div class="spin-badge-tag">
+                <div class="lucky-wheel-grid">
+
+                  <!-- LEFT COLUMN: Large Prominent Interactive Wheel -->
+                  <div class="lucky-wheel-visual-col">
+                    <div class="wheel-arena">
+                      <!-- Pointer needle at 12 o'clock -->
+                      <div class="wheel-pointer-pin" id="wheel-pointer-pin">
+                        <svg width="36" height="44" viewBox="0 0 32 38" fill="none">
+                          <path d="M16 38L3 10C1.5 6.5 4 2 8 2H24C28 2 30.5 6.5 29 10L16 38Z"
+                            fill="url(#wheelPointerGrad)" stroke="#FFFFFF" stroke-width="2"
+                            filter="drop-shadow(0 3px 6px rgba(0,0,0,0.35))" />
+                          <circle cx="16" cy="11" r="4.5" fill="#FFFFFF" />
+                          <defs>
+                            <linearGradient id="wheelPointerGrad" x1="3" y1="2" x2="29" y2="38"
+                              gradientUnits="userSpaceOnUse">
+                              <stop stop-color="#F59E0B" />
+                              <stop offset="0.5" stop-color="#D97706" />
+                              <stop offset="1" stop-color="#92400E" />
+                            </linearGradient>
+                          </defs>
+                        </svg>
+                      </div>
+
+                      <!-- Rotating Wheel Container (Large 760x760 HiDPI) -->
+                      <div class="wheel-rotator" id="wheel-rotator">
+                        <canvas id="wheel-canvas" class="wheel-canvas" width="760" height="760"></canvas>
+                      </div>
+
+                      <!-- Central Hub Button -->
+                      <button type="button" id="wheel-hub-btn" class="wheel-center-hub" aria-label="Spin the wheel">
+                        <div class="wheel-center-hub-inner">
+                          <span class="hub-label">SPIN</span>
+                        </div>
+                      </button>
+                    </div>
+                    <div class="lucky-wheel-tap-hint">
                       <span>✨</span>
-                      <span>DAILY REWARDS</span>
-                    </div>
-                    <h4 class="spin-card-title">Aviora Daily Lucky Wheel</h4>
-                    <p class="spin-card-subtitle">Spin once daily for bonus spins or learning rewards!</p>
-                  </div>
-                  <div id="daily-spin-status-badge" class="spin-status-pill available">
-                    <span class="spin-status-dot"></span>
-                    <span id="daily-spin-status-text">1 Spin Available</span>
-                  </div>
-                </div>
-
-                <!-- Interactive Wheel Arena -->
-                <div class="wheel-arena">
-                  <!-- Pointer needle at 12 o'clock -->
-                  <div class="wheel-pointer-pin" id="wheel-pointer-pin">
-                    <svg width="32" height="38" viewBox="0 0 32 38" fill="none">
-                      <path d="M16 38L3 10C1.5 6.5 4 2 8 2H24C28 2 30.5 6.5 29 10L16 38Z" fill="url(#wheelPointerGrad)"
-                        stroke="#FFFFFF" stroke-width="2" filter="drop-shadow(0 3px 6px rgba(0,0,0,0.35))" />
-                      <circle cx="16" cy="11" r="4.5" fill="#FFFFFF" />
-                      <defs>
-                        <linearGradient id="wheelPointerGrad" x1="3" y1="2" x2="29" y2="38"
-                          gradientUnits="userSpaceOnUse">
-                          <stop stop-color="#F59E0B" />
-                          <stop offset="0.5" stop-color="#D97706" />
-                          <stop offset="1" stop-color="#92400E" />
-                        </linearGradient>
-                      </defs>
-                    </svg>
-                  </div>
-
-                  <!-- Rotating Wheel Container -->
-                  <div class="wheel-rotator" id="wheel-rotator">
-                    <canvas id="wheel-canvas" class="wheel-canvas" width="560" height="560"></canvas>
-                  </div>
-
-                  <!-- Central Hub Button -->
-                  <button type="button" id="wheel-hub-btn" class="wheel-center-hub" aria-label="Spin the wheel">
-                    <div class="wheel-center-hub-inner">
-                      <span class="hub-label">SPIN</span>
-                    </div>
-                  </button>
-                </div>
-
-                <!-- Action Controls & Result Announcements -->
-                <div class="spin-footer-controls">
-                  <button type="button" id="btn-spin-now" class="btn btn-primary btn-spin-trigger">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                      stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;">
-                      <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-                    </svg>
-                    <span id="btn-spin-now-label">Spin Wheel Now</span>
-                  </button>
-
-                  <!-- Live Outcome Alert Banner -->
-                  <div id="spin-result-banner" class="spin-result-banner" style="display: none;">
-                    <span id="spin-result-emoji" class="spin-result-emoji">🍀</span>
-                    <div class="spin-result-body">
-                      <div id="spin-result-headline" class="spin-result-headline">Try Again</div>
-                      <div id="spin-result-subline" class="spin-result-subline">Better luck next time! Check back
-                        tomorrow for another daily spin.</div>
+                      <span>Click SPIN center or Spin button to roll</span>
                     </div>
                   </div>
 
-                  <!-- Segments Mini Legend -->
-                  <div class="wheel-legend-row">
-                    <span class="wheel-legend-item"><span class="legend-swatch" style="background:#F59E0B;"></span>Try
-                      Again (4 slots)</span>
-                    <span class="wheel-legend-item"><span class="legend-swatch" style="background:#06B6D4;"></span>+Spin
-                      (1 slot)</span>
-                    <span class="wheel-legend-item"><span class="legend-swatch" style="background:#10B981;"></span>Free
-                      Trial (1 slot)</span>
-                    <span class="wheel-legend-item"><span class="legend-swatch"
-                        style="background:#EC4899;"></span>4-Lesson Sub (1 slot)</span>
-                  </div>
+                  <!-- RIGHT COLUMN: Header, Spin Controls, Game Instructions & Prize Legends -->
+                  <div class="lucky-wheel-details-col">
+                    <div class="spin-card-header">
+                      <div>
+                        <div class="spin-badge-tag">
+                          <span>✨</span>
+                          <span>DAILY REWARDS</span>
+                        </div>
+                        <h4 class="spin-card-title" style="font-size: 1.35rem; letter-spacing: -0.01em;">Aviora Daily Lucky Wheel</h4>
+                        <p class="spin-card-subtitle">Spin once daily for bonus spins or exclusive academic learning rewards!</p>
+                      </div>
+                      <div id="daily-spin-status-badge" class="spin-status-pill available">
+                        <span class="spin-status-dot"></span>
+                        <span id="daily-spin-status-text">1 Spin Available</span>
+                      </div>
+                    </div>
 
-                  <!-- Countdown & Frequency Note -->
-                  <div class="spin-frequency-note">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                      stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 5px;">
-                      <circle cx="12" cy="12" r="10"></circle>
-                      <polyline points="12 6 12 12 16 14"></polyline>
-                    </svg>
-                    <span id="daily-spin-timer-text">Limited to 1 spin per day • Resets daily at midnight</span>
+                    <!-- Primary Spin Trigger & Timer -->
+                    <div class="lucky-spin-action-box">
+                      <button type="button" id="btn-spin-now" class="btn btn-primary btn-spin-trigger lucky-btn-spin">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                          stroke-linecap="round" stroke-linejoin="round" style="margin-right: 7px;">
+                          <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+                        </svg>
+                        <span id="btn-spin-now-label">Spin Wheel Now</span>
+                      </button>
+
+                      <!-- Live Outcome Alert Banner -->
+                      <div id="spin-result-banner" class="spin-result-banner" style="display: none;">
+                        <span id="spin-result-emoji" class="spin-result-emoji">🍀</span>
+                        <div class="spin-result-body">
+                          <div id="spin-result-headline" class="spin-result-headline">Try Again</div>
+                          <div id="spin-result-subline" class="spin-result-subline">Better luck next time! Check back
+                            tomorrow for another daily spin.</div>
+                        </div>
+                      </div>
+
+                      <div class="lucky-spin-timer-chip">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                        <span id="daily-spin-timer-text">Limited to 1 spin per day • Resets daily at midnight</span>
+                      </div>
+                    </div>
+
+                    <!-- Game Instructions -->
+                    <div class="lucky-instructions-box">
+                      <div class="lucky-sub-heading">Game Instructions</div>
+                      <div class="lucky-instructions-grid">
+                        <div class="lucky-step-card">
+                          <span class="lucky-step-num">1</span>
+                          <div class="lucky-step-body">
+                            <strong>1 Free Daily Spin</strong>
+                            <span>Every student gets 1 spin daily; refreshes at 00:00.</span>
+                          </div>
+                        </div>
+                        <div class="lucky-step-card">
+                          <span class="lucky-step-num">2</span>
+                          <div class="lucky-step-body">
+                            <strong>+1 Bonus Roll</strong>
+                            <span>Landing on +1 Spin grants another immediate turn.</span>
+                          </div>
+                        </div>
+                        <div class="lucky-step-card">
+                          <span class="lucky-step-num">3</span>
+                          <div class="lucky-step-body">
+                            <strong>Instant Account Sync</strong>
+                            <span>Extra turns &amp; perks apply directly to your account.</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Prize Legends & Reward Descriptions -->
+                    <div class="lucky-prizes-box">
+                      <div class="lucky-sub-heading">Prize Legend &amp; Rewards (7 Slices)</div>
+                      <div class="lucky-prize-grid">
+                        <div class="lucky-prize-card" data-prize-type="try_again">
+                          <span class="lucky-prize-badge" style="background: #F59E0B;">🍀</span>
+                          <div class="lucky-prize-info">
+                            <div class="lucky-prize-top">
+                              <span class="lucky-prize-title">Try Again</span>
+                              <span class="lucky-prize-slots">4 Slots</span>
+                            </div>
+                            <div class="lucky-prize-desc">Missed today — return after midnight for a new daily spin.</div>
+                          </div>
+                        </div>
+
+                        <div class="lucky-prize-card" data-prize-type="bonus">
+                          <span class="lucky-prize-badge" style="background: #06B6D4;">⚡</span>
+                          <div class="lucky-prize-info">
+                            <div class="lucky-prize-top">
+                              <span class="lucky-prize-title">+1 Bonus Spin</span>
+                              <span class="lucky-prize-slots">1 Slot</span>
+                            </div>
+                            <div class="lucky-prize-desc">Unlocks 1 immediate extra spin on your account right away.</div>
+                          </div>
+                        </div>
+
+                        <div class="lucky-prize-card" data-prize-type="trial">
+                          <span class="lucky-prize-badge" style="background: #10B981;">🎓</span>
+                          <div class="lucky-prize-info">
+                            <div class="lucky-prize-top">
+                              <span class="lucky-prize-title">Free Trial</span>
+                              <span class="lucky-prize-slots">1 Slot</span>
+                            </div>
+                            <div class="lucky-prize-desc">Complimentary 1-on-1 trial session with a verified faculty tutor.</div>
+                          </div>
+                        </div>
+
+                        <div class="lucky-prize-card" data-prize-type="sub">
+                          <span class="lucky-prize-badge" style="background: #EC4899;">🎁</span>
+                          <div class="lucky-prize-info">
+                            <div class="lucky-prize-top">
+                              <span class="lucky-prize-title">4-Lesson Sub</span>
+                              <span class="lucky-prize-slots">1 Slot</span>
+                            </div>
+                            <div class="lucky-prize-desc">Full 4-lesson 1-on-1 study package credit reward slot.</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
                   </div>
                 </div>
               </div>
@@ -8260,93 +8353,6 @@
                   style="justify-self: start; font-weight: 700;">Broadcast Announcement (Website + Gmail)</button>
               </form>
 
-              <!-- Admin EmailJS Delivery Config & Test Panel -->
-              <div style="margin-top: 1.35rem; padding-top: 1.15rem; border-top: 1px solid var(--border-color);">
-                <div style="margin-bottom: 0.75rem;">
-                  <h4 style="margin: 0; color: var(--gold-800); font-size: 0.96rem;">EmailJS Configuration &amp;
-                    Verification Test</h4>
-                  <p style="margin: 0.22rem 0 0; font-size: 0.8rem; color: var(--text-secondary);">Configure optional
-                    EmailJS Service ID, Template ID, and Public Key for browser/server verification dispatch (FormSubmit
-                    relay acts as automatic fallback when SMTP/EmailJS is not set).</p>
-                </div>
-                <form id="admin-emailjs-config-form" style="display: grid; gap: 0.7rem;">
-                  <div
-                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem;">
-                    <input type="text" id="admin-emailjs-service-id" class="form-control"
-                      placeholder="EmailJS Service ID (e.g. service_xxx)" style="font-size: 0.84rem;" />
-                    <input type="text" id="admin-emailjs-template-id" class="form-control"
-                      placeholder="EmailJS Template ID (e.g. template_xxx)" style="font-size: 0.84rem;" />
-                    <input type="text" id="admin-emailjs-public-key" class="form-control"
-                      placeholder="EmailJS Public Key" style="font-size: 0.84rem;" />
-                  </div>
-                  <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center;">
-                    <button type="submit" id="btn-save-emailjs-config" class="btn btn-primary btn-sm"
-                      style="font-weight: 700;">Save EmailJS Config</button>
-                    <input type="email" id="admin-emailjs-test-email" class="form-control"
-                      placeholder="Test recipient Gmail" style="max-width: 240px; font-size: 0.84rem;" />
-                    <button type="button" id="btn-test-emailjs-config" class="btn btn-outline-gold btn-sm">Send Test
-                      Code Email</button>
-                  </div>
-                </form>
-                <div id="admin-emailjs-test-status"
-                  style="display: none; margin-top: 0.6rem; font-size: 0.8rem; font-weight: 600;"></div>
-              </div>
-            </div>
-          </div><!-- END PANEL 1 -->
-
-
-          <!-- PANEL 2: ALL USER ACCOUNTS DIRECTORY -->
-          <div id="admin-panel-users" class="admin-view-panel" style="display: none;">
-            <div class="data-table-container">
-              <div class="table-toolbar">
-                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;" id="admin-role-filter-group">
-                  <button class="user-filter-btn active" data-role="all">All Accounts (<span
-                      id="count-all-users">0</span>)</button>
-                  <button class="user-filter-btn" data-role="student">Students (<span
-                      id="count-student-users">0</span>)</button>
-                  <button class="user-filter-btn" data-role="teacher">Teachers (<span
-                      id="count-teacher-users">0</span>)</button>
-                  <button class="user-filter-btn" data-role="admin">Administrators (<span
-                      id="count-admin-users">0</span>)</button>
-                </div>
-                <div style="display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap;">
-                  <input type="text" id="admin-user-search" class="admin-search-input"
-                    placeholder="Search name or email..." />
-                  <button class="btn btn-outline-gold btn-sm" onclick="Admin.loadUsers(Admin.currentRoleFilter)">↻
-                    Refresh</button>
-                </div>
-              </div>
-              <div style="overflow-x: auto;">
-                <table class="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Account / User</th>
-                      <th>System Role</th>
-                      <th>Academic Profile / Credentials</th>
-                      <th>Date Registered</th>
-                      <th>Account Status</th>
-                      <th style="text-align: right;">Management Action</th>
-                    </tr>
-                  </thead>
-                  <tbody id="admin-users-table-body">
-                    <!-- Populated via admin.js -->
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div><!-- END PANEL USERS -->
-
-
-          <!-- PANEL 2: TEACHER APPLICATIONS REVIEW -->
-          <div id="admin-panel-applications" class="admin-view-panel" style="display: none;">
-            <div class="data-table-container">
-              <div class="table-toolbar">
-                <!-- Filter Tabs -->
-                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
-                  <button class="btn btn-secondary btn-sm app-filter-btn active" data-status="pending">Pending
-                    Review</button>
-                  <button class="btn btn-secondary btn-sm app-filter-btn" data-status="approved">Approved</button>
-                  <button class="btn btn-secondary btn-sm app-filter-btn" data-status="rejected">Rejected</button>
                   <button class="btn btn-secondary btn-sm app-filter-btn" data-status="all">All</button>
                 </div>
               </div>
@@ -11868,7 +11874,7 @@
       <script src="/js/book-lesson.js?v=2.5"></script>
       <script src="/js/subscription.js?v=2.9"></script>
       <script src="/js/profile.js?v=3.0"></script>
-      <script src="/js/spin-wheel.js?v=2.3"></script>
+      <script src="/js/spin-wheel.js?v=2.4"></script>
       <script src="/js/teacher.js?v=3.0"></script>
       <script src="/js/admin.js?v=3.1"></script>
       <script src="/js/admin-modules.js?v=1.2"></script>

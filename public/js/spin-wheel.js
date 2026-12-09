@@ -41,6 +41,11 @@ const SpinWheel = {
   init() {
     this.drawWheel();
     this.attachEventListeners();
+    const targetType = outcome.type === 'bonus' ? 'bonus' : 'try_again';
+    document.querySelectorAll(`.lucky-prize-card[data-prize-type="${targetType}"]`).forEach(el => {
+      el.classList.add('is-won');
+    });
+
     this.refresh();
 
     if (!this.countdownInterval) {
@@ -109,9 +114,10 @@ const SpinWheel = {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const size = canvas.width || 560;
+    const size = canvas.width || 760;
+    const scale = size / 560;
     const center = size / 2;
-    const radius = center - 18; // Leave margin for outer rim
+    const radius = center - (18 * scale); // Leave margin for outer rim
     const totalSegments = this.segments.length;
     const sliceAngle = (2 * Math.PI) / totalSegments;
 
@@ -120,42 +126,43 @@ const SpinWheel = {
     // 1. Draw outer gold decorative ring shadow & base
     ctx.save();
     ctx.beginPath();
-    ctx.arc(center, center, radius + 12, 0, 2 * Math.PI);
-    ctx.fillStyle = '#C68A28';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
-    ctx.shadowBlur = 12;
+    ctx.arc(center, center, radius + (13 * scale), 0, 2 * Math.PI);
+    ctx.fillStyle = '#B87B1E';
+    ctx.shadowColor = 'rgba(20, 23, 30, 0.28)';
+    ctx.shadowBlur = 14 * scale;
     ctx.fill();
     ctx.restore();
 
-    // 2. Draw outer gold rim gradient
+    // 2. Draw outer luxury metallic gold rim gradient
     ctx.save();
-    const rimGrad = ctx.createRadialGradient(center, center, radius, center, center, radius + 12);
-    rimGrad.addColorStop(0, '#E5A83B');
-    rimGrad.addColorStop(0.5, '#FDE047');
-    rimGrad.addColorStop(1, '#92400E');
+    const rimGrad = ctx.createRadialGradient(center, center, radius, center, center, radius + (13 * scale));
+    rimGrad.addColorStop(0, '#D99B32');
+    rimGrad.addColorStop(0.45, '#FDE68A');
+    rimGrad.addColorStop(0.75, '#C68A28');
+    rimGrad.addColorStop(1, '#78350F');
     ctx.beginPath();
-    ctx.arc(center, center, radius + 10, 0, 2 * Math.PI);
+    ctx.arc(center, center, radius + (11 * scale), 0, 2 * Math.PI);
     ctx.fillStyle = rimGrad;
     ctx.fill();
     ctx.restore();
 
-    // 3. Draw metallic outer studs / casino lights
+    // 3. Draw luminous metallic outer studs
     const totalStuds = 28;
     for (let s = 0; s < totalStuds; s++) {
       const studAngle = (s / totalStuds) * (2 * Math.PI);
-      const sx = center + (radius + 5) * Math.cos(studAngle);
-      const sy = center + (radius + 5) * Math.sin(studAngle);
+      const sx = center + (radius + (5.5 * scale)) * Math.cos(studAngle);
+      const sy = center + (radius + (5.5 * scale)) * Math.sin(studAngle);
       ctx.save();
       ctx.beginPath();
-      ctx.arc(sx, sy, 3.5, 0, 2 * Math.PI);
+      ctx.arc(sx, sy, 3.6 * scale, 0, 2 * Math.PI);
       ctx.fillStyle = (s % 2 === 0) ? '#FFFFFF' : '#FEF08A';
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-      ctx.shadowBlur = 3;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      ctx.shadowBlur = 3 * scale;
       ctx.fill();
       ctx.restore();
     }
 
-    // 4. Draw slices with vibrant background & inner shadow
+    // 4. Draw slices with rich gradient depth & crisp labels
     for (let i = 0; i < totalSegments; i++) {
       const seg = this.segments[i];
       const startAngle = i * sliceAngle;
@@ -167,50 +174,54 @@ const SpinWheel = {
       ctx.arc(center, center, radius, startAngle, endAngle);
       ctx.closePath();
 
-      // Subtle radial gradient on each slice for glossy luxury finish
-      const sliceGrad = ctx.createRadialGradient(center, center, 40, center, center, radius);
-      sliceGrad.addColorStop(0, seg.color);
-      sliceGrad.addColorStop(1, this.adjustBrightness(seg.color, -18));
+      const sliceGrad = ctx.createRadialGradient(center, center, 44 * scale, center, center, radius);
+      sliceGrad.addColorStop(0, this.adjustBrightness(seg.color, 10));
+      sliceGrad.addColorStop(0.55, seg.color);
+      sliceGrad.addColorStop(1, this.adjustBrightness(seg.color, -22));
       ctx.fillStyle = sliceGrad;
       ctx.fill();
 
-      // Slice divider border
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-      ctx.lineWidth = 2.5;
+      // Crisp slice divider border
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 2.6 * scale;
       ctx.stroke();
       ctx.restore();
 
-      // Draw segment text & icon
+      // Draw segment label & icon radially cleanly
       const midAngle = startAngle + sliceAngle / 2;
       ctx.save();
       ctx.translate(center, center);
       ctx.rotate(midAngle);
 
-      // Icon near rim
-      ctx.font = '24px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.font = `${Math.round(24 * scale)}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(seg.icon, radius - 28, 0);
+      ctx.fillText(seg.icon, radius - (28 * scale), 0);
 
-      // Label text
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = seg.textColor || '#FFFFFF';
-      ctx.font = 'bold 20px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+      ctx.font = `800 ${Math.round(19.5 * scale)}px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif`;
       ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetX = 1;
-      ctx.shadowOffsetY = 2;
-      ctx.fillText(seg.label, radius - 54, 0);
+      ctx.shadowBlur = 5 * scale;
+      ctx.shadowOffsetX = 1 * scale;
+      ctx.shadowOffsetY = 1.5 * scale;
+      ctx.fillText(seg.label, radius - (54 * scale), 0);
 
       ctx.restore();
     }
 
-    // 5. Draw inner hub cutout ring
+    // 5. Inner bezel accent ring around hub
     ctx.save();
     ctx.beginPath();
-    ctx.arc(center, center, 44, 0, 2 * Math.PI);
-    ctx.fillStyle = 'rgba(198, 138, 40, 0.4)';
+    ctx.arc(center, center, radius - (1.5 * scale), 0, 2 * Math.PI);
+    ctx.strokeStyle = 'rgba(255, 248, 225, 0.45)';
+    ctx.lineWidth = 2 * scale;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(center, center, 46 * scale, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(198, 138, 40, 0.45)';
     ctx.fill();
     ctx.restore();
   },
@@ -320,7 +331,12 @@ const SpinWheel = {
       if (typeof showToast === 'function') {
         showToast('Daily spin limit reached for today! Resets at midnight.', 'info');
       }
-      this.refresh();
+      const targetType = outcome.type === 'bonus' ? 'bonus' : 'try_again';
+    document.querySelectorAll(`.lucky-prize-card[data-prize-type="${targetType}"]`).forEach(el => {
+      el.classList.add('is-won');
+    });
+
+    this.refresh();
       return;
     }
 
@@ -334,9 +350,10 @@ const SpinWheel = {
     // Disable controls while in motion
     this.setControlsDisabled(true);
 
-    // Hide any previous outcome banners on all wheel cards
+    // Hide any previous outcome banners & reset active prize highlight
     const banners = document.querySelectorAll('#spin-result-banner, #home-spin-result-banner, .spin-result-banner');
     banners.forEach(b => { b.style.display = 'none'; });
+    document.querySelectorAll('.lucky-prize-card.is-won').forEach(el => el.classList.remove('is-won'));
 
     // Pick rigged outcome according to exact specification
     const outcome = this.pickOutcome();
@@ -365,19 +382,22 @@ const SpinWheel = {
     // Trigger visual rotation on all rotators & ticker needle vibrations
     const rotators = document.querySelectorAll('#wheel-rotator, #home-wheel-rotator, .wheel-rotator');
     const pointers = document.querySelectorAll('#wheel-pointer-pin, #home-wheel-pointer-pin, .wheel-pointer-pin');
+    const arenas = document.querySelectorAll('.wheel-arena');
 
+    arenas.forEach(a => a.classList.add('is-spinning'));
     pointers.forEach(p => p.classList.add('ticking'));
     rotators.forEach(r => {
-      r.style.transition = 'transform 4.5s cubic-bezier(0.15, 0.9, 0.2, 1)';
+      r.style.transition = 'transform 4.6s cubic-bezier(0.12, 0.92, 0.18, 1)';
       r.style.transform = `rotate(${targetRotation}deg)`;
     });
 
     // Wait for wheel to conclude rotation
     setTimeout(() => {
       this.isSpinning = false;
+      arenas.forEach(a => a.classList.remove('is-spinning'));
       pointers.forEach(p => p.classList.remove('ticking'));
       this.handleSpinCompleted(outcome);
-    }, 4600);
+    }, 4650);
   },
 
   handleSpinCompleted(outcome) {
@@ -414,6 +434,11 @@ const SpinWheel = {
         showToast('🍀 Better luck next time! Try again tomorrow.', 'info');
       }
     }
+
+    const targetType = outcome.type === 'bonus' ? 'bonus' : 'try_again';
+    document.querySelectorAll(`.lucky-prize-card[data-prize-type="${targetType}"]`).forEach(el => {
+      el.classList.add('is-won');
+    });
 
     this.refresh();
   },

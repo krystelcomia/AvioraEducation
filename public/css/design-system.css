@@ -118,27 +118,41 @@ h1, h2, h3, h4, h5, h6,
   line-height: 1.07;
 }
 
-/* Luxury Cursive Hero Headline ("Your Potential. Your Path. Your Future.") */
+/* Restored Extra-Bold Block Hero Headline with Seamless Gold -> Dark Gold -> Black Gradient */
 .hero-content .hero-headline {
-  font-size: clamp(3.1rem, 6vw, 5rem);
+  width: fit-content !important;
+  max-width: 100%;
+  font-family: var(--font-heading);
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 800;
+  letter-spacing: -0.032em;
+  background-image: linear-gradient(128deg, #DF9F2B 0%, #B57A12 24%, #7A4B07 46%, #212026 68%, #0F172A 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
-.hero-content .hero-headline,
 .hero-content .hero-headline .text-gold {
-  font-family: 'Alex Brush', cursive;
-  font-weight: 700;
-  letter-spacing: normal;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: inherit !important;
+  color: inherit !important;
+  display: inline !important;
 }
 
-[data-theme="dark"] .hero-content .hero-headline,
-[data-theme="dark"] .hero-content .hero-headline .text-gold {
-  font-family: 'Alex Brush', cursive !important;
-  font-weight: 700 !important;
-  letter-spacing: normal !important;
+[data-theme="dark"] .hero-content .hero-headline {
+  font-family: var(--font-heading) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.032em !important;
+  background-image: linear-gradient(128deg, #FCE39D 0%, #E5A93C 28%, #9E7324 54%, #E2E8F0 78%, #FFFFFF 100%) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
 }
 
-[data-theme="dark"] .teacher-cta-title .text-gold,
-[data-theme="dark"] .hero-content .hero-headline .text-gold {
+[data-theme="dark"] .teacher-cta-title .text-gold {
   background: linear-gradient(135deg, #FCE39D 0%, #E5A93C 52%, #C68A28 100%) !important;
   -webkit-background-clip: text !important;
   background-clip: text !important;

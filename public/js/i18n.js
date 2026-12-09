@@ -29,7 +29,7 @@ const I18N_TRANSLATIONS = {
     "nav.students": "Students",
     "nav.schedule": "Schedule",
     "settings.title": "Settings & Preferences",
-    "settings.subtitle": "Configure display themes, internationalization, session notifications, and account security.",
+    "settings.subtitle": "Configure internationalization, session notifications, and account security.",
     "settings.appearance_theme": "Appearance Theme",
     "settings.light_mode": "Light Mode",
     "settings.light_mode_desc": "Warm cream & gold canvas",

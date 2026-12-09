@@ -52,8 +52,7 @@ const Profile = {
     }
 
     const key = `_${u.id}`;
-    const savedTheme = this.getSavedLocalThemeForUser(u) || localStorage.getItem(`aviora_theme${key}`) || 'light';
-    this.applyTheme(savedTheme, false, false);
+    this.applyTheme('light', false, false);
     document.documentElement.removeAttribute('data-font-size');
 
     const savedLang = localStorage.getItem(`aviora_language${key}`) || 'en-US';
@@ -108,113 +107,17 @@ const Profile = {
     }
   },
 
-  getSavedLocalThemeForUser(user) {
-    const u = user || (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
-    if (!u) return null;
-    try {
-      const byId = u.id ? localStorage.getItem(`aviora_theme_${u.id}`) : null;
-      const cleanEmail = u.email ? String(u.email).toLowerCase().trim() : '';
-      const byEmail = cleanEmail ? localStorage.getItem(`aviora_theme_email_${cleanEmail}`) : null;
-      const storedPrefs = (u.id && typeof Storage !== 'undefined' && Storage.getUserPreferences) ? Storage.getUserPreferences(u.id) : null;
-      return byEmail || byId || (storedPrefs && storedPrefs.theme) || null;
-    } catch (e) {
-      return null;
-    }
+  getSavedLocalThemeForUser() {
+    return 'light';
   },
 
-  resolveEffectiveTheme(prefs = null, user = null) {
-    const u = user || (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
-    if (!u || !u.id) return 'light';
-    const cleanEmail = u.email ? String(u.email).toLowerCase().trim() : '';
-    if (this._pendingThemeUpdate && (Date.now() - this._pendingThemeUpdate.ts) < 10000) {
-      if (this._pendingThemeUpdate.userId === u.id || (cleanEmail && this._pendingThemeUpdate.email === cleanEmail)) {
-        return this._pendingThemeUpdate.theme;
-      }
-    }
-    const localSaved = this.getSavedLocalThemeForUser(u);
-    if (localSaved === 'dark' || localSaved === 'light') {
-      return localSaved;
-    }
-    if (prefs && (prefs.theme === 'dark' || prefs.theme === 'light')) {
-      return prefs.theme;
-    }
-    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  resolveEffectiveTheme() {
+    return 'light';
   },
 
-  applyTheme(theme, notify = true, persistToServer = true) {
-    const u = (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
-    if (!u || !u.id) {
-      // Not logged in: Default theme is strictly light mode
-      document.documentElement.removeAttribute('data-theme');
-      localStorage.removeItem('aviora_theme');
-      return;
-    }
-
-    const activeTheme = (theme === 'dark') ? 'dark' : 'light';
-    const isDark = (activeTheme === 'dark');
-    if (isDark) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-    }
-
-    // Apply and persist strictly to this specific user's own account (by ID and normalized email)
-    localStorage.setItem(`aviora_theme_${u.id}`, activeTheme);
-    if (u.email) {
-      localStorage.setItem(`aviora_theme_email_${String(u.email).toLowerCase().trim()}`, activeTheme);
-    }
-    localStorage.removeItem('aviora_theme');
-
-    if (!this.userPreferences) this.userPreferences = {};
-    this.userPreferences.theme = activeTheme;
-    if (typeof Storage !== 'undefined' && Storage.setUserPreferences) {
-      Storage.setUserPreferences(u.id, { ...(Storage.getUserPreferences(u.id) || {}), ...this.userPreferences, theme: activeTheme });
-    }
-    if (typeof Auth !== 'undefined' && Auth.currentUser?.email && res && res.token && typeof Storage !== 'undefined' && Storage.setToken) {
-      Storage.setToken(res.token);
-    }
-
-    const lightCard = document.getElementById('theme-card-light');
-    const darkCard = document.getElementById('theme-card-dark');
-    if (lightCard) lightCard.classList.toggle('active', !isDark);
-    if (darkCard) darkCard.classList.toggle('active', isDark);
-
-    const tLightCard = document.getElementById('teacher-theme-card-light');
-    const tDarkCard = document.getElementById('teacher-theme-card-dark');
-    if (tLightCard) tLightCard.classList.toggle('active', !isDark);
-    if (tDarkCard) tDarkCard.classList.toggle('active', isDark);
-
-    const aLightCard = document.getElementById('admin-theme-card-light');
-    const aDarkCard = document.getElementById('admin-theme-card-dark');
-    if (aLightCard) aLightCard.classList.toggle('active', !isDark);
-    if (aDarkCard) aDarkCard.classList.toggle('active', isDark);
-
-    if (persistToServer && typeof API !== 'undefined') {
-      this._pendingThemeUpdate = {
-        userId: u.id,
-        email: u.email ? String(u.email).toLowerCase().trim() : '',
-        theme: activeTheme,
-        ts: Date.now()
-      };
-      this.setSaveStatus('saving');
-      API.updateUserPreferences({ theme: activeTheme })
-        .then(res => {
-          if (res && res.preferences) {
-            this.userPreferences = { ...res.preferences, theme: activeTheme };
-            Storage.setUserPreferences(u.id, this.userPreferences);
-          }
-          this.setSaveStatus('saved');
-        })
-        .catch(e => {
-          console.warn('Theme preference sync warning:', e);
-          this.setSaveStatus('error', 'Saved Locally');
-        });
-    }
-
-    if (notify) {
-      const msg = typeof I18n !== 'undefined' ? I18n.t('toast.theme_saved') : `${isDark ? 'Dark' : 'Light'} theme saved to your account`;
-      showToast(msg, 'info');
-    }
+  applyTheme() {
+    document.documentElement.removeAttribute('data-theme');
+    try { localStorage.removeItem('aviora_theme'); } catch (e) {}
   },
 
   applyFontSize(size) {
@@ -540,21 +443,14 @@ const Profile = {
   syncAllPreferences(prefs, notify = false) {
     if (!prefs) return;
     const user = (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
-    const activeTheme = this.resolveEffectiveTheme(prefs, user);
-    const mergedPrefs = { ...prefs, theme: activeTheme };
+    const mergedPrefs = { ...prefs, theme: 'light' };
     this.userPreferences = mergedPrefs;
 
     if (user && user.id && typeof Storage !== 'undefined') {
       Storage.setUserPreferences(user.id, mergedPrefs);
     }
 
-    this.applyTheme(activeTheme, notify, false);
-    if (user && user.id && prefs.theme && prefs.theme !== activeTheme && typeof API !== 'undefined' && !this._themeResyncInFlight) {
-      this._themeResyncInFlight = true;
-      API.updateUserPreferences({ theme: activeTheme })
-        .catch(() => {})
-        .finally(() => { this._themeResyncInFlight = false; });
-    }
+    document.documentElement.removeAttribute('data-theme');
     if (prefs.font_size) {
       this.applyFontSize(prefs.font_size, notify, false);
     }
@@ -598,15 +494,6 @@ const Profile = {
     } else {
       document.documentElement.setAttribute('lang', 'en-US');
     }
-
-    ['theme-card-light', 'teacher-theme-card-light', 'admin-theme-card-light'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.add('active');
-    });
-    ['theme-card-dark', 'teacher-theme-card-dark', 'admin-theme-card-dark'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.remove('active');
-    });
 
     ['settings-status-pill', 'teacher-settings-status-pill', 'admin-settings-status-pill'].forEach(id => {
       const el = document.getElementById(id);
@@ -653,16 +540,6 @@ const Profile = {
         e.preventDefault();
         window.location.hash = '#student-profile';
       });
-    }
-
-    // Theme Cards
-    const lightCard = document.getElementById('theme-card-light');
-    if (lightCard) {
-      lightCard.addEventListener('click', () => this.applyTheme('light'));
-    }
-    const darkCard = document.getElementById('theme-card-dark');
-    if (darkCard) {
-      darkCard.addEventListener('click', () => this.applyTheme('dark'));
     }
 
     // Country / Region selector
@@ -808,15 +685,6 @@ const Profile = {
       });
     }
 
-    const tLightCard = document.getElementById('teacher-theme-card-light');
-    if (tLightCard) {
-      tLightCard.addEventListener('click', () => this.applyTheme('light'));
-    }
-    const tDarkCard = document.getElementById('teacher-theme-card-dark');
-    if (tDarkCard) {
-      tDarkCard.addEventListener('click', () => this.applyTheme('dark'));
-    }
-
     const tLangSelect = document.getElementById('teacher-language-select');
     if (tLangSelect) {
       ['change', 'input'].forEach(evt => {
@@ -884,15 +752,6 @@ const Profile = {
       });
     }
 
-    const aLightCard = document.getElementById('admin-theme-card-light');
-    if (aLightCard) {
-      aLightCard.addEventListener('click', () => this.applyTheme('light'));
-    }
-    const aDarkCard = document.getElementById('admin-theme-card-dark');
-    if (aDarkCard) {
-      aDarkCard.addEventListener('click', () => this.applyTheme('dark'));
-    }
-
     const aLangSelect = document.getElementById('admin-language-select');
     if (aLangSelect) {
       ['change', 'input'].forEach(evt => {
@@ -929,7 +788,7 @@ const Profile = {
     }
   },
 
-  compressImage(file, maxDimension = 420, quality = 0.84) {
+  compressImage(file, maxDimension = 512, quality = 0.86) {
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -951,8 +810,8 @@ const Profile = {
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
           let out = canvas.toDataURL('image/jpeg', quality);
-          if (out && out.length > 220000) {
-            out = canvas.toDataURL('image/jpeg', 0.72);
+          if (out && out.length > 260000) {
+            out = canvas.toDataURL('image/jpeg', 0.74);
           }
           resolve(out);
         };
@@ -964,10 +823,21 @@ const Profile = {
     });
   },
 
+  async dataUrlToBlob(dataUrl) {
+    try {
+      const r = await fetch(dataUrl);
+      return await r.blob();
+    } catch (e) {
+      return null;
+    }
+  },
+
   async handleAvatarUpload(file) {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file (PNG, JPG, WebP, etc.).', 'error');
+    const okMime = file.type && file.type.startsWith('image/');
+    const okExt = /\.(jpe?g|png|webp|gif)$/i.test(file.name || '');
+    if (!okMime && !okExt) {
+      showToast('Please select a valid image file (PNG, JPG, JPEG, WebP, or GIF).', 'error');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -975,47 +845,68 @@ const Profile = {
       return;
     }
 
+    const prevAvatar = this.currentUser?.avatar_url
+      || (typeof Auth !== 'undefined' && Auth.currentUser?.avatar_url)
+      || '/assets/favicon.png';
+
     try {
-      showToast('Saving profile picture...', 'info');
-      // Compress image to ensure lightweight base64 storage in database
-      const compressedData = await this.compressImage(file, 420, 0.84);
+      showToast('Saving profile picture to database...', 'info');
+      const compressedData = await this.compressImage(file, 512, 0.86);
       const dataUrl = compressedData || await new Promise((resolve) => {
         const fr = new FileReader();
         fr.onload = ev => resolve(ev.target.result);
         fr.readAsDataURL(file);
       });
+      if (!dataUrl) throw new Error('Could not read selected image file.');
 
+      // Instant visual preview while persisting permanently in SQLite
       this.updateAllAvatars(dataUrl);
 
-      const activeEmail = (this.currentUser?.email || (typeof Auth !== 'undefined' && Auth.currentUser?.email) || '').toLowerCase().trim();
-      if (activeEmail && typeof Auth !== 'undefined' && Auth.saveProfileBackup) {
-        Auth.saveProfileBackup(activeEmail, { avatar_url: dataUrl });
-      }
-
-      let finalUrl = dataUrl;
+      let finalUrl = null;
       let savedUser = null;
       let savedToken = null;
+      let uploadSucceeded = false;
+
+      // Primary path: Multipart binary upload -> saved permanently in user_avatars table in DB
       try {
-        const res = await API.updateProfile({ avatar_url: dataUrl });
-        if (res && res.token) savedToken = res.token;
-        if (res && res.user) {
-          savedUser = res.user;
-          if (res.user.avatar_url) finalUrl = res.user.avatar_url;
-        }
-      } catch (saveErr) {
-        console.warn('Profile avatar update error, trying uploadAvatar:', saveErr);
         const formData = new FormData();
-        formData.append('avatar', file);
+        const blob = await this.dataUrlToBlob(dataUrl);
+        if (blob) {
+          formData.append('avatar', blob, (file.name || 'avatar').replace(/\.[^.]+$/, '') + '.jpg');
+        } else {
+          formData.append('avatar', file);
+        }
         const res = await API.uploadAvatar(formData);
-        if (res && res.token) savedToken = res.token;
-        if (res && res.avatar_url) finalUrl = res.avatar_url;
-        if (res && res.user) savedUser = res.user;
+        if (res && (res.avatar_url || res.user?.avatar_url)) {
+          finalUrl = res.avatar_url || res.user.avatar_url;
+          if (res.token) savedToken = res.token;
+          if (res.user) savedUser = res.user;
+          uploadSucceeded = true;
+        }
+      } catch (uploadErr) {
+        console.warn('Multipart uploadAvatar fallback to updateProfile:', uploadErr);
+      }
+
+      // Secondary fallback: JSON updateProfile -> also saves into user_avatars table on server
+      if (!uploadSucceeded) {
+        const res = await API.updateProfile({ avatar_url: dataUrl });
+        if (res && res.user && res.user.avatar_url) {
+          finalUrl = res.user.avatar_url;
+          if (res.token) savedToken = res.token;
+          savedUser = res.user;
+          uploadSucceeded = true;
+        }
+      }
+
+      if (!uploadSucceeded || !finalUrl) {
+        throw new Error('Could not save profile picture to database.');
       }
 
       if (savedToken && typeof Storage !== 'undefined' && Storage.setToken) {
         Storage.setToken(savedToken);
       }
 
+      const activeEmail = (this.currentUser?.email || (typeof Auth !== 'undefined' && Auth.currentUser?.email) || savedUser?.email || '').toLowerCase().trim();
       const backup = (activeEmail && typeof Auth !== 'undefined' && Auth.getSavedProfileBackup)
         ? Auth.getSavedProfileBackup(activeEmail)
         : {};
@@ -1065,43 +956,60 @@ const Profile = {
       if (typeof Teacher !== 'undefined' && Teacher.tutorProfile) {
         Teacher.tutorProfile.avatar_url = finalUrl;
       }
+
       this.updateAllAvatars(finalUrl);
-      showToast('Profile picture saved! It is now stored in the database and synchronized.', 'success');
+      if (typeof Student !== 'undefined' && document.getElementById('student-display-avatar')) {
+        document.getElementById('student-display-avatar').src = finalUrl;
+      }
+      if (typeof StudentSub !== 'undefined' && document.getElementById('student-sub-avatar')) {
+        document.getElementById('student-sub-avatar').src = finalUrl;
+      }
+      if (typeof AvioraBuddy !== 'undefined' && AvioraBuddy.activeSession && Auth?.currentUser) {
+        AvioraBuddy.activeSession.student1_avatar = finalUrl;
+      }
+
+      showToast('Profile picture permanently saved to database and synchronized across all pages!', 'success');
     } catch (err) {
       console.error('Error saving avatar:', err);
+      this.updateAllAvatars(prevAvatar);
       showToast(err.message || 'Failed to save profile picture.', 'error');
     }
   },
 
   updateAllAvatars(url) {
     if (!url) return;
-    const defaultEducatorAvatar = 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80';
-    const heroAvatar = document.getElementById('profile-hero-avatar');
-    const studentAvatar = document.getElementById('student-display-avatar');
-    const subAvatar = document.getElementById('student-sub-avatar');
-    const tHeroAvatar = document.getElementById('teacher-profile-hero-avatar');
-    const tDashAvatar = document.getElementById('teacher-hero-avatar');
-    const aHeroAvatar = document.getElementById('admin-profile-hero-avatar');
-    const navAvatar = document.getElementById('nav-user-profile-avatar');
-    if (heroAvatar) heroAvatar.src = url;
-    if (studentAvatar) studentAvatar.src = url;
-    if (subAvatar) subAvatar.src = url;
-    if (tHeroAvatar) {
-      tHeroAvatar.src = url;
-      tHeroAvatar.onerror = () => { tHeroAvatar.src = defaultEducatorAvatar; };
-    }
-    if (tDashAvatar) {
-      tDashAvatar.src = url;
-      tDashAvatar.onerror = () => { tDashAvatar.src = defaultEducatorAvatar; };
-    }
-    if (aHeroAvatar) aHeroAvatar.src = url;
-    if (navAvatar) {
-      navAvatar.src = url;
-      navAvatar.onerror = () => { navAvatar.src = defaultEducatorAvatar; };
-    }
-    document.querySelectorAll('.user-avatar, .nav-user-avatar, .teacher-hero-avatar').forEach(img => {
+    const role = (this.currentUser?.role || (typeof Auth !== 'undefined' && Auth.currentUser?.role) || '').toLowerCase();
+    const defaultAvatar = (role === 'teacher' || role === 'tutor')
+      ? 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
+      : (role === 'admin'
+        ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80'
+        : '/assets/favicon.png');
+
+    const ids = [
+      'profile-hero-avatar',
+      'student-display-avatar',
+      'student-sub-avatar',
+      'teacher-profile-hero-avatar',
+      'teacher-hero-avatar',
+      'admin-profile-hero-avatar',
+      'nav-user-profile-avatar'
+    ];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.onerror = () => {
+        el.onerror = null;
+        el.src = defaultAvatar;
+      };
+      el.src = url;
+    });
+
+    document.querySelectorAll('.portal-avatar-lg, .user-avatar, .nav-user-avatar, .teacher-hero-avatar').forEach(img => {
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = defaultAvatar;
+      };
       img.src = url;
-      img.onerror = () => { img.src = defaultEducatorAvatar; };
     });
   },
 

@@ -691,12 +691,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       navLinks.style.position = 'absolute';
       navLinks.style.top = 'var(--header-height)';
       navLinks.style.left = '0';
-      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      navLinks.style.background = isDark ? 'rgba(17, 21, 30, 0.98)' : 'rgba(255, 255, 255, 0.98)';
+      navLinks.style.background = 'rgba(255, 255, 255, 0.98)';
       navLinks.style.backdropFilter = 'blur(16px)';
       navLinks.style.padding = '1.5rem';
-      navLinks.style.borderBottom = isDark ? '1px solid rgba(230, 184, 77, 0.28)' : '1px solid rgba(176, 119, 16, 0.2)';
-      navLinks.style.boxShadow = isDark ? '0 16px 36px rgba(0, 0, 0, 0.6)' : '0 16px 36px rgba(0, 0, 0, 0.08)';
+      navLinks.style.borderBottom = '1px solid rgba(176, 119, 16, 0.2)';
+      navLinks.style.boxShadow = '0 16px 36px rgba(0, 0, 0, 0.08)';
     });
   }
 

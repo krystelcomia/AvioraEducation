@@ -17,7 +17,11 @@ const Storage = {
       return null;
     }
   },
-  setUser: (user) => localStorage.setItem('aviora_user', JSON.stringify(user)),
+  setUser: (user) => {
+    try {
+      localStorage.setItem('aviora_user', JSON.stringify(user));
+    } catch (e) {}
+  },
   removeUser: () => localStorage.removeItem('aviora_user'),
 
   clearSession: () => {

@@ -390,14 +390,8 @@ const Auth = {
         }
         if (data.preferences) {
           this.syncUserPreferences(data.preferences);
-        } else {
-          const userTheme = localStorage.getItem('aviora_theme_' + data.user.id);
-          if (userTheme === 'dark') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-          } else {
-            document.documentElement.removeAttribute('data-theme');
-          }
         }
+        document.documentElement.removeAttribute('data-theme');
         if (data.user && data.user.role === 'student') {
           if (data.wallet_details) {
             this.walletDetails = data.wallet_details;
@@ -470,25 +464,10 @@ const Auth = {
     } catch (e) {
       console.warn('Could not sync all preferences via Profile:', e);
     }
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-font-size');
     if (true) {
-      const effectiveTheme = (typeof Profile !== 'undefined' && typeof Profile.resolveEffectiveTheme === 'function')
-        ? Profile.resolveEffectiveTheme(prefs, this.currentUser)
-        : ((this.currentUser.email && localStorage.getItem('aviora_theme_email_' + String(this.currentUser.email).toLowerCase().trim()))
-          || localStorage.getItem('aviora_theme_' + uid)
-          || (prefs && prefs.theme)
-          || 'light');
-
-      if (effectiveTheme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        localStorage.setItem('aviora_theme_' + uid, 'dark');
-        if (this.currentUser.email) localStorage.setItem('aviora_theme_email_' + String(this.currentUser.email).toLowerCase().trim(), 'dark');
-      } else {
-        document.documentElement.removeAttribute('data-theme');
-        localStorage.setItem('aviora_theme_' + uid, 'light');
-        if (this.currentUser.email) localStorage.setItem('aviora_theme_email_' + String(this.currentUser.email).toLowerCase().trim(), 'light');
-      }
-      localStorage.removeItem('aviora_theme');
-      document.documentElement.removeAttribute('data-font-size');
+      try { localStorage.removeItem('aviora_theme'); } catch (e) {}
 
       if (prefs && prefs.language && typeof I18n !== 'undefined') {
         localStorage.setItem('aviora_language_' + uid, prefs.language);
@@ -630,11 +609,15 @@ const Auth = {
     }
 
     const serverAvatar = mergedUser.avatar_url ? String(mergedUser.avatar_url).trim() : '';
+    const backupAvatar = backup.avatar_url ? String(backup.avatar_url).trim() : '';
+    const backupMatchesUser = !backupAvatar.startsWith('/api/auth/avatar/')
+      || (mergedUser.id && backupAvatar.startsWith(`/api/auth/avatar/${mergedUser.id}`));
+
     if (serverAvatar && !this.isDefaultAvatarUrl(serverAvatar)) {
       this.saveProfileBackup(cleanEmail, { avatar_url: serverAvatar });
-    } else if (backup.avatar_url && !this.isDefaultAvatarUrl(backup.avatar_url)) {
-      mergedUser.avatar_url = backup.avatar_url;
-      healPayload.avatar_url = backup.avatar_url;
+    } else if (backupAvatar && backupMatchesUser && !this.isDefaultAvatarUrl(backupAvatar)) {
+      mergedUser.avatar_url = backupAvatar;
+      healPayload.avatar_url = backupAvatar;
       needsServerHeal = true;
     }
 
@@ -3991,6 +3974,9 @@ const Auth = {
         this.setupLogoutDropdown();
         if (isStudent) {
           this.renderCategorizedWalletUI();
+        }
+        if (typeof Profile !== 'undefined' && typeof Profile.updateAllAvatars === 'function') {
+          Profile.updateAllAvatars(userAvatarUrl);
         }
       }
 

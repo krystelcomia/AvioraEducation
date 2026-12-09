@@ -90,6 +90,15 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS user_avatars (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+      image_data TEXT NOT NULL,
+      file_size INTEGER DEFAULT 0,
+      version_tag TEXT,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS student_profiles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2846,6 +2855,12 @@ function getUserPreferences(userId) {
       } catch (e) {}
     }
     if (prefs) {
+      if (prefs.theme && prefs.theme !== 'light') {
+        try {
+          db.prepare("UPDATE user_preferences SET theme = 'light' WHERE user_id = ?").run(userId);
+        } catch (e) {}
+      }
+      prefs.theme = 'light';
       if (prefs.notif_website === undefined || prefs.notif_website === null) prefs.notif_website = 1;
       if (prefs.notif_gmail === undefined || prefs.notif_gmail === null) prefs.notif_gmail = 1;
       if (prefs.notif_security_emails === undefined || prefs.notif_security_emails === null) prefs.notif_security_emails = 1;
@@ -2881,7 +2896,7 @@ function saveUserPreferences(userId, prefs = {}) {
     if (existing) {
       db.prepare(`
         UPDATE user_preferences
-        SET theme = COALESCE(?, theme),
+        SET theme = 'light',
             language = COALESCE(?, language),
             country = COALESCE(?, country),
             timezone = COALESCE(?, timezone),

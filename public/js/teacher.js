@@ -5932,17 +5932,20 @@ const Teacher = {
         submitBtn.textContent = 'Updating...';
       }
 
+      const isDef = (u) => typeof Auth !== 'undefined' && Auth.isDefaultAvatarUrl ? Auth.isDefaultAvatarUrl(u) : (!u);
       const savedTeacherBackup = (Auth.currentUser?.email && typeof Auth.getSavedProfileBackup === 'function')
         ? Auth.getSavedProfileBackup(Auth.currentUser.email)
         : {};
-      const currentAvatar = savedTeacherBackup.avatar_url || Auth.currentUser?.avatar_url || Auth.currentUser?.avatar || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80';
+      const liveAvatar = (!isDef(Auth.currentUser?.avatar_url) ? Auth.currentUser.avatar_url : null)
+        || (!isDef(this.tutorProfile?.avatar_url) ? this.tutorProfile.avatar_url : null)
+        || (!isDef(savedTeacherBackup.avatar_url) ? savedTeacherBackup.avatar_url : null);
       const phoneEl = document.getElementById('teacher-profile-phone');
       const allowEmptyPhone = Boolean(phoneEl && !phoneEl.disabled && !phone);
       const res = await API.updateProfile({
         name,
         ...(phoneEl && !phoneEl.disabled ? { phone, ...(allowEmptyPhone ? { allow_empty_phone: true } : {}) } : {}),
         country,
-        avatar_url: currentAvatar,
+        ...(liveAvatar ? { avatar_url: liveAvatar } : {}),
         tutorData: { headline, hourly_rate, rate_currency, bio, country, timezone, institution, subjects }
       });
 
@@ -5956,7 +5959,7 @@ const Teacher = {
         if (typeof Auth.saveProfileBackup === 'function' && res.user.email) {
           Auth.saveProfileBackup(res.user.email, {
             ...(phoneEl && !phoneEl.disabled ? { phone: res.user.phone || phone, explicitPhoneClear: allowEmptyPhone } : {}),
-            ...(res.user.avatar_url || currentAvatar ? { avatar_url: res.user.avatar_url || currentAvatar } : {})
+            ...(res.user.avatar_url || liveAvatar ? { avatar_url: res.user.avatar_url || liveAvatar } : {})
           });
         }
       }
@@ -6009,7 +6012,7 @@ const Teacher = {
       const u = (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
       if (u && u.id) {
         const cs = {
-          theme: localStorage.getItem(`aviora_theme_${u.id}`) || localStorage.getItem('aviora_theme') || 'light',
+          theme: 'light',
           language: localStorage.getItem(`aviora_language_${u.id}`) || localStorage.getItem('aviora_language') || 'en-US',
           country: localStorage.getItem(`aviora_country_${u.id}`) || localStorage.getItem('aviora_country') || 'United States',
           timezone: localStorage.getItem(`aviora_timezone_${u.id}`) || localStorage.getItem('aviora_timezone') || 'America/New_York'
@@ -6394,10 +6397,7 @@ const Teacher = {
       const cs = prefsCat.client_storage || this.pendingBackupData.client_storage;
       if (cs && u && u.id) {
         const uid = u.id;
-        if (cs.theme && (!localStorage.getItem(`aviora_theme_${uid}`) || allowOverwrite)) {
-          localStorage.setItem(`aviora_theme_${uid}`, cs.theme);
-          if (typeof Profile !== 'undefined') Profile.applyTheme(cs.theme, false, false);
-        }
+        document.documentElement.removeAttribute('data-theme');
         if (cs.language && (!localStorage.getItem(`aviora_language_${uid}`) || allowOverwrite)) {
           localStorage.setItem(`aviora_language_${uid}`, cs.language);
           if (typeof I18n !== 'undefined') I18n.applyLanguage(cs.language);

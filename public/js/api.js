@@ -178,6 +178,8 @@ const API = {
   purchaseSubscription: (payload) => apiRequest('/student/subscription/purchase', { method: 'POST', body: typeof payload === 'string' ? { package_key: payload } : payload }),
   createRequest: (body) => apiRequest('/student/requests', { method: 'POST', body }),
   cancelRequest: (id, body = {}) => apiRequest(`/student/requests/${id}/cancel`, { method: 'POST', body }),
+  rescheduleRequest: (id, body = {}) => apiRequest(`/student/requests/${id}/reschedule`, { method: 'POST', body }),
+  getPreviousSubscriptionSchedule: () => apiRequest('/student/subscriptions/previous-schedule'),
   submitReview: (id, body) => apiRequest(`/student/requests/${id}/review`, { method: 'POST', body }),
   getStudentScheduleCalendar: () => apiRequest('/student/schedule/calendar'),
   setStudentDayAvailability: (body) => apiRequest('/student/schedule/set-day-availability', { method: 'POST', body }),

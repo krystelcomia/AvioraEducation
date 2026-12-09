@@ -200,6 +200,10 @@ function initSchema() {
       cancelled_by INTEGER REFERENCES users(id),
       cancellation_reason TEXT,
       cancelled_at DATETIME,
+      subscription_id INTEGER REFERENCES student_subscriptions(id) ON DELETE SET NULL,
+      rescheduled_at DATETIME,
+      rescheduled_by INTEGER REFERENCES users(id),
+      reschedule_count INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -1115,6 +1119,18 @@ function initSchema() {
       if (!reqCols.some(c => c.name === 'cancelled_at')) {
         db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_at DATETIME").run();
       }
+      if (!reqCols.some(c => c.name === 'subscription_id')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN subscription_id INTEGER REFERENCES student_subscriptions(id) ON DELETE SET NULL").run();
+      }
+      if (!reqCols.some(c => c.name === 'rescheduled_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN rescheduled_at DATETIME").run();
+      }
+      if (!reqCols.some(c => c.name === 'rescheduled_by')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN rescheduled_by INTEGER REFERENCES users(id)").run();
+      }
+      if (!reqCols.some(c => c.name === 'reschedule_count')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN reschedule_count INTEGER DEFAULT 0").run();
+      }
     }
   } catch (e) {}
 
@@ -1851,7 +1867,114 @@ function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_cancellation_records_student ON cancellation_records(student_id);
     CREATE INDEX IF NOT EXISTS idx_cancellation_records_entity ON cancellation_records(entity_type, entity_id);
+
+    CREATE INDEX IF NOT EXISTS idx_tutoring_requests_subscription_id ON tutoring_requests(subscription_id);
+
+    CREATE TABLE IF NOT EXISTS subscription_schedules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      subscription_id INTEGER NOT NULL REFERENCES student_subscriptions(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tutor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      lesson_index INTEGER NOT NULL,
+      request_id INTEGER REFERENCES tutoring_requests(id) ON DELETE SET NULL,
+      subject TEXT,
+      day_of_week TEXT,
+      day_index INTEGER,
+      scheduled_date TEXT NOT NULL,
+      scheduled_time TEXT NOT NULL,
+      duration_hours REAL DEFAULT 0.833333,
+      student_timezone TEXT,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(subscription_id, lesson_index)
+    );
+    CREATE INDEX IF NOT EXISTS idx_sub_schedules_student ON subscription_schedules(student_id, subscription_id);
+    CREATE INDEX IF NOT EXISTS idx_sub_schedules_request ON subscription_schedules(request_id);
+
+    CREATE TABLE IF NOT EXISTS schedule_change_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES tutoring_requests(id) ON DELETE CASCADE,
+      subscription_id INTEGER REFERENCES student_subscriptions(id) ON DELETE SET NULL,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      changed_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      actor_role TEXT DEFAULT 'student',
+      old_date TEXT,
+      old_time TEXT,
+      new_date TEXT,
+      new_time TEXT,
+      timezone TEXT,
+      hours_remaining_before REAL,
+      reason TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_schedule_change_logs_req ON schedule_change_logs(request_id);
+    CREATE INDEX IF NOT EXISTS idx_schedule_change_logs_student ON schedule_change_logs(student_id);
   `);
+
+  // Safe idempotent backfill of existing subscriptions into subscription_schedules
+  try {
+    const missingSubs = db.prepare(`
+      SELECT ss.id, ss.user_id, ss.is_trial, inv.metadata_json
+      FROM student_subscriptions ss
+      LEFT JOIN invoices inv ON inv.id = ss.invoice_id
+      WHERE inv.metadata_json IS NOT NULL
+        AND ss.id NOT IN (SELECT DISTINCT subscription_id FROM subscription_schedules)
+    `).all();
+    if (missingSubs.length > 0) {
+      const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const insSched = db.prepare(`
+        INSERT OR IGNORE INTO subscription_schedules (
+          subscription_id, student_id, tutor_id, lesson_index, request_id,
+          subject, day_of_week, day_index, scheduled_date, scheduled_time,
+          duration_hours, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const findReq = db.prepare(`
+        SELECT id FROM tutoring_requests
+        WHERE student_id = ? AND tutor_id = ? AND requested_date = ? AND requested_time = ?
+        ORDER BY id DESC LIMIT 1
+      `);
+      const linkReq = db.prepare('UPDATE tutoring_requests SET subscription_id = ? WHERE id = ? AND subscription_id IS NULL');
+      for (const s of missingSubs) {
+        try {
+          const meta = JSON.parse(s.metadata_json);
+          if (!meta || !Array.isArray(meta.lessons) || meta.lessons.length === 0) continue;
+          const durHrs = Number(s.is_trial) ? ((Number(meta.duration_minutes) || 25) / 60) : (50 / 60);
+          for (let i = 0; i < meta.lessons.length; i++) {
+            const l = meta.lessons[i];
+            if (!l || !l.tutor_id || !l.scheduled_date || !l.scheduled_time) continue;
+            let dayIdx = null;
+            let dayName = null;
+            const parts = String(l.scheduled_date).split('-').map(Number);
+            if (parts.length === 3 && !parts.some(isNaN)) {
+              const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+              dayIdx = dt.getUTCDay();
+              dayName = DAY_NAMES[dayIdx] || null;
+            }
+            const reqRow = findReq.get(s.user_id, l.tutor_id, l.scheduled_date, l.scheduled_time);
+            if (reqRow && reqRow.id) {
+              linkReq.run(s.id, reqRow.id);
+            }
+            insSched.run(
+              s.id,
+              s.user_id,
+              l.tutor_id,
+              Number(l.index) || (i + 1),
+              reqRow?.id || null,
+              l.subject || 'General Tutoring',
+              dayName,
+              dayIdx,
+              l.scheduled_date,
+              l.scheduled_time,
+              durHrs,
+              meta.notes || null
+            );
+          }
+        } catch (e) {}
+      }
+    }
+  } catch (e) {}
 }
 
 function seedData() {

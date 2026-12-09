@@ -404,6 +404,7 @@ const StudentSub = {
     }
 
     this.updateModalPlanSelectorButtons();
+    this.renderPreviousScheduleBar();
     this.renderLessonTabs();
     this.updateSummary();
   },
@@ -702,7 +703,15 @@ const StudentSub = {
       if (expiryDateEl) expiryDateEl.textContent = activeSub.formatted_expires_at;
       if (daysLeftEl) daysLeftEl.textContent = `${activeSub.days_remaining} Days Remaining`;
       if (statusDescEl) {
-        statusDescEl.textContent = `Your subscription is Active (approved on ${activeSub.formatted_start_date || 'record'}) and valid through ${activeSub.formatted_expires_at}.`;
+        const sched = Array.isArray(activeSub.schedule) ? activeSub.schedule : [];
+        const schedSummaryHtml = sched.length > 0
+          ? `<div style="margin-top: 0.65rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center;">
+               <span style="font-size: 0.74rem; font-weight: 700; color: var(--gold-800); margin-right: 0.15rem;">Saved Schedule:</span>
+               ${sched.slice(0, 6).map(s => `<span class="badge-gold" style="font-size: 0.7rem; background: rgba(198,138,40,0.09); border: 1px solid rgba(198,138,40,0.3); font-weight: 600;">L${s.lesson_index}: ${s.day_of_week ? s.day_of_week.slice(0, 3) + ' ' : ''}${s.scheduled_date} • ${s.scheduled_time} (${s.subject || 'Lesson'})</span>`).join('')}
+               ${sched.length > 6 ? `<span style="font-size: 0.72rem; color: var(--text-secondary);">+${sched.length - 6} more</span>` : ''}
+             </div>`
+          : '';
+        statusDescEl.innerHTML = `Your subscription is Active (approved on ${activeSub.formatted_start_date || 'record'}) and valid through ${activeSub.formatted_expires_at}.${schedSummaryHtml}`;
       }
     } else if (summary.state === 'rejected' || (latestSub && latestSub.normalized_status === 'rejected')) {
       const rej = summary.state === 'rejected' ? summary : latestSub;
@@ -767,6 +776,20 @@ const StudentSub = {
           const pct = Math.min(100, Math.round((sub.lessons_remaining / sub.lessons_total) * 100));
           const subTotalL = Number(sub.lessons_total) || 0;
           const subVDays = sub.validity_days || ((!Number(sub.is_trial) && (subTotalL === 4 || subTotalL === 8)) ? 30 : 60);
+          const subSchedule = Array.isArray(sub.schedule) ? sub.schedule : [];
+          const scheduleBadges = subSchedule.length > 0
+            ? `<div style="margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px dashed var(--border-light);">
+                 <div style="font-size: 0.72rem; font-weight: 700; color: var(--gold-800); margin-bottom: 0.35rem;">Independent Weekly Schedule (${subSchedule.length} slot${subSchedule.length > 1 ? 's' : ''}):</div>
+                 <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                   ${subSchedule.slice(0, 8).map(sc => `
+                     <span style="font-size: 0.7rem; background: rgba(198,138,40,0.08); border: 1px solid rgba(198,138,40,0.28); border-radius: 6px; padding: 0.16rem 0.45rem; color: var(--charcoal-900); font-weight: 600;">
+                       #${sc.lesson_index}: ${sc.day_of_week ? sc.day_of_week.slice(0, 3) + ' ' : ''}${sc.scheduled_date} • ${sc.scheduled_time}${sc.tutor_name ? ` (${sc.tutor_name})` : ''}
+                     </span>
+                   `).join('')}
+                   ${subSchedule.length > 8 ? `<span style="font-size: 0.7rem; color: var(--text-secondary);">+${subSchedule.length - 8} more</span>` : ''}
+                 </div>
+               </div>`
+            : '';
           return `
             <div style="background: var(--bg-surface, #FFFFFF); border: 1.5px solid var(--gold-300, #E5C378); border-radius: var(--radius-md); padding: 1.15rem; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
@@ -785,6 +808,7 @@ const StudentSub = {
                 <span>Expires: ${sub.formatted_expires_at || `${subVDays} days`}</span>
                 <span class="badge-gold" style="font-size: 0.7rem;">${sub.days_remaining}d left</span>
               </div>
+              ${scheduleBadges}
             </div>
           `;
         }).join('');
@@ -1035,11 +1059,6 @@ const StudentSub = {
         showToast(`You already have a subscription (${this.data.pendingSubscriptions[0].plan_name}) Pending Admin Approval. Please wait for verification.`, 'warning');
         return;
       }
-      const activeRegular = (this.data.activeSubscriptions || []).find(s => !Number(s.is_trial) && this.isSubscriptionValid(s));
-      if (activeRegular) {
-        showToast(`You already have an active subscription (${activeRegular.plan_name}) until ${activeRegular.formatted_expires_at || 'its expiry date'}. Duplicate subscriptions are not allowed.`, 'warning');
-        return;
-      }
     }
     if (!user) {
       sessionStorage.setItem('pending_subscription_package', packageKey);
@@ -1070,12 +1089,17 @@ const StudentSub = {
 
     // Always reset modal back to Step 1 (Schedule & Summary) on open
     this.showEnrollStep(1);
+    this._previousScheduleApplied = false;
+    this.previousScheduleData = null;
 
-    // Fetch latest student calendar schedule to enforce strict conflict prevention
+    // Fetch latest student calendar schedule & previous weekly schedule to enforce conflict prevention & reuse
     try {
-      if (typeof API !== 'undefined' && API.getStudentScheduleCalendar) {
-        this.studentScheduleData = await API.getStudentScheduleCalendar();
-      }
+      const [calRes, prevSchedRes] = await Promise.all([
+        (typeof API !== 'undefined' && API.getStudentScheduleCalendar) ? API.getStudentScheduleCalendar().catch(() => null) : null,
+        (typeof API !== 'undefined' && API.getPreviousSubscriptionSchedule) ? API.getPreviousSubscriptionSchedule().catch(() => null) : null
+      ]);
+      if (calRes) this.studentScheduleData = calRes;
+      this.previousScheduleData = prevSchedRes || (this.data && this.data.previousSchedule) || null;
     } catch (e) {
       console.warn('Could not fetch student schedule data:', e);
     }
@@ -1217,11 +1241,231 @@ const StudentSub = {
     this.renderLessonTabs();
 
     // Update dynamic calculations and summary
+    this.renderPreviousScheduleBar();
     this.updateSummary();
     this.updateModalPlanSelectorButtons();
 
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
+  },
+
+  renderPreviousScheduleBar() {
+    const bar = document.getElementById('sub-previous-schedule-bar');
+    const btn = document.getElementById('btn-use-previous-schedule');
+    const clearBtn = document.getElementById('btn-clear-previous-schedule');
+    const summaryEl = document.getElementById('sub-previous-schedule-summary');
+    if (!bar || !btn || !summaryEl) return;
+
+    const prev = this.previousScheduleData || (this.data && this.data.previousSchedule) || null;
+    const planConfig = this.getPlanConfig(this.activePackageKey);
+    if (planConfig && planConfig.isTrial) {
+      bar.style.display = 'none';
+      return;
+    }
+    bar.style.display = 'flex';
+
+    if (prev && prev.hasPreviousSchedule && Array.isArray(prev.lessons) && prev.lessons.length > 0) {
+      const srcLabel = prev.sourceSubscription ? prev.sourceSubscription.plan_name : 'Previous Booking';
+      const pat = prev.weeklyPatternSummary || `${prev.lessons.length} saved slot(s)`;
+      const tutorLabel = prev.primaryTutorName ? ` with ${prev.primaryTutorName}` : '';
+      const hasAnyShift = prev.lessons.some(l => l.shifted);
+      summaryEl.innerHTML = this._previousScheduleApplied
+        ? `<span style="color: #047857; font-weight: 700;">✓ Pre-filled from ${srcLabel}${tutorLabel} (${pat}). You may edit any card or switch to different days below.</span>`
+        : `Last saved: <strong>${srcLabel}</strong>${tutorLabel} — <strong>${pat}</strong>.${hasAnyShift ? ' Overlapping/past dates auto-advance cleanly onto next open weekly slots.' : ' Click to auto-fill and review or modify before confirming.'}`;
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      btn.style.cursor = 'pointer';
+      btn.textContent = this._previousScheduleApplied ? '↻ Re-apply Previous Schedule' : '↻ Use Previous Schedule';
+      if (clearBtn) {
+        clearBtn.style.display = this._previousScheduleApplied ? 'inline-flex' : 'none';
+      }
+    } else {
+      summaryEl.textContent = 'No prior weekly schedule saved on your account yet. Complete this enrollment to unlock 1-click reuse on future or additional subscriptions.';
+      btn.disabled = true;
+      btn.style.opacity = '0.55';
+      btn.style.cursor = 'not-allowed';
+      btn.textContent = '↻ Use Previous Schedule';
+      if (clearBtn) clearBtn.style.display = 'none';
+    }
+  },
+
+  addDaysToYmdClient(dateStr, deltaDays) {
+    const parts = String(dateStr || '').split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
+    const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays));
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  },
+
+  findClientConflictFreeDate(tutorObj, templateDate, timeSlot, usedKeys, minExtraWeeks = 0) {
+    const cleanTemplate = String(templateDate || '').split('T')[0].trim();
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanTemplate)
+      ? cleanTemplate
+      : new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
+    const startTimeStr = String(timeSlot || '09:00').split(/\s*-\s*/)[0].trim();
+    const slotHour = parseInt(startTimeStr.split(':')[0], 10);
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const now = Date.now();
+    const studentAvailSched = this.studentScheduleData?.availabilitySchedule || {};
+    const studentUnavailDates = this.studentScheduleData?.unavailableDates || [];
+    const studentOccupiedSlots = this.studentScheduleData?.occupiedSlots || [];
+    const studentAppointments = this.studentScheduleData?.appointments || [];
+
+    for (let w = minExtraWeeks; w <= minExtraWeeks + 26; w++) {
+      const cand = this.addDaysToYmdClient(baseDate, w * 7);
+      if (!cand) continue;
+      const parts = cand.split('-').map(Number);
+      const dayName = dayNames[new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay()];
+      const slotMs = new Date(`${cand}T${startTimeStr.padStart(5, '0')}:00`).getTime();
+      if (!isNaN(slotMs) && (slotMs - now) < (3 * 60 * 60 * 1000)) continue;
+
+      const batchKey = `${cand}_${timeSlot}`;
+      if (usedKeys.has(batchKey)) continue;
+
+      const isTutorDateOff = tutorObj && typeof Tutors !== 'undefined' && Tutors.isTutorDateOccupied
+        ? Tutors.isTutorDateOccupied(tutorObj, cand, dayName)
+        : false;
+      if (isTutorDateOff) continue;
+
+      const tutorSlotOcc = tutorObj && typeof Tutors !== 'undefined' && Tutors.getTutorSlotOccupancyState && !isNaN(slotHour)
+        ? Tutors.getTutorSlotOccupancyState(tutorObj, cand, dayName, slotHour)
+        : { occupied: false };
+      if (tutorSlotOcc.occupied) continue;
+
+      const isStudentDateOff = studentUnavailDates.includes(cand)
+        || (studentAvailSched.date_modes && studentAvailSched.date_modes[cand] === 'unavailable');
+      if (isStudentDateOff) continue;
+
+      const isStudentSlotBusy = studentOccupiedSlots.some(o => {
+        if (o.time_slot === 'ALL_DAY' && (o.date === cand || (!o.date && o.day_of_week === dayName))) return true;
+        const matchesDate = o.date === cand || (!o.date && o.day_of_week === dayName);
+        if (!matchesDate) return false;
+        const occH = parseInt(String(o.time_slot || '').split(':')[0], 10);
+        return occH === slotHour;
+      });
+      if (isStudentSlotBusy) continue;
+
+      const hasStudentAppt = studentAppointments.some(a => {
+        if (a.status !== 'accepted' && a.status !== 'pending') return false;
+        const aDate = a.date || a.requested_date;
+        if (aDate !== cand) return false;
+        const aTime = String(a.time || a.requested_time || '');
+        return aTime.includes(startTimeStr) || (!isNaN(slotHour) && aTime.startsWith(String(slotHour).padStart(2, '0')));
+      });
+      if (hasStudentAppt) continue;
+
+      usedKeys.add(batchKey);
+      return { date: cand, shifted: cand !== cleanTemplate };
+    }
+
+    return { date: null, shifted: false };
+  },
+
+  async usePreviousSchedule() {
+    if (!this.previousScheduleData && typeof API !== 'undefined' && API.getPreviousSubscriptionSchedule) {
+      try {
+        this.previousScheduleData = await API.getPreviousSubscriptionSchedule();
+      } catch (e) {}
+    }
+    const prev = this.previousScheduleData || (this.data && this.data.previousSchedule) || null;
+    if (!prev || !prev.hasPreviousSchedule || !Array.isArray(prev.lessons) || prev.lessons.length === 0) {
+      showToast('No previous weekly schedule found on your account yet.', 'info');
+      return;
+    }
+
+    // Match primary tutor if tutor selector is unlocked
+    let targetTutor = this.selectedTutor;
+    if (!this.tutorSelectionLocked && prev.primaryTutorId && Array.isArray(this.allTutors) && this.allTutors.length > 0) {
+      const matchedTutor = this.allTutors.find(t => t.user_id == prev.primaryTutorId || t.id == prev.primaryTutorId);
+      if (matchedTutor) {
+        targetTutor = matchedTutor;
+        this.selectedTutor = matchedTutor;
+      }
+    }
+
+    const tutorSubjects = this.getTutorSubjects(targetTutor);
+    const tplCount = prev.lessons.length;
+    const totalNeeded = this.selectedLessons.length;
+    const usedKeys = new Set();
+    let shiftedCount = 0;
+
+    // Preserve same tutor or resolve matching subject/rate per lesson slot
+    this.selectedLessons = Array.from({ length: totalNeeded }, (_, i) => {
+      const tpl = prev.lessons[i % tplCount];
+      let resolvedTutor = targetTutor;
+      if (!this.tutorSelectionLocked && tpl.tutor_id && Array.isArray(this.allTutors)) {
+        const slotTutor = this.allTutors.find(t => t.user_id == tpl.tutor_id || t.id == tpl.tutor_id);
+        if (slotTutor) resolvedTutor = slotTutor;
+      }
+
+      const rSubjs = this.getTutorSubjects(resolvedTutor);
+      const exactSubjMatch = rSubjs.find(s => s.toLowerCase() === String(tpl.subject || '').toLowerCase());
+      const finalSubj = exactSubjMatch || rSubjs[i % rSubjs.length] || tutorSubjects[0] || 'General Tutoring';
+      const lessonRate = this.getTutorSubjectRate(resolvedTutor, finalSubj);
+
+      let chosenDate = tpl.scheduled_date;
+      let wasShifted = Boolean(tpl.shifted);
+      if (i >= tplCount || this.tutorSelectionLocked || usedKeys.has(`${chosenDate}_${tpl.scheduled_time}`)) {
+        const weekCycle = Math.floor(i / tplCount);
+        const resolved = this.findClientConflictFreeDate(resolvedTutor, tpl.scheduled_date, tpl.scheduled_time, usedKeys, weekCycle);
+        chosenDate = resolved.date;
+        wasShifted = wasShifted || resolved.shifted;
+      } else {
+        usedKeys.add(`${chosenDate}_${tpl.scheduled_time}`);
+      }
+      if (wasShifted && chosenDate) shiftedCount++;
+
+      return {
+        index: i,
+        label: this.allocatedLessons === 1 ? 'Trial Lesson' : `Lesson ${i + 1}`,
+        tutor_id: resolvedTutor?.user_id || resolvedTutor?.id || tpl.tutor_id,
+        tutor_name: resolvedTutor?.name || tpl.tutor_name || 'Educator',
+        tutor_avatar: resolvedTutor?.avatar_url || resolvedTutor?.avatar || '',
+        subject: finalSubj,
+        hourly_rate: lessonRate,
+        scheduled_date: chosenDate,
+        scheduled_time: chosenDate ? tpl.scheduled_time : null
+      };
+    });
+
+    const notesInput = document.getElementById('sub-enroll-notes');
+    if (notesInput && !notesInput.value.trim() && prev.notes) {
+      notesInput.value = prev.notes;
+    }
+
+    this._previousScheduleApplied = true;
+    this.closeScheduler();
+    this.renderTutorSelector();
+    this.updateTutorPreview(this.selectedTutor);
+    this.updateTutorDisciplines(this.selectedTutor);
+    this.renderPreviousScheduleBar();
+    this.renderLessonTabs();
+    this.updateSummary();
+
+    showToast(
+      shiftedCount > 0
+        ? `Previous weekly schedule loaded (${prev.weeklyPatternSummary}). Existing conflicting/past dates were auto-shifted to the next open weekly slots — review or edit any card before confirming.`
+        : `Previous weekly schedule loaded (${prev.weeklyPatternSummary}). Review or modify any lesson card before confirming.`,
+      'success'
+    );
+  },
+
+  clearPreviousSchedule() {
+    this._previousScheduleApplied = false;
+    this.selectedLessons.forEach(l => {
+      l.scheduled_date = null;
+      l.scheduled_time = null;
+    });
+    this.selectedDate = null;
+    this.selectedTime = null;
+    this.closeScheduler();
+    this.renderPreviousScheduleBar();
+    this.renderLessonTabs();
+    this.updateSummary();
+    showToast('Schedule cleared. Pick your own custom days and times for this subscription.', 'info');
   },
 
   renderTutorSelector() {
@@ -2203,6 +2447,7 @@ const StudentSub = {
         trial_duration: planConfig.isTrial ? (this.trialDuration || 25) : 50,
         voucher_code: this.appliedVoucher ? this.appliedVoucher.code : null,
         total_amount: totalCost,
+        student_timezone: (typeof Intl !== 'undefined' && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : null,
         lessons: this.selectedLessons.map(l => ({
           lesson_number: l.index + 1,
           tutor_id: l.tutor_id,
@@ -2265,6 +2510,8 @@ const StudentSub = {
     this.data = null;
     this.selectedTutor = null;
     this.tutorSelectionLocked = false;
+    this.previousScheduleData = null;
+    this._previousScheduleApplied = false;
     sessionStorage.removeItem('preferred_booking_tutor_id');
     sessionStorage.removeItem('booking_tutor_source');
     this.removeVoucherCode(true);

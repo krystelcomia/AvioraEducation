@@ -581,6 +581,7 @@ const Student = {
               <span style="display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.calendar(15)} ${nextSession.requested_date}</span>
               <span>&nbsp;•&nbsp;</span>
               <span style="display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.clock(15)} ${nextSession.requested_time}${window.getTimezoneAbbr ? ' ' + window.getTimezoneAbbr() : ''} (${is30Min ? '30 mins' : '50 mins focused'})</span>
+              ${Number(nextSession.reschedule_count) > 0 ? `<span class="badge-gold" style="font-size: 0.68rem;">↻ Rescheduled ${nextSession.reschedule_count}x</span>` : ''}
             </div>
             ${this.renderCancellationDeadlineBadge(nextSession)}
 
@@ -621,6 +622,7 @@ const Student = {
             <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${nextSession.tutor_id})">
               ${Icons.message(14)} Message Tutor
             </button>
+            ${this.renderRescheduleActionButton(nextSession, true)}
             ${this.renderCancelActionButton(nextSession, true)}
           </div>
         </div>
@@ -1368,9 +1370,11 @@ const Student = {
           </div>
 
           <div>
-            <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem;">
+            <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem; flex-wrap: wrap;">
               <h4 style="font-size: 1.05rem; color: var(--charcoal-900); font-weight: 700; margin: 0;">${r.subject}</h4>
               <span class="status-pill ${r.status}">${r.status === 'accepted' ? Icons.check(13) + ' Confirmed' : Icons.hourglass(13) + ' Pending'}</span>
+              ${r.subscription_plan_name ? `<span class="badge-gold" style="font-size: 0.68rem;">${escapeHtmlStr(r.subscription_plan_name)}</span>` : ''}
+              ${Number(r.reschedule_count) > 0 ? `<span style="font-size: 0.68rem; background: rgba(245, 158, 11, 0.12); color: #B45309; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700;">↻ Moved ${r.reschedule_count}x</span>` : ''}
             </div>
             <p style="font-size: 0.85rem; color: var(--charcoal-700); margin: 0 0 0.2rem 0;">
               Instructor: <strong>${r.tutor_name}</strong>
@@ -1391,7 +1395,7 @@ const Student = {
               <button class="btn btn-secondary btn-sm" style="opacity: 0.7; cursor: not-allowed;" onclick="showToast('Class is currently closed. Your tutor will open the virtual classroom from their account when the session begins.', 'info')">${Icons.lock(14)} Closed</button>
             `) : ''}
             <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${r.tutor_id})">${Icons.message(14)} Message</button>
-            ${r.status === 'pending' || r.status === 'accepted' ? this.renderCancelActionButton(r, false) : ''}
+            ${r.status === 'pending' || r.status === 'accepted' ? `${this.renderRescheduleActionButton(r, false)} ${this.renderCancelActionButton(r, false)}` : ''}
           </div>
         </div>
       `;
@@ -1434,7 +1438,7 @@ const Student = {
           </a>
           
           <div class="request-subject-info">
-            <h4>${escapeHtmlStr(r.subject)}</h4>
+            <h4>${escapeHtmlStr(r.subject)}${r.subscription_plan_name ? ` <span class="badge-gold" style="font-size: 0.68rem; vertical-align: middle;">${escapeHtmlStr(r.subscription_plan_name)}</span>` : ''}${Number(r.reschedule_count) > 0 ? ` <span style="font-size: 0.68rem; background: rgba(245, 158, 11, 0.12); color: #B45309; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700; vertical-align: middle;">↻ Rescheduled ${r.reschedule_count}x</span>` : ''}</h4>
             <p>Tutor: ${r.tutor_profile_id ? `<a href="#tutor-profile?id=${r.tutor_profile_id}" style="color: var(--gold-800); font-weight: 700; text-decoration: underline;">${escapeHtmlStr(r.tutor_name)}</a>` : `<strong>${escapeHtmlStr(r.tutor_name)}</strong>`}</p>
             ${r.notes ? `<p style="font-size: 0.8rem; color: var(--charcoal-400); margin-top: 0.2rem;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
             ${r.tutor_response_note ? `<p style="font-size: 0.8rem; color: var(--gold-700); margin-top: 0.2rem;">Tutor note: "${escapeHtmlStr(r.tutor_response_note)}"</p>` : ''}
@@ -1464,6 +1468,7 @@ const Student = {
             `) : ''}
             ${(r.status === 'pending' || (r.status === 'accepted' && r.room_status !== 'ended')) ? `
               <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${r.tutor_id})">${Icons.message(14)} Message</button>
+              ${this.renderRescheduleActionButton(r, false)}
               ${this.renderCancelActionButton(r, false)}
             ` : ''}
             ${(r.status === 'completed' || r.room_status === 'ended') ? `
@@ -1739,12 +1744,250 @@ const Student = {
     const canCancel = this.canCancelSession(session);
     const hrsLeft = this.getHoursUntilSession(session);
     const label = canCancel
-      ? `Cancel by: ${deadlineText || '3h prior to class'}`
+      ? `Cancel / Move by: ${deadlineText || '3h prior to class'}`
       : (hrsLeft <= 0
-          ? 'Cancellation Closed — Lesson started/passed'
-          : `Cancellation Closed — 3h cutoff passed${deadlineText ? ` (${deadlineText})` : ''}`);
+          ? 'Changes Closed — Lesson started/passed'
+          : `Cancel / Reschedule Closed — 3h cutoff passed${deadlineText ? ` (${deadlineText})` : ''}`);
 
     return { canCancel, cutoffMs, deadlineText, label, closed: !canCancel, cancelled: false };
+  },
+
+  canRescheduleSession(session) {
+    if (!session) return false;
+    const status = String(session.status || '').toLowerCase();
+    const roomStatus = String(session.room_status || 'closed').toLowerCase();
+    if (['completed', 'cancelled', 'declined'].includes(status)) return false;
+    if (roomStatus === 'open' || roomStatus === 'ended') return false;
+    if (session.reschedule_policy && typeof session.reschedule_policy.can_reschedule === 'boolean') {
+      if (session.reschedule_policy.cutoff_deadline_ms) {
+        return Date.now() <= session.reschedule_policy.cutoff_deadline_ms;
+      }
+      return session.reschedule_policy.can_reschedule;
+    }
+    return this.canCancelSession(session);
+  },
+
+  renderRescheduleActionButton(session, fullLabel = false) {
+    const info = this.getCancellationDeadlineInfo(session);
+    const canMove = this.canRescheduleSession(session);
+    const openText = fullLabel ? 'Reschedule' : 'Reschedule';
+    const closedText = fullLabel ? 'Reschedule Closed (&lt;3h)' : 'Move Closed';
+    if (canMove) {
+      return `<button type="button" class="btn btn-outline-gold btn-sm student-reschedule-btn" data-request-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" data-closed-label="${closedText}" onclick="Student.openRescheduleModal(${session.id})" style="font-size: 0.78rem;" title="Reschedule allowed up to 3 hours before class (${escapeHtmlStr(info.deadlineText)})">↻ ${openText}</button>`;
+    }
+    return `<button type="button" class="btn btn-secondary btn-sm student-reschedule-btn" disabled aria-disabled="true" data-request-id="${session.id}" style="font-size: 0.78rem; opacity: 0.5; cursor: not-allowed; pointer-events: none;" title="${escapeHtmlStr(info.label || 'Rescheduling cutoff (3 hours prior) has passed')}">${closedText}</button>`;
+  },
+
+  openModal(modalId) {
+    const el = document.getElementById(modalId);
+    if (el) {
+      el.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+  },
+
+  closeModal(modalId) {
+    const el = document.getElementById(modalId);
+    if (el) {
+      el.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+  },
+
+  async openRescheduleModal(requestId) {
+    const session = (this.requests || []).find(r => String(r.id) === String(requestId));
+    if (!session) {
+      showToast('Session details not found.', 'error');
+      return;
+    }
+    if (!this.canRescheduleSession(session)) {
+      const info = this.getCancellationDeadlineInfo(session);
+      showToast(info.label || 'Rescheduling is closed within 3 hours of class start time.', 'warning');
+      return;
+    }
+
+    this._rescheduleTarget = session;
+    this._rescheduleSelectedTime = null;
+    this._rescheduleTutorData = null;
+
+    const infoBox = document.getElementById('reschedule-current-info');
+    const dateInput = document.getElementById('reschedule-date-input');
+    const reasonInput = document.getElementById('reschedule-reason-input');
+    const tzLabel = document.getElementById('reschedule-tz-label');
+    const slotsGrid = document.getElementById('reschedule-time-slots-grid');
+
+    const info = this.getCancellationDeadlineInfo(session);
+    if (infoBox) {
+      infoBox.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
+          <div>
+            <div style="font-weight: 800; color: var(--charcoal-950); font-size: 0.94rem;">${escapeHtmlStr(session.subject)}</div>
+            <div style="color: var(--charcoal-700); margin-top: 0.15rem;">Educator: <strong>${escapeHtmlStr(session.tutor_name)}</strong>${session.subscription_plan_name ? ` • <span class="badge-gold" style="font-size: 0.68rem;">${escapeHtmlStr(session.subscription_plan_name)}</span>` : ''}</div>
+            <div style="color: var(--gold-800); font-weight: 700; margin-top: 0.2rem;">Current: ${session.requested_date} at ${session.requested_time}</div>
+          </div>
+          ${info.deadlineText ? `<span style="font-size: 0.72rem; color: #047857; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 700;">⏰ Cutoff: ${escapeHtmlStr(info.deadlineText)}</span>` : ''}
+        </div>
+      `;
+    }
+    if (reasonInput) reasonInput.value = '';
+    if (tzLabel) {
+      const tz = (window.getTimezoneAbbr ? window.getTimezoneAbbr() : '') || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      tzLabel.textContent = tz ? `Timezone: ${tz}` : '';
+    }
+    if (slotsGrid) {
+      slotsGrid.innerHTML = '<div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.82rem; padding: 0.5rem 0;">Loading tutor open slots...</div>';
+    }
+
+    const modal = document.getElementById('reschedule-lesson-modal');
+    if (modal) {
+      modal.classList.add('active');
+      document.body.style.overflow = 'hidden';
+    }
+
+    try {
+      const [tutorRes, studentCalRes] = await Promise.all([
+        API.getTutorById(session.tutor_id).catch(() => null),
+        API.getStudentScheduleCalendar().catch(() => null)
+      ]);
+      this._rescheduleTutorData = tutorRes?.tutor || tutorRes || null;
+      if (studentCalRes) this.studentScheduleData = studentCalRes;
+    } catch (e) {}
+
+    // Suggest same weekday next week (+7d) if valid, else tomorrow
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let defaultDate = '';
+    if (session.requested_date && /^\d{4}-\d{2}-\d{2}$/.test(session.requested_date)) {
+      const p = session.requested_date.split('-').map(Number);
+      const nextWk = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 7)).toISOString().slice(0, 10);
+      defaultDate = nextWk > todayStr ? nextWk : new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    } else {
+      defaultDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    }
+    if (dateInput) {
+      dateInput.min = todayStr;
+      dateInput.value = defaultDate;
+    }
+    this.onRescheduleDateChanged(defaultDate);
+  },
+
+  onRescheduleDateChanged(dateStr) {
+    const grid = document.getElementById('reschedule-time-slots-grid');
+    const session = this._rescheduleTarget;
+    if (!grid || !session) return;
+
+    this._rescheduleSelectedTime = null;
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      grid.innerHTML = '<div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.82rem;">Please pick a valid date.</div>';
+      return;
+    }
+
+    const durMins = (session.duration_hours === 0.5 || session.payment_method === 'free_trial') ? '30' : '50';
+    const baseHours = [8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20];
+    const tutor = this._rescheduleTutorData;
+    const now = Date.now();
+    const parts = dateStr.split('-').map(Number);
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayName = dayNames[new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay()];
+
+    const studentBooked = (this.requests || []).filter(r =>
+      String(r.id) !== String(session.id)
+      && (r.status === 'accepted' || r.status === 'pending')
+      && r.requested_date === dateStr
+    );
+    const tutorBooked = (tutor && Array.isArray(tutor.booked_slots))
+      ? tutor.booked_slots.filter(b => String(b.id) !== String(session.id) && b.date === dateStr)
+      : [];
+    const tutorUnavailDates = (tutor && Array.isArray(tutor.unavailable_dates)) ? tutor.unavailable_dates : [];
+    const isTutorWholeDayOff = tutorUnavailDates.includes(dateStr);
+
+    if (isTutorWholeDayOff) {
+      grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 0.75rem; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; color: #B91C1C; font-size: 0.82rem; font-weight: 600;">Tutor marked this date unavailable. Please pick another date.</div>';
+      return;
+    }
+
+    grid.innerHTML = baseHours.map(h => {
+      const hStr = String(h).padStart(2, '0');
+      const slotKey = `${hStr}:00 - ${hStr}:${durMins}`;
+      const slotMs = new Date(`${dateStr}T${hStr}:00:00`).getTime();
+      const under3h = isNaN(slotMs) ? false : ((slotMs - now) < 3 * 60 * 60 * 1000);
+      const sameAsCurrent = (dateStr === session.requested_date && String(session.requested_time || '').startsWith(`${hStr}:`));
+      const hitStudent = studentBooked.some(b => String(b.requested_time || '').startsWith(`${hStr}:`));
+      const hitTutorBooked = tutorBooked.some(b => String(b.time || '').startsWith(`${hStr}:`));
+      const tutorOcc = (tutor && typeof Tutors !== 'undefined' && Tutors.getTutorSlotOccupancyState)
+        ? Tutors.getTutorSlotOccupancyState(tutor, dateStr, dayName, h)
+        : { occupied: false };
+      const blocked = under3h || sameAsCurrent || hitStudent || hitTutorBooked || tutorOcc.occupied;
+      const reasonTag = sameAsCurrent
+        ? 'Current'
+        : (under3h ? '<3h notice' : (hitTutorBooked || tutorOcc.occupied ? 'Tutor busy' : (hitStudent ? 'Conflict' : 'Open')));
+
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      const label = `${String(h12).padStart(2, '0')}:00 ${ampm}`;
+
+      return `
+        <button type="button"
+          class="booking-slot-btn reschedule-slot-btn ${blocked ? 'disabled slot-occupied' : ''}"
+          data-slot="${slotKey}"
+          ${blocked ? 'disabled' : `onclick="Student.selectRescheduleTimeSlot('${slotKey}', this)"`}
+          style="padding: 0.5rem 0.6rem; text-align: left; display: flex; flex-direction: column; gap: 2px; font-size: 0.78rem;">
+          <span style="font-weight: 700;">${label}</span>
+          <span style="font-size: 0.67rem; font-weight: 700; color: ${blocked ? '#B91C1C' : '#047857'};">${reasonTag}</span>
+        </button>
+      `;
+    }).join('');
+  },
+
+  selectRescheduleTimeSlot(slotKey, btnEl) {
+    this._rescheduleSelectedTime = slotKey;
+    document.querySelectorAll('#reschedule-time-slots-grid .reschedule-slot-btn').forEach(b => b.classList.remove('selected'));
+    if (btnEl) btnEl.classList.add('selected');
+  },
+
+  async confirmReschedule() {
+    const session = this._rescheduleTarget;
+    if (!session) return;
+    const dateVal = document.getElementById('reschedule-date-input')?.value;
+    const reasonVal = document.getElementById('reschedule-reason-input')?.value?.trim() || '';
+    if (!dateVal) {
+      showToast('Please select a new date.', 'warning');
+      return;
+    }
+    if (!this._rescheduleSelectedTime) {
+      showToast('Please select an open time slot.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('btn-confirm-reschedule');
+    const orig = btn ? btn.textContent : 'Confirm New Schedule';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Updating Schedule...';
+    }
+    try {
+      const res = await API.rescheduleRequest(session.id, {
+        requested_date: dateVal,
+        requested_time: this._rescheduleSelectedTime,
+        reason: reasonVal
+      });
+      this.closeModal('reschedule-lesson-modal');
+      showToast(res.message || 'Lesson rescheduled successfully!', 'success');
+      await this.loadDashboard();
+      if (typeof StudentSub !== 'undefined' && StudentSub.loadSubscriptionHub) {
+        StudentSub.loadSubscriptionHub();
+      }
+      if (typeof Admin !== 'undefined' && Admin.loadRequests && document.getElementById('admin-portal')?.classList.contains('active')) {
+        Admin.loadRequests();
+        Admin.loadDashboard();
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not reschedule lesson.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
   },
 
   renderCancellationDeadlineBadge(session) {
@@ -1771,34 +2014,48 @@ const Student = {
   },
 
   ensureCancellationTicker() {
-    if (this._policyTicker) return;
-    this._policyTicker = setInterval(() => {
-      const now = Date.now();
-      document.querySelectorAll('.student-cancel-btn[data-cutoff-ms]').forEach(btn => {
-        const cutoff = Number(btn.dataset.cutoffMs);
-        if (cutoff && !isNaN(cutoff) && now > cutoff && !btn.disabled) {
-          btn.disabled = true;
-          btn.setAttribute('aria-disabled', 'true');
-          btn.removeAttribute('onclick');
-          btn.style.opacity = '0.5';
-          btn.style.cursor = 'not-allowed';
-          btn.style.pointerEvents = 'none';
-          btn.innerHTML = btn.dataset.closedLabel || 'Cancel Closed';
-          btn.title = 'Cancellation Closed — 3h cutoff passed';
-        }
-      });
-      document.querySelectorAll('.cancellation-deadline-note.is-open[data-cutoff-ms]').forEach(el => {
-        const cutoff = Number(el.dataset.cutoffMs);
-        if (cutoff && !isNaN(cutoff) && now > cutoff) {
-          el.classList.remove('is-open');
-          el.classList.add('is-closed');
-          el.style.color = '#B91C1C';
-          el.style.background = 'rgba(239, 68, 68, 0.07)';
-          el.style.borderColor = 'rgba(239, 68, 68, 0.2)';
-          el.textContent = '🔒 Cancellation Closed — 3h cutoff passed';
-        }
-      });
-    }, 15000);
+    if (!this._policyTicker) {
+      this._policyTicker = setInterval(() => {
+        const now = Date.now();
+        document.querySelectorAll('.student-cancel-btn[data-cutoff-ms]').forEach(btn => {
+          const cutoff = Number(btn.dataset.cutoffMs);
+          if (cutoff && !isNaN(cutoff) && now > cutoff && !btn.disabled) {
+            btn.disabled = true;
+            btn.setAttribute('aria-disabled', 'true');
+            btn.removeAttribute('onclick');
+            btn.style.opacity = '0.5';
+            btn.style.cursor = 'not-allowed';
+            btn.style.pointerEvents = 'none';
+            btn.innerHTML = btn.dataset.closedLabel || 'Cancel Closed';
+            btn.title = 'Cancellation Closed — 3h cutoff passed';
+          }
+        });
+        document.querySelectorAll('.student-reschedule-btn[data-cutoff-ms]').forEach(btn => {
+          const cutoff = Number(btn.dataset.cutoffMs);
+          if (cutoff && !isNaN(cutoff) && now > cutoff && !btn.disabled) {
+            btn.disabled = true;
+            btn.setAttribute('aria-disabled', 'true');
+            btn.removeAttribute('onclick');
+            btn.style.opacity = '0.5';
+            btn.style.cursor = 'not-allowed';
+            btn.style.pointerEvents = 'none';
+            btn.innerHTML = btn.dataset.closedLabel || 'Move Closed';
+            btn.title = 'Reschedule Closed — 3h cutoff passed';
+          }
+        });
+        document.querySelectorAll('.cancellation-deadline-note.is-open[data-cutoff-ms]').forEach(el => {
+          const cutoff = Number(el.dataset.cutoffMs);
+          if (cutoff && !isNaN(cutoff) && now > cutoff) {
+            el.classList.remove('is-open');
+            el.classList.add('is-closed');
+            el.style.color = '#B91C1C';
+            el.style.background = 'rgba(239, 68, 68, 0.07)';
+            el.style.borderColor = 'rgba(239, 68, 68, 0.2)';
+            el.textContent = '🔒 Cancellation & Reschedule Closed — 3h cutoff passed';
+          }
+        });
+      }, 15000);
+    }
   },
 
   async cancelRequest(requestId) {

@@ -970,6 +970,9 @@ const Admin = {
       } else if (a.type === 'cancellation') {
         icon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
         desc = `${a.info}`;
+      } else if (a.type === 'reschedule') {
+        icon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>`;
+        desc = `${a.info}`;
       } else {
         icon = Icons.calendar(18);
         desc = `Tutoring Session booked for ${a.info}`;
@@ -1791,7 +1794,13 @@ const Admin = {
 
     tbody.innerHTML = this.requests.map(r => {
       const policy = r.cancellation_policy || {};
+      const reschPolicy = r.reschedule_policy || {};
       const isCancelled = r.status === 'cancelled';
+      const rescheduleMetaLine = (!isCancelled && Number(r.reschedule_count) > 0)
+        ? `<div style="font-size: 0.71rem; color: #B45309; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.28); border-radius: 5px; padding: 0.12rem 0.35rem; margin-top: 3px; display: inline-block; font-weight: 600;">
+            ↻ Rescheduled ${r.reschedule_count}x${r.last_old_date ? ` (was ${r.last_old_date} ${r.last_old_time || ''})` : ''}
+           </div>`
+        : '';
       const cancelMetaLine = isCancelled
         ? `<div style="font-size: 0.71rem; color: #B91C1C; margin-top: 3px;">
             ${r.cancelled_by_name ? `By ${r.cancelled_by_name}` : 'Cancelled by student'}
@@ -1799,7 +1808,7 @@ const Admin = {
             ${r.cancellation_refund_type === 'subscription_credit' ? ' • Credit restored' : (Number(r.cancellation_refund_amount) > 0 ? ` • $${Number(r.cancellation_refund_amount).toFixed(2)} refunded` : '')}
            </div>`
         : (policy.deadline_display && (r.status === 'pending' || r.status === 'accepted')
-            ? `<div style="font-size: 0.71rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
+            ? `<div style="font-size: 0.71rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel/Move by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
             : '');
       return `
       <tr>
@@ -1813,11 +1822,13 @@ const Admin = {
         </td>
         <td>
           <strong style="color: var(--charcoal-900);">${r.subject}</strong>
+          ${r.subscription_plan_name ? `<div style="font-size: 0.7rem; color: var(--gold-800); font-weight: 600; margin-top: 2px;">Plan: ${escapeHtmlStr(r.subscription_plan_name)}</div>` : ''}
         </td>
         <td>
           <div style="display: flex; align-items: center; gap: 0.35rem;">${Icons.calendar(13)} ${r.requested_date}</div>
           <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px;">${Icons.clock(13)} ${r.requested_time} (${r.duration_hours}h)</div>
-          ${!isCancelled && policy.deadline_display && (r.status === 'pending' || r.status === 'accepted') ? `<div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 2px;">Cutoff (3h): ${policy.deadline_display}</div>` : ''}
+          ${rescheduleMetaLine}
+          ${!isCancelled && (reschPolicy.deadline_display || policy.deadline_display) && (r.status === 'pending' || r.status === 'accepted') ? `<div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 2px;">Cutoff (3h): ${reschPolicy.deadline_display || policy.deadline_display}</div>` : ''}
         </td>
         <td>
           <span style="font-weight: 700; color: var(--charcoal-900);">$${Number(r.total_amount || 0).toFixed(2)}</span>

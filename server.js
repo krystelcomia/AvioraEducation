@@ -227,10 +227,10 @@ app.use(async (req, res, next) => {
   res.json = function patchedJson(body) {
     const flushTasks = [];
     if (isVercel && activeEmailTasks && activeEmailTasks.size > 0) {
-      flushTasks.push(flushPendingEmails(2500).catch(() => {}));
+      flushTasks.push(flushPendingEmails(2500).catch(() => { }));
     }
     if (isRemoteDbSyncConfigured() && !skipSnapshotFlush && res.statusCode < 400) {
-      flushTasks.push(flushRemoteDbSnapshot().catch(() => {}));
+      flushTasks.push(flushRemoteDbSnapshot().catch(() => { }));
     }
     if (flushTasks.length > 0) {
       return Promise.allSettled(flushTasks).then(() => origJson(body)).catch(() => origJson(body));
@@ -282,7 +282,7 @@ function resolveEffectiveTimezone(explicitTz, userId) {
     try {
       new Intl.DateTimeFormat('en-US', { timeZone: candidate });
       return candidate;
-    } catch (e) {}
+    } catch (e) { }
   }
   if (userId) {
     try {
@@ -292,7 +292,7 @@ function resolveEffectiveTimezone(explicitTz, userId) {
         new Intl.DateTimeFormat('en-US', { timeZone: prefTz });
         return prefTz;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -1302,17 +1302,17 @@ function getMailTransporter() {
   };
   const transportOpts = cfg.smtpHost
     ? {
-        ...baseTimeouts,
-        host: cfg.smtpHost,
-        port: cfg.smtpPort,
-        secure: cfg.smtpSecure,
-        auth: { user: cfg.smtpUser, pass: cfg.smtpPass }
-      }
+      ...baseTimeouts,
+      host: cfg.smtpHost,
+      port: cfg.smtpPort,
+      secure: cfg.smtpSecure,
+      auth: { user: cfg.smtpUser, pass: cfg.smtpPass }
+    }
     : {
-        ...baseTimeouts,
-        service: 'gmail',
-        auth: { user: cfg.smtpUser, pass: cfg.smtpPass }
-      };
+      ...baseTimeouts,
+      service: 'gmail',
+      auth: { user: cfg.smtpUser, pass: cfg.smtpPass }
+    };
   cachedSmtpTransporter = nodemailer.createTransport(transportOpts);
   cachedSmtpSignature = sig;
   return { transporter: cachedSmtpTransporter, config: cfg };
@@ -1338,7 +1338,7 @@ function getStoredEmailJsConfig() {
     if (row && row.value) {
       dbCfg = JSON.parse(row.value) || {};
     }
-  } catch (e) {}
+  } catch (e) { }
 
   const serviceId = String(dbCfg.serviceId || process.env.EMAILJS_SERVICE_ID || '').trim();
   const templateId = String(dbCfg.templateId || process.env.EMAILJS_TEMPLATE_ID || '').trim();
@@ -2071,7 +2071,7 @@ function emitRealtimeMessage(targetUserIds, payload = {}, opts = {}) {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function markUserActive(userId) {
@@ -2214,7 +2214,7 @@ function reconcileStudentWallet(studentId) {
       LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
       WHERE tr.student_id = ?
         AND tr.status = 'cancelled'
-        AND (tr.payment_method != 'subscription' OR tr.wallet_refunded_at IS NOT NULL)
+        AND (tr.payment_method != 'subscription' OR (tr.total_amount IS NOT NULL AND tr.total_amount > 0))
       ORDER BY COALESCE(tr.wallet_refunded_at, tr.updated_at, tr.created_at) ASC, tr.id ASC
     `).all(studentId);
 
@@ -3267,27 +3267,6 @@ function getBlockingStudentSubscription(studentId, excludeInvoiceId = null, requ
     const cleanReqKey = String(requestedPkgKey || '').toLowerCase().trim();
     const isRequestingTrial = cleanReqKey === 'trial' || cleanReqKey === 'free_trial';
 
-    const activeRegularSub = db.prepare(`
-      SELECT id, plan_name, plan_key, expires_at, is_trial
-      FROM student_subscriptions
-      WHERE user_id = ?
-        AND status = 'active'
-        AND COALESCE(is_trial, 0) = 0
-        AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
-        AND (? = 0 OR COALESCE(invoice_id, 0) != ?)
-      ORDER BY id DESC LIMIT 1
-    `).get(studentId, exclId, exclId);
-
-    if (activeRegularSub) {
-      const expMs = parseSqlUtcMs(activeRegularSub.expires_at);
-      const expLabel = expMs ? formatWalletDateLabel(expMs) : 'its expiration date';
-      return {
-        reason: 'active_duplicate',
-        subscription: activeRegularSub,
-        error: `You already have an active subscription (${activeRegularSub.plan_name}) valid until ${expLabel}. Duplicate subscriptions are prevented until your current plan expires.`
-      };
-    }
-
     if (isRequestingTrial && hasStudentUtilizedTrial(studentId, exclId)) {
       return {
         reason: 'trial_used',
@@ -3366,8 +3345,309 @@ function formatSubscriptionRecord(sub) {
   };
 }
 
+function getWeekdayInfoFromDateStr(dateStr) {
+  const parts = String(dateStr || '').split('T')[0].trim().split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return { dayIndex: null, dayOfWeek: null };
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  const dayIndex = dt.getUTCDay();
+  return {
+    dayIndex,
+    dayOfWeek: WEEKDAY_NAMES[dayIndex] || null
+  };
+}
+
+function addDaysToYmd(dateStr, deltaDays) {
+  const parts = String(dateStr || '').split('T')[0].trim().split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return null;
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + deltaDays));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function saveSubscriptionScheduleSlots({
+  subscriptionId,
+  studentId,
+  lessons = [],
+  isTrial = 0,
+  durationMinutes = 50,
+  notes = '',
+  studentTimezone = null
+}) {
+  if (!subscriptionId || !studentId || !Array.isArray(lessons) || lessons.length === 0) return;
+  const resolvedTz = resolveEffectiveTimezone(studentTimezone, studentId);
+  const durHrs = isTrial ? ((Number(durationMinutes) || 25) / 60) : (50 / 60);
+  const upsertSlot = db.prepare(`
+    INSERT INTO subscription_schedules (
+      subscription_id, student_id, tutor_id, lesson_index, request_id,
+      subject, day_of_week, day_index, scheduled_date, scheduled_time,
+      duration_hours, student_timezone, notes, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT(subscription_id, lesson_index) DO UPDATE SET
+      tutor_id = excluded.tutor_id,
+      request_id = COALESCE(excluded.request_id, subscription_schedules.request_id),
+      subject = excluded.subject,
+      day_of_week = excluded.day_of_week,
+      day_index = excluded.day_index,
+      scheduled_date = excluded.scheduled_date,
+      scheduled_time = excluded.scheduled_time,
+      duration_hours = excluded.duration_hours,
+      student_timezone = COALESCE(excluded.student_timezone, subscription_schedules.student_timezone),
+      notes = excluded.notes,
+      updated_at = CURRENT_TIMESTAMP
+  `);
+
+  for (let i = 0; i < lessons.length; i++) {
+    const l = lessons[i];
+    if (!l || !l.tutor_id || !l.scheduled_date || !l.scheduled_time) continue;
+    const { dayIndex, dayOfWeek } = getWeekdayInfoFromDateStr(l.scheduled_date);
+    upsertSlot.run(
+      subscriptionId,
+      studentId,
+      l.tutor_id,
+      Number(l.index || l.lesson_index) || (i + 1),
+      l.request_id || null,
+      String(l.subject || '').trim() || 'General Tutoring',
+      dayOfWeek,
+      dayIndex,
+      String(l.scheduled_date).split('T')[0].trim(),
+      String(l.scheduled_time).trim(),
+      durHrs,
+      resolvedTz,
+      l.notes !== undefined ? (l.notes || null) : (notes ? String(notes).trim() : null)
+    );
+  }
+}
+
+function findNextConflictFreeWeeklyDate({
+  studentId,
+  tutorUserId,
+  templateDate,
+  timeSlot,
+  timezone,
+  usedSlotKeys = new Set(),
+  maxWeeksAhead = 26
+}) {
+  const cleanTemplate = String(templateDate || '').split('T')[0].trim();
+  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanTemplate)
+    ? cleanTemplate
+    : new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+
+  const todayYmd = new Date().toISOString().slice(0, 10);
+  const baseMs = Date.parse(`${baseDate}T00:00:00Z`);
+  const todayMs = Date.parse(`${todayYmd}T00:00:00Z`);
+  let startWeekOffset = 0;
+  if (!isNaN(baseMs) && !isNaN(todayMs) && baseMs < todayMs) {
+    startWeekOffset = Math.ceil((todayMs - baseMs) / (7 * 86400000));
+  }
+
+  let firstValidDate = addDaysToYmd(baseDate, startWeekOffset * 7) || baseDate;
+  let lastConflictError = null;
+
+  for (let w = startWeekOffset; w <= startWeekOffset + maxWeeksAhead; w++) {
+    const cand = addDaysToYmd(baseDate, w * 7);
+    if (!cand) continue;
+    const pol = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: 'accepted',
+      scheduledDate: cand,
+      scheduledTime: timeSlot,
+      timezone,
+      userId: studentId
+    });
+    if (!pol.can_cancel || pol.hours_remaining === null || pol.hours_remaining < CANCELLATION_CUTOFF_HOURS) {
+      continue;
+    }
+    if (!firstValidDate || firstValidDate < todayYmd) {
+      firstValidDate = cand;
+    }
+    const batchKey = `${cand}_${timeSlot}`;
+    if (usedSlotKeys.has(batchKey)) {
+      lastConflictError = 'Matches another lesson already assigned in this schedule.';
+      continue;
+    }
+    const conflictCheck = checkScheduleConflict({
+      studentId,
+      tutorUserId,
+      requestedDate: cand,
+      requestedTime: timeSlot
+    });
+    if (!conflictCheck.hasConflict) {
+      usedSlotKeys.add(batchKey);
+      return {
+        date: cand,
+        shifted: cand !== cleanTemplate,
+        conflict: false,
+        conflict_reason: null
+      };
+    }
+    lastConflictError = conflictCheck.error;
+  }
+
+  return {
+    date: firstValidDate,
+    shifted: firstValidDate !== cleanTemplate,
+    conflict: true,
+    conflict_reason: lastConflictError || 'Schedule conflict detected on this day and time.'
+  };
+}
+
+function getPreviousStudentSchedule(studentId) {
+  if (!studentId) {
+    return { hasPreviousSchedule: false, sourceSubscription: null, weeklyPatternSummary: null, lessons: [] };
+  }
+  try {
+    const candidateSubs = db.prepare(`
+      SELECT ss.id, ss.plan_name, ss.plan_key, ss.lessons_total, ss.status, ss.is_trial,
+             ss.approved_at, ss.purchase_date, ss.created_at, ss.invoice_id
+      FROM student_subscriptions ss
+      WHERE ss.user_id = ?
+        AND LOWER(COALESCE(ss.status, '')) IN ('active', 'exhausted', 'expired', 'overdue', 'pending_approval')
+        AND EXISTS (SELECT 1 FROM subscription_schedules sc WHERE sc.subscription_id = ss.id)
+      ORDER BY
+        CASE WHEN COALESCE(ss.is_trial, 0) = 0 AND COALESCE(ss.lessons_total, 0) > 1 THEN 0 ELSE 1 END ASC,
+        CASE WHEN LOWER(COALESCE(ss.status, '')) IN ('active', 'exhausted', 'expired', 'overdue') THEN 0 ELSE 1 END ASC,
+        datetime(COALESCE(ss.approved_at, ss.purchase_date, ss.created_at)) DESC,
+        ss.id DESC
+      LIMIT 1
+    `).all(studentId);
+
+    const resolvedTz = resolveEffectiveTimezone(null, studentId);
+    const sourceSub = candidateSubs[0] || null;
+    let rawSlots = [];
+
+    if (sourceSub) {
+      rawSlots = db.prepare(`
+        SELECT sc.*,
+               u.name as tutor_name,
+               u.avatar_url as tutor_avatar,
+               tp.headline as tutor_headline,
+               tp.hourly_rate as tutor_hourly_rate,
+               tp.is_active as tutor_is_active
+        FROM subscription_schedules sc
+        LEFT JOIN users u ON u.id = sc.tutor_id
+        LEFT JOIN tutor_profiles tp ON tp.user_id = sc.tutor_id
+        WHERE sc.subscription_id = ?
+        ORDER BY sc.lesson_index ASC
+      `).all(sourceSub.id);
+    } else {
+      rawSlots = db.prepare(`
+        SELECT tr.id as request_id, tr.tutor_id, tr.subject, tr.requested_date as scheduled_date,
+               tr.requested_time as scheduled_time, tr.duration_hours, tr.student_timezone, tr.notes,
+               u.name as tutor_name, u.avatar_url as tutor_avatar,
+               tp.headline as tutor_headline, tp.hourly_rate as tutor_hourly_rate, tp.is_active as tutor_is_active
+        FROM tutoring_requests tr
+        LEFT JOIN users u ON u.id = tr.tutor_id
+        LEFT JOIN tutor_profiles tp ON tp.user_id = tr.tutor_id
+        WHERE tr.student_id = ? AND tr.status IN ('accepted', 'completed', 'pending')
+        ORDER BY datetime(tr.created_at) DESC, tr.id DESC
+        LIMIT 8
+      `).all(studentId).reverse().map((r, i) => {
+        const { dayIndex, dayOfWeek } = getWeekdayInfoFromDateStr(r.scheduled_date);
+        return { ...r, lesson_index: i + 1, day_index: dayIndex, day_of_week: dayOfWeek };
+      });
+    }
+
+    if (!rawSlots || rawSlots.length === 0) {
+      return { hasPreviousSchedule: false, sourceSubscription: null, weeklyPatternSummary: null, lessons: [] };
+    }
+
+    const usedSlotKeys = new Set();
+    const resolvedLessons = rawSlots.map((slot, idx) => {
+      const nextSlot = findNextConflictFreeWeeklyDate({
+        studentId,
+        tutorUserId: slot.tutor_id,
+        templateDate: slot.scheduled_date,
+        timeSlot: slot.scheduled_time,
+        timezone: slot.student_timezone || resolvedTz,
+        usedSlotKeys
+      });
+      const wdInfo = getWeekdayInfoFromDateStr(nextSlot.date);
+      return {
+        lesson_index: Number(slot.lesson_index) || (idx + 1),
+        tutor_id: slot.tutor_id,
+        tutor_name: slot.tutor_name || 'Faculty Educator',
+        tutor_headline: slot.tutor_headline || '',
+        tutor_avatar: slot.tutor_avatar || null,
+        tutor_hourly_rate: Number(slot.tutor_hourly_rate) || 58,
+        tutor_is_active: Number(slot.tutor_is_active) !== 0,
+        subject: slot.subject || 'General Tutoring',
+        day_of_week: slot.day_of_week || wdInfo.dayOfWeek,
+        day_index: slot.day_index !== null && slot.day_index !== undefined ? slot.day_index : wdInfo.dayIndex,
+        original_date: slot.scheduled_date,
+        scheduled_date: nextSlot.date,
+        scheduled_time: slot.scheduled_time,
+        shifted: nextSlot.shifted,
+        conflict: nextSlot.conflict,
+        conflict_reason: nextSlot.conflict_reason,
+        notes: slot.notes || null
+      };
+    });
+
+    const dayLabels = [];
+    const timeLabels = [];
+    for (const l of resolvedLessons) {
+      if (l.day_of_week && !dayLabels.includes(l.day_of_week.slice(0, 3))) dayLabels.push(l.day_of_week.slice(0, 3));
+      if (l.scheduled_time && !timeLabels.includes(l.scheduled_time)) timeLabels.push(l.scheduled_time);
+    }
+    const weeklyPatternSummary = `${dayLabels.join(', ') || 'Weekly'}${timeLabels.length === 1 ? ` • ${timeLabels[0]}` : ` • ${timeLabels.length} time slot(s)`}`;
+    const primaryTutor = resolvedLessons[0];
+    const fmtSource = sourceSub ? formatSubscriptionRecord(sourceSub) : null;
+
+    return {
+      hasPreviousSchedule: true,
+      sourceSubscription: fmtSource ? {
+        id: fmtSource.id,
+        plan_name: fmtSource.plan_name,
+        plan_key: fmtSource.plan_key,
+        lessons_total: fmtSource.lessons_total,
+        status: fmtSource.normalized_status,
+        formatted_start_date: fmtSource.formatted_start_date
+      } : null,
+      primaryTutorId: primaryTutor?.tutor_id || null,
+      primaryTutorName: primaryTutor?.tutor_name || null,
+      notes: resolvedLessons.find(l => l.notes)?.notes || '',
+      timezone: resolvedTz,
+      weeklyPatternSummary,
+      lessons: resolvedLessons
+    };
+  } catch (e) {
+    console.warn('getPreviousStudentSchedule error:', e);
+    return { hasPreviousSchedule: false, sourceSubscription: null, weeklyPatternSummary: null, lessons: [] };
+  }
+}
+
 function getStudentSubscriptionOverview(studentId) {
   reconcileStudentSubscriptions(studentId);
+  let schedulesBySubId = new Map();
+  try {
+    const schedRows = db.prepare(`
+      SELECT sc.*,
+             u.name as tutor_name,
+             u.avatar_url as tutor_avatar,
+             tr.status as request_status,
+             tr.requested_date as current_request_date,
+             tr.requested_time as current_request_time,
+             tr.rescheduled_at,
+             tr.reschedule_count,
+             tr.cancelled_at
+      FROM subscription_schedules sc
+      LEFT JOIN users u ON u.id = sc.tutor_id
+      LEFT JOIN tutoring_requests tr ON tr.id = sc.request_id
+      WHERE sc.student_id = ?
+      ORDER BY sc.subscription_id DESC, sc.lesson_index ASC
+    `).all(studentId);
+    for (const row of schedRows) {
+      if (!schedulesBySubId.has(row.subscription_id)) schedulesBySubId.set(row.subscription_id, []);
+      schedulesBySubId.get(row.subscription_id).push({
+        ...row,
+        scheduled_date: row.current_request_date || row.scheduled_date,
+        scheduled_time: row.current_request_time || row.scheduled_time
+      });
+    }
+  } catch (e) {}
+
   const rows = db.prepare(`
     SELECT ss.*,
            inv.invoice_number, inv.status as invoice_status, inv.amount as invoice_amount,
@@ -3382,7 +3662,11 @@ function getStudentSubscriptionOverview(studentId) {
     )
     WHERE ss.user_id = ?
     ORDER BY datetime(COALESCE(ss.updated_at, ss.created_at)) DESC, ss.id DESC
-  `).all(studentId).map(formatSubscriptionRecord);
+  `).all(studentId).map(r => {
+    const formatted = formatSubscriptionRecord(r);
+    formatted.schedule = schedulesBySubId.get(r.id) || [];
+    return formatted;
+  });
 
   const pendingSubscriptions = rows.filter(r => r.normalized_status === 'pending_approval');
   const activeSubscriptions = rows.filter(r => {
@@ -3448,7 +3732,8 @@ function getStudentSubscriptionOverview(studentId) {
       formatted_start_date: null,
       formatted_expires_at: null
     },
-    trialStatus: getStudentTrialStatus(studentId)
+    trialStatus: getStudentTrialStatus(studentId),
+    previousSchedule: getPreviousStudentSchedule(studentId)
   };
 }
 
@@ -3527,10 +3812,10 @@ function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, data
     db.prepare('UPDATE users SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(canonicalUrl, uid);
     try {
       db.prepare('UPDATE tutor_profiles SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(canonicalUrl, uid);
-    } catch (e) {}
+    } catch (e) { }
     try {
       db.prepare('UPDATE oauth_linked_accounts SET avatar_url = ? WHERE user_id = ?').run(canonicalUrl, uid);
-    } catch (e) {}
+    } catch (e) { }
   })();
 
   return { avatarUrl: canonicalUrl, versionTag, mimeType: finalMime, fileSize: finalSize };
@@ -3546,11 +3831,11 @@ function resolveEffectiveUserAvatarUrl(userRow) {
         try {
           db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(expectedUrl, userRow.id);
           db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(expectedUrl, userRow.id);
-        } catch (e) {}
+        } catch (e) { }
       }
       return expectedUrl;
     }
-  } catch (e) {}
+  } catch (e) { }
   return userRow.avatar_url;
 }
 
@@ -3609,7 +3894,7 @@ async function authenticateToken(req, res, next) {
       if (!user && decoded.email) {
         user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE LOWER(email) = LOWER(?)`).get(decoded.email);
       }
-    } catch (syncErr) {}
+    } catch (syncErr) { }
   }
 
   if (!user) {
@@ -4282,7 +4567,7 @@ app.post('/api/auth/logout', (req, res) => {
         if (decoded && decoded.id) {
           markUserOffline(decoded.id);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     return res.json({ success: true, message: 'Logged out successfully.' });
   } catch (error) {
@@ -4662,7 +4947,7 @@ app.post('/api/auth/forgot-password/request', async (req, res) => {
     }
 
     if (isVercel) {
-      await flushRemoteDbSnapshot().catch(() => {});
+      await flushRemoteDbSnapshot().catch(() => { });
     }
 
     return res.json({
@@ -4716,7 +5001,7 @@ app.post('/api/auth/forgot-password/relay-status', async (req, res) => {
           SET api_provider = ?, delivery_status = ?, last_error = ?, attempts = COALESCE(attempts, 0) + 1
           WHERE id = ? AND user_id = ?
         `).run(String(provider || 'client_relay'), cleanStatus, cleanStatus === 'delivered' ? null : String(relayError || 'Client relay failed'), emailLogId, decoded.userId);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (cleanStatus === 'delivered' && decoded.userId) {
@@ -4732,11 +5017,11 @@ app.post('/api/auth/forgot-password/relay-status', async (req, res) => {
       forgotRequestEmailLimiter.delete(`${cleanEmail}:last`);
       passwordResetStore.delete(cleanEmail);
       if (recoveryEmail !== cleanEmail) passwordResetStore.delete(recoveryEmail);
-      try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) {}
+      try { db.prepare('DELETE FROM password_reset_codes WHERE LOWER(email) = LOWER(?)').run(cleanEmail); } catch (e) { }
     }
 
     if (isVercel) {
-      await flushRemoteDbSnapshot().catch(() => {});
+      await flushRemoteDbSnapshot().catch(() => { });
     }
     return res.json({ success: true, status: cleanStatus });
   } catch (err) {
@@ -4875,7 +5160,7 @@ app.post('/api/auth/forgot-password/verify', async (req, res) => {
       } catch (e) { }
     }
     if (isVercel) {
-      await flushRemoteDbSnapshot().catch(() => {});
+      await flushRemoteDbSnapshot().catch(() => { });
     }
 
     return res.json({
@@ -4929,7 +5214,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
         if (usedNonce) {
           return res.status(400).json({ error: 'This verification code has already been used or invalidated. Please request a new code.' });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Strict Single-Use Enforcement against DB, Memory, or verified serverless nonce
@@ -5001,7 +5286,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
     );
     if (isVercel) {
       await flushPendingEmails(2500);
-      await flushRemoteDbSnapshot().catch(() => {});
+      await flushRemoteDbSnapshot().catch(() => { });
     }
 
     return res.json({
@@ -5876,7 +6161,7 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
         try {
           db.prepare("INSERT INTO student_profiles (user_id, grade_level, school) VALUES (?, 'Grade 11 - High School', '')").run(userId);
           studentProfile = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(userId);
-        } catch (e) {}
+        } catch (e) { }
       }
       extra.studentProfile = studentProfile;
       reconcileStudentSubscriptions(userId);
@@ -6189,7 +6474,7 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
       try {
         await ensureRemoteDbHydrated({ forceCheck: true });
         avRow = db.prepare('SELECT mime_type, image_data, version_tag FROM user_avatars WHERE user_id = ?').get(uid);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (avRow && avRow.image_data) {
@@ -6246,7 +6531,7 @@ app.post('/api/auth/upload-avatar', authenticateToken, (req, res) => {
           savedMeta = saveUserAvatarToDatabase(req.user.id, { dataUri: cleanUrl });
         } else {
           db.prepare('UPDATE users SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(cleanUrl, req.user.id);
-          try { db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(cleanUrl, req.user.id); } catch (e) {}
+          try { db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(cleanUrl, req.user.id); } catch (e) { }
           savedMeta = { avatarUrl: cleanUrl };
         }
       } else {
@@ -7826,16 +8111,19 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
         tp.headline as tutor_headline,
         tp.id as tutor_profile_id,
         rev.rating as review_rating,
-        rev.comment as review_comment
+        rev.comment as review_comment,
+        ss.plan_name as subscription_plan_name,
+        ss.plan_key as subscription_plan_key,
+        ss.status as subscription_status
       FROM tutoring_requests tr
       JOIN users u ON tr.tutor_id = u.id
       LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
       LEFT JOIN reviews rev ON rev.request_id = tr.id
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
       WHERE tr.student_id = ?
       ORDER BY tr.created_at DESC
-    `).all(studentId).map(r => ({
-      ...r,
-      cancellation_policy: computeSessionCancellationPolicy({
+    `).all(studentId).map(r => {
+      const cPolicy = computeSessionCancellationPolicy({
         entityType: 'lesson',
         status: r.status,
         scheduledDate: r.requested_date,
@@ -7845,8 +8133,26 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
         cancelledAt: r.cancelled_at,
         cancelledBy: r.cancelled_by,
         cancellationReason: r.cancellation_reason
-      })
-    }));
+      });
+      const rStatus = String(r.status || '').toLowerCase();
+      const rRoom = String(r.room_status || 'closed').toLowerCase();
+      const canReschedule = Boolean(
+        cPolicy.can_cancel
+        && !['completed', 'cancelled', 'declined'].includes(rStatus)
+        && rRoom !== 'open'
+        && rRoom !== 'ended'
+      );
+      return {
+        ...r,
+        cancellation_policy: cPolicy,
+        reschedule_policy: {
+          ...cPolicy,
+          can_reschedule: canReschedule,
+          reschedule_count: Number(r.reschedule_count) || 0,
+          rescheduled_at: r.rescheduled_at || null
+        }
+      };
+    });
 
     const stats = {
       total_requests: requests.length,
@@ -7862,11 +8168,23 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
 
     const walletData = reconcileStudentWallet(studentId);
     let cancellations = [];
+    let scheduleChanges = [];
     try {
       cancellations = db.prepare(`
         SELECT * FROM cancellation_records
         WHERE student_id = ?
         ORDER BY created_at DESC, id DESC
+        LIMIT 25
+      `).all(studentId);
+    } catch (e) { }
+    try {
+      scheduleChanges = db.prepare(`
+        SELECT scl.*, tr.subject, tu.name as tutor_name
+        FROM schedule_change_logs scl
+        LEFT JOIN tutoring_requests tr ON tr.id = scl.request_id
+        LEFT JOIN users tu ON tu.id = tr.tutor_id
+        WHERE scl.student_id = ?
+        ORDER BY scl.created_at DESC, scl.id DESC
         LIMIT 25
       `).all(studentId);
     } catch (e) {}
@@ -7875,8 +8193,11 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
       stats,
       requests,
       cancellations,
+      scheduleChanges,
       cancellation_policy_hours: CANCELLATION_CUTOFF_HOURS,
       subscription: activeSub || null,
+      activeSubscriptions: subOverview.activeSubscriptions,
+      previousSchedule: subOverview.previousSchedule,
       latestSubscription: subOverview.latestSubscription,
       pendingSubscriptions: subOverview.pendingSubscriptions,
       subscriptionStatusSummary: subOverview.subscriptionStatusSummary,
@@ -8295,6 +8616,7 @@ app.get('/api/student/subscription', authenticateToken, requireRole('student'), 
       latestSubscription: overview.latestSubscription,
       allSubscriptions: overview.allSubscriptions,
       subscriptionStatusSummary: overview.subscriptionStatusSummary,
+      previousSchedule: overview.previousSchedule,
       totalSpending: Math.max(totalSpending, 0.00),
       trialUsed,
       trialStatus: overview.trialStatus,
@@ -8322,10 +8644,22 @@ app.get('/api/student/subscription/sync', authenticateToken, requireRole('studen
       rejectedSubscriptions: overview.rejectedSubscriptions,
       expiredSubscriptions: overview.expiredSubscriptions,
       trialUsed: overview.trialStatus.trial_used,
-      trialStatus: overview.trialStatus
+      trialStatus: overview.trialStatus,
+      previousSchedule: overview.previousSchedule
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to sync subscription state.' });
+  }
+});
+
+// Student: Retrieve most recent weekly schedule from DB for reuse in new/additional subscriptions
+app.get('/api/student/subscriptions/previous-schedule', authenticateToken, requireRole('student'), (req, res) => {
+  try {
+    const prev = getPreviousStudentSchedule(req.user.id);
+    return res.json(prev);
+  } catch (err) {
+    console.error('Previous schedule fetch error:', err);
+    return res.status(500).json({ error: 'Failed to load previous weekly schedule.' });
   }
 });
 
@@ -8419,7 +8753,7 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
           commission_rate: Number(dbPlan.commission_rate) || 0.30
         };
       }
-    } catch (e) {}
+    } catch (e) { }
     if (!selectedPkg) {
       const match = String(package_key || '').match(/^(\d+)(_lessons)?$/);
       if (match) {
@@ -8593,6 +8927,7 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
         ? ` (${discountPercent}% voucher '${appliedVoucher.code}' saved $${discountAmount.toFixed(2)})`
         : '';
 
+      const studentTz = resolveEffectiveTimezone(null, studentId);
       const metadataObj = {
         package_key: selectedPkg.key,
         plan_name: selectedPkg.name,
@@ -8600,6 +8935,7 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
         days: selectedPkg.days,
         is_trial: selectedPkg.is_trial ? 1 : 0,
         duration_minutes: selectedPkg.duration_minutes,
+        student_timezone: studentTz,
         notes: String(notes || '').trim(),
         lessons: validatedLessons.map(vl => ({
           index: vl.index,
@@ -8682,6 +9018,16 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
           selectedPkg.is_trial ? 1 : 0
         );
 
+        saveSubscriptionScheduleSlots({
+          subscriptionId: subIns.lastInsertRowid,
+          studentId,
+          lessons: validatedLessons,
+          isTrial: selectedPkg.is_trial ? 1 : 0,
+          durationMinutes: selectedPkg.duration_minutes,
+          notes: metadataObj.notes,
+          studentTimezone: studentTz
+        });
+
         return { invoiceId, paymentId: payIns.lastInsertRowid, subscriptionId: subIns.lastInsertRowid };
       })();
 
@@ -8702,7 +9048,7 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
           'payment',
           '#admin-portal?section=paypal-payments'
         ));
-      } catch (e) {}
+      } catch (e) { }
 
       const updatedPopularity = getPackageBookingCounts();
 
@@ -8880,7 +9226,7 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
       requested_time,
       duration,
       subjectRate,
-      (finalPaymentMethod === 'subscription' || finalPaymentMethod === 'free_trial') ? 0.00 : calculatedAmount,
+      finalPaymentMethod === 'free_trial' ? 0.00 : calculatedAmount,
       notes || '',
       finalPaymentMethod,
       studentTimezone
@@ -8904,7 +9250,7 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
         'request',
         '#admin-portal?section=requests'
       ));
-    } catch (e) {}
+    } catch (e) { }
 
     // Reconcile updated wallet state after booking
     const updatedWalletState = reconcileStudentWallet(studentId);
@@ -9013,18 +9359,18 @@ app.post('/api/student/requests/:id/cancel', authenticateToken, requireRole('stu
         throw err;
       }
 
-      if (request.payment_method === 'subscription') {
+      if (request.payment_method === 'subscription' && (!request.total_amount || parseFloat(request.total_amount) === 0)) {
         refundType = 'subscription_credit';
         reconcileStudentSubscriptions(studentId);
         db.prepare(`
           UPDATE student_subscriptions
           SET lessons_remaining = lessons_remaining + 1, status = 'active', updated_at = CURRENT_TIMESTAMP
-          WHERE id = (
+          WHERE id = COALESCE(?, (
             SELECT id FROM student_subscriptions
             WHERE user_id = ? AND status IN ('active', 'exhausted') AND expires_at > CURRENT_TIMESTAMP
             ORDER BY id DESC LIMIT 1
-          )
-        `).run(studentId);
+          ))
+        `).run(request.subscription_id || null, studentId);
       } else {
         refundAmount = parseFloat(request.total_amount) || 0;
         if (refundAmount <= 0 && parseFloat(request.hourly_rate) > 0) {
@@ -9155,6 +9501,220 @@ app.post('/api/student/requests/:id/cancel', authenticateToken, requireRole('stu
   } catch (error) {
     console.error('Cancel request error:', error);
     res.status(500).json({ error: 'Failed to cancel request.' });
+  }
+});
+
+// Student reschedules a weekly/scheduled lesson (>= 3 hours before scheduled start time)
+app.post('/api/student/requests/:id/reschedule', authenticateToken, requireRole('student'), (req, res) => {
+  try {
+    const requestId = parseInt(req.params.id, 10);
+    const studentId = req.user.id;
+    const newDate = String(req.body?.requested_date || req.body?.scheduled_date || '').split('T')[0].trim();
+    const newTime = String(req.body?.requested_time || req.body?.scheduled_time || '').trim();
+    const reason = String(req.body?.reason || '').trim().slice(0, 500) || 'Student rescheduled weekly/booked session with >=3h notice.';
+
+    const request = db.prepare('SELECT * FROM tutoring_requests WHERE id = ?').get(requestId);
+    if (!request) {
+      return res.status(404).json({ error: 'Tutoring session not found.' });
+    }
+    if (Number(request.student_id) !== Number(studentId)) {
+      return res.status(403).json({ error: 'You are not authorized to reschedule another student\'s session.' });
+    }
+    const status = String(request.status || '').toLowerCase();
+    const roomStatus = String(request.room_status || 'closed').toLowerCase();
+    if (['cancelled', 'completed', 'declined'].includes(status)) {
+      return res.status(400).json({ error: `Cannot reschedule a ${status} session.` });
+    }
+    if (roomStatus === 'open' || roomStatus === 'ended') {
+      return res.status(400).json({ error: 'Cannot reschedule a session whose virtual classroom is already open or ended.' });
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate) || !newTime || !parseSessionStartTime(newTime)) {
+      return res.status(400).json({ error: 'Please select a valid new date and time slot.' });
+    }
+    if (request.requested_date === newDate && String(request.requested_time || '').trim().toLowerCase() === newTime.toLowerCase()) {
+      return res.status(400).json({ error: 'New schedule matches the existing date and time. Please select a different slot.' });
+    }
+
+    // Strict 3-hour modification policy against CURRENT scheduled start time
+    const currentPolicy = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: request.status,
+      scheduledDate: request.requested_date,
+      scheduledTime: request.requested_time,
+      timezone: request.student_timezone,
+      userId: studentId
+    });
+    if (!currentPolicy.can_cancel) {
+      return res.status(400).json({
+        error: currentPolicy.hours_remaining !== null && currentPolicy.hours_remaining <= 0
+          ? 'Rescheduling closed: this lesson has already started or passed.'
+          : `Rescheduling is only permitted at least 3 hours before the scheduled lesson start time.${currentPolicy.deadline_display ? ` Cutoff passed (${currentPolicy.deadline_display}).` : ''}`,
+        code: 'RESCHEDULE_CUTOFF_PASSED',
+        reschedule_policy: { ...currentPolicy, can_reschedule: false }
+      });
+    }
+
+    const resolvedTz = resolveEffectiveTimezone(request.student_timezone, studentId);
+    const targetPolicy = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: 'accepted',
+      scheduledDate: newDate,
+      scheduledTime: newTime,
+      timezone: resolvedTz,
+      userId: studentId
+    });
+    if (!targetPolicy.can_cancel || targetPolicy.hours_remaining === null || targetPolicy.hours_remaining < CANCELLATION_CUTOFF_HOURS) {
+      return res.status(400).json({
+        error: 'The newly selected date and time must be at least 3 hours in the future.',
+        code: 'RESCHEDULE_TARGET_TOO_SOON'
+      });
+    }
+
+    const conflictCheck = checkScheduleConflict({
+      studentId,
+      tutorUserId: request.tutor_id,
+      requestedDate: newDate,
+      requestedTime: newTime,
+      excludeRequestId: requestId
+    });
+    if (conflictCheck.hasConflict) {
+      return res.status(409).json({
+        error: conflictCheck.error,
+        code: 'SCHEDULE_CONFLICT'
+      });
+    }
+
+    const { dayIndex, dayOfWeek } = getWeekdayInfoFromDateStr(newDate);
+    let changeLogId = null;
+    const executeReschedule = db.transaction(() => {
+      const upd = db.prepare(`
+        UPDATE tutoring_requests
+        SET requested_date = ?,
+            requested_time = ?,
+            tutor_date = ?,
+            tutor_time = ?,
+            student_timezone = ?,
+            rescheduled_at = CURRENT_TIMESTAMP,
+            rescheduled_by = ?,
+            reschedule_count = COALESCE(reschedule_count, 0) + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND student_id = ? AND status IN ('pending', 'accepted')
+      `).run(newDate, newTime, newDate, newTime, resolvedTz, studentId, requestId, studentId);
+
+      if (upd.changes !== 1) {
+        throw Object.assign(new Error('Lesson is no longer eligible for rescheduling.'), { statusCode: 409 });
+      }
+
+      const schedUpd = db.prepare(`
+        UPDATE subscription_schedules
+        SET scheduled_date = ?,
+            scheduled_time = ?,
+            day_of_week = ?,
+            day_index = ?,
+            student_timezone = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE request_id = ?
+      `).run(newDate, newTime, dayOfWeek, dayIndex, resolvedTz, requestId);
+
+      if (schedUpd.changes === 0 && request.subscription_id) {
+        db.prepare(`
+          UPDATE subscription_schedules
+          SET scheduled_date = ?,
+              scheduled_time = ?,
+              day_of_week = ?,
+              day_index = ?,
+              request_id = ?,
+              student_timezone = ?,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE subscription_id = ? AND student_id = ? AND scheduled_date = ? AND scheduled_time = ? AND request_id IS NULL
+        `).run(newDate, newTime, dayOfWeek, dayIndex, requestId, resolvedTz, request.subscription_id, studentId, request.requested_date, request.requested_time);
+      }
+
+      const logIns = db.prepare(`
+        INSERT INTO schedule_change_logs (
+          request_id, subscription_id, student_id, changed_by, actor_role,
+          old_date, old_time, new_date, new_time, timezone, hours_remaining_before, reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        requestId,
+        request.subscription_id || null,
+        studentId,
+        studentId,
+        req.user.role || 'student',
+        request.requested_date,
+        request.requested_time,
+        newDate,
+        newTime,
+        resolvedTz,
+        currentPolicy.hours_remaining,
+        reason
+      );
+      changeLogId = logIns.lastInsertRowid;
+    });
+
+    executeReschedule();
+
+    const tutorUser = db.prepare('SELECT id, name FROM users WHERE id = ?').get(request.tutor_id);
+    sendNotification(
+      request.tutor_id,
+      'Student Rescheduled Lesson',
+      `${req.user.name} moved ${request.subject} from ${request.requested_date} (${request.requested_time}) to ${newDate} (${newTime}).`,
+      'calendar',
+      '/#teacher-requests'
+    );
+    sendNotification(
+      studentId,
+      'Lesson Rescheduled Successfully',
+      `Your ${request.subject} lesson has been moved to ${newDate} (${newTime}).`,
+      'calendar',
+      '#student-schedule'
+    );
+    try {
+      const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
+      admins.forEach(a => sendNotification(
+        a.id,
+        'Student Lesson Rescheduled',
+        `${req.user.name} rescheduled ${request.subject} with ${tutorUser?.name || 'tutor'} from ${request.requested_date} (${request.requested_time}) to ${newDate} (${newTime}).`,
+        'calendar',
+        '#admin-portal?section=requests'
+      ));
+    } catch (e) {}
+
+    const updatedRow = db.prepare(`
+      SELECT tr.*, u.name as tutor_name, ss.plan_name as subscription_plan_name
+      FROM tutoring_requests tr
+      JOIN users u ON u.id = tr.tutor_id
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
+      WHERE tr.id = ?
+    `).get(requestId);
+    const updatedPolicy = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: updatedRow.status,
+      scheduledDate: updatedRow.requested_date,
+      scheduledTime: updatedRow.requested_time,
+      timezone: updatedRow.student_timezone,
+      userId: studentId
+    });
+
+    return res.json({
+      success: true,
+      message: `Lesson moved to ${newDate} (${newTime}) successfully.`,
+      change_log_id: changeLogId,
+      request: {
+        ...updatedRow,
+        cancellation_policy: updatedPolicy,
+        reschedule_policy: {
+          ...updatedPolicy,
+          can_reschedule: updatedPolicy.can_cancel,
+          reschedule_count: Number(updatedRow.reschedule_count) || 0,
+          rescheduled_at: updatedRow.rescheduled_at
+        }
+      }
+    });
+  } catch (error) {
+    console.error('Reschedule request error:', error);
+    return res.status(error.statusCode || 500).json({ error: error.message || 'Failed to reschedule lesson.' });
   }
 });
 
@@ -9635,7 +10195,7 @@ app.get('/api/messages/stream', (req, res) => {
 
   try {
     res.write(`data: ${JSON.stringify({ type: 'connected', user_id: uid, ts: Date.now() })}\n\n`);
-  } catch (_) {}
+  } catch (_) { }
 
   const keepAlive = setInterval(() => {
     try {
@@ -13555,7 +14115,7 @@ app.post('/api/buddy/session/:id/cancel', authenticateToken, (req, res) => {
         INSERT INTO buddy_messages (session_id, sender_id, sender_name, sender_role, message)
         VALUES (?, ?, 'Aviora System', 'system', ?)
       `).run(sessionId, userId, `${req.user.name} cancelled session ${session.session_code} within the >= 3h policy window.`);
-    } catch (e) {}
+    } catch (e) { }
 
     const message = shouldCreditWallet
       ? `Aviora Buddy session cancelled successfully. Full refund of $${refundAmount.toFixed(2)} has been credited to your in-app wallet (non-withdrawable, valid for 60 days).`
@@ -14100,7 +14660,7 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
           `SELECT COUNT(*) as count FROM messages WHERE receiver_id IN (${ph}) AND COALESCE(is_read, 0) = 0 AND (sender_id IS NULL OR sender_id NOT IN (${ph}))`
         ).get(...adminUserIds, ...adminUserIds).count;
       }
-    } catch (e) {}
+    } catch (e) { }
 
     // Recent platform activity (Accounts, Applications, Requests, Inquiries, Cancellations)
     const recentActivity = db.prepare(`
@@ -14123,6 +14683,11 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
                (CASE WHEN cr.entity_type = 'buddy_session' THEN 'Cancelled Aviora Buddy (' ELSE 'Cancelled Lesson (' END || COALESCE(cr.scheduled_date, 'TBD') || ' ' || COALESCE(cr.scheduled_time, '') || ')') as info
         FROM cancellation_records cr
         JOIN users u ON cr.student_id = u.id
+        UNION ALL
+        SELECT 'reschedule' as type, scl.id, u.name as user_name, 'rescheduled' as status, scl.created_at,
+               ('Rescheduled Lesson (' || COALESCE(scl.old_date, '') || ' ' || COALESCE(scl.old_time, '') || ' -> ' || COALESCE(scl.new_date, '') || ' ' || COALESCE(scl.new_time, '') || ')') as info
+        FROM schedule_change_logs scl
+        JOIN users u ON scl.student_id = u.id
       ) ORDER BY created_at DESC LIMIT 15
     `).all();
 
@@ -14131,7 +14696,7 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
     try {
       cancelledLessons = db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE status = 'cancelled'").get().count;
       cancelledBuddySessions = db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE status = 'cancelled'").get().count;
-    } catch (e) {}
+    } catch (e) { }
 
     res.json({
       metrics: {
@@ -14499,7 +15064,7 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
       dispatchUpcomingInterviewReminders(Number(appId));
 
       if (isVercel && typeof flushPendingEmails === 'function') {
-        try { await flushPendingEmails(1500); } catch (e) {}
+        try { await flushPendingEmails(1500); } catch (e) { }
       }
 
       return res.json({
@@ -14755,20 +15320,26 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
         t.name as tutor_name,
         t.email as tutor_email,
         cby.name as cancelled_by_name,
+        rby.name as rescheduled_by_name,
+        ss.plan_name as subscription_plan_name,
+        ss.plan_key as subscription_plan_key,
         cr.id as cancellation_record_id,
         cr.refund_amount as cancellation_refund_amount,
         cr.refund_type as cancellation_refund_type,
         cr.cancellation_deadline_utc as cancellation_deadline_utc,
-        cr.hours_remaining_at_cancel as hours_remaining_at_cancel
+        cr.hours_remaining_at_cancel as hours_remaining_at_cancel,
+        (SELECT scl.old_date FROM schedule_change_logs scl WHERE scl.request_id = tr.id ORDER BY scl.id DESC LIMIT 1) as last_old_date,
+        (SELECT scl.old_time FROM schedule_change_logs scl WHERE scl.request_id = tr.id ORDER BY scl.id DESC LIMIT 1) as last_old_time
       FROM tutoring_requests tr
       JOIN users s ON tr.student_id = s.id
       JOIN users t ON tr.tutor_id = t.id
       LEFT JOIN users cby ON tr.cancelled_by = cby.id
+      LEFT JOIN users rby ON tr.rescheduled_by = rby.id
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
       LEFT JOIN cancellation_records cr ON cr.entity_type = 'lesson' AND cr.entity_id = tr.id
       ORDER BY tr.created_at DESC
-    `).all().map(r => ({
-      ...r,
-      cancellation_policy: computeSessionCancellationPolicy({
+    `).all().map(r => {
+      const cPolicy = computeSessionCancellationPolicy({
         entityType: 'lesson',
         status: r.status,
         scheduledDate: r.requested_date,
@@ -14778,8 +15349,20 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
         cancelledAt: r.cancelled_at,
         cancelledBy: r.cancelled_by,
         cancellationReason: r.cancellation_reason
-      })
-    }));
+      });
+      const rStatus = String(r.status || '').toLowerCase();
+      const rRoom = String(r.room_status || 'closed').toLowerCase();
+      return {
+        ...r,
+        cancellation_policy: cPolicy,
+        reschedule_policy: {
+          ...cPolicy,
+          can_reschedule: Boolean(cPolicy.can_cancel && !['completed', 'cancelled', 'declined'].includes(rStatus) && rRoom !== 'open' && rRoom !== 'ended'),
+          reschedule_count: Number(r.reschedule_count) || 0,
+          rescheduled_at: r.rescheduled_at || null
+        }
+      };
+    });
 
     res.json({ requests });
   } catch (error) {
@@ -14958,7 +15541,7 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireRole('adm
         INSERT INTO inquiry_messages (inquiry_id, sender_role, sender_id, sender_name, message, is_internal)
         VALUES (?, 'admin', ?, ?, ?, 0)
       `).run(inquiryId, adminId, adminName, response.trim());
-    } catch (e) {}
+    } catch (e) { }
 
     // If inquirer email belongs to an existing user, send them an in-app notification
     const matchedUser = db.prepare('SELECT id FROM users WHERE email = ?').get(inquiry.email);
@@ -15542,7 +16125,7 @@ app.get('/api/notifications', authenticateToken, async (req, res) => {
     if (adminModulesHooks?.dispatchDueScheduledAnnouncements) {
       try {
         await adminModulesHooks.dispatchDueScheduledAnnouncements(getPublicAppBaseUrl(req));
-      } catch (e) {}
+      } catch (e) { }
     }
     if (req.user && req.user.role === 'student') {
       dispatchClassAboutToBeginReminders(userId);
@@ -15664,7 +16247,7 @@ app.put('/api/admin/emailjs-config', authenticateToken, requireRole('admin'), as
       publicKey
     });
     if (isVercel) {
-      await flushRemoteDbSnapshot().catch(() => {});
+      await flushRemoteDbSnapshot().catch(() => { });
     }
     return res.json({
       success: true,
@@ -15985,7 +16568,7 @@ function processAllStudentWalletValidities() {
       UNION
       SELECT DISTINCT student_id FROM tutoring_requests
       WHERE status = 'cancelled' AND wallet_forfeited_at IS NULL
-        AND (payment_method != 'subscription' OR wallet_refunded_at IS NOT NULL)
+        AND (payment_method != 'subscription' OR (total_amount IS NOT NULL AND total_amount > 0))
       UNION
       SELECT DISTINCT student1_id as student_id FROM buddy_sessions WHERE student1_refunded = 1 AND student1_wallet_forfeited_at IS NULL AND student1_id IS NOT NULL
       UNION
@@ -16419,7 +17002,7 @@ function computeInvoiceDetails(studentId, body = {}) {
           duration_minutes: dbPlan.is_trial ? resolvedTrialDuration : (Number(dbPlan.duration_minutes) || 50)
         };
       }
-    } catch (e) {}
+    } catch (e) { }
     if (!selectedPkg) {
       const m = cleanPkgKey.match(/^(\d+)(_lessons)?$/);
       if (m) {
@@ -16525,6 +17108,7 @@ function computeInvoiceDetails(studentId, body = {}) {
         days: selectedPkg.days,
         is_trial: selectedPkg.is_trial,
         duration_minutes: selectedPkg.duration_minutes,
+        student_timezone: resolveEffectiveTimezone(body?.student_timezone || body?.timezone || null, studentId),
         notes: String(notes || '').trim(),
         lessons: validatedLessons
       }
@@ -16610,29 +17194,8 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
     const durationDays = Number(meta.days) || ((!isTrial && (lessonsCount === 4 || lessonsCount === 8)) ? 30 : 60);
     const durationHours = isTrial ? ((meta.duration_minutes || 25) / 60) : (50 / 60);
     const payMethod = isTrial ? 'trial' : 'paypal';
-    const insertSess = db.prepare(`
-      INSERT INTO tutoring_requests (
-        student_id, tutor_id, subject, grade_level, requested_date,
-        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method
-      ) VALUES (?, ?, ?, 'High School', ?, ?, ?, ?, ?, 'accepted', ?, ?)
-    `);
-
     const discountFactor = invoice.discount_percent > 0 ? (1 - invoice.discount_percent / 100) : 1;
-    for (const l of lessonsList) {
-      const rateUsd = Number(l.rate_usd) || 0;
-      const netUsd = Math.round(rateUsd * discountFactor * 100) / 100;
-      const sessionNotes = meta.notes
-        ? `${meta.notes} (${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} • Approved ${invoice.invoice_number})`
-        : `${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} (${l.subject}) • Approved ${invoice.invoice_number}`;
-      insertSess.run(invoice.student_id, l.tutor_id, l.subject, l.scheduled_date, l.scheduled_time, durationHours, rateUsd, netUsd, sessionNotes, payMethod);
-      sendNotification(
-        l.tutor_id,
-        'New PayPal-Verified Session Scheduled',
-        `${student?.name || 'A student'} scheduled Lesson ${l.index} of ${meta.lessons_count} (${l.subject}) on ${l.scheduled_date} (${l.scheduled_time}).`,
-        'booking',
-        '/#teacher-requests'
-      );
-    }
+    const studentTz = resolveEffectiveTimezone(meta.student_timezone || null, invoice.student_id);
 
     const existingSub = db.prepare(`
       SELECT id FROM student_subscriptions
@@ -16699,6 +17262,64 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
       subId = subIns.lastInsertRowid;
     }
 
+    const insertSess = db.prepare(`
+      INSERT INTO tutoring_requests (
+        student_id, tutor_id, subject, grade_level, requested_date,
+        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method,
+        student_timezone, subscription_id
+      ) VALUES (?, ?, ?, 'High School', ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)
+    `);
+
+    const scheduleSlotsToSave = [];
+    for (let i = 0; i < lessonsList.length; i++) {
+      const l = lessonsList[i];
+      const rateUsd = Number(l.rate_usd) || 0;
+      const netUsd = Math.round(rateUsd * discountFactor * 100) / 100;
+      const lessonIdx = Number(l.index) || (i + 1);
+      const sessionNotes = meta.notes
+        ? `${meta.notes} (${meta.plan_name}: Lesson ${lessonIdx} of ${meta.lessons_count} • Approved ${invoice.invoice_number})`
+        : `${meta.plan_name}: Lesson ${lessonIdx} of ${meta.lessons_count} (${l.subject}) • Approved ${invoice.invoice_number}`;
+      const insRes = insertSess.run(
+        invoice.student_id,
+        l.tutor_id,
+        l.subject,
+        l.scheduled_date,
+        l.scheduled_time,
+        durationHours,
+        rateUsd,
+        netUsd,
+        sessionNotes,
+        payMethod,
+        studentTz,
+        subId
+      );
+      scheduleSlotsToSave.push({
+        index: lessonIdx,
+        tutor_id: l.tutor_id,
+        request_id: insRes.lastInsertRowid,
+        subject: l.subject,
+        scheduled_date: l.scheduled_date,
+        scheduled_time: l.scheduled_time
+      });
+      sendNotification(
+        l.tutor_id,
+        'New PayPal-Verified Session Scheduled',
+        `${student?.name || 'A student'} scheduled Lesson ${lessonIdx} of ${meta.lessons_count} (${l.subject}) on ${l.scheduled_date} (${l.scheduled_time}).`,
+        'booking',
+        '/#teacher-requests'
+      );
+    }
+
+    saveSubscriptionScheduleSlots({
+      subscriptionId: subId,
+      studentId: invoice.student_id,
+      lessons: scheduleSlotsToSave,
+      isTrial: isTrial ? 1 : 0,
+      durationMinutes: meta.duration_minutes || (isTrial ? 25 : 50),
+      notes: meta.notes || '',
+      studentTimezone: studentTz
+    });
+
     if (isTrial) {
       markStudentTrialUsed(invoice.student_id);
     } else {
@@ -16708,11 +17329,11 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
           SET status = 'exhausted', updated_at = CURRENT_TIMESTAMP
           WHERE user_id = ? AND id != ? AND COALESCE(is_trial, 0) = 1 AND status = 'active' AND COALESCE(lessons_remaining, 0) <= 0
         `).run(invoice.student_id, subId);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (invoice.voucher_code) {
-      try { db.prepare('UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1 WHERE LOWER(code) = LOWER(?)').run(invoice.voucher_code); } catch (e) {}
+      try { db.prepare('UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1 WHERE LOWER(code) = LOWER(?)').run(invoice.voucher_code); } catch (e) { }
     }
     db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(subId, invoice.id);
     return subId;
@@ -17299,7 +17920,7 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
           } else {
             const discountFactor = invoice.discount_percent > 0 ? (1 - invoice.discount_percent / 100) : 1;
             const origPrice = Math.round(((invoice.base_amount_usd || 0) / (discountFactor || 1)) * 100) / 100;
-            db.prepare(`
+            const subRes = db.prepare(`
               INSERT INTO student_subscriptions (
                 user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
                 voucher_code, discount_percent, discount_amount, original_price, invoice_id, payment_id,
@@ -17324,6 +17945,28 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
               durationDays,
               isTrialFlag
             );
+            if (Array.isArray(invoiceMeta.lessons) && invoiceMeta.lessons.length > 0) {
+              saveSubscriptionScheduleSlots({
+                subscriptionId: subRes.lastInsertRowid,
+                studentId: req.user.id,
+                lessons: invoiceMeta.lessons,
+                isTrial: isTrialFlag,
+                durationMinutes: invoiceMeta.duration_minutes || (isTrialFlag ? 25 : 50),
+                notes: invoiceMeta.notes || '',
+                studentTimezone: invoiceMeta.student_timezone || null
+              });
+            }
+          }
+          if (existingSubRow && Array.isArray(invoiceMeta.lessons) && invoiceMeta.lessons.length > 0) {
+            saveSubscriptionScheduleSlots({
+              subscriptionId: existingSubRow.id,
+              studentId: req.user.id,
+              lessons: invoiceMeta.lessons,
+              isTrial: isTrialFlag,
+              durationMinutes: invoiceMeta.duration_minutes || (isTrialFlag ? 25 : 50),
+              notes: invoiceMeta.notes || '',
+              studentTimezone: invoiceMeta.student_timezone || null
+            });
           }
         }
 
@@ -18214,7 +18857,7 @@ app.use(createChatbotRouter({ db }));
 // Scheduled notification periodic dispatcher (non-serverless background tick)
 if (!isVercel && typeof adminModulesHooks.dispatchDueScheduledAnnouncements === 'function') {
   setInterval(() => {
-    adminModulesHooks.dispatchDueScheduledAnnouncements().catch(() => {});
+    adminModulesHooks.dispatchDueScheduledAnnouncements().catch(() => { });
   }, 30000);
 }
 

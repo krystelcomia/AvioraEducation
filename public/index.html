@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/variables.css?v=2.8" />
   <link rel="stylesheet" href="/css/style.css?v=2.7" />
   <link rel="stylesheet" href="/css/components.css?v=3.6" />
-  <link rel="stylesheet" href="/css/student.css?v=2.4" />
+  <link rel="stylesheet" href="/css/student.css?v=2.5" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.5" />
   <link rel="stylesheet" href="/css/admin.css?v=2.7" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.4" />
@@ -3880,93 +3880,6 @@
           </div>
         </div>
 
-        <!-- CATEGORY: CLASS SCHEDULE -->
-        <div class="dash-category-label">
-          <span class="category-text">Class Schedule &amp; Academic Calendar</span>
-        </div>
-
-        <!-- 2. SCHEDULE & UPCOMING TIMELINE -->
-        <div class="dash-section-box" id="student-schedule-section">
-
-          <!-- Student Interactive Calendar Card -->
-          <div class="student-calendar-card" style="margin-bottom: 1.5rem;">
-            <div class="student-calendar-header">
-              <div class="student-cal-nav-group">
-                <button type="button" class="btn btn-secondary btn-sm student-cal-nav-btn" id="student-cal-prev-btn"
-                  title="Previous Month">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="15 18 9 12 15 6"></polyline>
-                  </svg>
-                </button>
-                <h3 id="student-cal-month-title" class="student-cal-title">October 2026</h3>
-                <button type="button" class="btn btn-secondary btn-sm student-cal-nav-btn" id="student-cal-next-btn"
-                  title="Next Month">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </button>
-                <button type="button" class="btn btn-outline-gold btn-sm" id="student-cal-today-btn"
-                  style="padding: 0.3rem 0.75rem; font-size: 0.8rem;">Today</button>
-              </div>
-              <div class="student-cal-hint">
-                <span
-                  style="font-size: 0.82rem; color: var(--gold-700); font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                    stroke-linecap="round" stroke-linejoin="round" style="color: var(--gold-600);">
-                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                  </svg>
-                  Click any date to mark unavailable hours or view scheduled lessons
-                </span>
-              </div>
-            </div>
-
-            <!-- Weekdays Header -->
-            <div class="student-cal-weekdays">
-              <div>Sun</div>
-              <div>Mon</div>
-              <div>Tue</div>
-              <div>Wed</div>
-              <div>Thu</div>
-              <div>Fri</div>
-              <div>Sat</div>
-            </div>
-
-            <!-- Days Grid -->
-            <div id="student-calendar-grid" class="student-cal-days-grid">
-              <!-- Populated via student.js -->
-            </div>
-          </div>
-
-          <!-- Selected Date Schedule & Availability Panel -->
-          <div id="student-date-schedule-panel" class="student-date-schedule-card" style="margin-bottom: 2rem;">
-            <!-- Populated via student.js -->
-          </div>
-
-          <!-- Agenda List of Upcoming Classes -->
-          <div style="margin-top: 2rem;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.85rem;">
-              <h4
-                style="font-size: 1.05rem; font-weight: 800; color: var(--charcoal-900); margin: 0; display: flex; align-items: center; gap: 0.45rem;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round" style="color: var(--gold-600);">
-                  <polyline points="9 11 12 14 22 4"></polyline>
-                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-                </svg>
-                Upcoming Confirmed Lessons &amp; Agenda
-              </h4>
-              <span class="badge-gold" id="student-schedule-count-badge">0 Classes</span>
-            </div>
-            <div class="schedule-list" id="student-schedule-container">
-              <!-- Populated dynamically via student.js -->
-            </div>
-          </div>
-        </div>
-
         <!-- CATEGORY: LESSON HUB -->
         <div class="dash-category-label">
           <span class="category-text">All Requested Lessons &amp; Session Management</span>
@@ -4089,6 +4002,178 @@
 
       </div>
     </div><!-- END VIEW 3: STUDENT PORTAL -->
+
+    <!-- =======================================
+         VIEW 3A: STUDENT CLASS SCHEDULE & ACADEMIC CALENDAR
+         ======================================= -->
+    <div id="view-student-schedule" class="app-page-view" style="display: none;">
+      <div class="container portal-wrapper">
+        <!-- Calendar Header Banner -->
+        <div class="portal-header student-calendar-banner-card">
+          <div style="min-width: 0;">
+            <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
+              <span class="badge-gold" style="font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase;">Student Calendar &amp; Schedule Sync</span>
+              <span class="academic-standing-pill" id="student-cal-sync-status">
+                <span class="standing-indicator"></span> Live Database Synced
+              </span>
+            </div>
+            <h1 class="portal-title page-title-duotone" style="margin: 0 0 0.25rem 0; font-size: clamp(1.45rem, 2.5vw, 1.95rem);">
+              Class Schedule &amp; Academic Calendar
+            </h1>
+            <p style="margin: 0; font-size: 0.9rem; color: var(--text-secondary); max-width: 680px; line-height: 1.5;">
+              View your upcoming lessons, recurring weekly schedules, approved subscriptions, class dates, and important academic events in one synchronized academic planner.
+            </p>
+          </div>
+          <div class="student-cal-banner-actions">
+            <a href="#tutors" class="btn btn-primary btn-sm">+ Book Lesson</a>
+            <a href="#subscriptions" class="btn btn-outline-gold btn-sm">Subscriptions</a>
+            <a href="#student-portal" class="btn btn-secondary btn-sm">← Dashboard</a>
+          </div>
+        </div>
+
+        <!-- Summary Metrics Strip -->
+        <div class="student-cal-metrics-grid" id="student-cal-stats-grid">
+          <div class="student-cal-metric-card">
+            <div class="student-cal-metric-label">Upcoming Lessons</div>
+            <div class="student-cal-metric-val" id="cal-metric-upcoming">0</div>
+            <div class="student-cal-metric-sub" id="cal-metric-upcoming-sub">Confirmed &amp; pending classes</div>
+          </div>
+          <div class="student-cal-metric-card">
+            <div class="student-cal-metric-label">Weekly Schedule</div>
+            <div class="student-cal-metric-val" id="cal-metric-weekly">0</div>
+            <div class="student-cal-metric-sub" id="cal-metric-weekly-sub">Scheduled slots across week</div>
+          </div>
+          <div class="student-cal-metric-card">
+            <div class="student-cal-metric-label">Approved Plans</div>
+            <div class="student-cal-metric-val" id="cal-metric-subs">0</div>
+            <div class="student-cal-metric-sub" id="cal-metric-subs-sub">Active verified subscriptions</div>
+          </div>
+          <div class="student-cal-metric-card">
+            <div class="student-cal-metric-label">Academic Events</div>
+            <div class="student-cal-metric-val" id="cal-metric-events">0</div>
+            <div class="student-cal-metric-sub" id="cal-metric-events-sub">Milestones, tasks &amp; Buddy sessions</div>
+          </div>
+        </div>
+
+        <!-- Interactive Category Filters + Legend -->
+        <div class="dash-section-box" id="student-schedule-section">
+          <div class="student-cal-toolbar-row">
+            <div class="student-cal-filter-pills" id="student-cal-filter-tabs" role="tablist" aria-label="Calendar Filter">
+              <button type="button" class="portal-tab-btn cal-filter-btn active" data-cal-filter="all" onclick="Student.setCalendarFilter('all')">All Items</button>
+              <button type="button" class="portal-tab-btn cal-filter-btn" data-cal-filter="lessons" onclick="Student.setCalendarFilter('lessons')">Upcoming Lessons</button>
+              <button type="button" class="portal-tab-btn cal-filter-btn" data-cal-filter="weekly" onclick="Student.setCalendarFilter('weekly')">Weekly Schedules</button>
+              <button type="button" class="portal-tab-btn cal-filter-btn" data-cal-filter="subscriptions" onclick="Student.setCalendarFilter('subscriptions')">Approved Subscriptions</button>
+              <button type="button" class="portal-tab-btn cal-filter-btn" data-cal-filter="events" onclick="Student.setCalendarFilter('events')">Academic Events</button>
+            </div>
+            <button type="button" class="btn btn-outline-gold btn-sm" id="student-cal-refresh-btn" onclick="Student.refreshCalendarFromDatabase()">
+              ↻ Sync Now
+            </button>
+          </div>
+
+          <div class="student-cal-legend-bar">
+            <span class="student-cal-legend-pill"><span class="cal-dot cal-dot-accepted"></span> Confirmed Class</span>
+            <span class="student-cal-legend-pill"><span class="cal-dot cal-dot-pending"></span> Pending Confirmation</span>
+            <span class="student-cal-legend-pill"><span class="cal-dot cal-dot-sub"></span> Approved Subscription</span>
+            <span class="student-cal-legend-pill"><span class="cal-dot cal-dot-buddy"></span> Aviora Buddy</span>
+            <span class="student-cal-legend-pill"><span class="cal-dot cal-dot-event"></span> Academic Event / Task</span>
+            <span class="student-cal-legend-pill"><span class="cal-dot cal-dot-occupied"></span> Unavailable</span>
+          </div>
+
+          <!-- Student Interactive Monthly Calendar Card -->
+          <div class="student-calendar-card" id="student-calendar-card" style="margin-bottom: 1.5rem;">
+            <div class="student-calendar-header">
+              <div class="student-cal-nav-group">
+                <button type="button" class="btn btn-secondary btn-sm student-cal-nav-btn" id="student-cal-prev-btn"
+                  title="Previous Month" aria-label="Previous Month">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                  </svg>
+                </button>
+                <h3 id="student-cal-month-title" class="student-cal-title">December 2026</h3>
+                <button type="button" class="btn btn-secondary btn-sm student-cal-nav-btn" id="student-cal-next-btn"
+                  title="Next Month" aria-label="Next Month">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </button>
+                <button type="button" class="btn btn-outline-gold btn-sm" id="student-cal-today-btn"
+                  style="padding: 0.3rem 0.75rem; font-size: 0.8rem;">Today</button>
+              </div>
+              <div class="student-cal-hint">
+                <span
+                  style="font-size: 0.82rem; color: var(--gold-700); font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" style="color: var(--gold-600); flex-shrink: 0;">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  Click any date to inspect class dates, events, notes &amp; availability
+                </span>
+              </div>
+            </div>
+
+            <!-- Weekdays Header -->
+            <div class="student-cal-weekdays">
+              <div>Sun</div>
+              <div>Mon</div>
+              <div>Tue</div>
+              <div>Wed</div>
+              <div>Thu</div>
+              <div>Fri</div>
+              <div>Sat</div>
+            </div>
+
+            <!-- Days Grid -->
+            <div id="student-calendar-grid" class="student-cal-days-grid">
+              <!-- Populated via student.js -->
+            </div>
+          </div>
+
+          <!-- Selected Date Schedule & Availability Panel -->
+          <div id="student-date-schedule-panel" class="student-date-schedule-card" style="margin-bottom: 1.75rem;">
+            <!-- Populated via student.js -->
+          </div>
+
+          <!-- Weekly Schedules & Approved Subscriptions Grid -->
+          <div class="student-cal-info-grid" style="margin-bottom: 1.75rem;">
+            <div class="student-cal-subpanel" id="student-weekly-schedule-calendar-panel">
+              <!-- Populated via student.js -->
+            </div>
+            <div class="student-cal-subpanel" id="student-approved-subs-calendar-panel">
+              <!-- Populated via student.js -->
+            </div>
+          </div>
+
+          <!-- Important Academic Events & Co-Learning Schedule -->
+          <div class="student-cal-subpanel" id="student-academic-events-panel" style="margin-bottom: 1.75rem;">
+            <!-- Populated via student.js -->
+          </div>
+
+          <!-- Agenda List of Upcoming Classes -->
+          <div style="margin-top: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.85rem;">
+              <h4
+                style="font-size: 1.05rem; font-weight: 800; color: var(--charcoal-900); margin: 0; display: flex; align-items: center; gap: 0.45rem;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" style="color: var(--gold-600);">
+                  <polyline points="9 11 12 14 22 4"></polyline>
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                </svg>
+                Upcoming Confirmed Lessons &amp; Agenda
+              </h4>
+              <span class="badge-gold" id="student-schedule-count-badge">0 Classes</span>
+            </div>
+            <div class="schedule-list" id="student-schedule-container">
+              <!-- Populated dynamically via student.js -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div><!-- END VIEW 3A: STUDENT CLASS SCHEDULE & ACADEMIC CALENDAR -->
 
     <!-- =======================================
          VIEW 3B: STUDENT PAYPAL PAYMENTS & INVOICES
@@ -11962,11 +12047,11 @@
       <script src="/js/icons.js?v=2.3"></script>
       <script src="/js/api.js?v=3.9"></script>
       <script src="/js/timezone-helper.js?v=2.5"></script>
-      <script src="/js/i18n.js?v=2.5"></script>
-      <script src="/js/auth.js?v=4.6"></script>
+      <script src="/js/i18n.js?v=2.6"></script>
+      <script src="/js/auth.js?v=4.7"></script>
       <script src="/js/notifications.js?v=2.6"></script>
       <script src="/js/tutors.js?v=2.7"></script>
-      <script src="/js/student.js?v=3.0"></script>
+      <script src="/js/student.js?v=3.1"></script>
       <script src="/js/book-lesson.js?v=2.5"></script>
       <script src="/js/subscription.js?v=3.0"></script>
       <script src="/js/profile.js?v=3.1"></script>
@@ -11978,7 +12063,7 @@
       <script src="/js/virtual-room.js?v=2.5"></script>
       <script src="/js/payments.js?v=1.4"></script>
       <script src="/js/chatbot.js?v=1.0"></script>
-      <script src="/js/main.js?v=3.5"></script>
+      <script src="/js/main.js?v=3.6"></script>
 
       <!-- Modal: Lightbox for QR Code & Uploaded Payment Proof -->
       <div class="modal-overlay" id="paypal-image-lightbox-modal"

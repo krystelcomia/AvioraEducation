@@ -114,7 +114,7 @@ function showConfirm(title, message, onConfirm, options = {}) {
 
 // Router
 const Router = {
-  routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-achievements', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-application', '#admin-portal', '#admin-profile'],
+  routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-calendar', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-achievements', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-application', '#admin-portal', '#admin-profile'],
 
   init() {
     if (!this._subNavResetBound) {
@@ -136,7 +136,10 @@ const Router = {
     document.querySelectorAll('.nav-link').forEach(link => {
       const href = link.getAttribute('href');
       let isActive = (href === hash);
-      if (!isActive && (href === '#student-portal' || href === '#dashboard') && ['#student-portal', '#dashboard', '#student-lessons', '#student-schedule', '#student-history', '#student-tutors', '#student-payments'].includes(hash)) {
+      if (!isActive && (href === '#student-portal' || href === '#dashboard') && ['#student-portal', '#dashboard', '#student-lessons', '#student-history', '#student-tutors', '#student-payments'].includes(hash)) {
+        isActive = true;
+      }
+      if (!isActive && (href === '#student-schedule' || href === '#student-calendar' || link.id === 'nav-link-student-calendar') && (hash === '#student-schedule' || hash === '#student-calendar')) {
         isActive = true;
       }
       if (!isActive && (href === '#student-messages' || href === '#messages' || link.id === 'nav-link-student-messages') && (hash === '#student-messages' || hash === '#messages')) {
@@ -483,7 +486,19 @@ const Router = {
       if (typeof Admin !== 'undefined' && Admin.loadProfilePage) {
         await Admin.loadProfilePage();
       }
-    } else if (hash === '#student-portal' || hash === '#student-lessons' || hash === '#student-tutors' || hash === '#student-history' || hash === '#student-schedule') {
+    } else if (hash === '#student-schedule' || hash === '#student-calendar') {
+      const view = document.getElementById('view-student-schedule');
+      if (view) view.style.display = 'block';
+      window.scrollTo(0, 0);
+      if (typeof Student !== 'undefined' && Student.loadCalendarPage) {
+        await Student.loadCalendarPage(params);
+      } else if (typeof Student !== 'undefined' && Student.loadDashboard) {
+        await Student.loadDashboard();
+      }
+      if (params.toString() && typeof Student !== 'undefined' && Student.handleNotificationNavigation) {
+        Student.handleNotificationNavigation(params);
+      }
+    } else if (hash === '#student-portal' || hash === '#student-lessons' || hash === '#student-tutors' || hash === '#student-history') {
       const view = document.getElementById('view-student-portal');
       if (view) view.style.display = 'block';
       window.scrollTo(0, 0);
@@ -501,9 +516,6 @@ const Router = {
         document.querySelectorAll('.student-filter-tab').forEach(t => t.classList.toggle('active', t.dataset.status === 'completed'));
         await Student.loadDashboard();
         Student.scrollToSection('history');
-      } else if (hash === '#student-schedule') {
-        await Student.loadDashboard();
-        Student.scrollToSection('schedule');
       } else {
         await Student.loadDashboard();
       }
@@ -684,18 +696,43 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Mobile Menu Toggle
   const mobileMenuBtn = document.getElementById('mobile-menu-btn');
   const navLinks = document.querySelector('.nav-links');
+  const closeMobileMenu = () => {
+    if (!navLinks || window.innerWidth > 960) return;
+    navLinks.classList.remove('mobile-menu-open');
+    navLinks.style.display = 'none';
+  };
   if (mobileMenuBtn && navLinks) {
     mobileMenuBtn.addEventListener('click', () => {
-      navLinks.style.display = navLinks.style.display === 'flex' ? 'none' : 'flex';
-      navLinks.style.flexDirection = 'column';
-      navLinks.style.position = 'absolute';
-      navLinks.style.top = 'var(--header-height)';
-      navLinks.style.left = '0';
-      navLinks.style.background = 'rgba(255, 255, 255, 0.98)';
-      navLinks.style.backdropFilter = 'blur(16px)';
-      navLinks.style.padding = '1.5rem';
-      navLinks.style.borderBottom = '1px solid rgba(176, 119, 16, 0.2)';
-      navLinks.style.boxShadow = '0 16px 36px rgba(0, 0, 0, 0.08)';
+      const isOpen = navLinks.style.display === 'flex';
+      if (isOpen) {
+        navLinks.classList.remove('mobile-menu-open');
+        navLinks.style.display = 'none';
+      } else {
+        navLinks.classList.add('mobile-menu-open');
+        navLinks.style.display = 'flex';
+        navLinks.style.flexDirection = 'column';
+        navLinks.style.position = 'absolute';
+        navLinks.style.top = 'var(--header-height)';
+        navLinks.style.left = '0';
+        navLinks.style.right = '0';
+        navLinks.style.background = 'rgba(255, 255, 255, 0.98)';
+        navLinks.style.backdropFilter = 'blur(16px)';
+        navLinks.style.padding = '1.25rem 1.5rem';
+        navLinks.style.borderBottom = '1px solid rgba(176, 119, 16, 0.2)';
+        navLinks.style.boxShadow = '0 16px 36px rgba(0, 0, 0, 0.08)';
+        navLinks.style.zIndex = '999';
+      }
+    });
+    navLinks.addEventListener('click', (e) => {
+      if (e.target.closest('.nav-link')) {
+        closeMobileMenu();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 960) {
+        navLinks.classList.remove('mobile-menu-open');
+        navLinks.style.cssText = '';
+      }
     });
   }
 

@@ -25,6 +25,7 @@ const I18N_TRANSLATIONS = {
     "nav.logout": "Log Out",
     "nav.how_it_works": "How It Works",
     "nav.dashboard": "Dashboard",
+    "nav.calendar": "Calendar",
     "nav.class": "Class",
     "nav.students": "Students",
     "nav.schedule": "Schedule",
@@ -6042,6 +6043,13 @@ const I18n = {
       ratingsNav.textContent = this.translatePhrase('Ratings', this.currentLanguage);
     } else if (ratingsNav && this.currentLanguage === 'en-US') {
       ratingsNav.textContent = 'Ratings';
+    }
+
+    const studentCalNav = document.getElementById('nav-link-student-calendar');
+    if (studentCalNav && this.currentLanguage !== 'en-US') {
+      studentCalNav.textContent = this.translatePhrase('Calendar', this.currentLanguage);
+    } else if (studentCalNav && this.currentLanguage === 'en-US') {
+      studentCalNav.textContent = 'Calendar';
     }
 
     Object.keys(navMap).forEach(id => {

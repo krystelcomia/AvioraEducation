@@ -16340,17 +16340,291 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireRole('adm
 // STUDENT CALENDAR & SCHEDULE AVAILABILITY API
 // ==========================================
 
+function normalizeCalendarDateYmd(rawVal) {
+  if (!rawVal) return null;
+  const s = String(rawVal).trim();
+  const ymdMatch = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (ymdMatch) return ymdMatch[1];
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getUTCFullYear();
+    const m = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return null;
+}
+
+function getStudentAcademicCalendarData(studentId) {
+  const live = getStudentLiveAvailability(studentId);
+  const subOverview = getStudentSubscriptionOverview(studentId);
+
+  let requests = [];
+  try {
+    requests = db.prepare(`
+      SELECT
+        tr.*,
+        u.name as tutor_name,
+        u.avatar_url as tutor_avatar,
+        tp.headline as tutor_headline,
+        tp.id as tutor_profile_id,
+        ss.plan_name as subscription_plan_name,
+        ss.plan_key as subscription_plan_key,
+        ss.status as subscription_status
+      FROM tutoring_requests tr
+      JOIN users u ON tr.tutor_id = u.id
+      LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
+      WHERE tr.student_id = ?
+        AND tr.status IN ('accepted', 'pending', 'completed')
+      ORDER BY tr.requested_date ASC, tr.requested_time ASC
+    `).all(studentId).map(r => {
+      const cPolicy = computeSessionCancellationPolicy({
+        entityType: 'lesson',
+        status: r.status,
+        scheduledDate: r.requested_date,
+        scheduledTime: r.requested_time,
+        timezone: r.student_timezone,
+        userId: studentId,
+        cancelledAt: r.cancelled_at,
+        cancelledBy: r.cancelled_by,
+        cancellationReason: r.cancellation_reason
+      });
+      const rStatus = String(r.status || '').toLowerCase();
+      const rRoom = String(r.room_status || 'closed').toLowerCase();
+      const canReschedule = Boolean(
+        cPolicy.can_cancel
+        && !['completed', 'cancelled', 'declined'].includes(rStatus)
+        && rRoom !== 'open'
+        && rRoom !== 'ended'
+      );
+      return {
+        ...r,
+        cancellation_policy: cPolicy,
+        reschedule_policy: {
+          ...cPolicy,
+          can_reschedule: canReschedule,
+          reschedule_count: Number(r.reschedule_count) || 0,
+          rescheduled_at: r.rescheduled_at || null
+        }
+      };
+    });
+  } catch (e) {
+    requests = [];
+  }
+
+  let buddySessions = [];
+  try {
+    buddySessions = db.prepare(`
+      SELECT
+        bs.*,
+        s1.name as student1_name,
+        s2.name as student2_name
+      FROM buddy_sessions bs
+      LEFT JOIN users s1 ON bs.student1_id = s1.id
+      LEFT JOIN users s2 ON bs.student2_id = s2.id
+      WHERE (bs.student1_id = ? OR bs.student2_id = ?)
+        AND bs.status IN ('pending', 'active')
+      ORDER BY bs.scheduled_date ASC, bs.scheduled_time ASC
+    `).all(studentId, studentId).map(bs => ({
+      ...bs,
+      partner_name: (Number(bs.student1_id) === Number(studentId))
+        ? (bs.student2_name || 'Open Partner Slot')
+        : (bs.student1_name || 'Peer Student')
+    }));
+  } catch (e) {
+    buddySessions = [];
+  }
+
+  const academicEvents = [];
+  try {
+    const taskRows = db.prepare(`
+      SELECT tt.id, tt.title, tt.description, tt.subject, tt.due_date, tt.status, u.name as tutor_name
+      FROM tutor_tasks tt
+      LEFT JOIN users u ON u.id = tt.tutor_id
+      WHERE tt.student_id = ?
+        AND tt.due_date IS NOT NULL
+        AND TRIM(tt.due_date) != ''
+      ORDER BY tt.due_date ASC
+    `).all(studentId);
+    for (const t of taskRows) {
+      const ymd = normalizeCalendarDateYmd(t.due_date);
+      if (!ymd) continue;
+      academicEvents.push({
+        id: `task-${t.id}`,
+        event_type: 'task',
+        category_label: 'Coursework Deadline',
+        date: ymd,
+        time: null,
+        title: t.title,
+        subject: t.subject || 'Academic Task',
+        description: t.description || '',
+        status: t.status || 'assigned',
+        meta: t.tutor_name ? `Assigned by ${t.tutor_name}` : 'Assigned Academic Task'
+      });
+    }
+  } catch (e) { }
+
+  try {
+    const announcementRows = db.prepare(`
+      SELECT id, title, message, category, target_role, status, scheduled_for, sent_at, created_at
+      FROM admin_announcements
+      WHERE LOWER(COALESCE(target_role, 'all')) IN ('all', 'student', 'students')
+        AND status IN ('sent', 'scheduled')
+      ORDER BY COALESCE(scheduled_for, sent_at, created_at) DESC, id DESC
+      LIMIT 20
+    `).all();
+    for (const a of announcementRows) {
+      const ymd = normalizeCalendarDateYmd(a.scheduled_for || a.sent_at || a.created_at);
+      if (!ymd) continue;
+      academicEvents.push({
+        id: `announcement-${a.id}`,
+        event_type: 'announcement',
+        category_label: a.status === 'scheduled' ? 'Upcoming Academic Notice' : 'Academic Announcement',
+        date: ymd,
+        time: null,
+        title: a.title,
+        subject: a.category || 'Institutional Notice',
+        description: a.message || '',
+        status: a.status
+      });
+    }
+  } catch (e) { }
+
+  const approvedSubscriptions = Array.isArray(subOverview.activeSubscriptions) ? subOverview.activeSubscriptions : [];
+  for (const sub of approvedSubscriptions) {
+    const startYmd = normalizeCalendarDateYmd(sub.start_date || sub.approved_at || sub.purchase_date);
+    if (startYmd) {
+      academicEvents.push({
+        id: `sub-start-${sub.id}`,
+        event_type: 'subscription_start',
+        category_label: 'Approved Subscription',
+        date: startYmd,
+        time: null,
+        title: `${sub.plan_name} Activated`,
+        subject: `${sub.lessons_total || 0} Lessons Plan`,
+        description: `Approved by Admin (${sub.lessons_remaining ?? sub.lessons_total} remaining).`,
+        status: 'active'
+      });
+    }
+    const endYmd = normalizeCalendarDateYmd(sub.expires_at);
+    if (endYmd) {
+      academicEvents.push({
+        id: `sub-end-${sub.id}`,
+        event_type: 'subscription_end',
+        category_label: 'Subscription Expiration',
+        date: endYmd,
+        time: null,
+        title: `${sub.plan_name} Term Ends`,
+        subject: 'Subscription Renewal Milestone',
+        description: `${sub.lessons_remaining ?? 0} lessons remaining before cycle end.`,
+        status: 'active'
+      });
+    }
+  }
+
+  for (const bs of buddySessions) {
+    const bYmd = normalizeCalendarDateYmd(bs.scheduled_date);
+    if (!bYmd) continue;
+    academicEvents.push({
+      id: `buddy-${bs.id}`,
+      event_type: 'buddy',
+      category_label: 'Aviora Buddy Session',
+      date: bYmd,
+      time: bs.scheduled_time || null,
+      title: `Aviora Buddy: ${bs.subject || 'Co-Learning'}`,
+      subject: bs.topic || bs.subject || 'Peer Co-Learning',
+      description: `Code ${bs.session_code} • With ${bs.partner_name}`,
+      status: bs.status || 'pending',
+      session_code: bs.session_code
+    });
+  }
+
+  academicEvents.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+  // Build weekly schedule slots from active subscriptions & confirmed/pending upcoming classes
+  const weeklyDaysMap = {};
+  for (const dName of WEEKDAY_NAMES) weeklyDaysMap[dName] = [];
+  const seenWeeklyKeys = new Set();
+
+  for (const sub of approvedSubscriptions) {
+    const slots = Array.isArray(sub.schedule) ? sub.schedule : [];
+    for (const sl of slots) {
+      const reqStatus = String(sl.request_status || 'accepted').toLowerCase();
+      if (reqStatus === 'cancelled' || reqStatus === 'declined') continue;
+      const dateStr = sl.scheduled_date || '';
+      const wdInfo = getWeekdayInfoFromDateStr(dateStr);
+      const dayName = sl.day_of_week || wdInfo.dayOfWeek;
+      if (!dayName || !weeklyDaysMap[dayName]) continue;
+      const key = `${dayName}|${dateStr}|${sl.scheduled_time}|${sl.tutor_id}|${sl.subject}`;
+      seenWeeklyKeys.add(key);
+      weeklyDaysMap[dayName].push({
+        source: 'subscription',
+        subscription_id: sub.id,
+        plan_name: sub.plan_name,
+        request_id: sl.request_id || null,
+        lesson_index: sl.lesson_index || null,
+        day_of_week: dayName,
+        date: dateStr,
+        time: sl.scheduled_time,
+        subject: sl.subject || 'Scheduled Lesson',
+        tutor_name: sl.tutor_name || 'Faculty Educator',
+        status: reqStatus,
+        rescheduled: Number(sl.reschedule_count) > 0
+      });
+    }
+  }
+
+  for (const req of requests) {
+    if (!['accepted', 'pending'].includes(String(req.status || '').toLowerCase())) continue;
+    const wdInfo = getWeekdayInfoFromDateStr(req.requested_date);
+    const dayName = wdInfo.dayOfWeek;
+    if (!dayName || !weeklyDaysMap[dayName]) continue;
+    const key = `${dayName}|${req.requested_date}|${req.requested_time}|${req.tutor_id}|${req.subject}`;
+    if (seenWeeklyKeys.has(key)) continue;
+    seenWeeklyKeys.add(key);
+    weeklyDaysMap[dayName].push({
+      source: req.subscription_id ? 'subscription' : 'lesson',
+      subscription_id: req.subscription_id || null,
+      plan_name: req.subscription_plan_name || null,
+      request_id: req.id,
+      day_of_week: dayName,
+      date: req.requested_date,
+      time: req.requested_time,
+      subject: req.subject || 'Tutoring Session',
+      tutor_name: req.tutor_name || 'Faculty Educator',
+      status: req.status,
+      rescheduled: Number(req.reschedule_count) > 0
+    });
+  }
+
+  const totalWeeklySlots = Object.values(weeklyDaysMap).reduce((sum, arr) => sum + arr.length, 0);
+
+  return {
+    availabilitySchedule: live.availability_schedule,
+    occupiedSlots: live.occupied_slots,
+    unavailableDates: live.unavailable_dates,
+    appointments: live.booked_slots,
+    requests,
+    approvedSubscriptions,
+    pendingSubscriptions: subOverview.pendingSubscriptions || [],
+    subscriptionStatusSummary: subOverview.subscriptionStatusSummary,
+    previousSchedule: subOverview.previousSchedule,
+    weeklySchedule: {
+      days: weeklyDaysMap,
+      totalSlots: totalWeeklySlots,
+      patternSummary: subOverview.previousSchedule?.weeklyPatternSummary || null
+    },
+    buddySessions,
+    academicEvents
+  };
+}
+
 // Get student's live availability, appointments, and occupied slots
 app.get('/api/student/schedule/calendar', authenticateToken, requireRole('student'), (req, res) => {
   try {
-    const studentId = req.user.id;
-    const live = getStudentLiveAvailability(studentId);
-    res.json({
-      availabilitySchedule: live.availability_schedule,
-      occupiedSlots: live.occupied_slots,
-      unavailableDates: live.unavailable_dates,
-      appointments: live.booked_slots
-    });
+    const payload = getStudentAcademicCalendarData(req.user.id);
+    res.json(payload);
   } catch (error) {
     console.error('Student schedule calendar error:', error);
     res.status(500).json({ error: 'Failed to load student calendar schedule.' });

@@ -23,6 +23,11 @@ const Student = {
   _cancelInFlightIds: new Set(),
   _policyTicker: null,
   scheduleData: { appointments: [], occupiedSlots: [], availabilitySchedule: {}, unavailableDates: [] },
+  activeSubscriptions: [],
+  buddySessions: [],
+  academicEvents: [],
+  weeklySchedule: null,
+  calendarFilter: 'all',
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth(),
   selectedDate: null,
@@ -155,10 +160,13 @@ const Student = {
       window.location.hash = '#student-profile';
       return;
     }
+    if (section === 'schedule' || section === 'calendar') {
+      window.location.hash = '#student-schedule';
+      return;
+    }
 
     const map = {
       overview: 'student-overview-section',
-      schedule: 'student-schedule-section',
       lessons: 'student-lessons-section',
       history: 'student-history-section',
       tutors: 'student-my-tutors-section'
@@ -195,6 +203,9 @@ const Student = {
         return Number.isNaN(ms) ? true : ms > Date.now();
       })());
       this.subscription = isSubActive ? rawSub : null;
+      this.activeSubscriptions = Array.isArray(data.activeSubscriptions)
+        ? data.activeSubscriptions
+        : (isSubActive ? [rawSub] : []);
       this.subscriptionSummary = data.subscriptionStatusSummary || null;
       this.latestSubscription = data.latestSubscription || null;
       this.pendingSubscriptions = data.pendingSubscriptions || [];
@@ -291,7 +302,9 @@ const Student = {
       this.renderSpotlightSession();
       this.renderWeeklyRhythm();
       this.renderMasteryTrackers();
-      this.renderSchedule();
+      if (document.getElementById('student-calendar-grid') && document.getElementById('view-student-schedule')?.style.display !== 'none') {
+        await this.renderSchedule();
+      }
       this.renderRequestsList();
       this.renderHistory();
       this.renderConnectedTutors();
@@ -813,24 +826,234 @@ const Student = {
     }
   },
 
+  async loadCalendarPage(params = null) {
+    const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+    if (!user || user.role !== 'student') return;
+
+    this.setupScheduleCalendarListeners();
+    try {
+      const [dashData, calData] = await Promise.all([
+        API.getStudentDashboard().catch(() => null),
+        API.getStudentScheduleCalendar().catch(() => null)
+      ]);
+
+      if (dashData) {
+        this.applyDashboardPayloadState(dashData);
+      }
+      if (calData) {
+        this.applyCalendarPayloadState(calData);
+      }
+
+      const requestedDate = params && params.get ? params.get('date') : null;
+      if (requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+        const parts = requestedDate.split('-').map(Number);
+        this.calYear = parts[0];
+        this.calMonth = parts[1] - 1;
+        this.selectedDate = requestedDate;
+      } else if (!this.selectedDate) {
+        const now = new Date();
+        this.selectedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      }
+
+      this.renderCalendarAllSections();
+      this.setupRealTimeRoomPolling();
+      this.updateCalendarSyncIndicator();
+      if (typeof I18n !== 'undefined' && I18n.currentLanguage && I18n.currentLanguage !== 'en-US') {
+        I18n.applyLanguage(I18n.currentLanguage, false);
+      }
+    } catch (err) {
+      console.error('Failed to load student calendar page:', err);
+      if (typeof showToast === 'function') {
+        showToast('Could not synchronize calendar data from server.', 'error');
+      }
+    }
+  },
+
+  applyDashboardPayloadState(data) {
+    if (!data) return;
+    const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+    this.requests = data.requests || [];
+    this.cancellations = data.cancellations || [];
+    const cancelledSet = user ? this.getStoredCancelledRequests(user.id) : new Set();
+    this.requests.forEach(r => {
+      if (cancelledSet.has(Number(r.id))) {
+        r.status = 'cancelled';
+        r.room_status = 'ended';
+      }
+    });
+    const rawSub = data.subscription || null;
+    const isSubActive = rawSub && rawSub.status === 'active' && (!rawSub.expires_at || (() => {
+      const s = String(rawSub.expires_at).trim();
+      const ms = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s) ? Date.parse(s.replace(' ', 'T') + 'Z') : Date.parse(s);
+      return Number.isNaN(ms) ? true : ms > Date.now();
+    })());
+    this.subscription = isSubActive ? rawSub : null;
+    this.activeSubscriptions = Array.isArray(data.activeSubscriptions)
+      ? data.activeSubscriptions
+      : (isSubActive ? [rawSub] : []);
+    this.subscriptionSummary = data.subscriptionStatusSummary || null;
+    this.latestSubscription = data.latestSubscription || null;
+    this.pendingSubscriptions = data.pendingSubscriptions || [];
+    if (typeof data.wallet_balance !== 'undefined' && typeof Auth !== 'undefined' && Auth.updateWalletBalance) {
+      Auth.updateWalletBalance(data.wallet_balance, data.wallet_tutor || null, data.wallet_details || null);
+    }
+  },
+
+  applyCalendarPayloadState(res) {
+    if (!res) return;
+    this.scheduleData = res;
+    if (Array.isArray(res.approvedSubscriptions)) {
+      this.activeSubscriptions = res.approvedSubscriptions;
+      if (res.approvedSubscriptions.length > 0 && !this.subscription) {
+        this.subscription = res.approvedSubscriptions[0];
+      }
+    }
+    if (Array.isArray(res.pendingSubscriptions)) {
+      this.pendingSubscriptions = res.pendingSubscriptions;
+    }
+    if (res.subscriptionStatusSummary) {
+      this.subscriptionSummary = res.subscriptionStatusSummary;
+    }
+    this.buddySessions = Array.isArray(res.buddySessions) ? res.buddySessions : [];
+    this.academicEvents = Array.isArray(res.academicEvents) ? res.academicEvents : [];
+    this.weeklySchedule = res.weeklySchedule || null;
+    if (Array.isArray(res.requests) && (!this.requests || this.requests.length === 0)) {
+      this.requests = res.requests;
+    } else if (Array.isArray(res.requests) && res.requests.length > 0) {
+      // Keep any locally cancelled status overrides while refreshing latest DB schedule rows
+      const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+      const cancelledSet = user ? this.getStoredCancelledRequests(user.id) : new Set();
+      const byId = new Map((this.requests || []).map(r => [String(r.id), r]));
+      res.requests.forEach(r => {
+        if (cancelledSet.has(Number(r.id))) {
+          r.status = 'cancelled';
+          r.room_status = 'ended';
+        }
+        byId.set(String(r.id), r);
+      });
+      this.requests = Array.from(byId.values());
+    }
+  },
+
+  updateCalendarSyncIndicator() {
+    const pill = document.getElementById('student-cal-sync-status');
+    if (!pill) return;
+    const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    pill.innerHTML = `<span class="standing-indicator"></span> Live Database Synced • ${nowLabel}`;
+  },
+
+  setCalendarFilter(filter) {
+    this.calendarFilter = filter || 'all';
+    document.querySelectorAll('#student-cal-filter-tabs .cal-filter-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.calFilter === this.calendarFilter);
+    });
+    this.renderCalendar();
+    this.renderDateSchedulePanel();
+  },
+
+  async refreshCalendarFromDatabase() {
+    const btn = document.getElementById('student-cal-refresh-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Syncing...';
+    }
+    try {
+      await this.loadCalendarPage();
+      if (typeof showToast === 'function') {
+        showToast('Class schedule & academic calendar synchronized with database.', 'success');
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '↻ Sync Now';
+      }
+    }
+  },
+
+  jumpToCalendarDate(dateStr) {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+    const parts = dateStr.split('-').map(Number);
+    this.calYear = parts[0];
+    this.calMonth = parts[1] - 1;
+    this.selectCalendarDate(dateStr);
+    const panel = document.getElementById('student-date-schedule-panel');
+    if (panel) {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  },
+
+  renderCalendarAllSections() {
+    this.renderCalendarSummaryMetrics();
+    this.renderCalendar();
+    this.renderDateSchedulePanel();
+    this.renderWeeklyScheduleOverview();
+    this.renderApprovedSubscriptionsPanel();
+    this.renderAcademicEventsPanel();
+    this.renderScheduleList();
+  },
+
   async renderSchedule() {
     this.setupScheduleCalendarListeners();
 
-    // Fetch latest student calendar availability schedule
+    // Fetch latest student calendar availability schedule + approved subscriptions & academic events
     try {
       if (typeof API !== 'undefined' && API.getStudentScheduleCalendar) {
         const res = await API.getStudentScheduleCalendar();
         if (res) {
-          this.scheduleData = res;
+          this.applyCalendarPayloadState(res);
         }
       }
     } catch (e) {
       console.warn('Could not fetch student calendar schedule:', e);
     }
 
-    this.renderCalendar();
-    this.renderDateSchedulePanel();
-    this.renderScheduleList();
+    this.renderCalendarAllSections();
+    this.updateCalendarSyncIndicator();
+  },
+
+  getCalendarFilterVisibility() {
+    const f = this.calendarFilter || 'all';
+    return {
+      showLessons: f === 'all' || f === 'lessons' || f === 'weekly',
+      showWeekly: f === 'all' || f === 'weekly',
+      showSubscriptions: f === 'all' || f === 'subscriptions',
+      showEvents: f === 'all' || f === 'events'
+    };
+  },
+
+  renderCalendarSummaryMetrics() {
+    const upcomingCountEl = document.getElementById('cal-metric-upcoming');
+    const weeklyCountEl = document.getElementById('cal-metric-weekly');
+    const subsCountEl = document.getElementById('cal-metric-subs');
+    const eventsCountEl = document.getElementById('cal-metric-events');
+    if (!upcomingCountEl && !weeklyCountEl && !subsCountEl && !eventsCountEl) return;
+
+    const upcoming = (this.requests || []).filter(r => r.status === 'accepted' || r.status === 'pending');
+    const weeklySlots = this.weeklySchedule?.totalSlots ?? upcoming.length;
+    const subs = Array.isArray(this.activeSubscriptions) ? this.activeSubscriptions : [];
+    const events = Array.isArray(this.academicEvents) ? this.academicEvents : [];
+
+    if (upcomingCountEl) upcomingCountEl.textContent = upcoming.length;
+    if (weeklyCountEl) weeklyCountEl.textContent = weeklySlots;
+    if (subsCountEl) subsCountEl.textContent = subs.length;
+    if (eventsCountEl) eventsCountEl.textContent = events.length;
+
+    const upSub = document.getElementById('cal-metric-upcoming-sub');
+    if (upSub) {
+      const nextOne = upcoming.slice().sort((a, b) => (a.requested_date + a.requested_time).localeCompare(b.requested_date + b.requested_time))[0];
+      upSub.textContent = nextOne ? `Next: ${nextOne.requested_date}` : 'Confirmed & pending classes';
+    }
+    const subMeta = document.getElementById('cal-metric-subs-sub');
+    if (subMeta) {
+      if (subs.length > 0) {
+        const totalRem = subs.reduce((acc, s) => acc + (Number(s.lessons_remaining) || 0), 0);
+        subMeta.textContent = `${totalRem} lesson credit${totalRem === 1 ? '' : 's'} active`;
+      } else if ((this.pendingSubscriptions || []).length > 0) {
+        subMeta.textContent = `${this.pendingSubscriptions.length} pending approval`;
+      } else {
+        subMeta.textContent = 'Active verified subscriptions';
+      }
+    }
   },
 
   renderCalendar() {
@@ -855,9 +1078,10 @@ const Student = {
     const appointments = (this.scheduleData?.appointments && this.scheduleData.appointments.length > 0)
       ? this.scheduleData.appointments
       : (this.requests || []).filter(r => r.status === 'accepted' || r.status === 'pending');
-    const occupiedSlots = this.scheduleData?.occupiedSlots || [];
     const availSched = this.scheduleData?.availabilitySchedule || {};
     const unavailDates = this.scheduleData?.unavailableDates || [];
+    const allEvents = Array.isArray(this.academicEvents) ? this.academicEvents : [];
+    const vis = this.getCalendarFilterVisibility();
 
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -872,20 +1096,24 @@ const Student = {
       grid.appendChild(blank);
     }
 
-    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
     // Days in current month
     for (let day = 1; day <= daysInMonth; day++) {
       const dateStr = `${this.calYear}-${String(this.calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const cellDate = new Date(this.calYear, this.calMonth, day);
-      const dayName = dayNames[cellDate.getDay()];
-
       const isToday = (dateStr === todayStr);
       const isSelected = (this.selectedDate === dateStr);
 
       // Check if student marked date as unavailable
       const isDateOccupied = unavailDates.includes(dateStr) || (availSched.date_modes && availSched.date_modes[dateStr] === 'unavailable');
-      const dayApts = appointments.filter(a => a.date === dateStr || a.requested_date === dateStr);
+      const dayApts = vis.showLessons
+        ? appointments.filter(a => (a.date === dateStr || a.requested_date === dateStr))
+        : [];
+      const dayEvents = allEvents.filter(ev => {
+        if (ev.date !== dateStr) return false;
+        if (ev.event_type === 'subscription_start' || ev.event_type === 'subscription_end') {
+          return vis.showSubscriptions || vis.showEvents;
+        }
+        return vis.showEvents;
+      });
       const dayNotes = (availSched.date_notes && availSched.date_notes[dateStr]) || null;
 
       const cell = document.createElement('div');
@@ -893,40 +1121,45 @@ const Student = {
       if (isToday) cell.classList.add('is-today');
       if (isSelected) cell.classList.add('selected');
       if (isDateOccupied) cell.classList.add('is-occupied');
+      if (dayApts.length > 0) cell.classList.add('has-classes');
+      cell.setAttribute('data-cal-date', dateStr);
 
-      let badgesHtml = '';
-      if (dayApts.length > 0) {
-        dayApts.forEach(apt => {
-          let tutorName = apt.tutor_name;
-          if (!tutorName && this.requests) {
-            const req = this.requests.find(r => r.id === apt.id);
-            if (req) tutorName = req.tutor_name;
-          }
-          if (!tutorName) tutorName = 'Assigned Tutor';
+      const chipItems = [];
+      dayApts.forEach(apt => {
+        const reqMatch = (this.requests || []).find(r => r.id === apt.id);
+        const tutorName = apt.tutor_name || reqMatch?.tutor_name || 'Assigned Tutor';
+        const subject = apt.subject || reqMatch?.subject || 'Lesson';
+        const timeStr = String(apt.time || apt.requested_time || reqMatch?.requested_time || '').trim();
+        const isPending = (apt.status === 'pending');
+        const isSub = Boolean(reqMatch?.subscription_id);
 
-          let subject = apt.subject;
-          if (!subject && this.requests) {
-            const req = this.requests.find(r => r.id === apt.id);
-            if (req) subject = req.subject;
-          }
-          if (!subject) subject = 'Lesson';
+        chipItems.push(`
+          <div class="student-cal-class-chip ${isPending ? 'pending' : 'accepted'}${isSub ? ' is-subscription' : ''}" title="${escapeHtmlStr(subject)} with ${escapeHtmlStr(tutorName)}${timeStr ? ' at ' + escapeHtmlStr(timeStr) : ''}">
+            <div class="cal-class-lesson" title="${escapeHtmlStr(subject)}">${Icons.book(11)} <span>${escapeHtmlStr(subject)}</span></div>
+            <div class="cal-class-tutor" title="${escapeHtmlStr(tutorName)}">${Icons.user(11)} <span>${escapeHtmlStr(tutorName)}</span></div>
+            ${timeStr ? `<div class="cal-class-time" title="${escapeHtmlStr(timeStr)}">${Icons.clock(11)} <span>${escapeHtmlStr(timeStr)}</span></div>` : ''}
+          </div>
+        `);
+      });
 
-          let timeStr = apt.time || apt.requested_time;
-          if (!timeStr && this.requests) {
-            const req = this.requests.find(r => r.id === apt.id);
-            if (req) timeStr = req.requested_time;
-          }
-          timeStr = timeStr ? String(timeStr).trim() : '';
+      dayEvents.forEach(ev => {
+        const cls = ev.event_type === 'buddy'
+          ? 'is-buddy'
+          : (ev.event_type.startsWith('subscription') ? 'is-sub' : 'is-event');
+        chipItems.push(`
+          <div class="student-cal-event-chip ${cls}" title="${escapeHtmlStr(ev.category_label)}: ${escapeHtmlStr(ev.title)}">
+            <span>${escapeHtmlStr(ev.title)}</span>
+          </div>
+        `);
+      });
 
-          const isPending = (apt.status === 'pending');
-          badgesHtml += `
-            <div class="student-cal-class-chip ${isPending ? 'pending' : 'accepted'}" title="${escapeHtmlStr(subject)} with ${escapeHtmlStr(tutorName)}${timeStr ? ' at ' + escapeHtmlStr(timeStr) : ''}">
-              <div class="cal-class-lesson" title="${escapeHtmlStr(subject)}">${Icons.book(11)} <span>${escapeHtmlStr(subject)}</span></div>
-              <div class="cal-class-tutor" title="${escapeHtmlStr(tutorName)}">${Icons.user(11)} <span>${escapeHtmlStr(tutorName)}</span></div>
-              ${timeStr ? `<div class="cal-class-time" title="${escapeHtmlStr(timeStr)}">${Icons.clock(11)} <span>${escapeHtmlStr(timeStr)}</span></div>` : ''}
-            </div>
-          `;
-        });
+      const maxVisibleChips = 3;
+      const visibleChipsHtml = chipItems.slice(0, maxVisibleChips).join('');
+      const hiddenCount = chipItems.length > maxVisibleChips ? (chipItems.length - maxVisibleChips) : 0;
+
+      let badgesHtml = visibleChipsHtml;
+      if (hiddenCount > 0) {
+        badgesHtml += `<span class="student-cal-more-chip">+${hiddenCount} more</span>`;
       }
       if (isDateOccupied) {
         badgesHtml += `<span class="student-cal-badge badge-occupied">${Icons.ban(8)} Unavailable</span>`;
@@ -1040,7 +1273,7 @@ const Student = {
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1.1fr 1fr; gap: 1.5rem;">
+      <div class="student-date-panel-grid">
         <!-- Left: Hourly Slots Availability -->
         <div>
           <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem;">
@@ -1171,30 +1404,222 @@ const Student = {
       })()}
 
           <!-- Booked Classes on this date -->
-          <div>
+          <div style="margin-bottom: 1.15rem;">
             <strong style="font-size: 0.9rem; color: var(--charcoal-900); display: block; margin-bottom: 0.5rem;">
               Scheduled Classes on ${dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}:
             </strong>
             ${dayApts.length === 0 ? `
               <div style="font-size: 0.82rem; color: var(--text-secondary); padding: 0.75rem; background: var(--bg-surface-alt, #FAF7F2); border-radius: var(--radius-sm); text-align: center;">
-                No classes scheduled on this day.
+                No 1-on-1 classes scheduled on this day.
               </div>
             ` : `
-              <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-                ${dayApts.map(a => `
-                  <div style="background: #FFFFFF; border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0.65rem 0.85rem; display: flex; justify-content: space-between; align-items: center;">
-                    <div>
-                      <strong style="font-size: 0.86rem; color: var(--charcoal-900);">${a.subject}</strong>
-                      <div style="font-size: 0.76rem; color: var(--text-secondary);">with ${a.tutor_name || 'Educator'}</div>
+              <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                ${dayApts.map(a => {
+                  const fullReq = (this.requests || []).find(r => String(r.id) === String(a.id)) || a;
+                  const st = String(fullReq.status || 'accepted').toLowerCase();
+                  return `
+                  <div class="student-date-lesson-item">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
+                      <div>
+                        <strong style="font-size: 0.88rem; color: var(--charcoal-900);">${escapeHtmlStr(fullReq.subject || a.subject)}</strong>
+                        <div style="font-size: 0.76rem; color: var(--text-secondary);">with ${escapeHtmlStr(fullReq.tutor_name || a.tutor_name || 'Educator')}</div>
+                        ${fullReq.subscription_plan_name ? `<span class="badge-gold" style="font-size: 0.65rem; margin-top: 0.25rem; display: inline-block;">${escapeHtmlStr(fullReq.subscription_plan_name)}</span>` : ''}
+                      </div>
+                      <div style="text-align: right;">
+                        <span class="badge-gold" style="font-size: 0.74rem;">${escapeHtmlStr(a.time || fullReq.requested_time)}</span>
+                        <div style="margin-top: 0.2rem;"><span class="status-pill ${st}" style="font-size: 0.68rem;">${st === 'accepted' ? 'Confirmed' : (st === 'pending' ? 'Pending' : escapeHtmlStr(st))}</span></div>
+                      </div>
                     </div>
-                    <span class="badge-gold" style="font-size: 0.75rem;">${a.time || a.requested_time}</span>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; padding-top: 0.55rem; border-top: 1px solid rgba(0,0,0,0.06);">
+                      ${st === 'accepted' && fullReq.room_status === 'open' ? `<button type="button" class="btn btn-primary btn-sm" style="background: #10B981; border-color: #10B981; font-size: 0.75rem;" onclick="VirtualRoom.joinRoom(${fullReq.id}, 'student')">Join Class</button>` : ''}
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="font-size: 0.75rem;" onclick="Tutors.openMessageModal(${fullReq.tutor_id})">Message</button>
+                      ${(st === 'accepted' || st === 'pending') && fullReq.id ? `${this.renderRescheduleActionButton(fullReq, false)} ${this.renderCancelActionButton(fullReq, false)}` : ''}
+                    </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             `}
           </div>
+
+          <!-- Academic Events & Buddy Sessions on this date -->
+          ${(() => {
+            const dayEvents = (this.academicEvents || []).filter(ev => ev.date === dateStr);
+            return `
+              <div>
+                <strong style="font-size: 0.9rem; color: var(--charcoal-900); display: block; margin-bottom: 0.5rem;">
+                  Academic Events &amp; Milestones (${dayEvents.length}):
+                </strong>
+                ${dayEvents.length === 0 ? `
+                  <div style="font-size: 0.8rem; color: var(--text-secondary); padding: 0.65rem; background: var(--bg-surface-alt, #FAF7F2); border-radius: var(--radius-sm); text-align: center;">
+                    No milestones or academic events recorded for this date.
+                  </div>
+                ` : `
+                  <div style="display: flex; flex-direction: column; gap: 0.45rem;">
+                    ${dayEvents.map(ev => `
+                      <div class="cal-date-event-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                          <span class="cal-event-cat-pill">${escapeHtmlStr(ev.category_label)}</span>
+                          ${ev.time ? `<span style="font-size: 0.72rem; font-weight: 700; color: var(--gold-800);">${escapeHtmlStr(ev.time)}</span>` : ''}
+                        </div>
+                        <div style="font-weight: 700; font-size: 0.85rem; color: var(--charcoal-900); margin-top: 0.25rem;">${escapeHtmlStr(ev.title)}</div>
+                        ${ev.description ? `<div style="font-size: 0.76rem; color: var(--text-secondary); margin-top: 0.12rem;">${escapeHtmlStr(ev.description)}</div>` : ''}
+                      </div>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
+            `;
+          })()}
         </div>
       </div>
+    `;
+  },
+
+  renderWeeklyScheduleOverview() {
+    const container = document.getElementById('student-weekly-schedule-calendar-panel');
+    if (!container) return;
+
+    const daysOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const daysMap = this.weeklySchedule?.days || {};
+    const entries = daysOrder.map(day => ({
+      day,
+      slots: Array.isArray(daysMap[day]) ? daysMap[day] : []
+    }));
+    const activeDaysCount = entries.filter(e => e.slots.length > 0).length;
+    const patternSummary = this.weeklySchedule?.patternSummary || null;
+
+    container.innerHTML = `
+      <div class="cal-subpanel-header">
+        <div>
+          <h4 style="margin: 0; font-size: 1rem; font-weight: 800; color: var(--charcoal-900);">${Icons.clock(16)} Weekly Schedules &amp; Study Pattern</h4>
+          <p style="margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-secondary);">
+            ${patternSummary ? escapeHtmlStr(patternSummary) : 'Automatically updated from your enrolled subscriptions and booked weekly lessons.'}
+          </p>
+        </div>
+        <span class="badge-gold" style="font-size: 0.72rem;">${activeDaysCount} Active Day${activeDaysCount === 1 ? '' : 's'}</span>
+      </div>
+      <div class="cal-weekly-grid">
+        ${entries.map(item => `
+          <div class="cal-weekly-day-row ${item.slots.length > 0 ? 'has-slots' : ''}">
+            <div class="cal-weekly-day-name">${item.day.slice(0, 3)}</div>
+            <div class="cal-weekly-slots-wrap">
+              ${item.slots.length === 0
+                ? `<span style="font-size: 0.76rem; color: var(--text-muted);">Open / No weekly lesson scheduled</span>`
+                : item.slots.map(sl => `
+                    <button type="button" class="cal-weekly-slot-pill" onclick="Student.jumpToCalendarDate('${escapeHtmlStr(sl.date)}')" title="Click to jump to ${escapeHtmlStr(sl.date)} on calendar">
+                      <strong>${escapeHtmlStr(sl.subject)}</strong>
+                      <span>${escapeHtmlStr(sl.time)}${sl.date ? ' • ' + escapeHtmlStr(sl.date) : ''} • ${escapeHtmlStr(sl.tutor_name || 'Educator')}</span>
+                    </button>
+                  `).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  },
+
+  renderApprovedSubscriptionsPanel() {
+    const container = document.getElementById('student-approved-subs-calendar-panel');
+    if (!container) return;
+
+    const approved = Array.isArray(this.activeSubscriptions) ? this.activeSubscriptions : [];
+    const pending = Array.isArray(this.pendingSubscriptions) ? this.pendingSubscriptions : [];
+
+    container.innerHTML = `
+      <div class="cal-subpanel-header">
+        <div>
+          <h4 style="margin: 0; font-size: 1rem; font-weight: 800; color: var(--charcoal-900);">${Icons.check(16)} Approved Subscriptions &amp; Class Dates</h4>
+          <p style="margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-secondary);">
+            Verified active plans, activation dates, expiration cycles, and assigned lesson dates.
+          </p>
+        </div>
+        <a href="#subscriptions" class="btn btn-outline-gold btn-sm" style="font-size: 0.75rem;">Manage Plans</a>
+      </div>
+      ${pending.length > 0 ? `
+        <div class="cal-pending-sub-alert">
+          <strong>⏳ ${pending.length} Subscription${pending.length > 1 ? 's' : ''} Pending Admin Verification:</strong>
+          <span>${escapeHtmlStr(pending[0].plan_name || 'Plan')} activates on the Admin approval date.</span>
+        </div>
+      ` : ''}
+      ${approved.length === 0 ? `
+        <div style="padding: 1.5rem 1rem; text-align: center; background: #FAF7F2; border: 1px dashed rgba(198,138,40,0.3); border-radius: 10px;">
+          <div style="font-weight: 700; color: var(--charcoal-900); margin-bottom: 0.3rem;">No Approved Subscriptions Active</div>
+          <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0 0 0.75rem 0;">Once your subscription payment is approved by Admin, your activation date and class dates appear here automatically.</p>
+          <a href="#subscriptions" class="btn btn-primary btn-sm">Browse Subscription Plans</a>
+        </div>
+      ` : `
+        <div class="cal-subs-list">
+          ${approved.map(sub => {
+            const scheds = Array.isArray(sub.schedule) ? sub.schedule : [];
+            const remaining = sub.lessons_remaining !== undefined ? sub.lessons_remaining : sub.lessons_total;
+            return `
+              <div class="cal-sub-card">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
+                  <div>
+                    <div style="font-weight: 800; font-size: 0.95rem; color: var(--charcoal-900);">${escapeHtmlStr(sub.plan_name)}</div>
+                    <div style="font-size: 0.76rem; color: var(--text-secondary); margin-top: 0.15rem;">
+                      Approved: <strong>${escapeHtmlStr(sub.formatted_start_date || 'Active')}</strong>${sub.formatted_expires_at ? ` • Expires: <strong>${escapeHtmlStr(sub.formatted_expires_at)}</strong>` : ''}
+                    </div>
+                  </div>
+                  <span class="status-pill accepted" style="font-size: 0.7rem;">${remaining} / ${sub.lessons_total || remaining} Left</span>
+                </div>
+                ${scheds.length > 0 ? `
+                  <div class="cal-sub-dates-row">
+                    ${scheds.map(sc => `
+                      <button type="button" class="cal-sub-date-chip" onclick="Student.jumpToCalendarDate('${escapeHtmlStr(sc.scheduled_date)}')" title="${escapeHtmlStr(sc.subject || 'Lesson')} with ${escapeHtmlStr(sc.tutor_name || 'Educator')}">
+                        <span>Lesson ${sc.lesson_index || ''}</span>
+                        <strong>${escapeHtmlStr(sc.scheduled_date)}</strong>
+                        <span>${escapeHtmlStr(sc.scheduled_time || '')}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `}
+    `;
+  },
+
+  renderAcademicEventsPanel() {
+    const container = document.getElementById('student-academic-events-panel');
+    if (!container) return;
+
+    const events = Array.isArray(this.academicEvents) ? this.academicEvents : [];
+    container.innerHTML = `
+      <div class="cal-subpanel-header">
+        <div>
+          <h4 style="margin: 0; font-size: 1rem; font-weight: 800; color: var(--charcoal-900);">${Icons.calendar(16)} Important Academic Events, Milestones &amp; Buddy Schedule</h4>
+          <p style="margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--text-secondary);">
+            Coursework deadlines, scheduled Aviora Buddy sessions, approved subscription milestones, and official student notices from the database.
+          </p>
+        </div>
+        <span class="badge-gold" style="font-size: 0.72rem;">${events.length} Event${events.length === 1 ? '' : 's'}</span>
+      </div>
+      ${events.length === 0 ? `
+        <div style="padding: 1.4rem; text-align: center; background: #FAF7F2; border: 1px dashed rgba(0,0,0,0.1); border-radius: 10px; font-size: 0.84rem; color: var(--text-secondary);">
+          No upcoming academic events, deadlines, or announcements scheduled yet. Your coursework deadlines, subscription dates, and Aviora Buddy classes will populate here automatically.
+        </div>
+      ` : `
+        <div class="cal-events-grid">
+          ${events.map(ev => `
+            <div class="cal-event-card is-${escapeHtmlStr(ev.event_type)}">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; flex-wrap: wrap;">
+                <span class="cal-event-cat-pill">${escapeHtmlStr(ev.category_label)}</span>
+                <button type="button" class="btn btn-outline-gold btn-sm" style="font-size: 0.7rem; padding: 0.2rem 0.55rem;" onclick="Student.jumpToCalendarDate('${escapeHtmlStr(ev.date)}')">
+                  ${escapeHtmlStr(ev.date)}${ev.time ? ' • ' + escapeHtmlStr(ev.time) : ''}
+                </button>
+              </div>
+              <div style="font-weight: 800; font-size: 0.9rem; color: var(--charcoal-900);">${escapeHtmlStr(ev.title)}</div>
+              ${ev.subject ? `<div style="font-size: 0.76rem; color: var(--gold-800); font-weight: 600; margin-top: 0.12rem;">${escapeHtmlStr(ev.subject)}</div>` : ''}
+              ${ev.description ? `<p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0.28rem 0 0; line-height: 1.4;">${escapeHtmlStr(ev.description)}</p>` : ''}
+              ${ev.meta ? `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 0.25rem;">${escapeHtmlStr(ev.meta)}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `}
     `;
   },
 
@@ -2354,6 +2779,10 @@ const Student = {
             showToast(`Your ${s.plan_name || 'subscription'} payment was rejected by Admin. Please review billing notes.`, 'warning');
           }
           await this.loadDashboard();
+          const calView = document.getElementById('view-student-schedule');
+          if (calView && calView.style.display !== 'none') {
+            await this.loadCalendarPage();
+          }
           if (typeof StudentSub !== 'undefined' && StudentSub.loadSubscriptionHub) {
             const subView = document.getElementById('view-student-subscription');
             if (subView && subView.style.display !== 'none') {

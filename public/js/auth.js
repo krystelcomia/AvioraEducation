@@ -3985,6 +3985,7 @@ const Auth = {
             <li><a href="#subscriptions" class="nav-link" id="nav-link-subscription">Subscription</a></li>
             <li><a href="#tutors" class="nav-link" id="nav-link-tutors">Tutors</a></li>
             <li><a href="#aviora-buddy" class="nav-link" id="nav-link-buddy">Aviora Buddy</a></li>
+            <li><a href="#student-schedule" class="nav-link" id="nav-link-student-calendar">Calendar</a></li>
             <li><a href="#student-portal" class="nav-link" id="nav-link-dashboard">Dashboard</a></li>
           `;
         } else if (user.role === 'teacher' || user.role === 'tutor') {

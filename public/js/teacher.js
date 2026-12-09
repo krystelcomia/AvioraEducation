@@ -1989,14 +1989,6 @@ const Teacher = {
       if (typeof Storage !== 'undefined' && Storage.setUser) {
         Storage.setUser(Auth.currentUser);
       }
-      try {
-        const accounts = JSON.parse(localStorage.getItem('aviora_created_accounts') || '{}');
-        const emailKey = (Auth.currentUser.email || '').toLowerCase();
-        if (accounts[emailKey]) {
-          accounts[emailKey].subjects = this.subjects.join(', ');
-          localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts));
-        }
-      } catch (e) {}
     }
 
     this.renderTeacherSubjects();
@@ -2322,14 +2314,6 @@ const Teacher = {
       if (typeof Storage !== 'undefined' && Storage.setUser) {
         Storage.setUser(Auth.currentUser);
       }
-      try {
-        const accounts = JSON.parse(localStorage.getItem('aviora_created_accounts') || '{}');
-        const emailKey = (Auth.currentUser.email || '').toLowerCase();
-        if (accounts[emailKey]) {
-          accounts[emailKey].subjects = this.subjects.join(', ');
-          localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts));
-        }
-      } catch (e) {}
     }
 
     // 3. Immediately re-render cards in UI so deleted card disappears with zero latency
@@ -5969,21 +5953,10 @@ const Teacher = {
       if (res && res.user && typeof Auth !== 'undefined') {
         Auth.currentUser = res.user;
         if (typeof Storage !== 'undefined') Storage.setUser(res.user);
-        if (typeof Auth.saveCreatedAccount === 'function') {
-          Auth.saveCreatedAccount({
-            name,
-            email: res.user.email,
-            password: res.user.password || 'Joshua123_',
-            role: 'teacher',
+        if (typeof Auth.saveProfileBackup === 'function' && res.user.email) {
+          Auth.saveProfileBackup(res.user.email, {
             ...(phoneEl && !phoneEl.disabled ? { phone: res.user.phone || phone, explicitPhoneClear: allowEmptyPhone } : {}),
-            headline,
-            subjects,
-            country,
-            timezone,
-            institution,
-            bio,
-            hourly_rate,
-            avatar_url: res.user.avatar_url || currentAvatar
+            ...(res.user.avatar_url || currentAvatar ? { avatar_url: res.user.avatar_url || currentAvatar } : {})
           });
         }
       }

@@ -77,20 +77,23 @@ async function apiRequest(endpoint, options = {}) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      if (response.status === 401 || (response.status === 404 && data && data.error === 'User account not found.')) {
-        const isAuthEndpoint = String(endpoint || '').startsWith('/auth/login') || String(endpoint || '').startsWith('/auth/register') || String(endpoint || '').startsWith('/auth/sync-account');
-        if (!isAuthEndpoint && !options._retriedAfterSync && typeof Auth !== 'undefined' && typeof Auth.tryAutoSyncCurrentUser === 'function') {
-          const synced = await Auth.tryAutoSyncCurrentUser();
-          if (synced) {
-            return await apiRequest(endpoint, { ...options, _retriedAfterSync: true });
-          }
-        }
-        if (!isAuthEndpoint) {
-          Storage.clearSession();
-          if (typeof Auth !== 'undefined') {
-            Auth.currentUser = null;
-            Auth.updateNavUI(null);
-          }
+      const isAuthEndpoint = String(endpoint || '').startsWith('/auth/login')
+        || String(endpoint || '').startsWith('/auth/register')
+        || String(endpoint || '').startsWith('/auth/forgot-password')
+        || String(endpoint || '').startsWith('/auth/logout');
+      const authoritativeSessionCodes = ['AUTH_REQUIRED', 'SESSION_INVALID', 'SESSION_REVOKED', 'ACCOUNT_NOT_FOUND'];
+      const isAuthoritativeSessionFailure = response.status === 401 && (
+        authoritativeSessionCodes.includes(data?.code)
+        || String(endpoint || '') === '/auth/me'
+      );
+
+      if (!isAuthEndpoint && isAuthoritativeSessionFailure) {
+        Storage.clearSession();
+        if (typeof Auth !== 'undefined') {
+          if (typeof Auth.stopHeartbeat === 'function') Auth.stopHeartbeat();
+          if (typeof Auth.disconnectRealtimeMessages === 'function') Auth.disconnectRealtimeMessages();
+          Auth.currentUser = null;
+          if (typeof Auth.updateNavUI === 'function') Auth.updateNavUI(null);
         }
       }
       const apiErr = new Error(data.error || 'A network error occurred. Please try again.');
@@ -111,7 +114,8 @@ const API = {
   // Auth
   register: (body) => apiRequest('/auth/register', { method: 'POST', body }),
   login: (body) => apiRequest('/auth/login', { method: 'POST', body }),
-  syncAccount: (body) => apiRequest('/auth/sync-account', { method: 'POST', body }),
+  logout: () => apiRequest('/auth/logout', { method: 'POST' }),
+  persistenceStatus: () => apiRequest('/auth/persistence-status'),
   checkAvailability: (body) => apiRequest('/auth/check-availability', { method: 'POST', body }),
   oauthLogin: (body) => apiRequest('/auth/oauth', { method: 'POST', body }),
   oauthConfig: () => apiRequest('/auth/oauth/config'),

@@ -14,6 +14,7 @@ try {
 }
 const {
   db,
+  normalizeCanonicalEmail: dbNormalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,
   ensureJoshuaAccount,
@@ -188,9 +189,11 @@ app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // On Vercel serverless runtimes, hydrate remote snapshot (when configured) and flush background tasks on mutations
 app.use(async (req, res, next) => {
-  if (req.path.startsWith('/api')) {
+  const skipHydration = req.path === '/api/health' || req.path === '/api/auth/persistence-status';
+  if (req.path.startsWith('/api') && !skipHydration) {
     try {
-      await ensureRemoteDbHydrated();
+      const isAuthPath = req.path.startsWith('/api/auth/');
+      await ensureRemoteDbHydrated({ forceCheck: isAuthPath });
     } catch (e) { }
   }
   if (!isVercel && !isRemoteDbSyncConfigured()) {
@@ -199,13 +202,17 @@ app.use(async (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return next();
   }
+  const skipSnapshotFlush = req.path === '/api/user/heartbeat'
+    || req.path === '/api/user/offline'
+    || req.path === '/api/public/chatbot/message'
+    || req.path === '/api/auth/logout';
   const origJson = res.json.bind(res);
   res.json = function patchedJson(body) {
     const flushTasks = [];
     if (isVercel && activeEmailTasks && activeEmailTasks.size > 0) {
       flushTasks.push(flushPendingEmails(2500).catch(() => {}));
     }
-    if (isRemoteDbSyncConfigured() && res.statusCode < 500) {
+    if (isRemoteDbSyncConfigured() && !skipSnapshotFlush && res.statusCode < 400) {
       flushTasks.push(flushRemoteDbSnapshot().catch(() => {}));
     }
     if (flushTasks.length > 0) {
@@ -2927,104 +2934,108 @@ function signUserToken(user, prefs = null) {
       role: user.role,
       phone: user.phone || null,
       trial_used: user?.trial_used ? 1 : 0,
+      tokenVersion: Number(user?.token_version || 1),
       country,
       timezone: prefs?.timezone || def.timezone || 'America/New_York',
       language: prefs?.language || def.language || 'en-US'
     },
     JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: '30d' }
   );
 }
 
-// Authentication Middleware
-function authenticateToken(req, res, next) {
+// Authentication Middleware (Strict Database Verification — Zero Temporary/Fake Accounts)
+async function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
 
   if (!token) {
-    return res.status(401).json({ error: 'Authentication required. Please log in.' });
+    return res.status(401).json({
+      error: 'Authentication required. Please log in.',
+      code: 'AUTH_REQUIRED'
+    });
   }
 
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(403).json({ error: 'Session expired or invalid token. Please log in again.' });
-    }
+  let decoded;
+  try {
+    decoded = jwt.verify(token, JWT_SECRET);
+  } catch (err) {
+    return res.status(401).json({
+      error: 'Your session has expired or is invalid. Please log in again.',
+      code: 'SESSION_INVALID'
+    });
+  }
 
-    let user = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, status, wallet_balance, wallet_tutor_id, trial_used FROM users WHERE id = ?').get(decoded.id);
-    if (!user && decoded.email) {
-      user = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, status, wallet_balance, wallet_tutor_id, trial_used FROM users WHERE LOWER(email) = LOWER(?)').get(decoded.email);
-    }
-    if (!user && isVercel && decoded.email && decoded.role && decoded.role !== 'admin') {
-      try {
-        const cleanEmail = String(decoded.email).toLowerCase().trim();
-        const role = decoded.role === 'teacher' ? 'teacher' : (decoded.role === 'tutor' ? 'tutor' : 'student');
-        const resolved = resolveLocationPreferences(decoded.country, decoded.timezone, decoded.language);
-        const tempHash = bcrypt.hashSync('Rehydrated_' + Math.random().toString(36) + 'Aa1!', 8);
-        const defaultAvatar = getRoleDefaultAvatar(role);
-        const restoredTrialUsed = decoded.trial_used ? 1 : 0;
-        const ins = db.prepare(`
-          INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, trial_used, trial_used_at, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END, 'active')
-        `).run(decoded.name || cleanEmail.split('@')[0], cleanEmail, tempHash, role, decoded.phone || null, defaultAvatar, resolved.country, restoredTrialUsed, restoredTrialUsed);
-        const newId = ins.lastInsertRowid;
-        saveUserPreferences(newId, {
-          theme: 'light',
-          country: resolved.country,
-          timezone: resolved.timezone,
-          language: resolved.language,
-          linked_gmail: cleanEmail
-        });
-        if (role === 'student') {
-          db.prepare('INSERT INTO student_profiles (user_id, grade_level, school) VALUES (?, ?, ?)').run(newId, 'Grade 11 - High School', '');
-        }
-        user = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, status, wallet_balance, wallet_tutor_id, trial_used FROM users WHERE id = ?').get(newId);
-        req._rehydratedUser = true;
-      } catch (rehydrateErr) {
-        console.warn('Serverless user rehydrate notice:', rehydrateErr.message);
+  const selectUserCols = 'id, name, email, role, phone, avatar_url, country, status, wallet_balance, wallet_tutor_id, trial_used, token_version';
+  let user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE id = ?`).get(decoded.id);
+  if (!user && decoded.email) {
+    user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE LOWER(email) = LOWER(?)`).get(decoded.email);
+  }
+  if (!user && isRemoteDbSyncConfigured()) {
+    try {
+      await ensureRemoteDbHydrated({ forceCheck: true });
+      user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE id = ?`).get(decoded.id);
+      if (!user && decoded.email) {
+        user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE LOWER(email) = LOWER(?)`).get(decoded.email);
       }
-    }
-    if (!user) {
-      return res.status(404).json({ error: 'User account not found.' });
-    }
-    req.user = user;
-    markUserActive(user.id);
+    } catch (syncErr) {}
+  }
 
-    if (user.status !== 'active') {
-      const method = String(req.method || 'GET').toUpperCase();
-      const fullPath = String(req.baseUrl || '') + String(req.path || '');
-      const allowedWhileSuspended =
-        method === 'GET' ||
-        method === 'HEAD' ||
-        method === 'OPTIONS' ||
-        fullPath === '/api/user/heartbeat' ||
-        fullPath === '/api/user/offline' ||
-        fullPath === '/api/inquiries' ||
-        fullPath.startsWith('/api/notifications') ||
-        fullPath.startsWith('/api/student/messages/admin') ||
-        fullPath.startsWith('/api/student/wallet/chat');
+  if (!user) {
+    return res.status(401).json({
+      error: 'User account not found. Please log in again.',
+      code: 'ACCOUNT_NOT_FOUND'
+    });
+  }
 
-      if (!allowedWhileSuspended) {
-        const statusLabel = user.status === 'restricted' ? 'restricted' : (user.status === 'inactive' ? 'deactivated' : 'suspended');
-        return res.status(403).json({
-          error: `Your account is currently ${statusLabel}. You can view your account, but active operations are disabled while ${statusLabel}.`,
-          accountStatus: user.status
-        });
-      }
+  if (decoded.tokenVersion !== undefined && Number(decoded.tokenVersion) !== Number(user.token_version || 1)) {
+    return res.status(401).json({
+      error: 'Your session was invalidated after a password change or reset. Please log in again.',
+      code: 'SESSION_REVOKED'
+    });
+  }
+
+  req.authDecoded = decoded;
+  req.user = user;
+  markUserActive(user.id);
+
+  if (user.status !== 'active') {
+    const method = String(req.method || 'GET').toUpperCase();
+    const fullPath = String(req.baseUrl || '') + String(req.path || '');
+    const allowedWhileSuspended =
+      method === 'GET' ||
+      method === 'HEAD' ||
+      method === 'OPTIONS' ||
+      fullPath === '/api/user/heartbeat' ||
+      fullPath === '/api/user/offline' ||
+      fullPath === '/api/auth/logout' ||
+      fullPath === '/api/inquiries' ||
+      fullPath.startsWith('/api/notifications') ||
+      fullPath.startsWith('/api/student/messages/admin') ||
+      fullPath.startsWith('/api/student/wallet/chat');
+
+    if (!allowedWhileSuspended) {
+      const statusLabel = user.status === 'restricted' ? 'restricted' : (user.status === 'inactive' ? 'deactivated' : 'suspended');
+      return res.status(403).json({
+        error: `Your account is currently ${statusLabel}. You can view your account, but active operations are disabled while ${statusLabel}.`,
+        code: 'ACCOUNT_RESTRICTED',
+        accountStatus: user.status
+      });
     }
+  }
 
-    next();
-  });
+  next();
 }
 
 // Role Authorization Middleware
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(403).json({ error: 'Access denied. You do not have permission to access this resource.' });
+      return res.status(401).json({ error: 'Authentication required. Please log in.', code: 'AUTH_REQUIRED' });
     }
     const acceptedRoles = roles.flatMap(r => (r === 'teacher' || r === 'tutor') ? ['teacher', 'tutor'] : [r]);
     if (!acceptedRoles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Access denied. You do not have permission to access this resource.' });
+      return res.status(403).json({ error: 'Access denied. You do not have permission to access this resource.', code: 'ACCESS_DENIED' });
     }
     next();
   };
@@ -3257,8 +3268,17 @@ app.post('/api/auth/register', async (req, res) => {
       });
     }
 
-    const cleanEmail = email.toLowerCase().trim();
-    const identityConflict = findUsedIdentityConflict({ name, email: cleanEmail });
+    const cleanEmail = String(email || '').toLowerCase().trim();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please enter a complete and valid email address (e.g., name@example.com).' });
+    }
+    const cleanName = String(name || '').trim().replace(/\s+/g, ' ');
+    if (!cleanName) {
+      return res.status(400).json({ error: 'Full name is required.' });
+    }
+
+    const identityConflict = findUsedIdentityConflict({ name: cleanName, email: cleanEmail });
     if (identityConflict) {
       return res.status(409).json({
         error: identityConflict.error,
@@ -3292,30 +3312,41 @@ app.post('/api/auth/register', async (req, res) => {
     const authProviderVal = oauthSignupMeta ? oauthSignupMeta.provider : 'local';
     const oauthIdVal = oauthSignupMeta ? (oauthSignupMeta.oauthId || cleanEmail) : null;
     const resolvedAvatar = (oauthSignupMeta && oauthSignupMeta.avatar) ? oauthSignupMeta.avatar : defaultAvatar;
+    const canonEmail = (dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(cleanEmail);
 
-    const insertUser = db.prepare(`
-      INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, auth_provider, oauth_id, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
-    `);
+    const regTx = db.transaction(() => {
+      const txConflict = findUsedIdentityConflict({ name: cleanName, email: cleanEmail });
+      if (txConflict) {
+        const err = new Error(txConflict.error);
+        err.statusCode = 409;
+        err.field = txConflict.field;
+        err.reason = txConflict.reason;
+        throw err;
+      }
 
-    const result = insertUser.run(
-      name.trim(),
-      cleanEmail,
-      passwordHash,
-      designatedRole,
-      phone || null,
-      resolvedAvatar,
-      userCountry,
-      authProviderVal,
-      oauthIdVal
-    );
+      const insertUser = db.prepare(`
+        INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, auth_provider, oauth_id, token_version, last_login_at, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, 'active')
+      `);
 
-    const userId = result.lastInsertRowid;
+      const result = insertUser.run(
+        cleanName,
+        cleanEmail,
+        canonEmail,
+        passwordHash,
+        designatedRole,
+        (phone && String(phone).trim()) || null,
+        resolvedAvatar,
+        userCountry,
+        authProviderVal,
+        oauthIdVal
+      );
 
-    if (oauthSignupMeta) {
-      try {
-        const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : name.trim();
-        const providerUserId = String(oauthSignupMeta.oauthId || (oauthSignupMeta.provider === 'facebook' ? `fb_${userId}` : cleanEmail));
+      const newUserId = Number(result.lastInsertRowid);
+
+      if (oauthSignupMeta) {
+        const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : cleanName;
+        const providerUserId = String(oauthSignupMeta.oauthId || (oauthSignupMeta.provider === 'facebook' ? `fb_${newUserId}` : cleanEmail));
         db.prepare(`
           INSERT INTO oauth_linked_accounts (user_id, provider, provider_user_id, email, name, avatar_url)
           VALUES (?, ?, ?, ?, ?, ?)
@@ -3325,98 +3356,101 @@ app.post('/api/auth/register', async (req, res) => {
             name = excluded.name,
             avatar_url = excluded.avatar_url,
             linked_at = CURRENT_TIMESTAMP
-        `).run(userId, oauthSignupMeta.provider, providerUserId, cleanEmail, linkedName, resolvedAvatar);
-
-        if (oauthSignupMeta.provider === 'facebook') {
-          setFacebookAppSession(res, { fbId: providerUserId, name: linkedName, avatar: resolvedAvatar });
-        }
-      } catch (linkErr) {
-        console.warn('OAuth signup link warning:', linkErr.message);
+        `).run(newUserId, oauthSignupMeta.provider, providerUserId, cleanEmail, linkedName, resolvedAvatar);
       }
+
+      let sp = null;
+      let td = null;
+      if (designatedRole === 'student') {
+        const resolvedGoals = (learning_goals && String(learning_goals).trim()) || 'Achieve academic excellence and master core coursework.';
+        const resolvedTargetSubjects = (target_subjects !== undefined && target_subjects !== null)
+          ? String(target_subjects).trim()
+          : (subjects ? String(subjects).trim() : '');
+        db.prepare(`
+          INSERT INTO student_profiles (user_id, grade_level, school, learning_goals, target_subjects)
+          VALUES (?, ?, ?, ?, ?)
+        `).run(newUserId, grade_level || 'Grade 11 - High School', school || '', resolvedGoals, resolvedTargetSubjects);
+        sp = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(newUserId);
+      } else if (designatedRole === 'tutor' || designatedRole === 'teacher') {
+        const parsedSubjects = Array.isArray(subjects)
+          ? subjects.map(s => String(s).trim()).filter(Boolean)
+          : (typeof subjects === 'string' ? subjects.split(',').map(s => s.trim()).filter(Boolean) : []);
+        td = {
+          headline: (headline && String(headline).trim()) || '',
+          subjects: parsedSubjects,
+          institution: (institution && String(institution).trim()) || '',
+          highest_degree: (highest_degree && String(highest_degree).trim()) || '',
+          years_experience: years_experience ? Number(years_experience) : 2,
+          bio: (bio && String(bio).trim()) || '',
+          country: userCountry,
+          timezone: userTimezone
+        };
+      }
+
+      const registrationImmutable = buildRegistrationImmutableSnapshot(designatedRole, {
+        phone,
+        school,
+        target_subjects: (target_subjects !== undefined && target_subjects !== null) ? target_subjects : subjects,
+        learning_goals,
+        headline,
+        bio
+      });
+
+      const prefs = saveUserPreferences(newUserId, {
+        theme: 'light',
+        country: userCountry,
+        timezone: userTimezone,
+        language: userLanguage,
+        linked_gmail: cleanEmail,
+        notif_website: 1,
+        notif_gmail: 1,
+        notif_security_emails: 1,
+        notif_announcements: 1,
+        notif_transactions: 1,
+        registration_immutable: registrationImmutable,
+        ...(td ? { tutor_signup_profile: td } : {})
+      });
+
+      return { userId: newUserId, studentProfile: sp, tutorDraftProfile: td, savedPrefs: prefs };
+    });
+
+    const { userId, studentProfile, tutorDraftProfile, savedPrefs } = regTx();
+
+    if (oauthSignupMeta && oauthSignupMeta.provider === 'facebook') {
+      const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : cleanName;
+      const providerUserId = String(oauthSignupMeta.oauthId || `fb_${userId}`);
+      setFacebookAppSession(res, { fbId: providerUserId, name: linkedName, avatar: resolvedAvatar });
     }
 
-    let studentProfile = null;
-    let tutorDraftProfile = null;
-
     if (designatedRole === 'student') {
-      const resolvedGoals = (learning_goals && String(learning_goals).trim()) || 'Achieve academic excellence and master core coursework.';
-      const resolvedTargetSubjects = (target_subjects !== undefined && target_subjects !== null)
-        ? String(target_subjects).trim()
-        : (subjects ? String(subjects).trim() : '');
-      db.prepare(`
-        INSERT INTO student_profiles (user_id, grade_level, school, learning_goals, target_subjects)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(userId, grade_level || 'Grade 11 - High School', school || '', resolvedGoals, resolvedTargetSubjects);
-      studentProfile = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(userId);
-
-      // Notify admin of new student account
       const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
       if (admin) {
         sendNotification(
           admin.id,
           'New Student Account Created',
-          `${name} (${cleanEmail}) has registered a student account.`,
+          `${cleanName} (${cleanEmail}) has registered a student account.`,
           'registration',
           '/#admin'
         );
       }
     } else if (designatedRole === 'tutor' || designatedRole === 'teacher') {
-      const parsedSubjects = Array.isArray(subjects)
-        ? subjects.map(s => String(s).trim()).filter(Boolean)
-        : (typeof subjects === 'string' ? subjects.split(',').map(s => s.trim()).filter(Boolean) : []);
-      tutorDraftProfile = {
-        headline: (headline && String(headline).trim()) || '',
-        subjects: parsedSubjects,
-        institution: (institution && String(institution).trim()) || '',
-        highest_degree: (highest_degree && String(highest_degree).trim()) || '',
-        years_experience: years_experience ? Number(years_experience) : 2,
-        bio: (bio && String(bio).trim()) || '',
-        country: userCountry,
-        timezone: userTimezone
-      };
-
-      // Notify admin of new teacher account registration (directed to complete application form)
       const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
       if (admin) {
         sendNotification(
           admin.id,
           'New Teacher Account Created',
-          `${name} (${cleanEmail}) has created a tutor account and is directed to complete their application.`,
+          `${cleanName} (${cleanEmail}) has created a tutor account and is directed to complete their application.`,
           'application',
           '/#admin'
         );
       }
     }
 
-    const registrationImmutable = buildRegistrationImmutableSnapshot(designatedRole, {
-      phone,
-      school,
-      target_subjects: (target_subjects !== undefined && target_subjects !== null) ? target_subjects : subjects,
-      learning_goals,
-      headline,
-      bio
-    });
-
-    const savedPrefs = saveUserPreferences(userId, {
-      theme: 'light',
-      country: userCountry,
-      timezone: userTimezone,
-      language: userLanguage,
-      linked_gmail: cleanEmail,
-      notif_website: 1,
-      notif_gmail: 1,
-      notif_security_emails: 1,
-      notif_announcements: 1,
-      notif_transactions: 1,
-      registration_immutable: registrationImmutable,
-      ...(tutorDraftProfile ? { tutor_signup_profile: tutorDraftProfile } : {})
-    });
-
     const welcomeLink = (designatedRole === 'tutor' || designatedRole === 'teacher') ? '#teacher-application' : '#student-portal';
     sendNotification(
       userId,
       'Welcome to Aviora Education — Account Created',
-      `Welcome ${name.trim()}! Your ${designatedRole === 'tutor' ? 'Educator' : 'Student'} account (${cleanEmail}) is now active. Important account updates, verification alerts, and session notifications will be sent to this address.`,
+      `Welcome ${cleanName}! Your ${designatedRole === 'tutor' ? 'Educator' : 'Student'} account (${cleanEmail}) is now active. Important account updates, verification alerts, and session notifications will be sent to this address.`,
       'registration',
       welcomeLink,
       { baseUrl: getPublicAppBaseUrl(req) }
@@ -3428,11 +3462,12 @@ app.post('/api/auth/register', async (req, res) => {
     const token = signUserToken(
       {
         id: userId,
-        name: name.trim(),
+        name: cleanName,
         email: cleanEmail,
         role: designatedRole,
         phone: (phone && String(phone).trim()) || null,
         trial_used: 0,
+        token_version: 1,
         country: userCountry
       },
       savedPrefs
@@ -3440,7 +3475,7 @@ app.post('/api/auth/register', async (req, res) => {
 
     const userObj = {
       id: userId,
-      name: name.trim(),
+      name: cleanName,
       email: cleanEmail,
       role: designatedRole,
       phone: (phone && String(phone).trim()) || null,
@@ -3453,13 +3488,6 @@ app.post('/api/auth/register', async (req, res) => {
       status: 'active'
     };
 
-    let remainingTutorInfo = null;
-    const finalUser = db.prepare('SELECT wallet_balance, wallet_tutor_id FROM users WHERE id = ?').get(userId);
-    if (finalUser && finalUser.wallet_tutor_id && (parseFloat(finalUser.wallet_balance) || 0) > 0) {
-      const rt = db.prepare('SELECT id, name, avatar_url FROM users WHERE id = ?').get(finalUser.wallet_tutor_id);
-      if (rt) remainingTutorInfo = { id: rt.id, name: rt.name, avatar_url: rt.avatar_url };
-    }
-
     return res.status(201).json({
       message: 'Account successfully registered.',
       token,
@@ -3470,8 +3498,19 @@ app.post('/api/auth/register', async (req, res) => {
     });
   } catch (error) {
     console.error('Registration error:', error);
-    if (error.message && (error.message.includes('UNIQUE constraint failed') || error.message.includes('users.email'))) {
-      return res.status(409).json({ error: 'An account with this email address already exists. Please sign in instead.' });
+    if (error.statusCode === 409) {
+      return res.status(409).json({
+        error: error.message,
+        field: error.field,
+        reason: error.reason
+      });
+    }
+    if (error.message && (error.message.includes('UNIQUE constraint failed') || error.message.includes('users.email') || error.message.includes('idx_users_email_nocase'))) {
+      return res.status(409).json({
+        error: 'An account with this email address already exists. Please sign in instead.',
+        field: 'email',
+        reason: 'email_in_use'
+      });
     }
     return res.status(500).json({ error: 'An error occurred during registration. Please try again.' });
   }
@@ -3501,16 +3540,16 @@ app.post('/api/auth/check-availability', (req, res) => {
   }
 });
 
-// Login
+// Login (Strict Database Credential Verification Only)
 app.post('/api/auth/login', (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     // Check for missing or incomplete inputs
     if (!email || typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({ error: 'Email address is required.' });
     }
-    if (!password || typeof password !== 'string' || !password.trim()) {
+    if (!password || typeof password !== 'string' || !password.length) {
       return res.status(400).json({ error: 'Password is required.' });
     }
 
@@ -3522,31 +3561,43 @@ app.post('/api/auth/login', (req, res) => {
       return res.status(400).json({ error: 'Please enter a complete and valid email address (e.g., name@example.com).' });
     }
 
-    // Validate complete password (minimum 3 characters to match 3-of-5 criteria passwords)
-    if (password.length < 3) {
-      return res.status(400).json({ error: 'Password is incomplete. Please enter your full password.' });
-    }
-
-    // Lookup user in database with case-insensitive normalization
+    // Strict lookup in database (exact case-insensitive email first, then canonical Gmail dot-insensitive fallback)
     let user = db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
-    if (!user && cleanEmail === 'joshuagarcia@gmail.com') {
-      ensureJoshuaAccount();
-      user = db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
-    }
-    if (!user && cleanEmail === 'comiakrystel65@gmail.com') {
-      ensureKrystelAccount();
-      user = db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
+    if (!user) {
+      const canonEmail = (dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(cleanEmail);
+      user = db.prepare('SELECT * FROM users WHERE canonical_email = ?').get(canonEmail);
+      if (!user) {
+        const allUsers = db.prepare('SELECT * FROM users').all();
+        user = allUsers.find(u => (dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(u.email) === canonEmail) || null;
+      }
     }
 
-    if (!user) {
+    if (!user || !user.password_hash) {
       return res.status(401).json({ error: 'Invalid email or password. Please verify your credentials and try again.' });
     }
 
-    // Strict bcrypt password verification so reset passwords immediately invalidate prior passwords
+    // Strict bcrypt password verification against database record
     const validPassword = bcrypt.compareSync(password, user.password_hash);
     if (!validPassword) {
       return res.status(401).json({ error: 'Invalid email or password. Please verify your credentials and try again.' });
     }
+
+    try {
+      db.prepare(`
+        UPDATE users
+        SET last_login_at = CURRENT_TIMESTAMP,
+            is_online = 1,
+            last_active_at = CURRENT_TIMESTAMP,
+            canonical_email = COALESCE(canonical_email, ?)
+        WHERE id = ?
+      `).run((dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(user.email), user.id);
+      if (user.role === 'student') {
+        const sp = db.prepare('SELECT id FROM student_profiles WHERE user_id = ?').get(user.id);
+        if (!sp) {
+          db.prepare("INSERT INTO student_profiles (user_id, grade_level, school) VALUES (?, 'Grade 11 - High School', '')").run(user.id);
+        }
+      }
+    } catch (auditErr) { }
 
     const userPrefs = getUserPreferences(user.id);
     const loginTrialUsed = hasStudentUtilizedTrial(user.id);
@@ -3564,6 +3615,7 @@ app.post('/api/auth/login', (req, res) => {
       timezone: userPrefs?.timezone || getCountryDefaults(user.country).timezone || 'America/New_York',
       language: userPrefs?.language || getCountryDefaults(user.country).language || 'en-US',
       trial_used: loginTrialUsed,
+      token_version: Number(user.token_version || 1),
       status: user.status,
       employee_profile: empMeta ? {
         employee_code: empMeta.employee_code,
@@ -3588,187 +3640,44 @@ app.post('/api/auth/login', (req, res) => {
   }
 });
 
-// Auto-sync / restore created accounts across serverless lifecycles
-app.post('/api/auth/sync-account', (req, res) => {
+// Explicit Logout Endpoint
+app.post('/api/auth/logout', (req, res) => {
   try {
-    const {
-      name, email, password, role, phone, avatar_url,
-      grade_level, school, learning_goals, target_subjects,
-      headline, subjects, institution, highest_degree, years_experience, bio,
-      country, timezone, language
-    } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required.' });
-    }
-    const cleanEmail = email.toLowerCase().trim();
-    let user = db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
-
-    const salt = bcrypt.genSaltSync(10);
-    const passwordHash = bcrypt.hashSync(password, salt);
-    const designatedRole = role === 'teacher' || role === 'tutor' ? 'teacher' : 'student';
-    const { country: userCountry, timezone: userTimezone, language: userLanguage } = resolveLocationPreferences(country, timezone, language);
-    const cleanPhone = (phone && String(phone).trim()) || null;
-    const incomingAvatar = (avatar_url && String(avatar_url).trim()) || '';
-
-    if (!user) {
-      const syncConflict = findUsedIdentityConflict({
-        name: name ? name.trim() : null,
-        email: cleanEmail
-      });
-      if (syncConflict) {
-        return res.status(409).json({
-          error: syncConflict.error,
-          field: syncConflict.field,
-          reason: syncConflict.reason
-        });
-      }
-
-      const defaultAvatar = getRoleDefaultAvatar(designatedRole);
-      const chosenAvatar = incomingAvatar || defaultAvatar;
-      const incomingTrialFlag = (req.body.trial_used === true || Number(req.body.trial_used) === 1) ? 1 : 0;
-
-      const result = db.prepare(`
-        INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, trial_used, trial_used_at, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END, 'active')
-      `).run(name ? name.trim() : cleanEmail.split('@')[0], cleanEmail, passwordHash, designatedRole, cleanPhone, chosenAvatar, userCountry, incomingTrialFlag, incomingTrialFlag);
-
-      const userId = result.lastInsertRowid;
-      let tutorDraftProfile = null;
-      if (designatedRole === 'student') {
-        const resolvedGoals = (learning_goals && String(learning_goals).trim()) || 'Achieve academic excellence and master core coursework.';
-        const resolvedTargetSubjects = (target_subjects !== undefined && target_subjects !== null)
-          ? String(target_subjects).trim()
-          : (subjects ? String(subjects).trim() : '');
-        db.prepare(`
-          INSERT INTO student_profiles (user_id, grade_level, school, learning_goals, target_subjects)
-          VALUES (?, ?, ?, ?, ?)
-        `).run(userId, grade_level || 'Grade 11 - High School', school || '', resolvedGoals, resolvedTargetSubjects);
-      } else {
-        const parsedSubjects = Array.isArray(subjects)
-          ? subjects.map(s => String(s).trim()).filter(Boolean)
-          : (typeof subjects === 'string' ? subjects.split(',').map(s => s.trim()).filter(Boolean) : []);
-        tutorDraftProfile = {
-          headline: (headline && String(headline).trim()) || '',
-          subjects: parsedSubjects,
-          institution: (institution && String(institution).trim()) || '',
-          highest_degree: (highest_degree && String(highest_degree).trim()) || '',
-          years_experience: years_experience ? Number(years_experience) : 2,
-          bio: (bio && String(bio).trim()) || '',
-          country: userCountry,
-          timezone: userTimezone
-        };
-      }
-      const registrationImmutable = buildRegistrationImmutableSnapshot(designatedRole, {
-        phone: cleanPhone,
-        school,
-        target_subjects: (target_subjects !== undefined && target_subjects !== null) ? target_subjects : subjects,
-        learning_goals,
-        headline,
-        bio
-      });
-      const syncTheme = req.body.theme === 'dark' ? 'dark' : 'light';
-      saveUserPreferences(userId, {
-        theme: syncTheme,
-        country: userCountry,
-        timezone: userTimezone,
-        language: userLanguage,
-        linked_gmail: cleanEmail,
-        registration_immutable: registrationImmutable,
-        ...(req.body.notif_lessons !== undefined ? { notif_lessons: req.body.notif_lessons ? 1 : 0 } : {}),
-        ...(req.body.notif_calendar !== undefined ? { notif_calendar: req.body.notif_calendar ? 1 : 0 } : {}),
-        ...(req.body.notif_messages !== undefined ? { notif_messages: req.body.notif_messages ? 1 : 0 } : {}),
-        ...(req.body.notif_reports !== undefined ? { notif_reports: req.body.notif_reports ? 1 : 0 } : {}),
-        ...(tutorDraftProfile ? { tutor_signup_profile: tutorDraftProfile } : {})
-      });
-      user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-    } else {
-      // Never overwrite an existing user's password_hash, status, or role; require matching password
-      if (!user.password_hash || !bcrypt.compareSync(password, user.password_hash)) {
-        return res.status(401).json({ error: 'Invalid email or password. Please verify your credentials and try again.' });
-      }
-      const existingUpdates = [];
-      const existingParams = [];
-      if ((!user.phone || !String(user.phone).trim()) && cleanPhone) {
-        existingUpdates.push('phone = ?');
-        existingParams.push(cleanPhone);
-      }
-      if (incomingAvatar && !isDefaultProfileAvatar(incomingAvatar) && isDefaultProfileAvatar(user.avatar_url)) {
-        existingUpdates.push('avatar_url = ?');
-        existingParams.push(incomingAvatar);
-      }
-      if ((req.body.trial_used === true || Number(req.body.trial_used) === 1) && Number(user.trial_used || 0) === 0) {
-        existingUpdates.push('trial_used = 1', 'trial_used_at = COALESCE(trial_used_at, CURRENT_TIMESTAMP)');
-      }
-      if (existingUpdates.length > 0) {
-        existingParams.push(user.id);
-        db.prepare(`UPDATE users SET ${existingUpdates.join(', ')} WHERE id = ?`).run(...existingParams);
-      }
-      if (incomingAvatar && !isDefaultProfileAvatar(incomingAvatar) && isDefaultProfileAvatar(user.avatar_url)) {
-        try {
-          db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(incomingAvatar, user.id);
-        } catch (e) { }
-      }
-      if (user.role === 'student') {
-        const sp = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(user.id);
-        if (!sp) {
-          const resolvedGoals = (learning_goals && String(learning_goals).trim()) || 'Achieve academic excellence and master core coursework.';
-          const resolvedTargetSubjects = (target_subjects !== undefined && target_subjects !== null)
-            ? String(target_subjects).trim()
-            : (subjects ? String(subjects).trim() : '');
-          db.prepare(`
-            INSERT INTO student_profiles (user_id, grade_level, school, learning_goals, target_subjects)
-            VALUES (?, ?, ?, ?, ?)
-          `).run(user.id, grade_level || 'Grade 11 - High School', school || '', resolvedGoals, resolvedTargetSubjects);
-        } else {
-          const spUpdates = [];
-          const spParams = [];
-          if ((!sp.school || !String(sp.school).trim()) && school && String(school).trim()) {
-            spUpdates.push('school = ?');
-            spParams.push(String(school).trim());
-          }
-          if ((!sp.target_subjects || !String(sp.target_subjects).trim()) && target_subjects && String(target_subjects).trim()) {
-            spUpdates.push('target_subjects = ?');
-            spParams.push(String(target_subjects).trim());
-          }
-          if ((!sp.learning_goals || !String(sp.learning_goals).trim() || sp.learning_goals === 'Achieve academic excellence and master core coursework.') && learning_goals && String(learning_goals).trim()) {
-            spUpdates.push('learning_goals = ?');
-            spParams.push(String(learning_goals).trim());
-          }
-          if (spUpdates.length > 0) {
-            spParams.push(user.id);
-            db.prepare(`UPDATE student_profiles SET ${spUpdates.join(', ')} WHERE user_id = ?`).run(...spParams);
-          }
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, JWT_SECRET, { ignoreExpiration: true });
+        if (decoded && decoded.id) {
+          markUserOffline(decoded.id);
         }
-      }
-      user = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+      } catch (e) {}
     }
-
-    const syncTrialUsed = hasStudentUtilizedTrial(user.id);
-    const prefs = getUserPreferences(user.id);
-    const token = signUserToken({ ...user, trial_used: syncTrialUsed ? 1 : 0 }, prefs);
-
-    return res.json({
-      message: 'Account successfully authenticated.',
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        phone: user.phone,
-        avatar_url: user.avatar_url,
-        country: user.country || prefs?.country || 'United States',
-        timezone: prefs?.timezone || 'America/New_York',
-        language: prefs?.language || 'en-US',
-        trial_used: syncTrialUsed,
-        status: user.status
-      },
-      preferences: prefs
-    });
-  } catch (err) {
-    console.error('Account sync error:', err);
-    return res.status(500).json({ error: 'Failed to sync account.' });
+    return res.json({ success: true, message: 'Logged out successfully.' });
+  } catch (error) {
+    return res.json({ success: true });
   }
+});
+
+// Persistence Diagnostic Endpoint (Non-Sensitive)
+app.get('/api/auth/persistence-status', (req, res) => {
+  const customDb = Boolean((process.env.DB_PATH || process.env.AVIORA_DB_PATH || process.env.DATA_DIR || process.env.AVIORA_DATA_DIR || '').trim());
+  const remoteSync = isRemoteDbSyncConfigured();
+  return res.json({
+    ok: true,
+    database: 'sqlite',
+    persistent: !isVercel || remoteSync || customDb,
+    remoteSyncConfigured: remoteSync,
+    isVercel
+  });
+});
+
+// Legacy sync-account endpoint disabled: temporary/client-cached account auto-creation is not allowed
+app.post('/api/auth/sync-account', (req, res) => {
+  return res.status(410).json({
+    error: 'Client-side account syncing is disabled. Please sign up or log in directly with your database credentials.',
+    code: 'SYNC_ACCOUNT_DISABLED'
+  });
 });
 
 // ===================================================
@@ -4436,7 +4345,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
     }
 
     db.transaction(() => {
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, user.id);
+      db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(passwordHash, user.id);
       if (dbRow) {
         db.prepare('UPDATE password_reset_codes SET consumed = 1, used_at = CURRENT_TIMESTAMP WHERE id = ?').run(dbRow.id);
       }
@@ -5331,7 +5240,13 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
     let extra = {};
 
     if (req.user.role === 'student') {
-      const studentProfile = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(userId);
+      let studentProfile = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(userId);
+      if (!studentProfile) {
+        try {
+          db.prepare("INSERT INTO student_profiles (user_id, grade_level, school) VALUES (?, 'Grade 11 - High School', '')").run(userId);
+          studentProfile = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(userId);
+        } catch (e) {}
+      }
       extra.studentProfile = studentProfile;
       reconcileStudentSubscriptions(userId);
       const walletData = reconcileStudentWallet(userId);
@@ -5387,25 +5302,37 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       ? adminModulesHooks.getEmployeeRecordForUser(userId)
       : null;
 
+    const meUserPayload = {
+      ...req.user,
+      trial_used: meTrialUsed,
+      token_version: Number(req.user.token_version || 1),
+      country: req.user.country || userPrefs?.country || 'United States',
+      timezone: userPrefs?.timezone || 'America/New_York',
+      language: userPrefs?.language || 'en-US',
+      linked_accounts: linkedAccounts,
+      linked_google_email: extra.linkedGoogleEmail,
+      employee_profile: meEmpMeta ? {
+        employee_code: meEmpMeta.employee_code,
+        department: meEmpMeta.department,
+        position_title: meEmpMeta.position_title,
+        employee_role: meEmpMeta.employee_role,
+        permissions: meEmpMeta.permissions || []
+      } : null
+    };
+
+    // Sliding session renewal: automatically refresh JWT when < 20 days remain so active users stay signed in
+    let refreshedToken = null;
+    if (req.authDecoded && req.authDecoded.exp) {
+      const remainingMs = (req.authDecoded.exp * 1000) - Date.now();
+      if (remainingMs > 0 && remainingMs < 20 * 24 * 60 * 60 * 1000) {
+        refreshedToken = signUserToken(meUserPayload, userPrefs);
+      }
+    }
+
     return res.json({
-      user: {
-        ...req.user,
-        trial_used: meTrialUsed,
-        country: req.user.country || userPrefs?.country || 'United States',
-        timezone: userPrefs?.timezone || 'America/New_York',
-        language: userPrefs?.language || 'en-US',
-        linked_accounts: linkedAccounts,
-        linked_google_email: extra.linkedGoogleEmail,
-        employee_profile: meEmpMeta ? {
-          employee_code: meEmpMeta.employee_code,
-          department: meEmpMeta.department,
-          position_title: meEmpMeta.position_title,
-          employee_role: meEmpMeta.employee_role,
-          permissions: meEmpMeta.permissions || []
-        } : null
-      },
+      user: meUserPayload,
       trialUsed: meTrialUsed,
-      ...(req._rehydratedUser ? { rehydrated: true } : {}),
+      ...(refreshedToken ? { token: refreshedToken } : {}),
       ...extra
     });
   } catch (error) {
@@ -5456,6 +5383,8 @@ app.put('/api/auth/profile', authenticateToken, (req, res) => {
       if (!conflict) {
         updates.push('email = ?');
         params.push(cleanGmail);
+        updates.push('canonical_email = ?');
+        params.push((dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(cleanGmail));
       }
       try {
         db.prepare('UPDATE user_preferences SET linked_gmail = ? WHERE user_id = ?').run(cleanGmail, userId);
@@ -5831,7 +5760,11 @@ app.put('/api/auth/change-password', authenticateToken, async (req, res) => {
 
     const salt = bcrypt.genSaltSync(10);
     const newHash = bcrypt.hashSync(newPassword, salt);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newHash, userId);
+    db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(newHash, userId);
+
+    const updatedUser = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, trial_used, token_version FROM users WHERE id = ?').get(userId);
+    const updatedPrefs = getUserPreferences(userId);
+    const refreshedToken = signUserToken(updatedUser || user, updatedPrefs);
 
     const roleSettingsLink = user.role === 'admin' ? '#admin-profile' : ((user.role === 'teacher' || user.role === 'tutor') ? '#teacher-profile' : '#student-settings');
     sendNotification(
@@ -5846,7 +5779,7 @@ app.put('/api/auth/change-password', authenticateToken, async (req, res) => {
       await flushPendingEmails(2500);
     }
 
-    return res.json({ message: 'Password updated successfully.' });
+    return res.json({ message: 'Password updated successfully.', token: refreshedToken });
   } catch (error) {
     console.error('Change password error:', error);
     return res.status(500).json({ error: 'Failed to update password.' });
@@ -8985,15 +8918,18 @@ app.get('/api/messages/stream', (req, res) => {
   try {
     decoded = jwt.verify(token, JWT_SECRET);
   } catch (e) {
-    return res.status(403).json({ error: 'Invalid or expired token.' });
+    return res.status(401).json({ error: 'Invalid or expired token.', code: 'SESSION_INVALID' });
   }
 
-  let user = db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(decoded.id);
+  let user = db.prepare('SELECT id, email, role, token_version FROM users WHERE id = ?').get(decoded.id);
   if (!user && decoded.email) {
-    user = db.prepare('SELECT id, email, role FROM users WHERE LOWER(email) = LOWER(?)').get(decoded.email);
+    user = db.prepare('SELECT id, email, role, token_version FROM users WHERE LOWER(email) = LOWER(?)').get(decoded.email);
   }
   if (!user) {
-    return res.status(404).json({ error: 'User not found.' });
+    return res.status(401).json({ error: 'User not found.', code: 'ACCOUNT_NOT_FOUND' });
+  }
+  if (decoded.tokenVersion !== undefined && Number(decoded.tokenVersion) !== Number(user.token_version || 1)) {
+    return res.status(401).json({ error: 'Session invalidated.', code: 'SESSION_REVOKED' });
   }
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -13335,9 +13271,22 @@ app.post('/api/admin/users', authenticateToken, requireRole('admin'), (req, res)
       return res.status(400).json({ error: 'Role must be student, teacher, or admin.' });
     }
 
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email.toLowerCase().trim());
-    if (existing) {
-      return res.status(409).json({ error: 'An account with this email address already exists.' });
+    const cleanName = String(name).trim().replace(/\s+/g, ' ');
+    const cleanEmail = String(email).toLowerCase().trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid email address.' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
+
+    const identityConflict = findUsedIdentityConflict({ name: cleanName, email: cleanEmail });
+    if (identityConflict) {
+      return res.status(409).json({
+        error: identityConflict.error,
+        field: identityConflict.field,
+        reason: identityConflict.reason
+      });
     }
 
     const salt = bcrypt.genSaltSync(10);
@@ -13349,70 +13298,90 @@ app.post('/api/admin/users', authenticateToken, requireRole('admin'), (req, res)
         ? 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=300&q=80'
         : 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80');
 
-    const insert = db.prepare(`
-      INSERT INTO users (name, email, password_hash, role, phone, avatar_url, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'active')
-    `).run(name.trim(), email.toLowerCase().trim(), passwordHash, role, phone || null, defaultAvatar);
+    const canonEmail = (dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(cleanEmail);
 
-    const userId = insert.lastInsertRowid;
+    const userId = db.transaction(() => {
+      const txConflict = findUsedIdentityConflict({ name: cleanName, email: cleanEmail });
+      if (txConflict) {
+        const err = new Error(txConflict.error);
+        err.statusCode = 409;
+        throw err;
+      }
 
-    if (role === 'student') {
-      db.prepare(`
-        INSERT INTO student_profiles (user_id, grade_level, school, learning_goals, target_subjects)
-        VALUES (?, ?, ?, 'Achieve academic mastery & excellence.', ?)
-      `).run(userId, grade_level || 'Grade 11', school || 'Aviora Academy', subjects || 'Mathematics');
-    } else if (role === 'teacher' || role === 'tutor') {
-      const defaultSchedule = JSON.stringify({
-        Monday: ['09:00 - 12:00', '14:00 - 17:00'],
-        Wednesday: ['09:00 - 12:00', '14:00 - 17:00'],
-        Friday: ['09:00 - 15:00']
-      });
-      const parsedSubjects = subjects ? subjects.split(',').map(s => s.trim()) : ['Mathematics', 'Science'];
-      const appRes = db.prepare(`
-        INSERT INTO teacher_applications (
-          user_id, headline, highest_degree, institution, graduation_year,
-          years_experience, subjects, grade_levels, hourly_rate, bio,
-          teaching_philosophy, availability_schedule, status, admin_notes, reviewed_by, reviewed_at
-        ) VALUES (?, ?, ?, ?, 2022, 3, ?, ?, ?, 'Faculty educator at Aviora Education.', 'Rigorous foundational mastery.', ?, 'approved', 'Directly approved by Administrator.', ?, CURRENT_TIMESTAMP)
-      `).run(
-        userId,
-        headline || 'Academic Subject Specialist',
-        highest_degree || 'Master of Science',
-        institution || 'University Faculty',
-        JSON.stringify(parsedSubjects),
-        JSON.stringify(['High School', 'College / Undergraduate']),
-        parseFloat(hourly_rate) || 50.0,
-        defaultSchedule,
-        req.user.id
-      );
+      const insert = db.prepare(`
+        INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, token_version, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'active')
+      `).run(cleanName, cleanEmail, canonEmail, passwordHash, role, phone || null, defaultAvatar);
 
-      // Also create active tutor profile
-      db.prepare(`
-        INSERT INTO tutor_profiles (
-          user_id, application_id, headline, bio, highest_degree,
-          institution, years_experience, subjects, grade_levels,
-          hourly_rate, rating, reviews_count, total_sessions,
-          availability_schedule, is_featured, is_active
-        ) VALUES (?, ?, ?, 'Faculty educator at Aviora Education.', ?, ?, 3, ?, ?, ?, 5.0, 0, 0, ?, 0, 1)
-      `).run(
-        userId,
-        appRes.lastInsertRowid,
-        headline || 'Academic Subject Specialist',
-        highest_degree || 'Master of Science',
-        institution || 'University Faculty',
-        JSON.stringify(parsedSubjects),
-        JSON.stringify(['High School', 'College / Undergraduate']),
-        parseFloat(hourly_rate) || 50.0,
-        defaultSchedule
-      );
-    }
+      const newUserId = Number(insert.lastInsertRowid);
+
+      if (role === 'student') {
+        db.prepare(`
+          INSERT INTO student_profiles (user_id, grade_level, school, learning_goals, target_subjects)
+          VALUES (?, ?, ?, 'Achieve academic mastery & excellence.', ?)
+        `).run(newUserId, grade_level || 'Grade 11', school || 'Aviora Academy', subjects || 'Mathematics');
+      } else if (role === 'teacher' || role === 'tutor') {
+        const defaultSchedule = JSON.stringify({
+          Monday: ['09:00 - 12:00', '14:00 - 17:00'],
+          Wednesday: ['09:00 - 12:00', '14:00 - 17:00'],
+          Friday: ['09:00 - 15:00']
+        });
+        const parsedSubjects = subjects ? subjects.split(',').map(s => s.trim()) : ['Mathematics', 'Science'];
+        const appRes = db.prepare(`
+          INSERT INTO teacher_applications (
+            user_id, headline, highest_degree, institution, graduation_year,
+            years_experience, subjects, grade_levels, hourly_rate, bio,
+            teaching_philosophy, availability_schedule, status, admin_notes, reviewed_by, reviewed_at
+          ) VALUES (?, ?, ?, ?, 2022, 3, ?, ?, ?, 'Faculty educator at Aviora Education.', 'Rigorous foundational mastery.', ?, 'approved', 'Directly approved by Administrator.', ?, CURRENT_TIMESTAMP)
+        `).run(
+          newUserId,
+          headline || 'Academic Subject Specialist',
+          highest_degree || 'Master of Science',
+          institution || 'University Faculty',
+          JSON.stringify(parsedSubjects),
+          JSON.stringify(['High School', 'College / Undergraduate']),
+          parseFloat(hourly_rate) || 50.0,
+          defaultSchedule,
+          req.user.id
+        );
+
+        // Also create active tutor profile
+        db.prepare(`
+          INSERT INTO tutor_profiles (
+            user_id, application_id, headline, bio, highest_degree,
+            institution, years_experience, subjects, grade_levels,
+            hourly_rate, rating, reviews_count, total_sessions,
+            availability_schedule, is_featured, is_active
+          ) VALUES (?, ?, ?, 'Faculty educator at Aviora Education.', ?, ?, 3, ?, ?, ?, 5.0, 0, 0, ?, 0, 1)
+        `).run(
+          newUserId,
+          appRes.lastInsertRowid,
+          headline || 'Academic Subject Specialist',
+          highest_degree || 'Master of Science',
+          institution || 'University Faculty',
+          JSON.stringify(parsedSubjects),
+          JSON.stringify(['High School', 'College / Undergraduate']),
+          parseFloat(hourly_rate) || 50.0,
+          defaultSchedule
+        );
+      }
+
+      saveUserPreferences(newUserId, { linked_gmail: cleanEmail });
+      return newUserId;
+    })();
 
     res.status(201).json({
       message: `${role.charAt(0).toUpperCase() + role.slice(1)} account created successfully.`,
-      user: { id: userId, name: name.trim(), email: email.toLowerCase().trim(), role, status: 'active' }
+      user: { id: userId, name: cleanName, email: cleanEmail, role, status: 'active' }
     });
   } catch (error) {
     console.error('Admin create user error:', error);
+    if (error.statusCode === 409) {
+      return res.status(409).json({ error: error.message });
+    }
+    if (error.message && error.message.includes('UNIQUE constraint failed')) {
+      return res.status(409).json({ error: 'An account with this email address already exists.' });
+    }
     res.status(500).json({ error: 'Failed to create user account: ' + error.message });
   }
 });

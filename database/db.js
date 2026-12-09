@@ -2,7 +2,21 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+
+function normalizeCanonicalEmail(rawEmail) {
+  const clean = String(rawEmail || '').toLowerCase().trim();
+  const atIdx = clean.indexOf('@');
+  if (atIdx <= 0) return clean;
+  const local = clean.slice(0, atIdx);
+  let domain = clean.slice(atIdx + 1);
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain === 'gmail.com') {
+    return `${local.replace(/\./g, '')}@gmail.com`;
+  }
+  return `${local}@${domain}`;
+}
 
 const isVercel = process.env.VERCEL === '1' || process.env.VERCEL === 'true' || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 const sourceDbPath = path.join(__dirname, 'aviora.db');
@@ -58,6 +72,7 @@ function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
+      canonical_email TEXT,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'admin')),
       phone TEXT,
@@ -67,6 +82,9 @@ function initSchema() {
       wallet_tutor_id INTEGER REFERENCES users(id),
       trial_used INTEGER DEFAULT 0,
       trial_used_at DATETIME,
+      token_version INTEGER DEFAULT 1,
+      last_login_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       status TEXT DEFAULT 'active' CHECK(status IN ('active', 'inactive', 'suspended')),
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -1334,6 +1352,7 @@ function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
+      canonical_email TEXT,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'admin', 'employee')),
       phone TEXT,
@@ -1343,6 +1362,9 @@ function initSchema() {
       wallet_tutor_id INTEGER REFERENCES users(id),
       trial_used INTEGER DEFAULT 0,
       trial_used_at DATETIME,
+      token_version INTEGER DEFAULT 1,
+      last_login_at DATETIME,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       status TEXT DEFAULT 'active' CHECK(status IN ('active', 'inactive', 'suspended', 'restricted')),
       auth_provider TEXT DEFAULT 'local',
       oauth_id TEXT,
@@ -1355,6 +1377,35 @@ function initSchema() {
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE);`
   );
+
+  // Additive auth security, canonical email, and session revocation columns
+  try {
+    const authCols = db.prepare("PRAGMA table_info(users)").all();
+    if (!authCols.some(c => c.name === 'canonical_email')) {
+      db.prepare("ALTER TABLE users ADD COLUMN canonical_email TEXT").run();
+    }
+    if (!authCols.some(c => c.name === 'token_version')) {
+      db.prepare("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 1").run();
+    }
+    if (!authCols.some(c => c.name === 'last_login_at')) {
+      db.prepare("ALTER TABLE users ADD COLUMN last_login_at DATETIME").run();
+    }
+    if (!authCols.some(c => c.name === 'updated_at')) {
+      db.prepare("ALTER TABLE users ADD COLUMN updated_at DATETIME").run();
+    }
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE);
+      CREATE INDEX IF NOT EXISTS idx_users_canonical_email ON users(canonical_email);
+    `);
+    db.prepare("UPDATE users SET token_version = 1 WHERE token_version IS NULL").run();
+    const missingCanon = db.prepare("SELECT id, email FROM users WHERE canonical_email IS NULL OR canonical_email = ''").all();
+    const updCanon = db.prepare("UPDATE users SET canonical_email = ? WHERE id = ?");
+    for (const row of missingCanon) {
+      if (row.email) updCanon.run(normalizeCanonicalEmail(row.email), row.id);
+    }
+  } catch (e) {
+    console.warn('Users auth columns migration notice:', e.message);
+  }
 
   // 2. Allow expanded workflow statuses in inquiries + add category, priority, internal_notes
   safeRecreateTablePreserveColumns(
@@ -3234,16 +3285,28 @@ try {
   db.pragma('wal_checkpoint(TRUNCATE)');
 } catch (e) {}
 
+if (isVercel && !isRemoteDbSyncConfigured() && !customDbPath && !customDataDir) {
+  console.warn('[Aviora DB] Running in Vercel serverless /tmp without persistent remote DB sync configured. Configure UPSTASH_REDIS_REST_URL/TOKEN, KV_REST_API_URL/TOKEN, AVIORA_GITHUB_GIST_ID/TOKEN, or AVIORA_DB_SYNC_URL to persist registered accounts across deployments and cold starts.');
+}
+
 // ===================================================
 // PERSISTENT REMOTE SNAPSHOT SYNC (Serverless Redeploys)
-// Keeps SQLite records preserved across container restarts & code pushes when configured.
+// Keeps SQLite records preserved across container restarts, warm instances & code pushes when configured.
 // ===================================================
 const REMOTE_SNAPSHOT_KEY = 'aviora:sqlite:snapshot:v1';
+const REMOTE_REVISION_KEY = 'aviora:sqlite:snapshot:v1:rev';
 const REMOTE_GIST_FILENAME = 'aviora-db-snapshot.gz.b64';
 let _remoteHydratePromise = null;
 let _remoteHydrateCompleted = false;
 let _remoteFlushInFlight = null;
 let _remoteFlushQueued = false;
+let _localSyncedRevision = null;
+let _localSnapshotDigest = null;
+let _lastHydrateCheckAt = 0;
+
+function computeBufferSha256(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
 
 function getRemoteSyncProvider() {
   const upstashUrl = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim().replace(/\/+$/, '');
@@ -3267,9 +3330,52 @@ function isRemoteDbSyncConfigured() {
   return Boolean(getRemoteSyncProvider()) && (isVercel || process.env.FORCE_REMOTE_DB_SYNC === 'true');
 }
 
+async function fetchRemoteSnapshotRevision(provider) {
+  if (!provider || typeof fetch !== 'function') return null;
+  if (provider.type === 'upstash') {
+    const res = await fetch(provider.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${provider.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(['GET', REMOTE_REVISION_KEY])
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return (data && data.result && typeof data.result === 'string') ? data.result : null;
+  }
+  return null;
+}
+
 async function fetchRemoteSnapshotBuffer(provider) {
   if (!provider || typeof fetch !== 'function') return null;
   if (provider.type === 'upstash') {
+    let remoteRev = null;
+    try {
+      const pipeRes = await fetch(`${provider.url}/pipeline`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${provider.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify([
+          ['GET', REMOTE_SNAPSHOT_KEY],
+          ['GET', REMOTE_REVISION_KEY]
+        ])
+      });
+      if (pipeRes.ok) {
+        const pipeData = await pipeRes.json().catch(() => null);
+        if (Array.isArray(pipeData) && pipeData[0]?.result && typeof pipeData[0].result === 'string') {
+          remoteRev = (pipeData[1]?.result && typeof pipeData[1].result === 'string') ? pipeData[1].result : null;
+          return {
+            buffer: zlib.gunzipSync(Buffer.from(pipeData[0].result, 'base64')),
+            revision: remoteRev
+          };
+        }
+      }
+    } catch (e) {}
+
     const res = await fetch(provider.url, {
       method: 'POST',
       headers: {
@@ -3281,7 +3387,10 @@ async function fetchRemoteSnapshotBuffer(provider) {
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     if (!data || !data.result || typeof data.result !== 'string') return null;
-    return zlib.gunzipSync(Buffer.from(data.result, 'base64'));
+    return {
+      buffer: zlib.gunzipSync(Buffer.from(data.result, 'base64')),
+      revision: remoteRev
+    };
   }
   if (provider.type === 'gist') {
     const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(provider.gistId)}`, {
@@ -3295,7 +3404,10 @@ async function fetchRemoteSnapshotBuffer(provider) {
     const gist = await res.json().catch(() => null);
     const fileObj = gist?.files?.[REMOTE_GIST_FILENAME];
     if (!fileObj || !fileObj.content) return null;
-    return zlib.gunzipSync(Buffer.from(String(fileObj.content).trim(), 'base64'));
+    return {
+      buffer: zlib.gunzipSync(Buffer.from(String(fileObj.content).trim(), 'base64')),
+      revision: gist.updated_at || null
+    };
   }
   if (provider.type === 'http') {
     const headers = {};
@@ -3306,21 +3418,42 @@ async function fetchRemoteSnapshotBuffer(provider) {
     if (ctype.includes('application/json')) {
       const json = await res.json().catch(() => null);
       if (!json || !json.snapshot_gz_b64) return null;
-      return zlib.gunzipSync(Buffer.from(String(json.snapshot_gz_b64), 'base64'));
+      return {
+        buffer: zlib.gunzipSync(Buffer.from(String(json.snapshot_gz_b64), 'base64')),
+        revision: json.revision || json.updated_at || null
+      };
     }
     const raw = Buffer.from(await res.arrayBuffer());
-    if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
-      return zlib.gunzipSync(raw);
-    }
-    return raw;
+    const buf = (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b)
+      ? zlib.gunzipSync(raw)
+      : raw;
+    return {
+      buffer: buf,
+      revision: res.headers.get('etag') || res.headers.get('x-snapshot-revision') || null
+    };
   }
   return null;
 }
 
-async function uploadRemoteSnapshotBuffer(provider, gzBuffer) {
+async function uploadRemoteSnapshotBuffer(provider, gzBuffer, revision) {
   if (!provider || typeof fetch !== 'function') return false;
   const b64 = gzBuffer.toString('base64');
   if (provider.type === 'upstash') {
+    try {
+      const pipeRes = await fetch(`${provider.url}/pipeline`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${provider.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify([
+          ['SET', REMOTE_SNAPSHOT_KEY, b64],
+          ['SET', REMOTE_REVISION_KEY, revision]
+        ])
+      });
+      if (pipeRes.ok) return true;
+    } catch (e) {}
+
     const res = await fetch(provider.url, {
       method: 'POST',
       headers: {
@@ -3329,7 +3462,16 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer) {
       },
       body: JSON.stringify(['SET', REMOTE_SNAPSHOT_KEY, b64])
     });
-    return res.ok;
+    if (!res.ok) return false;
+    await fetch(provider.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${provider.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(['SET', REMOTE_REVISION_KEY, revision])
+    }).catch(() => {});
+    return true;
   }
   if (provider.type === 'gist') {
     const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(provider.gistId)}`, {
@@ -3356,6 +3498,7 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer) {
       headers,
       body: JSON.stringify({
         snapshot_gz_b64: b64,
+        revision,
         updated_at: new Date().toISOString()
       })
     });
@@ -3380,20 +3523,44 @@ function runAdditiveSchemaAndPreserveSeeds() {
   } catch (e) {}
 }
 
-async function ensureRemoteDbHydrated() {
-  if (_remoteHydrateCompleted) return true;
+async function ensureRemoteDbHydrated(options = {}) {
+  const { forceCheck = false, maxAgeMs = 1500 } = options || {};
   if (!isRemoteDbSyncConfigured()) {
     _remoteHydrateCompleted = true;
     return false;
   }
+  if (_remoteFlushInFlight) {
+    try { await _remoteFlushInFlight; } catch (e) {}
+  }
   if (_remoteHydratePromise) return _remoteHydratePromise;
+
+  const now = Date.now();
+  if (_remoteHydrateCompleted && !forceCheck && (now - _lastHydrateCheckAt) < maxAgeMs) {
+    return false;
+  }
 
   _remoteHydratePromise = (async () => {
     try {
       const provider = getRemoteSyncProvider();
-      const buf = await fetchRemoteSnapshotBuffer(provider);
+      if (_remoteHydrateCompleted && provider && provider.type === 'upstash' && _localSyncedRevision) {
+        const remoteRev = await fetchRemoteSnapshotRevision(provider).catch(() => null);
+        if (remoteRev && remoteRev === _localSyncedRevision) {
+          _lastHydrateCheckAt = Date.now();
+          return false;
+        }
+      }
+
+      const fetched = await fetchRemoteSnapshotBuffer(provider);
+      _lastHydrateCheckAt = Date.now();
+      const buf = fetched && fetched.buffer ? fetched.buffer : null;
       if (buf && buf.length >= 4096 && buf.subarray(0, 15).toString('utf8') === 'SQLite format 3') {
-        const incomingPath = `${dbPath}.incoming`;
+        const incomingDigest = computeBufferSha256(buf);
+        if (_remoteHydrateCompleted && _localSnapshotDigest && incomingDigest === _localSnapshotDigest) {
+          if (fetched.revision) _localSyncedRevision = fetched.revision;
+          return false;
+        }
+
+        const incomingPath = `${dbPath}.incoming.${process.pid}`;
         fs.writeFileSync(incomingPath, buf);
         try { _db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) {}
         try { _db.close(); } catch (e) {}
@@ -3409,6 +3576,8 @@ async function ensureRemoteDbHydrated() {
         _db = openSqliteHandle(dbPath);
         // Upgrade schema additively ONLY without overwriting existing user state
         runAdditiveSchemaAndPreserveSeeds();
+        _localSnapshotDigest = incomingDigest;
+        _localSyncedRevision = fetched.revision || incomingDigest;
         return true;
       }
       return false;
@@ -3438,8 +3607,15 @@ async function flushRemoteDbSnapshot() {
     try {
       await _db.backup(snapPath);
       const raw = fs.readFileSync(snapPath);
+      const digest = computeBufferSha256(raw);
+      const nextRevision = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
       const gz = zlib.gzipSync(raw, { level: 6 });
-      const ok = await uploadRemoteSnapshotBuffer(provider, gz);
+      const ok = await uploadRemoteSnapshotBuffer(provider, gz, nextRevision);
+      if (ok) {
+        _localSnapshotDigest = digest;
+        _localSyncedRevision = nextRevision;
+        _lastHydrateCheckAt = Date.now();
+      }
       return ok;
     } catch (err) {
       console.warn('Remote DB snapshot flush notice:', err.message);
@@ -3460,6 +3636,7 @@ async function flushRemoteDbSnapshot() {
 module.exports = {
   db,
   initSchema,
+  normalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,
   ensureJoshuaAccount,

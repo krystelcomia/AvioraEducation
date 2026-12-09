@@ -1207,9 +1207,9 @@ module.exports = function createAdminModulesRouter(deps) {
 
       const createdId = db.transaction(() => {
         const uIns = db.prepare(`
-          INSERT INTO users (name, email, password_hash, role, phone, avatar_url, status)
-          VALUES (?, ?, ?, 'employee', ?, ?, ?)
-        `).run(String(name).trim(), cleanEmail, hash, phone ? String(phone).trim() : null, defaultAvatar, validStatus);
+          INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, token_version, status)
+          VALUES (?, ?, LOWER(?), ?, 'employee', ?, ?, 1, ?)
+        `).run(String(name).trim(), cleanEmail, cleanEmail, hash, phone ? String(phone).trim() : null, defaultAvatar, validStatus);
 
         const uid = uIns.lastInsertRowid;
         const empCode = `EMP-${new Date().getUTCFullYear()}-${String(uid).padStart(4, '0')}`;
@@ -1285,10 +1285,13 @@ module.exports = function createAdminModulesRouter(deps) {
           UPDATE users
           SET name = COALESCE(?, name),
               email = COALESCE(?, email),
-              phone = COALESCE(?, phone)
+              canonical_email = COALESCE(?, canonical_email),
+              phone = COALESCE(?, phone),
+              updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
         `).run(
           name ? String(name).trim() : null,
+          email ? String(email).toLowerCase().trim() : null,
           email ? String(email).toLowerCase().trim() : null,
           phone !== undefined ? (String(phone).trim() || null) : null,
           emp.uid
@@ -1408,7 +1411,7 @@ module.exports = function createAdminModulesRouter(deps) {
       const hash = bcrypt.hashSync(finalPassword, salt);
 
       db.transaction(() => {
-        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, emp.uid);
+        db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(hash, emp.uid);
         db.prepare('UPDATE employees SET last_password_reset_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(emp.id);
       })();
 

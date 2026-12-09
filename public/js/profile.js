@@ -170,8 +170,8 @@ const Profile = {
     if (typeof Storage !== 'undefined' && Storage.setUserPreferences) {
       Storage.setUserPreferences(u.id, { ...(Storage.getUserPreferences(u.id) || {}), ...this.userPreferences, theme: activeTheme });
     }
-    if (typeof Auth !== 'undefined' && typeof Auth.saveCreatedAccount === 'function' && u.email) {
-      Auth.saveCreatedAccount({ email: u.email, theme: activeTheme });
+    if (typeof Auth !== 'undefined' && Auth.currentUser?.email && res && res.token && typeof Storage !== 'undefined' && Storage.setToken) {
+      Storage.setToken(res.token);
     }
 
     const lightCard = document.getElementById('theme-card-light');
@@ -1580,13 +1580,8 @@ const Profile = {
       }
 
       const res = await API.changePassword({ currentPassword, newPassword });
-      if (typeof Auth !== 'undefined' && Auth.currentUser?.email) {
-        const cleanEmail = String(Auth.currentUser.email).toLowerCase().trim();
-        const accounts = Auth.getCreatedAccounts ? Auth.getCreatedAccounts() : {};
-        if (accounts[cleanEmail]) {
-          accounts[cleanEmail].password = newPassword;
-          try { localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts)); } catch (e) {}
-        }
+      if (res && res.token && typeof Storage !== 'undefined' && Storage.setToken) {
+        Storage.setToken(res.token);
       }
       showToast(res.message || 'Password updated successfully!', 'success');
 

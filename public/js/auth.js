@@ -316,10 +316,11 @@ const Auth = {
   },
 
   async init() {
+    this.scrubLegacyCredentialCache();
     this.setupEventListeners();
     this.setupPasswordStrengthCheckers();
     this.setupSocialAuth();
-    this.ensurePersistentAccounts();
+    this.setupCrossTabSessionSync();
     this.bindWalletEvents();
     if (window.location.hash.startsWith('#auth-success')) {
       await this.handleOAuthCallbackHash();
@@ -329,166 +330,118 @@ const Auth = {
   },
 
   async restoreSession() {
-    const token = Storage.getToken();
-    if (!token) {
-      // Default theme is ALWAYS light mode for non-authenticated guests
-      document.documentElement.removeAttribute('data-theme');
-      try { localStorage.removeItem('aviora_theme'); } catch(e){}
-      this.updateNavUI(null);
-      return;
-    }
-
-    try {
-      let data = await API.getMe();
-      if (data.rehydrated && data.user && data.user.email && this.getSavedCreatedAccount(data.user.email)) {
-        const resynced = await this.tryAutoSyncCurrentUser();
-        if (resynced) {
-          try { data = await API.getMe(); } catch (e) {}
-        }
-      }
-      const merged = this.mergeSavedProfileState(data.user, data.studentProfile);
-      data.user = merged.user;
-      if (merged.studentProfile) data.studentProfile = merged.studentProfile;
-
-      const emailKey = data.user?.email ? String(data.user.email).toLowerCase().trim() : '';
-      const localTrialFlag = emailKey ? localStorage.getItem(`aviora_trial_used_${emailKey}`) === '1' : false;
-      if (data.user && (data.user.trial_used || data.trialUsed || localTrialFlag)) {
-        data.user.trial_used = true;
-        if (emailKey) {
-          try { localStorage.setItem(`aviora_trial_used_${emailKey}`, '1'); } catch (e) {}
-        }
-      }
-
-      this.currentUser = data.user;
-      Storage.setUser(data.user);
-      if (typeof StudentSub !== 'undefined' && typeof StudentSub.syncTrialVisibility === 'function') {
-        StudentSub.syncTrialVisibility(data.user?.trial_used ? true : null);
-      }
-      if (typeof Profile !== 'undefined') {
-        Profile.currentUser = data.user;
-        if (data.studentProfile) Profile.studentProfile = data.studentProfile;
-      }
-      if (merged.needsServerHeal) {
-        this.healServerProfileIfNeeded(merged.healPayload, data.user);
-      }
-      if (data.preferences) {
-        this.syncUserPreferences(data.preferences);
-      } else {
-        const userTheme = localStorage.getItem('aviora_theme_' + data.user.id);
-        if (userTheme === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        } else {
-          document.documentElement.removeAttribute('data-theme');
-        }
-      }
-      if (data.user && data.user.role === 'student') {
-        if (data.wallet_details) {
-          this.walletDetails = data.wallet_details;
-        }
-        const storedWallet = this.getStoredWallet(data.user.id);
-        if (storedWallet && (parseFloat(data.user.wallet_balance) || 0) < storedWallet.balance) {
-          data.user.wallet_balance = storedWallet.balance;
-          if (storedWallet.tutor) {
-            data.user.wallet_tutor_id = storedWallet.tutor.id;
-            this.walletTutor = storedWallet.tutor;
-          }
-        }
-      }
-      this.updateNavUI(data.user, data.unreadNotifications);
-      if (data.user && data.user.role === 'student') {
-        this.refreshWallet();
-      }
-    } catch (err) {
-      console.warn('Session restore failed:', err.message);
-      const synced = await this.tryAutoSyncCurrentUser();
-      if (synced && this.currentUser) {
-        this.updateNavUI(this.currentUser);
-        if (this.currentUser.role === 'student') {
-          this.refreshWallet();
-        }
+    if (this._restorePromise) return this._restorePromise;
+    this._restorePromise = (async () => {
+      const token = Storage.getToken();
+      if (!token) {
+        // Default theme is ALWAYS light mode for non-authenticated guests
+        Storage.removeUser();
+        this.currentUser = null;
+        document.documentElement.removeAttribute('data-theme');
+        try { localStorage.removeItem('aviora_theme'); } catch (e) {}
+        this.updateNavUI(null);
         return;
       }
-      Storage.clearSession();
-      this.currentUser = null;
-      document.documentElement.removeAttribute('data-theme');
-      try { localStorage.removeItem('aviora_theme'); } catch(e){}
-      this.updateNavUI(null);
-    }
-  },
 
-  async tryAutoSyncCurrentUser() {
-    if (this._autoSyncPromise) return this._autoSyncPromise;
-    this._autoSyncPromise = (async () => {
+      const fetchMeWithRetry = async () => {
+        try {
+          return await API.getMe();
+        } catch (firstErr) {
+          const isTransient = !firstErr?.status || firstErr.status >= 500;
+          if (!isTransient) throw firstErr;
+          await new Promise(resolve => setTimeout(resolve, 700));
+          return await API.getMe();
+        }
+      };
+
       try {
-        const storedUser = Storage.getUser();
-        if (!storedUser || !storedUser.email) return false;
-        const savedAccount = this.getSavedCreatedAccount(storedUser.email);
-        if (!savedAccount || !savedAccount.password) return false;
+        const data = await fetchMeWithRetry();
+        if (data && data.token) {
+          Storage.setToken(data.token);
+        }
 
-        const savedPrefs = Storage.getUserPreferences(storedUser.id) || {};
-        const cleanSyncEmail = storedUser.email.toLowerCase().trim();
-        const savedEmailTheme = localStorage.getItem(`aviora_theme_email_${cleanSyncEmail}`) || (storedUser.id ? localStorage.getItem(`aviora_theme_${storedUser.id}`) : null);
-        const backup = this.getSavedProfileBackup(cleanSyncEmail);
-        const res = await fetch('/api/auth/sync-account', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: savedAccount.name || storedUser.name,
-            email: cleanSyncEmail,
-            password: savedAccount.password,
-            role: savedAccount.role || storedUser.role || 'student',
-            phone: backup.phone || savedAccount.phone || storedUser.phone || null,
-            avatar_url: backup.avatar_url || savedAccount.avatar_url || storedUser.avatar_url || null,
-            country: savedAccount.country || savedPrefs.country || storedUser.country || 'United States',
-            timezone: savedAccount.timezone || savedPrefs.timezone || storedUser.timezone,
-            language: savedAccount.language || savedPrefs.language || storedUser.language,
-            theme: savedEmailTheme || savedPrefs.theme || savedAccount.theme || 'light',
-            trial_used: Boolean(savedAccount.trial_used || storedUser.trial_used || (cleanSyncEmail && localStorage.getItem(`aviora_trial_used_${cleanSyncEmail}`) === '1')),
-            notif_website: savedPrefs.notif_website,
-            notif_gmail: savedPrefs.notif_gmail,
-            notif_security_emails: savedPrefs.notif_security_emails,
-            notif_announcements: savedPrefs.notif_announcements,
-            notif_transactions: savedPrefs.notif_transactions,
-            notif_lessons: savedPrefs.notif_lessons,
-            notif_calendar: savedPrefs.notif_calendar,
-            notif_messages: savedPrefs.notif_messages,
-            notif_reports: savedPrefs.notif_reports,
-            grade_level: savedAccount.grade_level,
-            school: backup.school || savedAccount.school,
-            learning_goals: backup.learning_goals || savedAccount.learning_goals,
-            target_subjects: backup.target_subjects || savedAccount.target_subjects,
-            headline: savedAccount.headline,
-            subjects: savedAccount.subjects,
-            institution: savedAccount.institution,
-            highest_degree: savedAccount.highest_degree,
-            years_experience: savedAccount.years_experience,
-            bio: savedAccount.bio
-          })
-        });
-        if (!res.ok) return false;
-        const data = await res.json();
-        if (!data || !data.token || !data.user) return false;
-
-        const merged = this.mergeSavedProfileState(data.user);
+        const merged = this.mergeSavedProfileState(data.user, data.studentProfile);
         data.user = merged.user;
-        Storage.setToken(data.token);
-        Storage.setUser(data.user);
+        if (merged.studentProfile) data.studentProfile = merged.studentProfile;
+
+        const emailKey = data.user?.email ? String(data.user.email).toLowerCase().trim() : '';
+        const localTrialFlag = emailKey ? localStorage.getItem(`aviora_trial_used_${emailKey}`) === '1' : false;
+        if (data.user && (data.user.trial_used || data.trialUsed || localTrialFlag)) {
+          data.user.trial_used = true;
+          if (emailKey) {
+            try { localStorage.setItem(`aviora_trial_used_${emailKey}`, '1'); } catch (e) {}
+          }
+        }
+
         this.currentUser = data.user;
+        Storage.setUser(data.user);
+        if (typeof StudentSub !== 'undefined' && typeof StudentSub.syncTrialVisibility === 'function') {
+          StudentSub.syncTrialVisibility(data.user?.trial_used ? true : null);
+        }
+        if (typeof Profile !== 'undefined') {
+          Profile.currentUser = data.user;
+          if (data.studentProfile) Profile.studentProfile = data.studentProfile;
+        }
         if (merged.needsServerHeal) {
           this.healServerProfileIfNeeded(merged.healPayload, data.user);
         }
         if (data.preferences) {
-          Storage.setUserPreferences(data.user.id, data.preferences);
           this.syncUserPreferences(data.preferences);
+        } else {
+          const userTheme = localStorage.getItem('aviora_theme_' + data.user.id);
+          if (userTheme === 'dark') {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          } else {
+            document.documentElement.removeAttribute('data-theme');
+          }
         }
-        return true;
-      } catch (e) {
-        return false;
+        if (data.user && data.user.role === 'student') {
+          if (data.wallet_details) {
+            this.walletDetails = data.wallet_details;
+          }
+          const storedWallet = this.getStoredWallet(data.user.id);
+          if (storedWallet && (parseFloat(data.user.wallet_balance) || 0) < storedWallet.balance) {
+            data.user.wallet_balance = storedWallet.balance;
+            if (storedWallet.tutor) {
+              data.user.wallet_tutor_id = storedWallet.tutor.id;
+              this.walletTutor = storedWallet.tutor;
+            }
+          }
+        }
+        this.updateNavUI(data.user, data.unreadNotifications);
+        if (data.user && data.user.role === 'student') {
+          this.refreshWallet();
+        }
+      } catch (err) {
+        console.warn('Session restore notice:', err.message);
+        const authoritativeCodes = ['AUTH_REQUIRED', 'SESSION_INVALID', 'SESSION_REVOKED', 'ACCOUNT_NOT_FOUND'];
+        const isAuthRejected = err?.status === 401 || authoritativeCodes.includes(err?.code);
+
+        if (!isAuthRejected) {
+          // Transient network / 5xx server error: preserve active session cleanly without logging user out
+          const cachedUser = Storage.getUser();
+          if (cachedUser && cachedUser.id && Storage.getToken()) {
+            this.currentUser = cachedUser;
+            if (typeof Profile !== 'undefined') Profile.currentUser = cachedUser;
+            const cachedPrefs = Storage.getUserPreferences(cachedUser.id);
+            if (cachedPrefs) this.syncUserPreferences(cachedPrefs);
+            this.updateNavUI(cachedUser);
+            return;
+          }
+        }
+
+        this.stopHeartbeat();
+        this.disconnectRealtimeMessages();
+        Storage.clearSession();
+        this.currentUser = null;
+        document.documentElement.removeAttribute('data-theme');
+        try { localStorage.removeItem('aviora_theme'); } catch (e) {}
+        this.updateNavUI(null);
       } finally {
-        this._autoSyncPromise = null;
+        this._restorePromise = null;
       }
     })();
-    return this._autoSyncPromise;
+    return this._restorePromise;
   },
 
   syncUserPreferences(prefs) {
@@ -543,31 +496,39 @@ const Auth = {
   },
 
   // ==========================================
-  // PERMANENT CREATED ACCOUNTS PERSISTENCE
+  // SECURE CREDENTIAL HYGIENE & CROSS-TAB SESSION SYNC
   // ==========================================
 
-  ensurePersistentAccounts() {
-    const accounts = this.getCreatedAccounts();
-    const joshuaEmail = 'joshuagarcia@gmail.com';
-    const existing = accounts[joshuaEmail];
-    if (!existing || existing.avatar_url === 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80') {
-      this.saveCreatedAccount({
-        name: existing?.name || 'Joshua Garcia',
-        email: joshuaEmail,
-        password: existing?.password || 'Joshua123_',
-        role: 'teacher',
-        phone: existing?.phone || '+1 (555) 234-5678',
-        headline: existing?.headline || 'Mathematics & Calculus Specialist',
-        subjects: existing?.subjects || 'Mathematics, Algebra',
-        country: existing?.country || 'Philippines',
-        timezone: existing?.timezone || 'Asia/Manila',
-        institution: existing?.institution || 'University of California, Berkeley',
-        highest_degree: existing?.highest_degree || 'Bachelor of Science in Education',
-        hourly_rate: existing?.hourly_rate || 45,
-        bio: existing?.bio || 'Dedicated mathematics educator passionate about guiding students through algebra, geometry, and calculus with interactive problem solving.',
-        avatar_url: existing?.avatar_url || 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
+  scrubLegacyCredentialCache() {
+    try {
+      localStorage.removeItem('aviora_created_accounts');
+      Object.keys(localStorage).forEach(key => {
+        if (key && key.startsWith('aviora_pw_reset_')) {
+          localStorage.removeItem(key);
+        }
       });
-    }
+    } catch (e) {}
+  },
+
+  setupCrossTabSessionSync() {
+    if (this._crossTabSyncBound) return;
+    this._crossTabSyncBound = true;
+    window.addEventListener('storage', (e) => {
+      if (!e || e.key !== 'aviora_token') return;
+      if (!e.newValue && this.currentUser) {
+        this.stopHeartbeat();
+        this.disconnectRealtimeMessages();
+        this.currentUser = null;
+        document.documentElement.removeAttribute('data-theme');
+        try { localStorage.removeItem('aviora_theme'); } catch (err) {}
+        this.updateNavUI(null);
+        if (typeof Router !== 'undefined' && Router.handleRoute) {
+          Router.handleRoute();
+        }
+      } else if (e.newValue && (!this.currentUser || e.newValue !== e.oldValue)) {
+        this.restoreSession();
+      }
+    });
   },
 
   isDefaultAvatarUrl(url) {
@@ -585,7 +546,6 @@ const Auth = {
       return { phone: null, phoneCleared: false, avatar_url: null };
     }
     const cleanEmail = String(email).toLowerCase().trim();
-    const savedAcct = this.getSavedCreatedAccount(cleanEmail) || {};
     let phone = null;
     let phoneCleared = false;
     let avatar_url = null;
@@ -594,13 +554,10 @@ const Auth = {
       phoneCleared = localStorage.getItem(`aviora_phone_cleared_${cleanEmail}`) === '1';
       const rawPhone = localStorage.getItem(`aviora_phone_email_${cleanEmail}`);
       if (rawPhone && rawPhone.trim()) phone = rawPhone.trim();
-      else if (!phoneCleared && savedAcct.phone && String(savedAcct.phone).trim()) phone = String(savedAcct.phone).trim();
 
       const rawAvatar = localStorage.getItem(`aviora_avatar_email_${cleanEmail}`);
       if (rawAvatar && rawAvatar.trim() && !this.isDefaultAvatarUrl(rawAvatar)) {
         avatar_url = rawAvatar.trim();
-      } else if (savedAcct.avatar_url && !this.isDefaultAvatarUrl(savedAcct.avatar_url)) {
-        avatar_url = savedAcct.avatar_url;
       }
 
       const rawExtra = localStorage.getItem(`aviora_profile_email_${cleanEmail}`);
@@ -611,9 +568,9 @@ const Auth = {
       phone,
       phoneCleared,
       avatar_url,
-      school: extra.school !== undefined ? extra.school : savedAcct.school,
-      learning_goals: extra.learning_goals !== undefined ? extra.learning_goals : savedAcct.learning_goals,
-      target_subjects: extra.target_subjects !== undefined ? extra.target_subjects : savedAcct.target_subjects
+      school: extra.school,
+      learning_goals: extra.learning_goals,
+      target_subjects: extra.target_subjects
     };
   },
 
@@ -748,93 +705,6 @@ const Auth = {
     } finally {
       this._profileHealInFlight = false;
     }
-  },
-
-  saveCreatedAccount(account) {
-    if (!account || !account.email) return;
-    try {
-      const accounts = this.getCreatedAccounts();
-      const email = account.email.toLowerCase().trim();
-      const existing = accounts[email] || {};
-      const incomingAvatar = account.avatar_url || account.avatar;
-      let chosenAvatar = existing.avatar_url;
-      if (incomingAvatar) {
-        if (!this.isDefaultAvatarUrl(incomingAvatar) || !existing.avatar_url || account.allowDefaultAvatar === true) {
-          chosenAvatar = incomingAvatar;
-        }
-      }
-
-      const incomingPhone = account.phone !== undefined ? (account.phone === null ? '' : String(account.phone).trim()) : undefined;
-      let chosenPhone = existing.phone || null;
-      if (incomingPhone !== undefined) {
-        if (incomingPhone) {
-          chosenPhone = incomingPhone;
-        } else if (account.explicitPhoneClear === true) {
-          chosenPhone = null;
-        }
-      }
-
-      this.saveProfileBackup(email, {
-        ...(incomingPhone !== undefined ? { phone: incomingPhone, explicitPhoneClear: account.explicitPhoneClear === true } : {}),
-        ...(chosenAvatar && !this.isDefaultAvatarUrl(chosenAvatar) ? { avatar_url: chosenAvatar } : {}),
-        ...(account.school !== undefined ? { school: account.school } : {}),
-        ...(account.learning_goals !== undefined ? { learning_goals: account.learning_goals } : {}),
-        ...(account.target_subjects !== undefined ? { target_subjects: account.target_subjects } : {})
-      });
-
-      accounts[email] = {
-        name: account.name || existing.name || 'Aviora Member',
-        email,
-        password: account.password || existing.password,
-        role: account.role || existing.role || 'student',
-        phone: chosenPhone,
-        grade_level: account.grade_level || existing.grade_level,
-        school: account.school !== undefined ? account.school : existing.school,
-        learning_goals: account.learning_goals !== undefined ? account.learning_goals : existing.learning_goals,
-        target_subjects: account.target_subjects !== undefined ? account.target_subjects : existing.target_subjects,
-        headline: account.headline || existing.headline,
-        subjects: account.subjects || existing.subjects,
-        country: account.country || existing.country,
-        timezone: account.timezone || existing.timezone,
-        language: account.language || existing.language,
-        theme: account.theme || existing.theme,
-        institution: account.institution || existing.institution,
-        highest_degree: account.highest_degree || existing.highest_degree,
-        years_experience: account.years_experience || existing.years_experience,
-        hourly_rate: account.hourly_rate || existing.hourly_rate,
-        bio: account.bio || existing.bio,
-        avatar_url: chosenAvatar,
-        trial_used: Boolean(account.trial_used || existing.trial_used || (email && localStorage.getItem(`aviora_trial_used_${email}`) === '1')),
-        created_at: existing.created_at || new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
-      try {
-        localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts));
-      } catch (quotaErr) {
-        // Trim large inline data-URLs inside shared map while keeping per-email avatar backup
-        Object.keys(accounts).forEach(k => {
-          if (accounts[k]?.avatar_url && String(accounts[k].avatar_url).startsWith('data:')) {
-            delete accounts[k].avatar_url;
-          }
-        });
-        localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts));
-      }
-    } catch (e) {}
-  },
-
-  getCreatedAccounts() {
-    try {
-      const raw = localStorage.getItem('aviora_created_accounts');
-      return raw ? JSON.parse(raw) : {};
-    } catch (e) {
-      return {};
-    }
-  },
-
-  getSavedCreatedAccount(email) {
-    if (!email) return null;
-    const accounts = this.getCreatedAccounts();
-    return accounts[email.toLowerCase().trim()] || null;
   },
 
   setupEventListeners() {
@@ -2145,6 +2015,7 @@ const Auth = {
 
   async handleLogin(e, context = 'modal') {
     e.preventDefault();
+    if (this._loginInFlight) return;
     const isPage = context === 'page';
     const emailInput = document.getElementById(isPage ? 'page-login-email' : 'login-email');
     const passwordInput = document.getElementById(isPage ? 'page-login-password' : 'login-password');
@@ -2152,7 +2023,7 @@ const Auth = {
     const password = passwordInput ? passwordInput.value : '';
     const submitBtn = e.target.querySelector('button[type="submit"]');
 
-    // Security check 1: Incomplete fields
+    // Validation: complete fields and proper email structure
     if (!email && !password) {
       showToast('Please enter both your email address and password.', 'error');
       if (emailInput) emailInput.focus();
@@ -2169,7 +2040,6 @@ const Auth = {
       return;
     }
 
-    // Security check 2: Email completeness and formatting
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       showToast('Please enter a complete and valid email address (e.g. name@example.com).', 'error');
@@ -2177,63 +2047,14 @@ const Auth = {
       return;
     }
 
-    // Security check 3: Password completeness
-    if (password.length < 6) {
-      showToast('Password is incomplete. Please enter your full password.', 'error');
-      if (passwordInput) passwordInput.focus();
-      return;
-    }
-
+    this._loginInFlight = true;
     try {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Authenticating...';
-
-      let res;
-      try {
-        res = await API.login({ email, password });
-      } catch (loginErr) {
-        // Fallback: If login failed, check if account was registered in browser or is a permanent account
-        const savedAccount = this.getSavedCreatedAccount(email);
-        const cleanFallbackEmail = email.toLowerCase().trim();
-        const passwordWasReset = typeof localStorage !== 'undefined' && localStorage.getItem(`aviora_pw_reset_${cleanFallbackEmail}`) === '1';
-        const isJoshua = !passwordWasReset && cleanFallbackEmail === 'joshuagarcia@gmail.com' && (password === 'Joshua123_' || password === 'Joshua123._');
-        const isKrystel = !passwordWasReset && cleanFallbackEmail === 'comiakrystel65@gmail.com' && (password === 'Krystel123._' || password === 'Krystel123_');
-
-        if (savedAccount || isJoshua || isKrystel) {
-          try {
-            const cleanLoginEmail = email.toLowerCase().trim();
-            const savedEmailTheme = localStorage.getItem(`aviora_theme_email_${cleanLoginEmail}`);
-            const backup = this.getSavedProfileBackup(cleanLoginEmail);
-            res = await API.syncAccount({
-              name: (savedAccount && savedAccount.name) || (isJoshua ? 'Joshua Garcia' : 'Krystel Comia'),
-              email: cleanLoginEmail,
-              password: password,
-              role: (savedAccount && savedAccount.role) || (isJoshua ? 'teacher' : 'student'),
-              phone: backup.phone || savedAccount?.phone || null,
-              avatar_url: backup.avatar_url || savedAccount?.avatar_url || null,
-              country: savedAccount?.country,
-              timezone: savedAccount?.timezone,
-              language: savedAccount?.language,
-              theme: savedEmailTheme || savedAccount?.theme,
-              trial_used: Boolean(savedAccount?.trial_used || (cleanLoginEmail && localStorage.getItem(`aviora_trial_used_${cleanLoginEmail}`) === '1')),
-              grade_level: savedAccount?.grade_level,
-              school: backup.school || savedAccount?.school,
-              learning_goals: backup.learning_goals || savedAccount?.learning_goals,
-              target_subjects: backup.target_subjects || savedAccount?.target_subjects,
-              headline: savedAccount?.headline,
-              subjects: savedAccount?.subjects,
-              institution: savedAccount?.institution,
-              highest_degree: savedAccount?.highest_degree,
-              years_experience: savedAccount?.years_experience,
-              bio: savedAccount?.bio
-            });
-          } catch (syncErr) {
-            throw loginErr;
-          }
-        } else {
-          throw loginErr;
-        }
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Authenticating...';
       }
+
+      const res = await API.login({ email, password });
 
       const mergedLogin = this.mergeSavedProfileState(res.user);
       res.user = mergedLogin.user;
@@ -2242,7 +2063,7 @@ const Auth = {
         const localTrial = localStorage.getItem(`aviora_trial_used_${cleanLoginEmail}`) === '1';
         if (res.user.trial_used || localTrial) {
           res.user.trial_used = true;
-          try { localStorage.setItem(`aviora_trial_used_${cleanLoginEmail}`, '1'); } catch (e) {}
+          try { localStorage.setItem(`aviora_trial_used_${cleanLoginEmail}`, '1'); } catch (err) {}
         }
       }
 
@@ -2250,21 +2071,6 @@ const Auth = {
       Storage.setUser(res.user);
       this.currentUser = res.user;
       if (typeof Profile !== 'undefined') Profile.currentUser = res.user;
-      if (res.user && res.user.email) {
-        this.saveCreatedAccount({
-          name: res.user.name,
-          email: res.user.email,
-          password,
-          role: res.user.role,
-          phone: res.user.phone,
-          avatar_url: res.user.avatar_url,
-          country: res.user.country,
-          timezone: res.user.timezone,
-          language: res.user.language,
-          theme: res.preferences?.theme,
-          trial_used: Boolean(res.user.trial_used)
-        });
-      }
       if (mergedLogin.needsServerHeal) {
         this.healServerProfileIfNeeded(mergedLogin.healPayload, res.user);
       }
@@ -2274,6 +2080,9 @@ const Auth = {
 
       this.closeModal();
       this.updateNavUI(res.user);
+      if (res.user && res.user.role === 'student') {
+        this.refreshWallet();
+      }
       if (res.user && res.user.status && res.user.status !== 'active') {
         const meta = this.getAccountStatusMeta(res.user.status);
         showToast(meta ? `${meta.badge}: ${meta.message}` : `Notice: Your account status is ${res.user.status}.`, 'warning');
@@ -2283,20 +2092,27 @@ const Auth = {
 
       this.handlePostAuthRedirect(res.user);
     } catch (err) {
-      showToast(err.message || 'Invalid email or password. Please verify your credentials.', 'error');
+      showToast(err.message || 'Invalid email or password. Please verify your credentials and try again.', 'error');
     } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Sign In to Aviora';
+      this._loginInFlight = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign In to Aviora';
+      }
     }
   },
 
   async handleRegister(e, context = 'modal') {
     e.preventDefault();
+    if (this._registerInFlight) return;
     const isPage = context === 'page';
 
-    const name = document.getElementById(isPage ? 'page-reg-name' : 'reg-name').value.trim();
-    const email = document.getElementById(isPage ? 'page-reg-email' : 'reg-email').value.trim();
-    const password = document.getElementById(isPage ? 'page-reg-password' : 'reg-password').value;
+    const nameEl = document.getElementById(isPage ? 'page-reg-name' : 'reg-name');
+    const emailEl = document.getElementById(isPage ? 'page-reg-email' : 'reg-email');
+    const passEl = document.getElementById(isPage ? 'page-reg-password' : 'reg-password');
+    const name = nameEl ? nameEl.value.trim() : '';
+    const email = emailEl ? emailEl.value.trim() : '';
+    const password = passEl ? passEl.value : '';
     const confirmPassword = document.getElementById(isPage ? 'page-reg-confirm' : 'reg-confirm')?.value || '';
 
     const phoneEl = document.getElementById(isPage ? 'page-reg-phone' : 'reg-phone');
@@ -2309,6 +2125,13 @@ const Auth = {
 
     if (!name || !email || !password) {
       showToast('Please fill in all required fields.', 'error');
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      showToast('Please enter a complete and valid email address.', 'error');
+      if (emailEl) emailEl.focus();
       return;
     }
 
@@ -2371,19 +2194,24 @@ const Auth = {
       if (bioEl && bioEl.value.trim()) payload.bio = bioEl.value.trim();
     }
 
+    this._registerInFlight = true;
     try {
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Creating Account...';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creating Account...';
+      }
 
       const res = await API.register(payload);
 
-      // Save created account to persistent local store ONLY after server accepts registration
-      this.saveCreatedAccount({
-        ...payload,
-        id: res.user?.id,
-        avatar_url: res.user?.avatar_url,
-        ...(res.user?.phone ? { phone: res.user.phone } : {})
-      });
+      if (res.user?.email) {
+        this.saveProfileBackup(res.user.email, {
+          ...(res.user.phone ? { phone: res.user.phone } : {}),
+          ...(res.user.avatar_url ? { avatar_url: res.user.avatar_url } : {}),
+          ...(res.studentProfile?.school ? { school: res.studentProfile.school } : {}),
+          ...(res.studentProfile?.learning_goals ? { learning_goals: res.studentProfile.learning_goals } : {}),
+          ...(res.studentProfile?.target_subjects ? { target_subjects: res.studentProfile.target_subjects } : {})
+        });
+      }
 
       if (isPage && this.pendingOAuthSignup && this.pendingOAuthSignup.provider) {
         this.saveLinkedAccount(this.pendingOAuthSignup.provider, {
@@ -2452,8 +2280,11 @@ const Auth = {
         if (conflictEl) conflictEl.focus();
       }
     } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = isPage ? 'Create Aviora Account' : 'Create My Account';
+      this._registerInFlight = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = isPage ? 'Create Aviora Account' : 'Create My Account';
+      }
     }
   },
 
@@ -2892,39 +2723,6 @@ const Auth = {
     }, 1000);
   },
 
-  async syncEphemeralAccountIfNeeded(email) {
-    const cleanEmail = String(email || '').toLowerCase().trim();
-    const saved = cleanEmail ? this.getSavedCreatedAccount(cleanEmail) : null;
-    if (!saved || !saved.password) return false;
-    try {
-      const backup = this.getSavedProfileBackup ? this.getSavedProfileBackup(cleanEmail) : {};
-      const res = await fetch('/api/auth/sync-account', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: saved.name,
-          email: cleanEmail,
-          password: saved.password,
-          role: saved.role || 'student',
-          phone: backup.phone || saved.phone || null,
-          avatar_url: backup.avatar_url || saved.avatar_url || null,
-          country: saved.country,
-          timezone: saved.timezone,
-          language: saved.language,
-          theme: saved.theme || 'light',
-          trial_used: Boolean(saved.trial_used || (cleanEmail && localStorage.getItem(`aviora_trial_used_${cleanEmail}`) === '1')),
-          grade_level: saved.grade_level,
-          school: backup.school || saved.school,
-          learning_goals: backup.learning_goals || saved.learning_goals,
-          target_subjects: backup.target_subjects || saved.target_subjects
-        })
-      });
-      return res.ok;
-    } catch (e) {
-      return false;
-    }
-  },
-
   async resendVerificationCode() {
     if (!this.forgotPasswordEmail) {
       showToast('Please re-enter your registered email address.', 'error');
@@ -3011,10 +2809,6 @@ const Auth = {
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = this.tForgot('reset.sending', 'Sending Verification Code...');
-      }
-
-      if (this.getSavedCreatedAccount && this.getSavedCreatedAccount(email)) {
-        await this.syncEphemeralAccountIfNeeded(email).catch(() => {});
       }
 
       const cfg = await this.getOrInitEmailJS();
@@ -3216,17 +3010,9 @@ const Auth = {
       this.forgotPasswordToken = '';
       this.forgotChallengeToken = '';
 
-      // Update local storage account store if existing & mark password reset so legacy fallback cannot bypass
-      const accounts = this.getCreatedAccounts();
-      const cleanEmail = this.forgotPasswordEmail.toLowerCase().trim();
       try {
-        localStorage.setItem(`aviora_pw_reset_${cleanEmail}`, '1');
         localStorage.removeItem('aviora_last_reset_email');
       } catch (storageErr) {}
-      if (accounts[cleanEmail]) {
-        accounts[cleanEmail].password = newPassword;
-        localStorage.setItem('aviora_created_accounts', JSON.stringify(accounts));
-      }
 
       showToast('Password updated successfully! Redirecting to login...', 'success');
 
@@ -3317,6 +3103,16 @@ const Auth = {
   },
 
   performLogout() {
+    const activeToken = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : null;
+    if (activeToken && typeof fetch === 'function') {
+      try {
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${activeToken}` },
+          keepalive: true
+        }).catch(() => {});
+      } catch (e) {}
+    }
     this.stopHeartbeat();
     this.disconnectRealtimeMessages();
     Storage.clearSession();

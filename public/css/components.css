@@ -2786,9 +2786,12 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  padding: 6px;
+  width: 34px;
+  height: 34px;
+  padding: 5px;
   border-radius: 8px;
   transition: all 0.2s ease;
+  flex-shrink: 0;
 }
 
 .nav-notif-btn:hover {
@@ -2804,13 +2807,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 6px;
+  width: 34px;
+  height: 34px;
+  padding: 5px;
   border-radius: 8px;
   text-decoration: none;
   transition: all 0.2s ease;
   line-height: 0;
+  flex-shrink: 0;
 }
 
 .nav-settings-btn::after {
@@ -3226,13 +3230,16 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.32rem 0.75rem;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0.25rem 0.62rem;
   border-radius: 9999px;
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s ease;
 }
 
@@ -4189,7 +4196,8 @@
 .nav-profile-logout-group {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.32rem;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
@@ -4222,8 +4230,8 @@
 }
 
 .nav-header-profile-avatar {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   object-fit: cover;
   border: 2px solid var(--gold-500, #C68A28);
@@ -4269,10 +4277,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
   transition: all 0.2s ease;
+  flex-shrink: 0;
   padding: 6px;
 }
 

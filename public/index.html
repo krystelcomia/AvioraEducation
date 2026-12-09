@@ -50,13 +50,13 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="/css/variables.css?v=2.8" />
-  <link rel="stylesheet" href="/css/style.css?v=2.7" />
-  <link rel="stylesheet" href="/css/components.css?v=3.8" />
+  <link rel="stylesheet" href="/css/style.css?v=2.8" />
+  <link rel="stylesheet" href="/css/components.css?v=3.9" />
   <link rel="stylesheet" href="/css/student.css?v=2.7" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.5" />
   <link rel="stylesheet" href="/css/admin.css?v=2.7" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.4" />
-  <link rel="stylesheet" href="/css/design-system.css?v=1.9" />
+  <link rel="stylesheet" href="/css/design-system.css?v=2.0" />
 </head>
 
 <body>
@@ -87,13 +87,13 @@
       <!-- Nav Actions & User Bar -->
       <div class="nav-actions">
         <!-- Guest Actions: Unboxed Log In & Sign Up links (matching header items like Home) -->
-        <div id="nav-guest-actions" style="display: flex; align-items: center; gap: 1.6rem;">
+        <div id="nav-guest-actions" style="display: flex; align-items: center; gap: 0.6rem;">
           <a href="#login" class="nav-link open-login-btn" id="nav-login-btn">Log In</a>
           <a href="#signup" class="nav-link open-signup-btn" id="nav-signup-btn">Sign Up</a>
         </div>
 
         <!-- Authenticated User Actions: Unboxed Profile & Log Out links -->
-        <div id="nav-user-actions" style="display: none; align-items: center; gap: 1.4rem;">
+        <div id="nav-user-actions" style="display: none; align-items: center; gap: 0.55rem;">
           <!-- Student Wallet Balance Container -->
           <div class="nav-wallet-container" id="nav-wallet-container" style="display: none;">
             <button type="button" class="nav-wallet-btn" id="nav-wallet-btn" aria-label="Student Wallet Balance"
@@ -4023,29 +4023,6 @@
          ======================================= -->
     <div id="view-student-schedule" class="app-page-view" style="display: none;">
       <div class="container portal-wrapper">
-        <!-- Calendar Header Banner -->
-        <div class="portal-header student-calendar-banner-card">
-          <div style="min-width: 0;">
-            <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
-              <span class="badge-gold" style="font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase;">Student Calendar &amp; Schedule Sync</span>
-              <span class="academic-standing-pill" id="student-cal-sync-status">
-                <span class="standing-indicator"></span> Live Database Synced
-              </span>
-            </div>
-            <h1 class="portal-title page-title-duotone" style="margin: 0 0 0.25rem 0; font-size: clamp(1.45rem, 2.5vw, 1.95rem);">
-              Class Schedule &amp; Academic Calendar
-            </h1>
-            <p style="margin: 0; font-size: 0.9rem; color: var(--text-secondary); max-width: 680px; line-height: 1.5;">
-              View your upcoming lessons, recurring weekly schedules, approved subscriptions, class dates, and important academic events in one synchronized academic planner.
-            </p>
-          </div>
-          <div class="student-cal-banner-actions">
-            <a href="#tutors" class="btn btn-primary btn-sm">+ Book Lesson</a>
-            <a href="#subscriptions" class="btn btn-outline-gold btn-sm">Subscriptions</a>
-            <a href="#student-portal" class="btn btn-secondary btn-sm">← Dashboard</a>
-          </div>
-        </div>
-
         <!-- Summary Metrics Strip -->
         <div class="student-cal-metrics-grid" id="student-cal-stats-grid">
           <div class="student-cal-metric-card">

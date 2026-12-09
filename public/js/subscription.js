@@ -706,9 +706,9 @@ const StudentSub = {
         const sched = Array.isArray(activeSub.schedule) ? activeSub.schedule : [];
         const schedSummaryHtml = sched.length > 0
           ? `<div style="margin-top: 0.65rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center;">
-               <span style="font-size: 0.5733rem; font-weight: 700; color: var(--gold-800); margin-right: 0.15rem;">Saved Schedule:</span>
-               ${sched.slice(0, 6).map(s => `<span class="badge-gold" style="font-size: 0.54rem; background: rgba(198,138,40,0.09); border: 1px solid rgba(198,138,40,0.3); font-weight: 600;">L${s.lesson_index}: ${s.day_of_week ? s.day_of_week.slice(0, 3) + ' ' : ''}${s.scheduled_date} • ${s.scheduled_time} (${s.subject || 'Lesson'})</span>`).join('')}
-               ${sched.length > 6 ? `<span style="font-size: 0.5533rem; color: var(--text-secondary);">+${sched.length - 6} more</span>` : ''}
+               <span style="font-size: 0.6566rem; font-weight: 700; color: var(--gold-800); margin-right: 0.15rem;">Saved Schedule:</span>
+               ${sched.slice(0, 6).map(s => `<span class="badge-gold" style="font-size: 0.6233rem; background: rgba(198,138,40,0.09); border: 1px solid rgba(198,138,40,0.3); font-weight: 600;">L${s.lesson_index}: ${s.day_of_week ? s.day_of_week.slice(0, 3) + ' ' : ''}${s.scheduled_date} • ${s.scheduled_time} (${s.subject || 'Lesson'})</span>`).join('')}
+               ${sched.length > 6 ? `<span style="font-size: 0.6366rem; color: var(--text-secondary);">+${sched.length - 6} more</span>` : ''}
              </div>`
           : '';
         statusDescEl.innerHTML = `Your subscription is Active (approved on ${activeSub.formatted_start_date || 'record'}) and valid through ${activeSub.formatted_expires_at}.${schedSummaryHtml}`;
@@ -779,34 +779,34 @@ const StudentSub = {
           const subSchedule = Array.isArray(sub.schedule) ? sub.schedule : [];
           const scheduleBadges = subSchedule.length > 0
             ? `<div style="margin-top: 0.55rem; padding-top: 0.5rem; border-top: 1px dashed var(--border-light);">
-                 <div style="font-size: 0.5533rem; font-weight: 700; color: var(--gold-800); margin-bottom: 0.35rem;">Independent Weekly Schedule (${subSchedule.length} slot${subSchedule.length > 1 ? 's' : ''}):</div>
+                 <div style="font-size: 0.6366rem; font-weight: 700; color: var(--gold-800); margin-bottom: 0.35rem;">Independent Weekly Schedule (${subSchedule.length} slot${subSchedule.length > 1 ? 's' : ''}):</div>
                  <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
                    ${subSchedule.slice(0, 8).map(sc => `
-                     <span style="font-size: 0.54rem; background: rgba(198,138,40,0.08); border: 1px solid rgba(198,138,40,0.28); border-radius: 6px; padding: 0.16rem 0.45rem; color: var(--charcoal-900); font-weight: 600;">
+                     <span style="font-size: 0.6233rem; background: rgba(198,138,40,0.08); border: 1px solid rgba(198,138,40,0.28); border-radius: 6px; padding: 0.16rem 0.45rem; color: var(--charcoal-900); font-weight: 600;">
                        #${sc.lesson_index}: ${sc.day_of_week ? sc.day_of_week.slice(0, 3) + ' ' : ''}${sc.scheduled_date} • ${sc.scheduled_time}${sc.tutor_name ? ` (${sc.tutor_name})` : ''}
                      </span>
                    `).join('')}
-                   ${subSchedule.length > 8 ? `<span style="font-size: 0.54rem; color: var(--text-secondary);">+${subSchedule.length - 8} more</span>` : ''}
+                   ${subSchedule.length > 8 ? `<span style="font-size: 0.6233rem; color: var(--text-secondary);">+${subSchedule.length - 8} more</span>` : ''}
                  </div>
                </div>`
             : '';
           return `
             <div style="background: var(--bg-surface, #FFFFFF); border: 1.5px solid var(--gold-300, #E5C378); border-radius: var(--radius-md); padding: 1.15rem; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                <span class="badge-gold" style="font-size: 0.5533rem; font-weight: 800;">Plan #${idx + 1} • ${subVDays}d Window</span>
-                <span class="status-pill accepted" style="font-size: 0.5533rem;">Active</span>
+                <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">Plan #${idx + 1} • ${subVDays}d Window</span>
+                <span class="status-pill accepted" style="font-size: 0.6366rem;">Active</span>
               </div>
-              <h5 style="font-size: 0.8833rem; font-weight: 800; color: var(--charcoal-900); margin: 0 0 0.4rem 0;">${sub.plan_name}</h5>
-              <div style="display: flex; justify-content: space-between; font-size: 0.6533rem; color: var(--text-secondary); margin-bottom: 0.35rem;">
+              <h5 style="font-size: 0.9666rem; font-weight: 800; color: var(--charcoal-900); margin: 0 0 0.4rem 0;">${sub.plan_name}</h5>
+              <div style="display: flex; justify-content: space-between; font-size: 0.7366rem; color: var(--text-secondary); margin-bottom: 0.35rem;">
                 <span>Lessons remaining:</span>
                 <strong style="color: var(--charcoal-900);">${sub.lessons_remaining} / ${sub.lessons_total}</strong>
               </div>
               <div style="height: 6px; background: rgba(0,0,0,0.06); border-radius: 3px; overflow: hidden; margin-bottom: 0.65rem;">
                 <div style="height: 100%; width: ${pct}%; background: var(--gradient-gold); border-radius: 3px;"></div>
               </div>
-              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.6133rem; color: var(--charcoal-600); border-top: 1px dashed var(--border-light); padding-top: 0.5rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.6966rem; color: var(--charcoal-600); border-top: 1px dashed var(--border-light); padding-top: 0.5rem;">
                 <span>Expires: ${sub.formatted_expires_at || `${subVDays} days`}</span>
-                <span class="badge-gold" style="font-size: 0.54rem;">${sub.days_remaining}d left</span>
+                <span class="badge-gold" style="font-size: 0.6233rem;">${sub.days_remaining}d left</span>
               </div>
               ${scheduleBadges}
             </div>
@@ -830,9 +830,9 @@ const StudentSub = {
     if (subjectsList && Array.isArray(data.mostStudiedSubjects)) {
       subjectsList.innerHTML = data.mostStudiedSubjects.map(sub => `
         <div class="sub-subject-item" style="margin-bottom: 0.95rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; font-size: 0.7133rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; font-size: 0.7966rem;">
             <strong style="color: var(--charcoal-900); font-weight: 700;">${sub.subject}</strong>
-            <span style="color: var(--gold-600); font-weight: 600; font-size: 0.6533rem;">${sub.session_count} lessons • ${sub.total_hours} hrs</span>
+            <span style="color: var(--gold-600); font-weight: 600; font-size: 0.7366rem;">${sub.session_count} lessons • ${sub.total_hours} hrs</span>
           </div>
           <div style="height: 7px; background: rgba(0,0,0,0.06); border-radius: 4px; overflow: hidden;">
             <div style="height: 100%; width: ${sub.percentage}%; background: var(--gradient-gold); border-radius: 4px;"></div>
@@ -849,11 +849,11 @@ const StudentSub = {
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <img src="${t.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" />
             <div>
-              <div style="font-weight: 700; color: var(--charcoal-900); font-size: 0.7533rem;">${t.name}</div>
-              <div style="font-size: 0.6133rem; color: var(--text-secondary);">${t.subject || 'Faculty'} • $${t.hourly_rate}/hr</div>
+              <div style="font-weight: 700; color: var(--charcoal-900); font-size: 0.8366rem;">${t.name}</div>
+              <div style="font-size: 0.6966rem; color: var(--text-secondary);">${t.subject || 'Faculty'} • $${t.hourly_rate}/hr</div>
             </div>
           </div>
-          <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${t.id})" style="padding: 0.35rem 0.75rem; font-size: 0.5833rem; display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.message(12)} Message</button>
+          <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${t.id})" style="padding: 0.35rem 0.75rem; font-size: 0.6666rem; display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.message(12)} Message</button>
         </div>
       `).join('');
     }
@@ -1031,7 +1031,7 @@ const StudentSub = {
     container.innerHTML = subjects.map(s => {
       const sRate = this.getTutorSubjectRate(tutor, s);
       return `
-      <span class="badge-gold" style="font-size: 0.5533rem; padding: 0.2rem 0.5rem; background: rgba(198, 138, 40, 0.1); border: 1.5px solid rgba(198, 138, 40, 0.35); font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">
+      <span class="badge-gold" style="font-size: 0.6366rem; padding: 0.2rem 0.5rem; background: rgba(198, 138, 40, 0.1); border: 1.5px solid rgba(198, 138, 40, 0.35); font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> ${s} ($${sRate}/hr)
       </span>
     `;
@@ -1705,7 +1705,7 @@ const StudentSub = {
 
           <div class="lesson-card-datetime ${isScheduled ? 'is-scheduled' : ''}">
             ${isScheduled
-              ? `<div style="display: flex; align-items: center; gap: 0.25rem;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line></svg> <span>${l.scheduled_date}</span></div><div class="lesson-card-time-sub" style="font-size: 0.54rem; color: #047857; margin-top: 0.1rem; font-weight: 700;">${l.scheduled_time} (Click to change)</div>`
+              ? `<div style="display: flex; align-items: center; gap: 0.25rem;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"></rect><line x1="16" x2="16" y1="2" y2="6"></line><line x1="8" x2="8" y1="2" y2="6"></line><line x1="3" x2="21" y1="10" y2="10"></line></svg> <span>${l.scheduled_date}</span></div><div class="lesson-card-time-sub" style="font-size: 0.6233rem; color: #047857; margin-top: 0.1rem; font-weight: 700;">${l.scheduled_time} (Click to change)</div>`
               : 'Click to schedule'}
           </div>
         </div>
@@ -1774,7 +1774,7 @@ const StudentSub = {
       if (label) label.textContent = 'Please click an available date on the calendar';
       const slotsContainer = document.getElementById('sub-enroll-slots-container');
       if (slotsContainer) {
-        slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.6833rem; grid-column: 1 / -1; padding: 0.5rem 0;">Click an available date marked above to view open 50-min class slots.</div>';
+        slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.7666rem; grid-column: 1 / -1; padding: 0.5rem 0;">Click an available date marked above to view open 50-min class slots.</div>';
       }
     }
   },
@@ -1907,7 +1907,7 @@ const StudentSub = {
           ? `You have marked <strong>${dateFormatted}</strong> as unavailable on your student calendar.`
           : `${this.selectedTutor?.name || 'This tutor'} has marked <strong>${dateFormatted}</strong> as unavailable.`;
         slotsContainer.innerHTML = `
-          <div class="student-date-occupied-notice" style="grid-column: 1 / -1; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem; color: #B91C1C; font-size: 0.6733rem; display: flex; align-items: center; gap: 0.6rem;">
+          <div class="student-date-occupied-notice" style="grid-column: 1 / -1; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem; color: #B91C1C; font-size: 0.7566rem; display: flex; align-items: center; gap: 0.6rem;">
             <span style="display: flex; align-items: center; color: #DC2626;">${Icons.ban(18)}</span>
             <div>
               <strong>Not Available / Date Occupied:</strong> ${reasonMsg} Please select another available date on the calendar.
@@ -1985,7 +1985,7 @@ const StudentSub = {
     if (!slotsContainer) return;
 
     if (slots.length === 0) {
-      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.6833rem; grid-column: 1 / -1; padding: 0.5rem 0;">No slots available on this day.</div>';
+      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.7666rem; grid-column: 1 / -1; padding: 0.5rem 0;">No slots available on this day.</div>';
       return;
     }
 
@@ -1998,7 +1998,7 @@ const StudentSub = {
       const tAbbr = AvioraGeo.getTimezoneAbbr(tutorTz);
       const tzNotice = document.createElement('div');
       tzNotice.className = 'tz-conversion-alert';
-      tzNotice.style.cssText = 'grid-column: 1 / -1; margin-bottom: 0.65rem; padding: 0.5rem 0.8rem; background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 6px; font-size: 0.6333rem; color: var(--gold-800); display: flex; align-items: center; gap: 0.45rem;';
+      tzNotice.style.cssText = 'grid-column: 1 / -1; margin-bottom: 0.65rem; padding: 0.5rem 0.8rem; background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 6px; font-size: 0.7166rem; color: var(--gold-800); display: flex; align-items: center; gap: 0.45rem;';
       tzNotice.innerHTML = `<span>🌐</span><span><strong>Automatic Timezone Conversion:</strong> Showing available slots in your local time (${sFlag} ${sAbbr}) converted from educator's local schedule (${tFlag} ${tAbbr}).</span>`;
       slotsContainer.appendChild(tzNotice);
     }
@@ -2057,22 +2057,22 @@ const StudentSub = {
         btn.disabled = true;
         btn.classList.add('disabled', 'slot-occupied');
         btn.title = `${occState.reason || 'Unavailable'} — Tutor is unavailable at this time`;
-        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.54rem;color:#EF4444;font-weight:700;">${Icons.ban(10)} ${occState.reason || 'Tutor Busy'}</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.6233rem;color:#EF4444;font-weight:700;">${Icons.ban(10)} ${occState.reason || 'Tutor Busy'}</span>`;
       } else if (isStudentSlotOccupied) {
         btn.disabled = true;
         btn.classList.add('disabled', 'slot-occupied');
         btn.title = 'You marked this time slot as unavailable on your student calendar';
-        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.54rem;color:#DC2626;font-weight:700;">${Icons.ban(10)} My Schedule Busy</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.6233rem;color:#DC2626;font-weight:700;">${Icons.ban(10)} My Schedule Busy</span>`;
       } else if (studentBookedClass) {
         btn.disabled = true;
         btn.classList.add('disabled', 'slot-occupied');
         btn.title = `You already have a class scheduled (${studentBookedClass.subject} with ${studentBookedClass.tutor_name || 'Educator'}) at this time`;
-        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.54rem;color:#DC2626;font-weight:700;">${Icons.calendar(10)} Booked Class</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.6233rem;color:#DC2626;font-weight:700;">${Icons.calendar(10)} Booked Class</span>`;
       } else if (anotherLessonConflict) {
         btn.disabled = true;
         btn.classList.add('disabled', 'slot-occupied');
         btn.title = 'Another lesson in this package is already scheduled for this date and time';
-        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.54rem;color:#D97706;font-weight:700;">${Icons.hourglass(10)} Selected in Plan</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span style="display:inline-flex;align-items:center;gap:0.2rem;font-size:0.6233rem;color:#D97706;font-weight:700;">${Icons.hourglass(10)} Selected in Plan</span>`;
       } else if (isUnder3Hours) {
         btn.disabled = true;
         btn.classList.add('disabled');
@@ -2293,7 +2293,7 @@ const StudentSub = {
               <div style="font-weight: 700; color: var(--charcoal-950);">
                 ${lessonTitle}
               </div>
-              <div style="font-size: 0.5933rem; color: var(--text-secondary); margin-top: 0.1rem;">
+              <div style="font-size: 0.6766rem; color: var(--text-secondary); margin-top: 0.1rem;">
                 Faculty: <strong>${l.tutor_name}</strong> • 
                 ${isSet 
                   ? `<span style="color: #059669; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.calendar(12)} ${l.scheduled_date} at ${l.scheduled_time}</span>` 
@@ -2302,8 +2302,8 @@ const StudentSub = {
             </div>
             <div style="text-align: right;">
               ${isSet 
-                ? `<span style="font-size: 0.7833rem; font-weight: 800; color: var(--gold-700); font-family: var(--font-heading);">${fmtAmount(l.hourly_rate)}</span>` 
-                : `<span style="font-size: 0.6133rem; font-weight: 600; color: var(--text-secondary);">Rate: ${fmtAmount(l.hourly_rate)}/hr</span>`}
+                ? `<span style="font-size: 0.8666rem; font-weight: 800; color: var(--gold-700); font-family: var(--font-heading);">${fmtAmount(l.hourly_rate)}</span>` 
+                : `<span style="font-size: 0.6966rem; font-weight: 600; color: var(--text-secondary);">Rate: ${fmtAmount(l.hourly_rate)}/hr</span>`}
             </div>
           </div>
         `;
@@ -2335,10 +2335,10 @@ const StudentSub = {
     if (summaryAmountEl) {
       if (isComplete) {
         summaryAmountEl.textContent = fmtAmount(totalCost);
-        summaryAmountEl.style.fontSize = '1.2333rem';
+        summaryAmountEl.style.fontSize = '1.3166rem';
         summaryAmountEl.style.color = 'var(--gold-700)';
       } else {
-        summaryAmountEl.innerHTML = `<span style="font-size: 0.8133rem; color: #D97706; font-weight: 700;">Pending Setup (${scheduledCount}/${totalCount})</span>`;
+        summaryAmountEl.innerHTML = `<span style="font-size: 0.8966rem; color: #D97706; font-weight: 700;">Pending Setup (${scheduledCount}/${totalCount})</span>`;
       }
     }
 

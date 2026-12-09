@@ -216,7 +216,7 @@ const AdminModules = {
 
   renderMessagesListHtml(msgs, peer) {
     if (!msgs || msgs.length === 0) {
-      return `<div style="text-align: center; color: var(--text-secondary); margin: auto; font-size: 0.6933rem;">No messages yet with ${this.esc(peer?.name || 'this user')}. Send a message below to begin.</div>`;
+      return `<div style="text-align: center; color: var(--text-secondary); margin: auto; font-size: 0.7766rem;">No messages yet with ${this.esc(peer?.name || 'this user')}. Send a message below to begin.</div>`;
     }
     return msgs.map(m => {
       const attHtml = m.attachment_url ? (
@@ -227,11 +227,11 @@ const AdminModules = {
       return `
         <div class="admin-msg-bubble-row ${m.is_from_admin ? 'from-admin' : 'from-peer'}">
           <div class="admin-msg-bubble">
-            ${m.subject && m.subject !== 'Direct Message from Aviora Administration' ? `<div style="font-size:0.5533rem;font-weight:700;opacity:0.85;margin-bottom:0.2rem;">${this.esc(m.subject)}</div>` : ''}
+            ${m.subject && m.subject !== 'Direct Message from Aviora Administration' ? `<div style="font-size:0.6366rem;font-weight:700;opacity:0.85;margin-bottom:0.2rem;">${this.esc(m.subject)}</div>` : ''}
             <div>${this.esc(m.content || '')}</div>
             ${attHtml}
           </div>
-          <div style="font-size: 0.54rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.45rem;">
+          <div style="font-size: 0.6233rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.45rem;">
             <span>${this.esc(m.sender_display_name || '')}</span>
             <span>•</span>
             <span>${this.fmtDate(m.created_at, true)}</span>
@@ -384,7 +384,7 @@ const AdminModules = {
 
   renderConversationListHtml(list) {
     if (!list || list.length === 0) {
-      return `<div style="padding: 2rem 1rem; text-align: center; font-size: 0.6833rem; color: var(--text-secondary);">No matching conversations found.</div>`;
+      return `<div style="padding: 2rem 1rem; text-align: center; font-size: 0.7666rem; color: var(--text-secondary);">No matching conversations found.</div>`;
     }
     return list.map(c => {
       const isActive = Number(this.state.activePeerId) === Number(c.peer_id);
@@ -395,15 +395,15 @@ const AdminModules = {
           <img src="${this.esc(c.avatar_url || '/assets/favicon.png')}" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex-shrink: 0;" />
           <div style="min-width: 0; flex: 1;">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.35rem;">
-              <strong style="font-size: 0.6933rem; color: var(--charcoal-950); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.esc(c.name)}</strong>
-              ${c.unread_count > 0 ? `<span class="badge-gold" style="font-size: 0.54rem; padding: 0.1rem 0.45rem; background: var(--gold-600); color: #fff;">${c.unread_count}</span>` : ''}
+              <strong style="font-size: 0.7766rem; color: var(--charcoal-950); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${this.esc(c.name)}</strong>
+              ${c.unread_count > 0 ? `<span class="badge-gold" style="font-size: 0.6233rem; padding: 0.1rem 0.45rem; background: var(--gold-600); color: #fff;">${c.unread_count}</span>` : ''}
             </div>
             <div style="display: flex; align-items: center; gap: 0.4rem; margin: 0.15rem 0;">
-              <span style="font-size: 0.54rem; font-weight: 700; text-transform: uppercase; padding: 0.08rem 0.4rem; border-radius: 4px; background: ${roleBg}; color: ${roleColor};">${this.esc(c.role)}</span>
-              ${c.is_online ? `<span style="font-size: 0.54rem; color: #10B981; font-weight: 700;">● Online</span>` : ''}
-              ${c.last_message_status ? `<span style="font-size: 0.54rem; color: var(--text-secondary);">• ${this.esc(c.last_message_status)}</span>` : ''}
+              <span style="font-size: 0.6233rem; font-weight: 700; text-transform: uppercase; padding: 0.08rem 0.4rem; border-radius: 4px; background: ${roleBg}; color: ${roleColor};">${this.esc(c.role)}</span>
+              ${c.is_online ? `<span style="font-size: 0.6233rem; color: #10B981; font-weight: 700;">● Online</span>` : ''}
+              ${c.last_message_status ? `<span style="font-size: 0.6233rem; color: var(--text-secondary);">• ${this.esc(c.last_message_status)}</span>` : ''}
             </div>
-            <div style="font-size: 0.5933rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            <div style="font-size: 0.6766rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
               ${c.last_message ? this.esc(c.last_message) : '<em>Start a new message thread</em>'}
             </div>
           </div>
@@ -447,8 +447,8 @@ const AdminModules = {
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <img src="${this.esc(peer.avatar_url || '/assets/favicon.png')}" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;" />
             <div>
-              <strong style="font-size: 0.7533rem; color: var(--charcoal-950);">${this.esc(peer.name)}</strong>
-              <div style="font-size: 0.5733rem; color: var(--text-secondary);">
+              <strong style="font-size: 0.8366rem; color: var(--charcoal-950);">${this.esc(peer.name)}</strong>
+              <div style="font-size: 0.6566rem; color: var(--text-secondary);">
                 ${this.esc((peer.role || '').toUpperCase())} • ${this.esc(peer.email)} <span id="admin-msg-peer-presence">${peer.is_online ? '• <span style="color:#10B981;font-weight:700;">Online</span>' : ''}</span>
               </div>
             </div>
@@ -726,7 +726,7 @@ const AdminModules = {
 
         <div class="admin-module-card">
           <h3>Platform Preferences &amp; Access Controls</h3>
-          <div style="display: flex; flex-direction: column; gap: 0.65rem; font-size: 0.7133rem;">
+          <div style="display: flex; flex-direction: column; gap: 0.65rem; font-size: 0.7966rem;">
             <label style="display: flex; align-items: center; gap: 0.55rem; cursor: pointer;">
               <input type="checkbox" id="setup-allowStudentSignup" ${s.allowStudentSignup !== false ? 'checked' : ''} />
               Allow Student / Parent Registrations
@@ -744,7 +744,7 @@ const AdminModules = {
               Maintenance Mode Notice Active
             </label>
           </div>
-          <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-light); font-size: 0.6333rem; color: var(--text-secondary);">
+          <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border-light); font-size: 0.7166rem; color: var(--text-secondary);">
             Last updated: <strong>${s.updated_at ? this.fmtDate(s.updated_at, true) : 'Default seeded configuration'}</strong>
           </div>
         </div>
@@ -841,17 +841,17 @@ const AdminModules = {
         ${draft.announcementEnabled && draft.announcementText ? `
           <div style="padding: 0.7rem 1rem; border-radius: 8px; background: rgba(198,138,40,0.16); border: 1px solid var(--gold-500); font-weight: 700; text-align: center;">
             📢 Banner Preview: ${this.esc(draft.announcementText)}
-          </div>` : `<div style="font-size: 0.6533rem; color: var(--text-secondary);">Global top announcement banner is disabled.</div>`}
+          </div>` : `<div style="font-size: 0.7366rem; color: var(--text-secondary);">Global top announcement banner is disabled.</div>`}
         <div class="admin-module-card">
           <div style="display: flex; align-items: center; gap: 0.85rem; margin-bottom: 0.65rem;">
             <img src="${this.esc(draft.logoUrl)}" style="height: 44px; object-fit: contain;" />
             <div>
-              <strong style="font-size: 0.8833rem;">${this.esc(draft.siteName)}</strong>
-              <div style="font-size: 0.6333rem; color: var(--text-secondary);">${this.esc(draft.tagline)}</div>
+              <strong style="font-size: 0.9666rem;">${this.esc(draft.siteName)}</strong>
+              <div style="font-size: 0.7166rem; color: var(--text-secondary);">${this.esc(draft.tagline)}</div>
             </div>
           </div>
-          <p style="font-size: 0.6933rem; color: var(--text-secondary); margin: 0 0 0.6rem;">${this.esc(draft.description)}</p>
-          <div style="font-size: 0.6533rem;"><strong>Contact:</strong> ${this.esc(draft.contactEmail)} • ${this.esc(draft.supportPhone)} • ${this.esc(draft.officeAddress)}</div>
+          <p style="font-size: 0.7766rem; color: var(--text-secondary); margin: 0 0 0.6rem;">${this.esc(draft.description)}</p>
+          <div style="font-size: 0.7366rem;"><strong>Contact:</strong> ${this.esc(draft.contactEmail)} • ${this.esc(draft.supportPhone)} • ${this.esc(draft.officeAddress)}</div>
         </div>
         <div class="admin-module-card">
           <h4>Top Subjects (${(draft.subjects || []).length}) &amp; Categories (${(draft.learningCategories || []).length})</h4>
@@ -943,24 +943,24 @@ const AdminModules = {
                     <div class="user-cell">
                       <img src="${this.esc(e.avatar_url || '/assets/favicon.png')}" class="user-cell-avatar" />
                       <div>
-                        <div class="user-cell-name">${this.esc(e.name)} <span style="font-size:0.5533rem;color:var(--gold-800);font-family:monospace;">(${this.esc(e.employee_code)})</span></div>
+                        <div class="user-cell-name">${this.esc(e.name)} <span style="font-size:0.6366rem;color:var(--gold-800);font-family:monospace;">(${this.esc(e.employee_code)})</span></div>
                         <div class="user-cell-email">${this.esc(e.email)}</div>
                       </div>
                     </div>
                   </td>
                   <td>
-                    <div style="font-weight:700;font-size:0.6833rem;color:var(--charcoal-900);">${this.esc(e.position_title)}</div>
-                    <div style="font-size:0.5933rem;color:var(--text-secondary);">${this.esc(e.department)} • ${this.esc(e.employee_role)}</div>
+                    <div style="font-weight:700;font-size:0.7666rem;color:var(--charcoal-900);">${this.esc(e.position_title)}</div>
+                    <div style="font-size:0.6766rem;color:var(--text-secondary);">${this.esc(e.department)} • ${this.esc(e.employee_role)}</div>
                   </td>
                   <td>
                     <div style="display:flex;flex-wrap:wrap;gap:0.25rem;max-width:240px;">
-                      ${(e.permissions || []).slice(0, 4).map(p => `<span class="badge-gold" style="font-size:0.54rem;">${this.esc(p)}</span>`).join('')}
-                      ${(e.permissions || []).length > 4 ? `<span class="badge-gold" style="font-size:0.54rem;">+${e.permissions.length - 4}</span>` : ''}
+                      ${(e.permissions || []).slice(0, 4).map(p => `<span class="badge-gold" style="font-size:0.6233rem;">${this.esc(p)}</span>`).join('')}
+                      ${(e.permissions || []).length > 4 ? `<span class="badge-gold" style="font-size:0.6233rem;">+${e.permissions.length - 4}</span>` : ''}
                     </div>
                   </td>
                   <td>
                     <span class="status-pill ${e.account_status === 'active' ? 'active' : 'suspended'}">${this.esc(e.account_status)}</span>
-                    <div style="font-size:0.5533rem;color:var(--text-secondary);margin-top:0.2rem;">${e.activity_count || 0} log(s)</div>
+                    <div style="font-size:0.6366rem;color:var(--text-secondary);margin-top:0.2rem;">${e.activity_count || 0} log(s)</div>
                   </td>
                   <td>
                     <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
@@ -982,18 +982,18 @@ const AdminModules = {
 
         <div class="admin-module-card">
           <h3>Recent Admin &amp; Employee Activity Logs</h3>
-          ${recentLogs.length === 0 ? `<p style="font-size:0.6833rem;color:var(--text-secondary);margin:0;">No recent logged administrative activity yet.</p>` : `
+          ${recentLogs.length === 0 ? `<p style="font-size:0.7666rem;color:var(--text-secondary);margin:0;">No recent logged administrative activity yet.</p>` : `
             <div style="overflow-x:auto;">
               <table class="admin-table">
                 <thead><tr><th>Actor</th><th>Module</th><th>Action</th><th>Details</th><th>Timestamp</th></tr></thead>
                 <tbody>
                   ${recentLogs.slice(0, 12).map(l => `
                     <tr>
-                      <td><strong>${this.esc(l.actor_name || 'Admin')}</strong><div style="font-size:0.5533rem;color:var(--text-secondary);">${this.esc(l.actor_role || '')}</div></td>
-                      <td><span class="badge-gold" style="font-size:0.5533rem;">${this.esc(l.module)}</span></td>
-                      <td style="font-size:0.6333rem;font-weight:700;">${this.esc(l.action)}</td>
-                      <td style="font-size:0.6333rem;color:var(--text-secondary);">${this.esc(l.details)}</td>
-                      <td style="font-size:0.5933rem;color:var(--text-secondary);white-space:nowrap;">${this.fmtDate(l.created_at, true)}</td>
+                      <td><strong>${this.esc(l.actor_name || 'Admin')}</strong><div style="font-size:0.6366rem;color:var(--text-secondary);">${this.esc(l.actor_role || '')}</div></td>
+                      <td><span class="badge-gold" style="font-size:0.6366rem;">${this.esc(l.module)}</span></td>
+                      <td style="font-size:0.7166rem;font-weight:700;">${this.esc(l.action)}</td>
+                      <td style="font-size:0.7166rem;color:var(--text-secondary);">${this.esc(l.details)}</td>
+                      <td style="font-size:0.6766rem;color:var(--text-secondary);white-space:nowrap;">${this.fmtDate(l.created_at, true)}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1073,7 +1073,7 @@ const AdminModules = {
           <label class="form-label">Module Permissions</label>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0.45rem;padding:0.75rem;border:1px solid var(--border-light);border-radius:8px;">
             ${allPerms.map(([k, lbl]) => `
-              <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.6633rem;cursor:pointer;">
+              <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.7466rem;cursor:pointer;">
                 <input type="checkbox" class="emp-perm-checkbox" value="${k}" ${currentPerms.includes(k) ? 'checked' : ''} />
                 ${this.esc(lbl)}
               </label>
@@ -1129,8 +1129,8 @@ const AdminModules = {
             <img src="${this.esc(e.avatar_url || '/assets/favicon.png')}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--gold-500);" />
             <div>
               <h4 style="margin:0;">${this.esc(e.name)} <span class="badge-gold">${this.esc(e.employee_code)}</span></h4>
-              <div style="font-size:0.6833rem;color:var(--text-secondary);">${this.esc(e.position_title)} • ${this.esc(e.department)}</div>
-              <div style="font-size:0.6533rem;color:var(--text-secondary);">${this.esc(e.email)} ${e.phone ? '• ' + this.esc(e.phone) : ''}</div>
+              <div style="font-size:0.7666rem;color:var(--text-secondary);">${this.esc(e.position_title)} • ${this.esc(e.department)}</div>
+              <div style="font-size:0.7366rem;color:var(--text-secondary);">${this.esc(e.email)} ${e.phone ? '• ' + this.esc(e.phone) : ''}</div>
             </div>
           </div>
           <div>
@@ -1141,7 +1141,7 @@ const AdminModules = {
           </div>
           <div>
             <strong>Activity Logs (${logs.length}):</strong>
-            ${logs.length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);">No activity recorded for this staff member yet.</p>` : `
+            ${logs.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);">No activity recorded for this staff member yet.</p>` : `
               <div style="max-height:240px;overflow-y:auto;margin-top:0.45rem;">
                 <table class="admin-table">
                   <thead><tr><th>Module</th><th>Action</th><th>Details</th><th>Date</th></tr></thead>
@@ -1162,7 +1162,7 @@ const AdminModules = {
   openResetEmployeePasswordModal(empId, empName) {
     this.openModal(`Reset Password: ${empName}`, `
       <form onsubmit="AdminModules.submitResetEmployeePassword(event, ${empId})" style="display:flex;flex-direction:column;gap:0.85rem;">
-        <p style="font-size:0.6933rem;color:var(--text-secondary);margin:0;">Enter a new strong password (8+ characters) or leave blank to automatically generate a secure temporary password.</p>
+        <p style="font-size:0.7766rem;color:var(--text-secondary);margin:0;">Enter a new strong password (8+ characters) or leave blank to automatically generate a secure temporary password.</p>
         <div>
           <label class="form-label">New Password (Optional)</label>
           <input type="text" id="emp-reset-pw-input" class="form-control" minlength="8" placeholder="Leave empty to auto-generate secure password" />
@@ -1184,7 +1184,7 @@ const AdminModules = {
       showToast(res.message, 'success');
       const box = document.getElementById('emp-reset-pw-result');
       if (box && res.temporaryPassword) {
-        box.innerHTML = `<div style="padding:0.75rem;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid #10B981;font-size:0.6933rem;">Temporary Password (copy now): <strong style="font-family:monospace;">${this.esc(res.temporaryPassword)}</strong></div>`;
+        box.innerHTML = `<div style="padding:0.75rem;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid #10B981;font-size:0.7766rem;">Temporary Password (copy now): <strong style="font-family:monospace;">${this.esc(res.temporaryPassword)}</strong></div>`;
       } else {
         this.closeModal();
       }
@@ -1283,20 +1283,20 @@ const AdminModules = {
                     <div class="user-cell">
                       <img src="${this.esc(s.avatar_url || '/assets/favicon.png')}" class="user-cell-avatar" />
                       <div>
-                        <div class="user-cell-name">${this.esc(s.name)} <span style="font-size:0.5533rem;font-family:monospace;color:var(--gold-800);">(${this.esc(s.account_code)})</span></div>
+                        <div class="user-cell-name">${this.esc(s.name)} <span style="font-size:0.6366rem;font-family:monospace;color:var(--gold-800);">(${this.esc(s.account_code)})</span></div>
                         <div class="user-cell-email">${this.esc(s.email)} • Reg: ${this.fmtDate(s.created_at)}</div>
                       </div>
                     </div>
                   </td>
                   <td>
-                    <div style="font-size:0.6733rem;font-weight:700;color:var(--charcoal-900);">${s.completed_count || 0} / ${s.request_count || 0} Lessons (${Number(s.completed_hours || 0).toFixed(1)}h)</div>
-                    <div style="font-size:0.5833rem;color:var(--text-secondary);">Tasks: ${s.graded_tasks_count || 0}/${s.total_tasks_count || 0} • Certs: ${s.certs_count || 0} • Awards: ${s.achievements_count || 0}</div>
+                    <div style="font-size:0.7566rem;font-weight:700;color:var(--charcoal-900);">${s.completed_count || 0} / ${s.request_count || 0} Lessons (${Number(s.completed_hours || 0).toFixed(1)}h)</div>
+                    <div style="font-size:0.6666rem;color:var(--text-secondary);">Tasks: ${s.graded_tasks_count || 0}/${s.total_tasks_count || 0} • Certs: ${s.certs_count || 0} • Awards: ${s.achievements_count || 0}</div>
                   </td>
                   <td>
                     ${s.subscription ? `
-                      <div style="font-size:0.6633rem;font-weight:700;">${this.esc(s.subscription.plan_name)}</div>
+                      <div style="font-size:0.7466rem;font-weight:700;">${this.esc(s.subscription.plan_name)}</div>
                       <span class="status-pill ${s.subscription_status === 'active' ? 'active' : 'suspended'}">${this.esc(s.subscription_status)}</span>
-                    ` : `<span style="font-size:0.6333rem;color:var(--text-secondary);">Pay-per-lesson / None</span>`}
+                    ` : `<span style="font-size:0.7166rem;color:var(--text-secondary);">Pay-per-lesson / None</span>`}
                   </td>
                   <td><span class="status-pill ${s.status === 'active' ? 'active' : 'suspended'}">${this.esc(s.status)}</span></td>
                   <td>
@@ -1342,8 +1342,8 @@ const AdminModules = {
               <img src="${this.esc(s.avatar_url || '/assets/favicon.png')}" style="width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid var(--gold-500);" />
               <div>
                 <h4 style="margin:0;">${this.esc(s.name)} <span class="status-pill ${s.status === 'active' ? 'active' : 'suspended'}">${this.esc(s.status)}</span></h4>
-                <div style="font-size:0.6733rem;color:var(--text-secondary);">${this.esc(s.email)} • ${this.esc(s.phone || 'No phone')} • ${this.esc(s.country || 'US')}</div>
-                <div style="font-size:0.6333rem;color:var(--gold-800);font-weight:700;">${this.esc(s.grade_level || 'Student')} • ${this.esc(s.school || 'Aviora Learner')} • Wallet: ${this.fmtMoney(s.wallet_balance)}</div>
+                <div style="font-size:0.7566rem;color:var(--text-secondary);">${this.esc(s.email)} • ${this.esc(s.phone || 'No phone')} • ${this.esc(s.country || 'US')}</div>
+                <div style="font-size:0.7166rem;color:var(--gold-800);font-weight:700;">${this.esc(s.grade_level || 'Student')} • ${this.esc(s.school || 'Aviora Learner')} • Wallet: ${this.fmtMoney(s.wallet_balance)}</div>
               </div>
             </div>
             <div style="display:flex;gap:0.4rem;">
@@ -1361,13 +1361,13 @@ const AdminModules = {
 
           <div class="admin-module-card">
             <h4>Personal Info &amp; Learning Goals</h4>
-            <p style="font-size:0.6833rem;margin:0 0 0.4rem;"><strong>Target Subjects:</strong> ${this.esc(s.target_subjects || 'General Studies')}</p>
-            <p style="font-size:0.6833rem;margin:0;"><strong>Learning Goals:</strong> ${this.esc(s.learning_goals || 'No learning goals recorded.')}</p>
+            <p style="font-size:0.7666rem;margin:0 0 0.4rem;"><strong>Target Subjects:</strong> ${this.esc(s.target_subjects || 'General Studies')}</p>
+            <p style="font-size:0.7666rem;margin:0;"><strong>Learning Goals:</strong> ${this.esc(s.learning_goals || 'No learning goals recorded.')}</p>
           </div>
 
           <div class="admin-module-card">
             <h4>Subscription Information (${subs.length})</h4>
-            ${subs.length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);margin:0;">No subscription plans purchased yet.</p>` : `
+            ${subs.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);margin:0;">No subscription plans purchased yet.</p>` : `
               <table class="admin-table">
                 <thead><tr><th>Plan</th><th>Lessons Left</th><th>Paid</th><th>Expires</th><th>Status</th></tr></thead>
                 <tbody>
@@ -1379,7 +1379,7 @@ const AdminModules = {
 
           <div class="admin-module-card">
             <h4>Enrollment &amp; Tutoring History (${lessons.length})</h4>
-            ${lessons.length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);margin:0;">No tutoring lessons booked yet.</p>` : `
+            ${lessons.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);margin:0;">No tutoring lessons booked yet.</p>` : `
               <div style="max-height:200px;overflow-y:auto;">
                 <table class="admin-table">
                   <thead><tr><th>Date</th><th>Subject</th><th>Tutor</th><th>Status</th></tr></thead>
@@ -1394,11 +1394,11 @@ const AdminModules = {
           <div class="admin-module-grid-2">
             <div class="admin-module-card">
               <h4>Earned Certifications (${certs.length})</h4>
-              ${certs.length === 0 ? `<p style="font-size:0.6633rem;color:var(--text-secondary);margin:0;">None yet.</p>` : certs.map(c => `
+              ${certs.length === 0 ? `<p style="font-size:0.7466rem;color:var(--text-secondary);margin:0;">None yet.</p>` : certs.map(c => `
                 <div style="padding:0.5rem 0;border-bottom:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
                   <div>
-                    <strong style="font-size:0.6733rem;">${this.esc(c.course_title)}</strong>
-                    <div style="font-size:0.5733rem;font-family:monospace;color:var(--gold-800);">${this.esc(c.certificate_code)} (${this.esc(c.status)})</div>
+                    <strong style="font-size:0.7566rem;">${this.esc(c.course_title)}</strong>
+                    <div style="font-size:0.6566rem;font-family:monospace;color:var(--gold-800);">${this.esc(c.certificate_code)} (${this.esc(c.status)})</div>
                   </div>
                   ${c.status === 'issued' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/certifications/${c.id}/pdf', 'Aviora-Certificate-${this.esc(c.certificate_code)}.pdf')">PDF</button>` : ''}
                 </div>
@@ -1407,10 +1407,10 @@ const AdminModules = {
 
             <div class="admin-module-card">
               <h4>Student Achievements &amp; Activities (${achs.length} / ${tasks.length} tasks)</h4>
-              ${achs.length === 0 ? `<p style="font-size:0.6633rem;color:var(--text-secondary);margin:0;">No achievements awarded yet.</p>` : achs.map(a => `
+              ${achs.length === 0 ? `<p style="font-size:0.7466rem;color:var(--text-secondary);margin:0;">No achievements awarded yet.</p>` : achs.map(a => `
                 <div style="padding:0.45rem 0;border-bottom:1px solid var(--border-light);">
-                  <strong style="font-size:0.6733rem;">${this.esc(a.title)}</strong>
-                  <div style="font-size:0.5833rem;color:var(--gold-800);">${this.esc(a.award)} • ${this.esc(a.status)}</div>
+                  <strong style="font-size:0.7566rem;">${this.esc(a.title)}</strong>
+                  <div style="font-size:0.6666rem;color:var(--gold-800);">${this.esc(a.award)} • ${this.esc(a.status)}</div>
                 </div>
               `).join('')}
             </div>
@@ -1540,13 +1540,13 @@ const AdminModules = {
                   <td><span class="aviora-cert-code-pill">${this.esc(c.certificate_code)}</span></td>
                   <td>
                     <strong style="color:var(--charcoal-900);">${this.esc(c.student_name)}</strong>
-                    <div style="font-size:0.5833rem;color:var(--text-secondary);">${this.esc(c.student_email)}</div>
+                    <div style="font-size:0.6666rem;color:var(--text-secondary);">${this.esc(c.student_email)}</div>
                   </td>
                   <td>
                     <strong style="color:var(--charcoal-900);">${this.esc(c.course_title)}</strong>
-                    <div style="font-size:0.5833rem;color:var(--text-secondary);">${this.esc(c.program_type)}</div>
+                    <div style="font-size:0.6666rem;color:var(--text-secondary);">${this.esc(c.program_type)}</div>
                   </td>
-                  <td style="font-size:0.6333rem;">${c.issued_at ? this.fmtDate(c.issued_at) : this.fmtDate(c.completion_date)}</td>
+                  <td style="font-size:0.7166rem;">${c.issued_at ? this.fmtDate(c.issued_at) : this.fmtDate(c.completion_date)}</td>
                   <td><span class="status-pill ${c.status === 'issued' ? 'active' : 'suspended'}">${this.esc(c.status)}</span></td>
                   <td>
                     <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
@@ -1646,14 +1646,14 @@ const AdminModules = {
   renderBrandedCertHtml(c) {
     return `
       <div class="aviora-cert-sheet">
-        <div style="font-size:0.6133rem;letter-spacing:0.18em;color:#7A4F05;font-weight:800;text-transform:uppercase;">Aviora Education Official Credential</div>
-        <h2 style="font-family:var(--font-heading);font-size:1.5833rem;margin:0.45rem 0 0.25rem;color:#1C2029;">${this.esc((c.program_type || 'Certificate of Completion').toUpperCase())}</h2>
+        <div style="font-size:0.6966rem;letter-spacing:0.18em;color:#7A4F05;font-weight:800;text-transform:uppercase;">Aviora Education Official Credential</div>
+        <h2 style="font-family:var(--font-heading);font-size:1.6666rem;margin:0.45rem 0 0.25rem;color:#1C2029;">${this.esc((c.program_type || 'Certificate of Completion').toUpperCase())}</h2>
         <div style="width:120px;height:2px;background:#C68A28;margin:0.5rem auto 1rem;"></div>
-        <div style="font-size:0.6533rem;color:#4B5563;text-transform:uppercase;letter-spacing:0.08em;">This official certificate is proudly presented to</div>
-        <div style="font-family:var(--font-heading);font-size:1.7833rem;font-weight:800;color:#7A4F05;margin:0.6rem 0;">${this.esc(c.student_name)}</div>
-        <div style="font-size:0.7333rem;color:#374151;">for successfully fulfilling all academic requirements in</div>
-        <div style="font-size:1.0333rem;font-weight:800;color:#1C2029;margin:0.45rem 0 1.25rem;">${this.esc(c.course_title)}</div>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(198,138,40,0.35);padding-top:0.85rem;font-size:0.6133rem;flex-wrap:wrap;gap:0.5rem;">
+        <div style="font-size:0.7366rem;color:#4B5563;text-transform:uppercase;letter-spacing:0.08em;">This official certificate is proudly presented to</div>
+        <div style="font-family:var(--font-heading);font-size:1.8666rem;font-weight:800;color:#7A4F05;margin:0.6rem 0;">${this.esc(c.student_name)}</div>
+        <div style="font-size:0.8166rem;color:#374151;">for successfully fulfilling all academic requirements in</div>
+        <div style="font-size:1.1166rem;font-weight:800;color:#1C2029;margin:0.45rem 0 1.25rem;">${this.esc(c.course_title)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(198,138,40,0.35);padding-top:0.85rem;font-size:0.6966rem;flex-wrap:wrap;gap:0.5rem;">
           <div><strong>Issued:</strong> ${this.fmtDate(c.issued_at || c.completion_date)}</div>
           <div><span class="aviora-cert-code-pill">${this.esc(c.certificate_code)}</span></div>
           <div><strong>Signatory:</strong> ${this.esc(c.issuer_name || 'Aviora Academic Board')}</div>
@@ -1789,8 +1789,8 @@ const AdminModules = {
           <div class="admin-module-card">
             <h3>Recent Delivered Alerts (${recent.length})</h3>
             <div style="max-height: 315px; overflow-y: auto;">
-              ${recent.length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);">No delivered notifications logged yet.</p>` : recent.slice(0, 15).map(n => `
-                <div style="padding:0.55rem 0;border-bottom:1px solid var(--border-light);font-size:0.6533rem;">
+              ${recent.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);">No delivered notifications logged yet.</p>` : recent.slice(0, 15).map(n => `
+                <div style="padding:0.55rem 0;border-bottom:1px solid var(--border-light);font-size:0.7366rem;">
                   <div style="display:flex;justify-content:space-between;">
                     <strong>${this.esc(n.title)}</strong>
                     <span class="status-pill ${n.is_read ? 'active' : 'suspended'}">${n.is_read ? 'Read' : 'Unread'}</span>
@@ -1823,17 +1823,17 @@ const AdminModules = {
                 <tr>
                   <td>
                     <strong>${this.esc(c.title)}</strong>
-                    <div style="font-size:0.6133rem;color:var(--text-secondary);max-width:320px;">${this.esc(c.message)}</div>
+                    <div style="font-size:0.6966rem;color:var(--text-secondary);max-width:320px;">${this.esc(c.message)}</div>
                   </td>
                   <td>
                     <span class="badge-gold" style="text-transform:uppercase;">${this.esc(c.target_role)}</span>
-                    <div style="font-size:0.5833rem;color:var(--text-secondary);margin-top:0.2rem;">${this.esc(c.category)}</div>
+                    <div style="font-size:0.6666rem;color:var(--text-secondary);margin-top:0.2rem;">${this.esc(c.category)}</div>
                   </td>
                   <td>
                     <span class="status-pill ${c.status === 'sent' ? 'active' : 'suspended'}">${this.esc(c.status)}</span>
-                    <div style="font-size:0.5833rem;color:var(--text-secondary);margin-top:0.2rem;">${c.status === 'scheduled' ? 'Sched: ' + this.fmtDate(c.scheduled_for, true) : 'Sent: ' + this.fmtDate(c.sent_at || c.created_at, true)}</div>
+                    <div style="font-size:0.6666rem;color:var(--text-secondary);margin-top:0.2rem;">${c.status === 'scheduled' ? 'Sched: ' + this.fmtDate(c.scheduled_for, true) : 'Sent: ' + this.fmtDate(c.sent_at || c.created_at, true)}</div>
                   </td>
-                  <td style="font-size:0.6533rem;">
+                  <td style="font-size:0.7366rem;">
                     <div><strong>${c.delivered_count || 0}</strong> / ${c.target_count || 0} delivered</div>
                     <div style="color:var(--gold-800);font-weight:700;">${c.read_count || 0} read</div>
                   </td>
@@ -1990,20 +1990,20 @@ const AdminModules = {
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:0.65rem;">
                 <div>
                   <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                    <strong style="font-size:0.8333rem;">${this.esc(inq.subject || 'General Inquiry')}</strong>
+                    <strong style="font-size:0.9166rem;">${this.esc(inq.subject || 'General Inquiry')}</strong>
                     <span class="badge-gold">${this.esc(inq.category || 'General')}</span>
                     <span class="status-pill ${['resolved', 'closed'].includes(inq.normalized_status) ? 'active' : 'suspended'}">${this.esc(inq.normalized_status.replace('_', ' '))}</span>
-                    ${inq.is_urgent ? `<span style="font-size:0.5533rem;font-weight:800;color:#DC2626;background:rgba(239,68,68,0.12);padding:0.15rem 0.5rem;border-radius:999px;">⚡ URGENT</span>` : ''}
+                    ${inq.is_urgent ? `<span style="font-size:0.6366rem;font-weight:800;color:#DC2626;background:rgba(239,68,68,0.12);padding:0.15rem 0.5rem;border-radius:999px;">⚡ URGENT</span>` : ''}
                   </div>
-                  <div style="font-size:0.6533rem;color:var(--text-secondary);margin-top:0.2rem;">
+                  <div style="font-size:0.7366rem;color:var(--text-secondary);margin-top:0.2rem;">
                     From: <strong>${this.esc(inq.name)}</strong> (${this.esc(inq.email)} • ${this.esc(inq.role)}) • Received: ${this.fmtDate(inq.created_at, true)}
                   </div>
                 </div>
                 <button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.openInquiryDrawerModal(${inq.id})">Manage &amp; Respond →</button>
               </div>
-              <p style="font-size:0.7133rem;margin:0 0 0.5rem;color:var(--charcoal-900);">${this.esc(inq.message)}</p>
-              ${inq.admin_response ? `<div style="font-size:0.6533rem;background:rgba(16,185,129,0.09);border-radius:6px;padding:0.5rem 0.75rem;"><strong>Latest Admin Response:</strong> ${this.esc(inq.admin_response)}</div>` : ''}
-              ${inq.internal_notes ? `<div style="font-size:0.6133rem;color:#7A4F05;margin-top:0.35rem;"><strong>Internal Note:</strong> ${this.esc(inq.internal_notes)}</div>` : ''}
+              <p style="font-size:0.7966rem;margin:0 0 0.5rem;color:var(--charcoal-900);">${this.esc(inq.message)}</p>
+              ${inq.admin_response ? `<div style="font-size:0.7366rem;background:rgba(16,185,129,0.09);border-radius:6px;padding:0.5rem 0.75rem;"><strong>Latest Admin Response:</strong> ${this.esc(inq.admin_response)}</div>` : ''}
+              ${inq.internal_notes ? `<div style="font-size:0.6966rem;color:#7A4F05;margin-top:0.35rem;"><strong>Internal Note:</strong> ${this.esc(inq.internal_notes)}</div>` : ''}
             </div>
           `).join('')}
         </div>
@@ -2027,17 +2027,17 @@ const AdminModules = {
       <div style="display:flex;flex-direction:column;gap:1rem;">
         <div class="admin-module-card" style="background:var(--bg-main);">
           <div><strong>${this.esc(inq.name)}</strong> (${this.esc(inq.email)}) • ${this.fmtDate(inq.created_at, true)}</div>
-          <p style="margin:0.5rem 0 0;font-size:0.7333rem;">${this.esc(inq.message)}</p>
+          <p style="margin:0.5rem 0 0;font-size:0.8166rem;">${this.esc(inq.message)}</p>
         </div>
 
         <div>
           <strong>Response &amp; Note History (${msgs.length})</strong>
           <div style="max-height:200px;overflow-y:auto;margin-top:0.4rem;display:flex;flex-direction:column;gap:0.5rem;">
-            ${msgs.length === 0 && !inq.admin_response ? `<div style="font-size:0.6633rem;color:var(--text-secondary);">No responses sent yet.</div>` : ''}
+            ${msgs.length === 0 && !inq.admin_response ? `<div style="font-size:0.7466rem;color:var(--text-secondary);">No responses sent yet.</div>` : ''}
             ${msgs.map(m => `
               <div style="padding:0.6rem 0.85rem;border-radius:8px;background:${m.is_internal ? 'rgba(245,158,11,0.12)' : 'rgba(16,185,129,0.1)'};border:1px solid ${m.is_internal ? 'rgba(245,158,11,0.35)' : 'rgba(16,185,129,0.28)'};">
-                <div style="font-size:0.5733rem;font-weight:700;">${this.esc(m.sender_name)} ${m.is_internal ? '(Internal Admin Note)' : '(Public Reply)'} • ${this.fmtDate(m.created_at, true)}</div>
-                <div style="font-size:0.6933rem;margin-top:0.2rem;">${this.esc(m.message)}</div>
+                <div style="font-size:0.6566rem;font-weight:700;">${this.esc(m.sender_name)} ${m.is_internal ? '(Internal Admin Note)' : '(Public Reply)'} • ${this.fmtDate(m.created_at, true)}</div>
+                <div style="font-size:0.7766rem;margin-top:0.2rem;">${this.esc(m.message)}</div>
               </div>
             `).join('')}
           </div>
@@ -2072,7 +2072,7 @@ const AdminModules = {
             <label class="form-label">Response or Internal Note *</label>
             <textarea id="inq-modal-reply" class="form-control" rows="3" required placeholder="Type your response to ${this.esc(inq.name)} or an internal team note..."></textarea>
           </div>
-          <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.6733rem;cursor:pointer;">
+          <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.7566rem;cursor:pointer;">
             <input type="checkbox" id="inq-modal-internal" /> Save as Internal Admin Note only (do not email/notify inquirer)
           </label>
           <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
@@ -2137,13 +2137,13 @@ const AdminModules = {
         <div class="admin-module-grid-2" style="margin-bottom: 1rem;">
           <div class="admin-module-card">
             <h3>Monthly Verified Revenue Trend</h3>
-            ${(charts.monthly || []).length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);">No verified revenue transactions recorded in the selected range.</p>` : `
+            ${(charts.monthly || []).length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);">No verified revenue transactions recorded in the selected range.</p>` : `
               <div class="admin-chart-bars">
                 ${charts.monthly.map(m => `
                   <div class="admin-chart-bar-col" title="${m.month}: ${this.fmtMoney(m.revenue_usd)} (${m.count} tx)">
-                    <div style="font-size:0.54rem;font-weight:700;color:var(--charcoal-900);">${this.fmtMoney(m.revenue_usd)}</div>
+                    <div style="font-size:0.6233rem;font-weight:700;color:var(--charcoal-900);">${this.fmtMoney(m.revenue_usd)}</div>
                     <div class="admin-chart-bar-fill" style="height:${Math.max(8, Math.round((Number(m.revenue_usd) / maxRev) * 115))}px;"></div>
-                    <div style="font-size:0.54rem;color:var(--text-secondary);">${this.esc(m.month)}</div>
+                    <div style="font-size:0.6233rem;color:var(--text-secondary);">${this.esc(m.month)}</div>
                   </div>
                 `).join('')}
               </div>
@@ -2151,8 +2151,8 @@ const AdminModules = {
           </div>
           <div class="admin-module-card">
             <h3>Channel Breakdown</h3>
-            ${(charts.methods || []).length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);">No payment channel records yet.</p>` : (charts.methods || []).map(ch => `
-              <div style="display:flex;justify-content:space-between;padding:0.5rem 0;border-bottom:1px solid var(--border-light);font-size:0.6833rem;">
+            ${(charts.methods || []).length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);">No payment channel records yet.</p>` : (charts.methods || []).map(ch => `
+              <div style="display:flex;justify-content:space-between;padding:0.5rem 0;border-bottom:1px solid var(--border-light);font-size:0.7666rem;">
                 <strong>${this.esc(ch.method)}</strong>
                 <span>${ch.count} record(s) • <strong>${this.fmtMoney(ch.revenue_usd)}</strong></span>
               </div>
@@ -2192,12 +2192,12 @@ const AdminModules = {
             <tbody>
               ${list.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);">No transactions match your search criteria.</td></tr>` : list.map(t => `
                 <tr>
-                  <td><strong style="font-family:monospace;font-size:0.6333rem;">${this.esc(t.transaction_id)}</strong></td>
-                  <td><strong>${this.esc(t.student_name)}</strong><div style="font-size:0.5733rem;color:var(--text-secondary);">${this.esc(t.student_email)}</div></td>
-                  <td><div>${this.esc(t.description)}</div><div style="font-size:0.5733rem;color:var(--gold-800);">${this.esc(t.payment_method)}</div></td>
+                  <td><strong style="font-family:monospace;font-size:0.7166rem;">${this.esc(t.transaction_id)}</strong></td>
+                  <td><strong>${this.esc(t.student_name)}</strong><div style="font-size:0.6566rem;color:var(--text-secondary);">${this.esc(t.student_email)}</div></td>
+                  <td><div>${this.esc(t.description)}</div><div style="font-size:0.6566rem;color:var(--gold-800);">${this.esc(t.payment_method)}</div></td>
                   <td><strong>${this.fmtMoney(t.amount, t.currency_symbol || '$')}</strong></td>
                   <td><span class="status-pill ${t.status === 'successful' ? 'active' : 'suspended'}">${this.esc(t.status)}</span></td>
-                  <td style="font-size:0.6133rem;">${this.fmtDate(t.transaction_date, true)}</td>
+                  <td style="font-size:0.6966rem;">${this.fmtDate(t.transaction_date, true)}</td>
                   <td><button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.openFinanceReceiptModal('${this.esc(t.ledger_id)}')">Receipt</button></td>
                 </tr>
               `).join('')}
@@ -2224,12 +2224,12 @@ const AdminModules = {
       <div class="admin-module-card" style="background:var(--bg-main);">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border-light);padding-bottom:0.75rem;margin-bottom:0.85rem;">
           <div>
-            <div style="font-size:0.5733rem;color:var(--gold-800);font-weight:800;text-transform:uppercase;">Aviora Education Financial Record</div>
+            <div style="font-size:0.6566rem;color:var(--gold-800);font-weight:800;text-transform:uppercase;">Aviora Education Financial Record</div>
             <h3 style="margin:0.15rem 0 0;font-family:monospace;">${this.esc(t.transaction_id)}</h3>
           </div>
           <span class="status-pill ${t.status === 'successful' ? 'active' : 'suspended'}">${this.esc(t.status.toUpperCase())}</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;font-size:0.6933rem;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;font-size:0.7766rem;">
           <div><strong>Student:</strong> ${this.esc(t.student_name)}</div>
           <div><strong>Email:</strong> ${this.esc(t.student_email)}</div>
           <div><strong>Service / Description:</strong> ${this.esc(t.description)}</div>
@@ -2239,7 +2239,7 @@ const AdminModules = {
           <div><strong>Reference:</strong> ${this.esc(t.reference_number || '-')}</div>
           <div><strong>Verified By:</strong> ${this.esc(t.verified_by_name || (t.status === 'pending' ? 'Pending Verification' : 'System'))}</div>
         </div>
-        ${t.notes ? `<div style="margin-top:0.85rem;font-size:0.6633rem;color:var(--text-secondary);"><strong>Notes:</strong> ${this.esc(t.notes)}</div>` : ''}
+        ${t.notes ? `<div style="margin-top:0.85rem;font-size:0.7466rem;color:var(--text-secondary);"><strong>Notes:</strong> ${this.esc(t.notes)}</div>` : ''}
       </div>
       <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:1rem;">
         <button type="button" class="btn btn-outline-gold btn-sm" onclick="window.print()">Print Receipt</button>
@@ -2299,16 +2299,16 @@ const AdminModules = {
                 ${a.image_data ? `<img src="${this.esc(a.image_data)}" style="width:120px;height:95px;object-fit:cover;border-radius:8px;border:1px solid var(--border-light);" />` : ''}
                 <div style="flex:1;min-width:240px;">
                   <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                    <strong style="font-size:0.8333rem;">${this.esc(a.title)}</strong>
+                    <strong style="font-size:0.9166rem;">${this.esc(a.title)}</strong>
                     <span class="badge-gold">${this.esc(a.category_label)}</span>
                     <span class="status-pill ${a.status === 'approved' ? 'active' : 'suspended'}">${this.esc(a.status)}</span>
                     ${a.source_type === 'admin_award' ? `<span class="badge-gold">Admin Award</span>` : ''}
                   </div>
-                  <div style="font-size:0.6633rem;color:var(--text-secondary);margin:0.25rem 0;">
+                  <div style="font-size:0.7466rem;color:var(--text-secondary);margin:0.25rem 0;">
                     Student: <strong>${this.esc(a.student_name)}</strong> (${this.esc(a.student_grade)}) • Award: <strong>${this.esc(a.award)}</strong> • Mentor: ${this.esc(a.mentor_name)}
                   </div>
-                  <p style="font-size:0.6933rem;margin:0.35rem 0;">${this.esc(a.summary)}</p>
-                  ${a.supporting_doc_url ? `<div style="font-size:0.6333rem;"><a href="${this.esc(a.supporting_doc_url)}" target="_blank" style="color:var(--gold-800);text-decoration:underline;">📎 ${this.esc(a.supporting_doc_name || 'Supporting Document')}</a></div>` : ''}
+                  <p style="font-size:0.7766rem;margin:0.35rem 0;">${this.esc(a.summary)}</p>
+                  ${a.supporting_doc_url ? `<div style="font-size:0.7166rem;"><a href="${this.esc(a.supporting_doc_url)}" target="_blank" style="color:var(--gold-800);text-decoration:underline;">📎 ${this.esc(a.supporting_doc_name || 'Supporting Document')}</a></div>` : ''}
                 </div>
                 <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
                   ${a.status !== 'approved' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.reviewAchievement(${a.id}, 'approve')">Approve</button>` : ''}
@@ -2326,7 +2326,7 @@ const AdminModules = {
               <tbody>
                 ${milestones.map(m => `
                   <tr>
-                    <td><strong>${this.esc(m.name)}</strong><div style="font-size:0.5833rem;color:var(--text-secondary);">${this.esc(m.email)}</div></td>
+                    <td><strong>${this.esc(m.name)}</strong><div style="font-size:0.6666rem;color:var(--text-secondary);">${this.esc(m.email)}</div></td>
                     <td><strong>${m.completed_lessons}</strong></td>
                     <td><strong>${m.completed_tasks}</strong></td>
                     <td><span class="badge-gold">${m.earned_achievements}</span></td>
@@ -2357,10 +2357,10 @@ const AdminModules = {
                 <div style="padding:0.65rem 0;border-bottom:1px solid var(--border-light);">
                   <div style="display:flex;justify-content:space-between;align-items:center;">
                     <strong>${this.esc(cat.badge_icon || '🏆')} ${this.esc(cat.name)}</strong>
-                    <span class="badge-gold" style="font-size:0.54rem;">${this.esc(cat.slug)}</span>
+                    <span class="badge-gold" style="font-size:0.6233rem;">${this.esc(cat.slug)}</span>
                   </div>
-                  <div style="font-size:0.6333rem;color:var(--text-secondary);margin-top:0.2rem;">${this.esc(cat.description || '')}</div>
-                  ${cat.criteria ? `<div style="font-size:0.5933rem;color:var(--gold-800);margin-top:0.2rem;">Criteria: ${this.esc(cat.criteria)}</div>` : ''}
+                  <div style="font-size:0.7166rem;color:var(--text-secondary);margin-top:0.2rem;">${this.esc(cat.description || '')}</div>
+                  ${cat.criteria ? `<div style="font-size:0.6766rem;color:var(--gold-800);margin-top:0.2rem;">Criteria: ${this.esc(cat.criteria)}</div>` : ''}
                 </div>
               `).join('')}
             </div>
@@ -2408,9 +2408,9 @@ const AdminModules = {
         <div>
           <label class="form-label">Supporting Document or Image (Optional)</label>
           <input type="file" class="form-control" onchange="AdminModules.handleAchievementDocUpload(this)" />
-          <div id="ach-award-doc-status" style="font-size:0.6133rem;color:var(--gold-800);margin-top:0.25rem;"></div>
+          <div id="ach-award-doc-status" style="font-size:0.6966rem;color:var(--gold-800);margin-top:0.25rem;"></div>
         </div>
-        <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.6733rem;cursor:pointer;">
+        <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.7566rem;cursor:pointer;">
           <input type="checkbox" id="ach-award-featured" /> Feature on Homepage Student Showcase (requires image)
         </label>
         <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
@@ -2548,11 +2548,11 @@ const AdminModules = {
                   <div>
                     <span class="badge-gold">${this.esc(p.tier_label || 'Plan')}</span>
                     <h3 style="margin:0.35rem 0 0.2rem;">${this.esc(p.name)}</h3>
-                    <div style="font-size:0.6533rem;color:var(--gold-800);font-weight:700;">${p.lessons_count} Lesson(s) • ${p.duration_days} Days Validity • ${this.fmtMoney(p.price_usd)}</div>
+                    <div style="font-size:0.7366rem;color:var(--gold-800);font-weight:700;">${p.lessons_count} Lesson(s) • ${p.duration_days} Days Validity • ${this.fmtMoney(p.price_usd)}</div>
                   </div>
                   <span class="status-pill ${p.is_active ? 'active' : 'suspended'}">${p.is_active ? 'Active' : 'Disabled'}</span>
                 </div>
-                <p style="font-size:0.6633rem;color:var(--text-secondary);margin:0.55rem 0;">${this.esc(p.description)}</p>
+                <p style="font-size:0.7466rem;color:var(--text-secondary);margin:0.55rem 0;">${this.esc(p.description)}</p>
                 <div style="display:flex;gap:0.4rem;margin-top:0.75rem;">
                   <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.openPlanFormModal(${p.id})">Edit Plan</button>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.togglePlanActive(${p.id}, ${!p.is_active})">${p.is_active ? 'Deactivate' : 'Activate'}</button>
@@ -2600,10 +2600,10 @@ const AdminModules = {
                     : this.fmtMoney(s.price_paid);
                   return `
                   <tr>
-                    <td><strong>${this.esc(s.student_name)}</strong><div style="font-size:0.5833rem;color:var(--text-secondary);">${this.esc(s.student_email)}</div></td>
-                    <td><strong>${this.esc(s.plan_name)}</strong><div style="font-size:0.5933rem;color:var(--gold-800);">${s.lessons_total} lesson(s) • ${s.duration_days || 30}d window</div></td>
-                    <td><strong>${amtDisplay}</strong><div style="font-size:0.5733rem;color:var(--text-secondary);">${this.esc(s.invoice_number || s.transaction_code || 'Direct Record')}</div></td>
-                    <td style="font-size:0.6133rem;">
+                    <td><strong>${this.esc(s.student_name)}</strong><div style="font-size:0.6666rem;color:var(--text-secondary);">${this.esc(s.student_email)}</div></td>
+                    <td><strong>${this.esc(s.plan_name)}</strong><div style="font-size:0.6766rem;color:var(--gold-800);">${s.lessons_total} lesson(s) • ${s.duration_days || 30}d window</div></td>
+                    <td><strong>${amtDisplay}</strong><div style="font-size:0.6566rem;color:var(--text-secondary);">${this.esc(s.invoice_number || s.transaction_code || 'Direct Record')}</div></td>
+                    <td style="font-size:0.6966rem;">
                       ${isPending
                         ? `<div style="color:#D97706;font-weight:700;">Awaiting Admin Verification</div><div>Submitted: ${this.fmtDate(s.payment_submitted_at || s.created_at)}</div>`
                         : (isRejected
@@ -2658,7 +2658,7 @@ const AdminModules = {
         </div>
         <div><label class="form-label">Description</label><textarea id="plan-form-desc" class="form-control" rows="2">${this.esc(existing?.description || '')}</textarea></div>
         <div><label class="form-label">Features (One per line)</label><textarea id="plan-form-features" class="form-control" rows="4">${this.esc((existing?.features || []).join('\n'))}</textarea></div>
-        <div style="display:flex;gap:1.25rem;flex-wrap:wrap;font-size:0.6733rem;">
+        <div style="display:flex;gap:1.25rem;flex-wrap:wrap;font-size:0.7566rem;">
           <label><input type="checkbox" id="plan-form-active" ${existing ? (existing.is_active ? 'checked' : '') : 'checked'} /> Plan Active</label>
           <label><input type="checkbox" id="plan-form-popular" ${existing?.is_popular ? 'checked' : ''} /> Highlight Popular</label>
           <label><input type="checkbox" id="plan-form-suggested" ${existing?.is_suggested ? 'checked' : ''} /> Highlight Suggested</label>
@@ -2759,11 +2759,11 @@ const StudentCerts = {
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;">
           <div style="border:1px solid var(--border-light);border-radius:12px;padding:1rem;background:var(--bg-main);">
             <h4 style="margin:0 0 0.65rem;">My Official Certificates (${certs.length})</h4>
-            ${certs.length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);margin:0;">You do not have any certifications yet. Complete lessons or request a certificate above.</p>` : certs.map(c => `
+            ${certs.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);margin:0;">You do not have any certifications yet. Complete lessons or request a certificate above.</p>` : certs.map(c => `
               <div style="padding:0.65rem;background:var(--bg-surface);border-radius:8px;border:1px solid var(--border-light);margin-bottom:0.55rem;display:flex;justify-content:space-between;align-items:center;gap:0.6rem;">
                 <div>
-                  <strong style="font-size:0.7133rem;">${AdminModules.esc(c.course_title)}</strong>
-                  <div style="font-size:0.5733rem;font-family:monospace;color:var(--gold-800);">${AdminModules.esc(c.certificate_code)} • ${AdminModules.esc(c.status)}</div>
+                  <strong style="font-size:0.7966rem;">${AdminModules.esc(c.course_title)}</strong>
+                  <div style="font-size:0.6566rem;font-family:monospace;color:var(--gold-800);">${AdminModules.esc(c.certificate_code)} • ${AdminModules.esc(c.status)}</div>
                 </div>
                 ${c.status === 'issued' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/certifications/${c.id}/pdf', 'Aviora-Certificate-${AdminModules.esc(c.certificate_code)}.pdf')">Download PDF</button>` : `<span class="status-pill suspended">${AdminModules.esc(c.status)}</span>`}
               </div>
@@ -2772,18 +2772,18 @@ const StudentCerts = {
 
           <div style="border:1px solid var(--border-light);border-radius:12px;padding:1rem;background:var(--bg-main);">
             <h4 style="margin:0 0 0.65rem;">Earned Student Achievements (${achs.length})</h4>
-            ${achs.length === 0 ? `<p style="font-size:0.6733rem;color:var(--text-secondary);margin:0;">Your approved achievements and showcase honors will appear here.</p>` : achs.map(a => `
+            ${achs.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);margin:0;">Your approved achievements and showcase honors will appear here.</p>` : achs.map(a => `
               <div style="padding:0.65rem;background:var(--bg-surface);border-radius:8px;border:1px solid var(--border-light);margin-bottom:0.55rem;">
-                <strong style="font-size:0.7133rem;">🏅 ${AdminModules.esc(a.title)}</strong>
-                <div style="font-size:0.5933rem;color:var(--gold-800);font-weight:700;">${AdminModules.esc(a.award)} • ${AdminModules.esc(a.category_label)}</div>
-                <div style="font-size:0.6333rem;color:var(--text-secondary);margin-top:0.2rem;">${AdminModules.esc(a.summary)}</div>
+                <strong style="font-size:0.7966rem;">🏅 ${AdminModules.esc(a.title)}</strong>
+                <div style="font-size:0.6766rem;color:var(--gold-800);font-weight:700;">${AdminModules.esc(a.award)} • ${AdminModules.esc(a.category_label)}</div>
+                <div style="font-size:0.7166rem;color:var(--text-secondary);margin-top:0.2rem;">${AdminModules.esc(a.summary)}</div>
               </div>
             `).join('')}
           </div>
         </div>
       `;
     } catch (err) {
-      box.innerHTML = `<p style="font-size:0.6733rem;color:var(--text-secondary);">Could not load certifications right now.</p>`;
+      box.innerHTML = `<p style="font-size:0.7566rem;color:var(--text-secondary);">Could not load certifications right now.</p>`;
     }
   },
 
@@ -2831,7 +2831,7 @@ const StudentCerts = {
         <input type="text" id="verify-cert-code-input" class="form-control" required placeholder="Enter Certificate ID (e.g., AVI-CERT-20261130-XXXXXX)" />
         <button type="submit" class="btn btn-primary btn-sm">Verify</button>
       </form>
-      <div id="verify-cert-result-box" style="font-size:0.6933rem;color:var(--text-secondary);">Enter a unique Certificate Identification Number above to verify issuance status.</div>
+      <div id="verify-cert-result-box" style="font-size:0.7766rem;color:var(--text-secondary);">Enter a unique Certificate Identification Number above to verify issuance status.</div>
     `, '580px');
   },
 
@@ -2958,8 +2958,8 @@ const AvioraSiteSetup = {
         card.innerHTML = `
           <div class="${isVisitor ? 'pricing-card-header' : ''}">
             <div class="pkg-tier-row">
-              <span class="badge-gold" style="font-size:0.5533rem;">${AdminModules.esc(p.tier_label || 'Custom')}</span>
-              <span class="badge-gold" style="font-size:0.54rem;">${p.duration_days} Days</span>
+              <span class="badge-gold" style="font-size:0.6366rem;">${AdminModules.esc(p.tier_label || 'Custom')}</span>
+              <span class="badge-gold" style="font-size:0.6233rem;">${p.duration_days} Days</span>
             </div>
             <h3 class="pricing-plan-name pkg-title">${AdminModules.esc(p.name)}</h3>
             <div class="pricing-price-wrap pkg-price-box">

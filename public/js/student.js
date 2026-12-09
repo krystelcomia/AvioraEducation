@@ -491,9 +491,9 @@ const Student = {
                 <img src="${pendingReview.tutor_avatar || '/assets/favicon.png'}" class="mission-tutor-avatar" />
               </div>
               <div>
-                <h3 style="font-size: 1.0833rem; color: var(--charcoal-900); font-weight: 800; margin: 0 0 0.25rem 0;">${pendingReview.subject} Class Completed</h3>
-                <p style="font-size: 0.7333rem; color: var(--charcoal-700); margin: 0 0 0.35rem 0;">How was your class with <strong>${pendingReview.tutor_name}</strong>? Rate up to 5 stars to update their verified faculty profile.</p>
-                <div style="font-size: 0.6533rem; color: var(--text-muted);">${pendingReview.requested_date} • 50-minute virtual session</div>
+                <h3 style="font-size: 1.1666rem; color: var(--charcoal-900); font-weight: 800; margin: 0 0 0.25rem 0;">${pendingReview.subject} Class Completed</h3>
+                <p style="font-size: 0.8166rem; color: var(--charcoal-700); margin: 0 0 0.35rem 0;">How was your class with <strong>${pendingReview.tutor_name}</strong>? Rate up to 5 stars to update their verified faculty profile.</p>
+                <div style="font-size: 0.7366rem; color: var(--text-muted);">${pendingReview.requested_date} • 50-minute virtual session</div>
               </div>
               <div class="mission-action-column">
                 <button class="btn btn-primary btn-sm" onclick="Student.openReviewModal(${pendingReview.id}, '${escapeQuotes(pendingReview.tutor_name)}', '${escapeQuotes(pendingReview.subject)}')">${Icons.star(14)} Rate Tutor (★ 1-5)</button>
@@ -511,8 +511,8 @@ const Student = {
               ${Icons.graduationCap(38)}
             </div>
             <div>
-              <h4 style="font-size: 0.9833rem; color: var(--charcoal-900); font-weight: 800; margin-bottom: 0.3rem;">No Upcoming Classes Scheduled Right Now</h4>
-              <p style="color: var(--text-secondary); font-size: 0.7133rem; margin: 0 0 0.65rem 0;">Ready for your next academic breakthrough? Explore faculty in Calculus, Physics, Coding, and Languages for tailored 50-minute instruction.</p>
+              <h4 style="font-size: 1.0666rem; color: var(--charcoal-900); font-weight: 800; margin-bottom: 0.3rem;">No Upcoming Classes Scheduled Right Now</h4>
+              <p style="color: var(--text-secondary); font-size: 0.7966rem; margin: 0 0 0.65rem 0;">Ready for your next academic breakthrough? Explore faculty in Calculus, Physics, Coding, and Languages for tailored 50-minute instruction.</p>
               <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                 <a href="#tutors" class="btn btn-primary btn-sm" data-i18n="Find a Tutor">Find a Tutor</a>
                 <a href="#buddy" class="btn btn-outline-gold btn-sm"><span data-i18n="Explore Aviora Buddy">Explore Aviora Buddy</span> (<span>${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(6) : '$6'}</span>)</a>
@@ -581,20 +581,20 @@ const Student = {
 
           <div>
             <div style="display: flex; align-items: center; gap: 0.65rem; margin-bottom: 0.25rem; flex-wrap: wrap;">
-              <h3 style="font-size: 1.1833rem; color: var(--charcoal-900); font-weight: 800; margin: 0; letter-spacing: -0.01em;">${nextSession.subject}</h3>
+              <h3 style="font-size: 1.2666rem; color: var(--charcoal-900); font-weight: 800; margin: 0; letter-spacing: -0.01em;">${nextSession.subject}</h3>
               <span class="status-pill accepted" style="box-shadow: 0 2px 6px rgba(16, 185, 129, 0.2);">${Icons.check(13)} Confirmed</span>
             </div>
 
-            <p style="font-size: 0.7533rem; color: var(--charcoal-700); margin: 0 0 0.35rem 0;">
+            <p style="font-size: 0.8366rem; color: var(--charcoal-700); margin: 0 0 0.35rem 0;">
               Instructor: <strong>${nextSession.tutor_name}</strong>
               ${nextSession.tutor_headline ? ` • <span class="mission-pedigree-tag">${nextSession.tutor_headline}</span>` : ''}
             </p>
 
-            <div style="font-size: 0.7133rem; color: var(--gold-900); font-weight: 700; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <div style="font-size: 0.7966rem; color: var(--gold-900); font-weight: 700; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               <span style="display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.calendar(15)} ${nextSession.requested_date}</span>
               <span>&nbsp;•&nbsp;</span>
               <span style="display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.clock(15)} ${nextSession.requested_time}${window.getTimezoneAbbr ? ' ' + window.getTimezoneAbbr() : ''} (${is30Min ? '30 mins' : '50 mins focused'})</span>
-              ${Number(nextSession.reschedule_count) > 0 ? `<span class="badge-gold" style="font-size: 0.54rem;">↻ Rescheduled ${nextSession.reschedule_count}x</span>` : ''}
+              ${Number(nextSession.reschedule_count) > 0 ? `<span class="badge-gold" style="font-size: 0.6233rem;">↻ Rescheduled ${nextSession.reschedule_count}x</span>` : ''}
             </div>
             ${this.renderCancellationDeadlineBadge(nextSession)}
 
@@ -612,11 +612,11 @@ const Student = {
             ` : ''}
 
             ${nextSession.room_status !== 'open' ? `
-              <div class="mission-room-status-pill closed mission-room-closed-badge" style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: #F9FAFB; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 8px; font-size: 0.6333rem; color: #1F2937; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
+              <div class="mission-room-status-pill closed mission-room-closed-badge" style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: #F9FAFB; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 8px; font-size: 0.7166rem; color: #1F2937; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
                 ${Icons.clock(13)} Classroom is closed until your educator opens the virtual room (${nextSession.requested_date} at ${nextSession.requested_time}).
               </div>
             ` : `
-              <div style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px; font-size: 0.6333rem; color: #059669; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
+              <div style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px; font-size: 0.7166rem; color: #059669; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
                 ${Icons.checkCircle(13)} Virtual classroom is live! Click "Join Class" to enter now.
               </div>
             `}
@@ -705,7 +705,7 @@ const Student = {
                   `).join('')}
                 </div>
               ` : `
-                <span style="font-size: 0.54rem; color: var(--text-muted); opacity: 0.65;">Free</span>
+                <span style="font-size: 0.6233rem; color: var(--text-muted); opacity: 0.65;">Free</span>
               `}
             </div>
           `).join('')}
@@ -722,13 +722,13 @@ const Student = {
       <div class="academic-mastery-box">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
           <div>
-            <h4 style="font-size: 0.9333rem; font-weight: 800; color: var(--charcoal-900); margin: 0 0 0.2rem 0; display: flex; align-items: center; gap: 0.5rem;">
+            <h4 style="font-size: 1.0166rem; font-weight: 800; color: var(--charcoal-900); margin: 0 0 0.2rem 0; display: flex; align-items: center; gap: 0.5rem;">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
               Academic Milestone &amp; Subject Mastery
             </h4>
-            <p style="font-size: 0.6733rem; color: var(--text-secondary); margin: 0;">Verified curriculum pacing tracking your conceptual mastery, problem-solving depth, and AP prep velocity.</p>
+            <p style="font-size: 0.7566rem; color: var(--text-secondary); margin: 0;">Verified curriculum pacing tracking your conceptual mastery, problem-solving depth, and AP prep velocity.</p>
           </div>
-          <span style="font-size: 0.6133rem; font-weight: 700; color: var(--gold-800); background: rgba(198, 138, 40, 0.12); padding: 0.25rem 0.65rem; border-radius: 999px;">
+          <span style="font-size: 0.6966rem; font-weight: 700; color: var(--gold-800); background: rgba(198, 138, 40, 0.12); padding: 0.25rem 0.65rem; border-radius: 999px;">
             Target: AP 5.0 / Honor Roll
           </span>
         </div>
@@ -1176,7 +1176,7 @@ const Student = {
       cell.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: baseline;">
           <span class="student-cal-day-num">${day}</span>
-          ${isToday ? '<span style="font-size: 0.54rem; color: var(--gold-700); font-weight: 800;">Today</span>' : ''}
+          ${isToday ? '<span style="font-size: 0.6233rem; color: var(--gold-700); font-weight: 800;">Today</span>' : ''}
         </div>
         <div class="student-cal-badges-wrap">${badgesHtml}</div>
       `;
@@ -1211,8 +1211,8 @@ const Student = {
       panel.innerHTML = `
         <div style="padding: 2.25rem 1.5rem; text-align: center; background: rgba(198, 138, 40, 0.03); border: 1px dashed rgba(198, 138, 40, 0.35); border-radius: var(--radius-lg);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.calendar(32)}</div>
-          <h4 style="margin: 0 0 0.35rem 0; font-size: 0.8833rem; font-weight: 800; color: var(--charcoal-900);">No Date Selected</h4>
-          <p style="margin: 0 auto; color: var(--text-secondary); font-size: 0.6833rem; max-width: 480px;">
+          <h4 style="margin: 0 0 0.35rem 0; font-size: 0.9666rem; font-weight: 800; color: var(--charcoal-900);">No Date Selected</h4>
+          <p style="margin: 0 auto; color: var(--text-secondary); font-size: 0.7666rem; max-width: 480px;">
             Click any date on the calendar above to view your booked classes, set your unavailable hours, or add personal schedule reminders to prevent conflicts.
           </p>
         </div>
@@ -1253,10 +1253,10 @@ const Student = {
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-light, rgba(0,0,0,0.08));">
         <div>
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.2rem;">
-            <span class="badge-gold" style="font-size: 0.5533rem;">Student Calendar Manager</span>
-            ${isDateOccupied ? '<span class="status-pill declined" style="font-size: 0.5533rem;">Marked Unavailable</span>' : '<span class="status-pill accepted" style="font-size: 0.5533rem;">Available</span>'}
+            <span class="badge-gold" style="font-size: 0.6366rem;">Student Calendar Manager</span>
+            ${isDateOccupied ? '<span class="status-pill declined" style="font-size: 0.6366rem;">Marked Unavailable</span>' : '<span class="status-pill accepted" style="font-size: 0.6366rem;">Available</span>'}
           </div>
-          <h3 style="font-family: var(--font-heading); font-size: 1.1333rem; font-weight: 800; color: var(--charcoal-900); margin: 0;">
+          <h3 style="font-family: var(--font-heading); font-size: 1.2166rem; font-weight: 800; color: var(--charcoal-900); margin: 0;">
             ${Icons.calendar(18)} ${formattedDate}
           </h3>
         </div>
@@ -1277,8 +1277,8 @@ const Student = {
         <!-- Left: Hourly Slots Availability -->
         <div>
           <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem;">
-            <strong style="font-size: 0.7333rem; color: var(--charcoal-900);">Hourly Time Slots for this Date:</strong>
-            <span style="font-size: 0.5533rem; color: var(--text-secondary);">Click slot to toggle Unavailable / Available</span>
+            <strong style="font-size: 0.8166rem; color: var(--charcoal-900);">Hourly Time Slots for this Date:</strong>
+            <span style="font-size: 0.6366rem; color: var(--text-secondary);">Click slot to toggle Unavailable / Available</span>
           </div>
 
           <div style="max-height: 280px; overflow-y: auto; padding-right: 0.35rem;">
@@ -1300,21 +1300,21 @@ const Student = {
         return `
                   <button type="button" class="student-slot-btn is-booked" disabled title="Scheduled Class: ${bookedClass.subject} with ${bookedClass.tutor_name}">
                     <span>${slot.label} (50 min)</span>
-                    <span style="font-size: 0.5533rem; font-weight: 700;">${Icons.calendar(11)} ${bookedClass.subject} (${bookedClass.tutor_name || 'Tutor'})</span>
+                    <span style="font-size: 0.6366rem; font-weight: 700;">${Icons.calendar(11)} ${bookedClass.subject} (${bookedClass.tutor_name || 'Tutor'})</span>
                   </button>
                 `;
       } else if (isSlotOccupied || isDateOccupied) {
         return `
                   <button type="button" class="student-slot-btn is-occupied" onclick="Student.toggleSlot('${dateStr}', '${slot.key}')" title="Click to mark this slot as Available">
                     <span>${slot.label}</span>
-                    <span style="display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.5533rem; font-weight: 700;">${Icons.ban(11)} Unavailable / Occupied</span>
+                    <span style="display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.6366rem; font-weight: 700;">${Icons.ban(11)} Unavailable / Occupied</span>
                   </button>
                 `;
       } else {
         return `
                   <button type="button" class="student-slot-btn" onclick="Student.toggleSlot('${dateStr}', '${slot.key}')" title="Click to mark this slot as Unavailable / Occupied">
                     <span>${slot.label}</span>
-                    <span style="font-size: 0.5533rem; color: #047857; font-weight: 700;">${Icons.check(11)} Available</span>
+                    <span style="font-size: 0.6366rem; color: #047857; font-weight: 700;">${Icons.check(11)} Available</span>
                   </button>
                 `;
       }
@@ -1331,16 +1331,16 @@ const Student = {
           return `
                 <div class="student-note-box is-editing" style="background: rgba(198, 138, 40, 0.05); border: 1.5px solid var(--gold-500, #C68A28); border-radius: var(--radius-md); padding: 1.1rem; margin-bottom: 1.25rem;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
-                    <label style="font-size: 0.6933rem; font-weight: 700; color: var(--charcoal-900); display: flex; align-items: center; gap: 0.4rem; margin: 0;">
+                    <label style="font-size: 0.7766rem; font-weight: 700; color: var(--charcoal-900); display: flex; align-items: center; gap: 0.4rem; margin: 0;">
                       <span>✏️</span> <span>Edit Personal Date Note</span>
                     </label>
-                    <span style="font-size: 0.5533rem; color: var(--gold-700); font-weight: 700;">Editing Mode</span>
+                    <span style="font-size: 0.6366rem; color: var(--gold-700); font-weight: 700;">Editing Mode</span>
                   </div>
-                  <p style="font-size: 0.5833rem; color: var(--text-secondary); margin: 0 0 0.55rem 0;">
+                  <p style="font-size: 0.6666rem; color: var(--text-secondary); margin: 0 0 0.55rem 0;">
                     Modify your private reminder. Changes will be saved directly to your account database.
                   </p>
                   <div style="margin-bottom: 0.65rem;">
-                    <input type="text" id="student-date-note-input" class="form-control" style="font-size: 0.6933rem; padding: 0.5rem 0.7rem; border-color: var(--gold-500); width: 100%; box-sizing: border-box;" placeholder="e.g., High school midterm exam, family dinner..." value="${escapeHtmlStr(dayNote)}" onkeydown="if(event.key==='Enter'){event.preventDefault();Student.saveDateNote('${dateStr}');}else if(event.key==='Escape'){event.preventDefault();Student.cancelEditDateNote();}" />
+                    <input type="text" id="student-date-note-input" class="form-control" style="font-size: 0.7766rem; padding: 0.5rem 0.7rem; border-color: var(--gold-500); width: 100%; box-sizing: border-box;" placeholder="e.g., High school midterm exam, family dinner..." value="${escapeHtmlStr(dayNote)}" onkeydown="if(event.key==='Enter'){event.preventDefault();Student.saveDateNote('${dateStr}');}else if(event.key==='Escape'){event.preventDefault();Student.cancelEditDateNote();}" />
                   </div>
                   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                     <div style="display: flex; gap: 0.45rem;">
@@ -1351,7 +1351,7 @@ const Student = {
                         Cancel
                       </button>
                     </div>
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="Student.deleteDateNote('${dateStr}')" title="Delete this note" style="font-weight: 700; font-size: 0.6133rem; padding: 0.38rem 0.8rem; color: #DC2626; border-color: rgba(220, 38, 38, 0.4); display: inline-flex; align-items: center; gap: 0.3rem;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="Student.deleteDateNote('${dateStr}')" title="Delete this note" style="font-weight: 700; font-size: 0.6966rem; padding: 0.38rem 0.8rem; color: #DC2626; border-color: rgba(220, 38, 38, 0.4); display: inline-flex; align-items: center; gap: 0.3rem;">
                       <span>🗑️</span> <span>Delete Note</span>
                     </button>
                   </div>
@@ -1362,23 +1362,23 @@ const Student = {
                 <div class="student-note-box is-saved" style="background: rgba(198, 138, 40, 0.04); border: 1.5px solid rgba(198, 138, 40, 0.32); border-radius: var(--radius-md); padding: 1.1rem; margin-bottom: 1.25rem;">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; flex-wrap: wrap; gap: 0.5rem;">
                     <div style="display: flex; align-items: center; gap: 0.45rem;">
-                      <span style="font-size: 0.8333rem;">📝</span>
-                      <strong style="font-size: 0.7133rem; color: var(--charcoal-900);">Personal Date Note</strong>
-                      <span class="badge-gold" style="font-size: 0.54rem; padding: 0.15rem 0.5rem; background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 700;">✓ Saved in Account</span>
+                      <span style="font-size: 0.9166rem;">📝</span>
+                      <strong style="font-size: 0.7966rem; color: var(--charcoal-900);">Personal Date Note</strong>
+                      <span class="badge-gold" style="font-size: 0.6233rem; padding: 0.15rem 0.5rem; background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 700;">✓ Saved in Account</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 0.45rem;">
-                      <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.startEditDateNote('${dateStr}')" title="Edit this saved note" style="font-weight: 700; padding: 0.32rem 0.72rem; font-size: 0.6133rem; display: inline-flex; align-items: center; gap: 0.3rem;">
+                      <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.startEditDateNote('${dateStr}')" title="Edit this saved note" style="font-weight: 700; padding: 0.32rem 0.72rem; font-size: 0.6966rem; display: inline-flex; align-items: center; gap: 0.3rem;">
                         <span>✏️</span> <span>Edit</span>
                       </button>
-                      <button type="button" class="btn btn-secondary btn-sm" onclick="Student.deleteDateNote('${dateStr}')" title="Delete note from database" style="font-weight: 700; font-size: 0.6133rem; padding: 0.32rem 0.72rem; color: #DC2626; border-color: rgba(220, 38, 38, 0.4); display: inline-flex; align-items: center; gap: 0.3rem;">
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="Student.deleteDateNote('${dateStr}')" title="Delete note from database" style="font-weight: 700; font-size: 0.6966rem; padding: 0.32rem 0.72rem; color: #DC2626; border-color: rgba(220, 38, 38, 0.4); display: inline-flex; align-items: center; gap: 0.3rem;">
                         <span>🗑️</span> <span>Delete</span>
                       </button>
                     </div>
                   </div>
-                  <div class="student-note-content-card" style="background: #FFFFFF; border: 1px solid rgba(198, 138, 40, 0.22); border-radius: 6px; padding: 0.7rem 0.85rem; font-size: 0.7333rem; color: var(--charcoal-900); font-weight: 600; line-height: 1.45; word-break: break-word;">
+                  <div class="student-note-content-card" style="background: #FFFFFF; border: 1px solid rgba(198, 138, 40, 0.22); border-radius: 6px; padding: 0.7rem 0.85rem; font-size: 0.8166rem; color: var(--charcoal-900); font-weight: 600; line-height: 1.45; word-break: break-word;">
                     ${escapeHtmlStr(dayNote)}
                   </div>
-                  <div style="margin-top: 0.45rem; font-size: 0.5533rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.35rem;">
+                  <div style="margin-top: 0.45rem; font-size: 0.6366rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.35rem;">
                     <span>💾 Permanently saved in database and active on your calendar.</span>
                   </div>
                 </div>
@@ -1386,14 +1386,14 @@ const Student = {
         } else {
           return `
                 <div class="student-note-box is-empty" style="background: rgba(198, 138, 40, 0.04); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: var(--radius-md); padding: 1.1rem; margin-bottom: 1.25rem;">
-                  <label style="font-size: 0.6933rem; font-weight: 700; color: var(--charcoal-900); display: flex; align-items: center; gap: 0.35rem; margin-bottom: 0.35rem;">
+                  <label style="font-size: 0.7766rem; font-weight: 700; color: var(--charcoal-900); display: flex; align-items: center; gap: 0.35rem; margin-bottom: 0.35rem;">
                     <span>📝 Personal Date Note / Unavailability Reason:</span>
                   </label>
-                  <p style="font-size: 0.5833rem; color: var(--text-secondary); margin: 0 0 0.55rem 0;">
+                  <p style="font-size: 0.6666rem; color: var(--text-secondary); margin: 0 0 0.55rem 0;">
                     Add private reminders (e.g. school exams, family event, work shift). Notes will save directly to your account.
                   </p>
                   <div style="display: flex; gap: 0.5rem;">
-                    <input type="text" id="student-date-note-input" class="form-control" style="font-size: 0.6833rem; padding: 0.48rem 0.7rem;" placeholder="e.g., High school midterm exam, family dinner..." value="" onkeydown="if(event.key==='Enter'){event.preventDefault();Student.saveDateNote('${dateStr}');}" />
+                    <input type="text" id="student-date-note-input" class="form-control" style="font-size: 0.7666rem; padding: 0.48rem 0.7rem;" placeholder="e.g., High school midterm exam, family dinner..." value="" onkeydown="if(event.key==='Enter'){event.preventDefault();Student.saveDateNote('${dateStr}');}" />
                     <button type="button" class="btn btn-outline-gold btn-sm" id="student-date-note-save-btn" onclick="Student.saveDateNote('${dateStr}')" style="white-space: nowrap; font-weight: 700; padding: 0.48rem 0.9rem; display: inline-flex; align-items: center; gap: 0.35rem;">
                       <span>💾</span> <span>Save Note</span>
                     </button>
@@ -1405,11 +1405,11 @@ const Student = {
 
           <!-- Booked Classes on this date -->
           <div style="margin-bottom: 1.15rem;">
-            <strong style="font-size: 0.7333rem; color: var(--charcoal-900); display: block; margin-bottom: 0.5rem;">
+            <strong style="font-size: 0.8166rem; color: var(--charcoal-900); display: block; margin-bottom: 0.5rem;">
               Scheduled Classes on ${dObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}:
             </strong>
             ${dayApts.length === 0 ? `
-              <div style="font-size: 0.6533rem; color: var(--text-secondary); padding: 0.75rem; background: var(--bg-surface-alt, #FAF7F2); border-radius: var(--radius-sm); text-align: center;">
+              <div style="font-size: 0.7366rem; color: var(--text-secondary); padding: 0.75rem; background: var(--bg-surface-alt, #FAF7F2); border-radius: var(--radius-sm); text-align: center;">
                 No 1-on-1 classes scheduled on this day.
               </div>
             ` : `
@@ -1421,18 +1421,18 @@ const Student = {
                   <div class="student-date-lesson-item">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                       <div>
-                        <strong style="font-size: 0.7133rem; color: var(--charcoal-900);">${escapeHtmlStr(fullReq.subject || a.subject)}</strong>
-                        <div style="font-size: 0.5933rem; color: var(--text-secondary);">with ${escapeHtmlStr(fullReq.tutor_name || a.tutor_name || 'Educator')}</div>
-                        ${fullReq.subscription_plan_name ? `<span class="badge-gold" style="font-size: 0.54rem; margin-top: 0.25rem; display: inline-block;">${escapeHtmlStr(fullReq.subscription_plan_name)}</span>` : ''}
+                        <strong style="font-size: 0.7966rem; color: var(--charcoal-900);">${escapeHtmlStr(fullReq.subject || a.subject)}</strong>
+                        <div style="font-size: 0.6766rem; color: var(--text-secondary);">with ${escapeHtmlStr(fullReq.tutor_name || a.tutor_name || 'Educator')}</div>
+                        ${fullReq.subscription_plan_name ? `<span class="badge-gold" style="font-size: 0.6233rem; margin-top: 0.25rem; display: inline-block;">${escapeHtmlStr(fullReq.subscription_plan_name)}</span>` : ''}
                       </div>
                       <div style="text-align: right;">
-                        <span class="badge-gold" style="font-size: 0.5733rem;">${escapeHtmlStr(a.time || fullReq.requested_time)}</span>
-                        <div style="margin-top: 0.2rem;"><span class="status-pill ${st}" style="font-size: 0.54rem;">${st === 'accepted' ? 'Confirmed' : (st === 'pending' ? 'Pending' : escapeHtmlStr(st))}</span></div>
+                        <span class="badge-gold" style="font-size: 0.6566rem;">${escapeHtmlStr(a.time || fullReq.requested_time)}</span>
+                        <div style="margin-top: 0.2rem;"><span class="status-pill ${st}" style="font-size: 0.6233rem;">${st === 'accepted' ? 'Confirmed' : (st === 'pending' ? 'Pending' : escapeHtmlStr(st))}</span></div>
                       </div>
                     </div>
                     <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; padding-top: 0.55rem; border-top: 1px solid rgba(0,0,0,0.06);">
-                      ${st === 'accepted' && fullReq.room_status === 'open' ? `<button type="button" class="btn btn-primary btn-sm" style="background: #10B981; border-color: #10B981; font-size: 0.5833rem;" onclick="VirtualRoom.joinRoom(${fullReq.id}, 'student')">Join Class</button>` : ''}
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="font-size: 0.5833rem;" onclick="Tutors.openMessageModal(${fullReq.tutor_id})">Message</button>
+                      ${st === 'accepted' && fullReq.room_status === 'open' ? `<button type="button" class="btn btn-primary btn-sm" style="background: #10B981; border-color: #10B981; font-size: 0.6666rem;" onclick="VirtualRoom.joinRoom(${fullReq.id}, 'student')">Join Class</button>` : ''}
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="font-size: 0.6666rem;" onclick="Tutors.openMessageModal(${fullReq.tutor_id})">Message</button>
                       ${(st === 'accepted' || st === 'pending') && fullReq.id ? `${this.renderRescheduleActionButton(fullReq, false)} ${this.renderCancelActionButton(fullReq, false)}` : ''}
                     </div>
                   </div>
@@ -1447,11 +1447,11 @@ const Student = {
             const dayEvents = (this.academicEvents || []).filter(ev => ev.date === dateStr);
             return `
               <div>
-                <strong style="font-size: 0.7333rem; color: var(--charcoal-900); display: block; margin-bottom: 0.5rem;">
+                <strong style="font-size: 0.8166rem; color: var(--charcoal-900); display: block; margin-bottom: 0.5rem;">
                   Academic Events &amp; Milestones (${dayEvents.length}):
                 </strong>
                 ${dayEvents.length === 0 ? `
-                  <div style="font-size: 0.6333rem; color: var(--text-secondary); padding: 0.65rem; background: var(--bg-surface-alt, #FAF7F2); border-radius: var(--radius-sm); text-align: center;">
+                  <div style="font-size: 0.7166rem; color: var(--text-secondary); padding: 0.65rem; background: var(--bg-surface-alt, #FAF7F2); border-radius: var(--radius-sm); text-align: center;">
                     No milestones or academic events recorded for this date.
                   </div>
                 ` : `
@@ -1460,10 +1460,10 @@ const Student = {
                       <div class="cal-date-event-card">
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
                           <span class="cal-event-cat-pill">${escapeHtmlStr(ev.category_label)}</span>
-                          ${ev.time ? `<span style="font-size: 0.5533rem; font-weight: 700; color: var(--gold-800);">${escapeHtmlStr(ev.time)}</span>` : ''}
+                          ${ev.time ? `<span style="font-size: 0.6366rem; font-weight: 700; color: var(--gold-800);">${escapeHtmlStr(ev.time)}</span>` : ''}
                         </div>
-                        <div style="font-weight: 700; font-size: 0.6833rem; color: var(--charcoal-900); margin-top: 0.25rem;">${escapeHtmlStr(ev.title)}</div>
-                        ${ev.description ? `<div style="font-size: 0.5933rem; color: var(--text-secondary); margin-top: 0.12rem;">${escapeHtmlStr(ev.description)}</div>` : ''}
+                        <div style="font-weight: 700; font-size: 0.7666rem; color: var(--charcoal-900); margin-top: 0.25rem;">${escapeHtmlStr(ev.title)}</div>
+                        ${ev.description ? `<div style="font-size: 0.6766rem; color: var(--text-secondary); margin-top: 0.12rem;">${escapeHtmlStr(ev.description)}</div>` : ''}
                       </div>
                     `).join('')}
                   </div>
@@ -1492,12 +1492,12 @@ const Student = {
     container.innerHTML = `
       <div class="cal-subpanel-header">
         <div>
-          <h4 style="margin: 0; font-size: 0.8333rem; font-weight: 800; color: var(--charcoal-900);">${Icons.clock(16)} Weekly Schedules &amp; Study Pattern</h4>
-          <p style="margin: 0.2rem 0 0; font-size: 0.6333rem; color: var(--text-secondary);">
+          <h4 style="margin: 0; font-size: 0.9166rem; font-weight: 800; color: var(--charcoal-900);">${Icons.clock(16)} Weekly Schedules &amp; Study Pattern</h4>
+          <p style="margin: 0.2rem 0 0; font-size: 0.7166rem; color: var(--text-secondary);">
             ${patternSummary ? escapeHtmlStr(patternSummary) : 'Automatically updated from your enrolled subscriptions and booked weekly lessons.'}
           </p>
         </div>
-        <span class="badge-gold" style="font-size: 0.5533rem;">${activeDaysCount} Active Day${activeDaysCount === 1 ? '' : 's'}</span>
+        <span class="badge-gold" style="font-size: 0.6366rem;">${activeDaysCount} Active Day${activeDaysCount === 1 ? '' : 's'}</span>
       </div>
       <div class="cal-weekly-grid">
         ${entries.map(item => `
@@ -1505,7 +1505,7 @@ const Student = {
             <div class="cal-weekly-day-name">${item.day.slice(0, 3)}</div>
             <div class="cal-weekly-slots-wrap">
               ${item.slots.length === 0
-                ? `<span style="font-size: 0.5933rem; color: var(--text-muted);">Open / No weekly lesson scheduled</span>`
+                ? `<span style="font-size: 0.6766rem; color: var(--text-muted);">Open / No weekly lesson scheduled</span>`
                 : item.slots.map(sl => `
                     <button type="button" class="cal-weekly-slot-pill" onclick="Student.jumpToCalendarDate('${escapeHtmlStr(sl.date)}')" title="Click to jump to ${escapeHtmlStr(sl.date)} on calendar">
                       <strong>${escapeHtmlStr(sl.subject)}</strong>
@@ -1529,12 +1529,12 @@ const Student = {
     container.innerHTML = `
       <div class="cal-subpanel-header">
         <div>
-          <h4 style="margin: 0; font-size: 0.8333rem; font-weight: 800; color: var(--charcoal-900);">${Icons.check(16)} Approved Subscriptions &amp; Class Dates</h4>
-          <p style="margin: 0.2rem 0 0; font-size: 0.6333rem; color: var(--text-secondary);">
+          <h4 style="margin: 0; font-size: 0.9166rem; font-weight: 800; color: var(--charcoal-900);">${Icons.check(16)} Approved Subscriptions &amp; Class Dates</h4>
+          <p style="margin: 0.2rem 0 0; font-size: 0.7166rem; color: var(--text-secondary);">
             Verified active plans, activation dates, expiration cycles, and assigned lesson dates.
           </p>
         </div>
-        <a href="#subscriptions" class="btn btn-outline-gold btn-sm" style="font-size: 0.5833rem;">Manage Plans</a>
+        <a href="#subscriptions" class="btn btn-outline-gold btn-sm" style="font-size: 0.6666rem;">Manage Plans</a>
       </div>
       ${pending.length > 0 ? `
         <div class="cal-pending-sub-alert">
@@ -1545,7 +1545,7 @@ const Student = {
       ${approved.length === 0 ? `
         <div style="padding: 1.5rem 1rem; text-align: center; background: #FAF7F2; border: 1px dashed rgba(198,138,40,0.3); border-radius: 10px;">
           <div style="font-weight: 700; color: var(--charcoal-900); margin-bottom: 0.3rem;">No Approved Subscriptions Active</div>
-          <p style="font-size: 0.6333rem; color: var(--text-secondary); margin: 0 0 0.75rem 0;">Once your subscription payment is approved by Admin, your activation date and class dates appear here automatically.</p>
+          <p style="font-size: 0.7166rem; color: var(--text-secondary); margin: 0 0 0.75rem 0;">Once your subscription payment is approved by Admin, your activation date and class dates appear here automatically.</p>
           <a href="#subscriptions" class="btn btn-primary btn-sm">Browse Subscription Plans</a>
         </div>
       ` : `
@@ -1557,12 +1557,12 @@ const Student = {
               <div class="cal-sub-card">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                   <div>
-                    <div style="font-weight: 800; font-size: 0.7833rem; color: var(--charcoal-900);">${escapeHtmlStr(sub.plan_name)}</div>
-                    <div style="font-size: 0.5933rem; color: var(--text-secondary); margin-top: 0.15rem;">
+                    <div style="font-weight: 800; font-size: 0.8666rem; color: var(--charcoal-900);">${escapeHtmlStr(sub.plan_name)}</div>
+                    <div style="font-size: 0.6766rem; color: var(--text-secondary); margin-top: 0.15rem;">
                       Approved: <strong>${escapeHtmlStr(sub.formatted_start_date || 'Active')}</strong>${sub.formatted_expires_at ? ` • Expires: <strong>${escapeHtmlStr(sub.formatted_expires_at)}</strong>` : ''}
                     </div>
                   </div>
-                  <span class="status-pill accepted" style="font-size: 0.54rem;">${remaining} / ${sub.lessons_total || remaining} Left</span>
+                  <span class="status-pill accepted" style="font-size: 0.6233rem;">${remaining} / ${sub.lessons_total || remaining} Left</span>
                 </div>
                 ${scheds.length > 0 ? `
                   <div class="cal-sub-dates-row">
@@ -1591,15 +1591,15 @@ const Student = {
     container.innerHTML = `
       <div class="cal-subpanel-header">
         <div>
-          <h4 style="margin: 0; font-size: 0.8333rem; font-weight: 800; color: var(--charcoal-900);">${Icons.calendar(16)} Important Academic Events, Milestones &amp; Buddy Schedule</h4>
-          <p style="margin: 0.2rem 0 0; font-size: 0.6333rem; color: var(--text-secondary);">
+          <h4 style="margin: 0; font-size: 0.9166rem; font-weight: 800; color: var(--charcoal-900);">${Icons.calendar(16)} Important Academic Events, Milestones &amp; Buddy Schedule</h4>
+          <p style="margin: 0.2rem 0 0; font-size: 0.7166rem; color: var(--text-secondary);">
             Coursework deadlines, scheduled Aviora Buddy sessions, approved subscription milestones, and official student notices from the database.
           </p>
         </div>
-        <span class="badge-gold" style="font-size: 0.5533rem;">${events.length} Event${events.length === 1 ? '' : 's'}</span>
+        <span class="badge-gold" style="font-size: 0.6366rem;">${events.length} Event${events.length === 1 ? '' : 's'}</span>
       </div>
       ${events.length === 0 ? `
-        <div style="padding: 1.4rem; text-align: center; background: #FAF7F2; border: 1px dashed rgba(0,0,0,0.1); border-radius: 10px; font-size: 0.6733rem; color: var(--text-secondary);">
+        <div style="padding: 1.4rem; text-align: center; background: #FAF7F2; border: 1px dashed rgba(0,0,0,0.1); border-radius: 10px; font-size: 0.7566rem; color: var(--text-secondary);">
           No upcoming academic events, deadlines, or announcements scheduled yet. Your coursework deadlines, subscription dates, and Aviora Buddy classes will populate here automatically.
         </div>
       ` : `
@@ -1608,14 +1608,14 @@ const Student = {
             <div class="cal-event-card is-${escapeHtmlStr(ev.event_type)}">
               <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; flex-wrap: wrap;">
                 <span class="cal-event-cat-pill">${escapeHtmlStr(ev.category_label)}</span>
-                <button type="button" class="btn btn-outline-gold btn-sm" style="font-size: 0.54rem; padding: 0.2rem 0.55rem;" onclick="Student.jumpToCalendarDate('${escapeHtmlStr(ev.date)}')">
+                <button type="button" class="btn btn-outline-gold btn-sm" style="font-size: 0.6233rem; padding: 0.2rem 0.55rem;" onclick="Student.jumpToCalendarDate('${escapeHtmlStr(ev.date)}')">
                   ${escapeHtmlStr(ev.date)}${ev.time ? ' • ' + escapeHtmlStr(ev.time) : ''}
                 </button>
               </div>
-              <div style="font-weight: 800; font-size: 0.7333rem; color: var(--charcoal-900);">${escapeHtmlStr(ev.title)}</div>
-              ${ev.subject ? `<div style="font-size: 0.5933rem; color: var(--gold-800); font-weight: 600; margin-top: 0.12rem;">${escapeHtmlStr(ev.subject)}</div>` : ''}
-              ${ev.description ? `<p style="font-size: 0.6133rem; color: var(--text-secondary); margin: 0.28rem 0 0; line-height: 1.4;">${escapeHtmlStr(ev.description)}</p>` : ''}
-              ${ev.meta ? `<div style="font-size: 0.5533rem; color: var(--text-muted); margin-top: 0.25rem;">${escapeHtmlStr(ev.meta)}</div>` : ''}
+              <div style="font-weight: 800; font-size: 0.8166rem; color: var(--charcoal-900);">${escapeHtmlStr(ev.title)}</div>
+              ${ev.subject ? `<div style="font-size: 0.6766rem; color: var(--gold-800); font-weight: 600; margin-top: 0.12rem;">${escapeHtmlStr(ev.subject)}</div>` : ''}
+              ${ev.description ? `<p style="font-size: 0.6966rem; color: var(--text-secondary); margin: 0.28rem 0 0; line-height: 1.4;">${escapeHtmlStr(ev.description)}</p>` : ''}
+              ${ev.meta ? `<div style="font-size: 0.6366rem; color: var(--text-muted); margin-top: 0.25rem;">${escapeHtmlStr(ev.meta)}</div>` : ''}
             </div>
           `).join('')}
         </div>
@@ -1768,7 +1768,7 @@ const Student = {
         <div style="padding: 2.5rem; text-align: center; background: var(--bg-surface-alt); border-radius: var(--radius-lg); border: 1px dashed var(--border-light);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.calendar(36)}</div>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.3rem;">No Scheduled Classes on Your Calendar</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7133rem; max-width: 440px; margin: 0 auto;">
+          <p style="color: var(--text-secondary); font-size: 0.7966rem; max-width: 440px; margin: 0 auto;">
             Your schedule is based on your booked lessons. Confirmed and pending sessions will appear here automatically.
           </p>
         </div>
@@ -1796,20 +1796,20 @@ const Student = {
 
           <div>
             <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem; flex-wrap: wrap;">
-              <h4 style="font-size: 0.8833rem; color: var(--charcoal-900); font-weight: 700; margin: 0;">${r.subject}</h4>
+              <h4 style="font-size: 0.9666rem; color: var(--charcoal-900); font-weight: 700; margin: 0;">${r.subject}</h4>
               <span class="status-pill ${r.status}">${r.status === 'accepted' ? Icons.check(13) + ' Confirmed' : Icons.hourglass(13) + ' Pending'}</span>
-              ${r.subscription_plan_name ? `<span class="badge-gold" style="font-size: 0.54rem;">${escapeHtmlStr(r.subscription_plan_name)}</span>` : ''}
-              ${Number(r.reschedule_count) > 0 ? `<span style="font-size: 0.54rem; background: rgba(245, 158, 11, 0.12); color: #B45309; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700;">↻ Moved ${r.reschedule_count}x</span>` : ''}
+              ${r.subscription_plan_name ? `<span class="badge-gold" style="font-size: 0.6233rem;">${escapeHtmlStr(r.subscription_plan_name)}</span>` : ''}
+              ${Number(r.reschedule_count) > 0 ? `<span style="font-size: 0.6233rem; background: rgba(245, 158, 11, 0.12); color: #B45309; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700;">↻ Moved ${r.reschedule_count}x</span>` : ''}
             </div>
-            <p style="font-size: 0.6833rem; color: var(--charcoal-700); margin: 0 0 0.2rem 0;">
+            <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0 0 0.2rem 0;">
               Instructor: <strong>${r.tutor_name}</strong>
             </p>
-            ${r.notes ? `<p style="font-size: 0.6333rem; color: var(--text-secondary); margin: 0;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
+            ${r.notes ? `<p style="font-size: 0.7166rem; color: var(--text-secondary); margin: 0;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
           </div>
 
-          <div style="font-size: 0.7133rem; color: var(--charcoal-900); width: 215px; min-width: 195px;">
+          <div style="font-size: 0.7966rem; color: var(--charcoal-900); width: 215px; min-width: 195px;">
             <div style="font-weight: 700; display: flex; align-items: center; gap: 0.3rem;">${Icons.clock(14)} ${r.requested_time}${(window.getTimezoneAbbr && !r.requested_time.includes('EST') && !r.requested_time.includes('CST') && !r.requested_time.includes('PST') && !r.requested_time.includes('MST')) ? ' ' + window.getTimezoneAbbr() : ''}</div>
-            <div style="font-size: 0.6133rem; color: var(--gold-800); font-weight: 600;">${(r.duration_hours === 0.5 || r.payment_method === 'free_trial') ? '30-Minute Trial Class' : '50-Minute Class'}</div>
+            <div style="font-size: 0.6966rem; color: var(--gold-800); font-weight: 600;">${(r.duration_hours === 0.5 || r.payment_method === 'free_trial') ? '30-Minute Trial Class' : '50-Minute Class'}</div>
             ${this.renderCancellationDeadlineBadge(r)}
           </div>
 
@@ -1863,10 +1863,10 @@ const Student = {
           </a>
           
           <div class="request-subject-info">
-            <h4>${escapeHtmlStr(r.subject)}${r.subscription_plan_name ? ` <span class="badge-gold" style="font-size: 0.54rem; vertical-align: middle;">${escapeHtmlStr(r.subscription_plan_name)}</span>` : ''}${Number(r.reschedule_count) > 0 ? ` <span style="font-size: 0.54rem; background: rgba(245, 158, 11, 0.12); color: #B45309; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700; vertical-align: middle;">↻ Rescheduled ${r.reschedule_count}x</span>` : ''}</h4>
+            <h4>${escapeHtmlStr(r.subject)}${r.subscription_plan_name ? ` <span class="badge-gold" style="font-size: 0.6233rem; vertical-align: middle;">${escapeHtmlStr(r.subscription_plan_name)}</span>` : ''}${Number(r.reschedule_count) > 0 ? ` <span style="font-size: 0.6233rem; background: rgba(245, 158, 11, 0.12); color: #B45309; padding: 0.12rem 0.45rem; border-radius: 999px; font-weight: 700; vertical-align: middle;">↻ Rescheduled ${r.reschedule_count}x</span>` : ''}</h4>
             <p>Tutor: ${r.tutor_profile_id ? `<a href="#tutor-profile?id=${r.tutor_profile_id}" style="color: var(--gold-800); font-weight: 700; text-decoration: underline;">${escapeHtmlStr(r.tutor_name)}</a>` : `<strong>${escapeHtmlStr(r.tutor_name)}</strong>`}</p>
-            ${r.notes ? `<p style="font-size: 0.6333rem; color: var(--charcoal-400); margin-top: 0.2rem;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
-            ${r.tutor_response_note ? `<p style="font-size: 0.6333rem; color: var(--gold-700); margin-top: 0.2rem;">Tutor note: "${escapeHtmlStr(r.tutor_response_note)}"</p>` : ''}
+            ${r.notes ? `<p style="font-size: 0.7166rem; color: var(--charcoal-400); margin-top: 0.2rem;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
+            ${r.tutor_response_note ? `<p style="font-size: 0.7166rem; color: var(--gold-700); margin-top: 0.2rem;">Tutor note: "${escapeHtmlStr(r.tutor_response_note)}"</p>` : ''}
           </div>
 
           <div class="request-datetime-info">
@@ -1898,12 +1898,12 @@ const Student = {
             ` : ''}
             ${(r.status === 'completed' || r.room_status === 'ended') ? `
               ${(r.lesson_summary || r.lesson_transcript) ? `
-                <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.viewLessonSummary(${r.id})" style="font-size: 0.5733rem; padding: 0.22rem 0.55rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+                <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.viewLessonSummary(${r.id})" style="font-size: 0.6566rem; padding: 0.22rem 0.55rem; display: inline-flex; align-items: center; gap: 0.25rem;">
                   ${Icons.fileText(12)} Lesson Notes
                 </button>
               ` : ''}
               ${r.review_rating ? `
-                <span style="font-size: 0.6533rem; color: #F59E0B; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.star(13)} ${r.review_rating}/5</span>
+                <span style="font-size: 0.7366rem; color: #F59E0B; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.star(13)} ${r.review_rating}/5</span>
               ` : `
                 <button class="btn btn-outline-gold btn-sm" onclick="Student.openReviewModal(${r.id}, '${escapeQuotes(r.tutor_name)}', '${escapeQuotes(r.subject)}')">${Icons.star(12)} Rate Tutor (★ 1-5)</button>
               `}
@@ -1928,7 +1928,7 @@ const Student = {
         <div style="padding: 2.5rem; text-align: center; background: var(--bg-surface-alt); border-radius: var(--radius-lg); border: 1px dashed var(--border-light);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.fileText(36)}</div>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.3rem;">No Completed Lesson Records Yet</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7133rem; max-width: 440px; margin: 0 auto 1.25rem auto;">
+          <p style="color: var(--text-secondary); font-size: 0.7966rem; max-width: 440px; margin: 0 auto 1.25rem auto;">
             When you complete tutoring sessions with your instructors, your session history, study notes, and instructor feedback will be archived here.
           </p>
           <a href="#tutors" class="btn btn-primary btn-sm">Browse Tutors →</a>
@@ -1943,24 +1943,24 @@ const Student = {
 
         <div>
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.15rem;">
-            <h4 style="font-size: 0.8133rem; color: var(--charcoal-900); font-weight: 700; margin: 0;">${r.subject}</h4>
-            <span class="status-pill completed" style="font-size: 0.54rem; padding: 0.15rem 0.5rem;">${Icons.check(11)} Completed</span>
+            <h4 style="font-size: 0.8966rem; color: var(--charcoal-900); font-weight: 700; margin: 0;">${r.subject}</h4>
+            <span class="status-pill completed" style="font-size: 0.6233rem; padding: 0.15rem 0.5rem;">${Icons.check(11)} Completed</span>
           </div>
-          <p style="font-size: 0.6533rem; color: var(--charcoal-700); margin: 0 0 0.15rem 0;">
+          <p style="font-size: 0.7366rem; color: var(--charcoal-700); margin: 0 0 0.15rem 0;">
             Instructor: <strong>${r.tutor_name}</strong>
           </p>
-          ${r.notes ? `<p style="font-size: 0.6133rem; color: var(--text-secondary); margin: 0 0 0.15rem 0;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
-          ${r.tutor_response_note ? `<p style="font-size: 0.6133rem; color: var(--gold-700); margin: 0; font-style: italic;">Instructor Feedback: "${escapeHtmlStr(r.tutor_response_note)}"</p>` : ''}
+          ${r.notes ? `<p style="font-size: 0.6966rem; color: var(--text-secondary); margin: 0 0 0.15rem 0;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
+          ${r.tutor_response_note ? `<p style="font-size: 0.6966rem; color: var(--gold-700); margin: 0; font-style: italic;">Instructor Feedback: "${escapeHtmlStr(r.tutor_response_note)}"</p>` : ''}
         </div>
 
-        <div style="font-size: 0.6533rem; color: var(--charcoal-900); width: 180px; min-width: 180px;">
+        <div style="font-size: 0.7366rem; color: var(--charcoal-900); width: 180px; min-width: 180px;">
           <div style="font-weight: 700; display: flex; align-items: center; gap: 0.3rem;">${Icons.calendar(13)} ${r.requested_date}</div>
-          <div style="font-size: 0.5833rem; color: var(--text-muted);">50 min class completed</div>
+          <div style="font-size: 0.6666rem; color: var(--text-muted);">50 min class completed</div>
         </div>
 
         <div style="display: flex; flex-direction: column; justify-content: center; align-items: flex-end; min-width: 0; gap: 0.35rem;">
           ${(r.lesson_summary || r.lesson_transcript) ? `
-            <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.viewLessonSummary(${r.id})" style="font-size: 0.5733rem; padding: 0.22rem 0.55rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+            <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.viewLessonSummary(${r.id})" style="font-size: 0.6566rem; padding: 0.22rem 0.55rem; display: inline-flex; align-items: center; gap: 0.25rem;">
               ${Icons.fileText(12)} Lesson Notes &amp; Transcript
             </button>
           ` : ''}
@@ -1969,11 +1969,11 @@ const Student = {
               <div style="color: #F59E0B; display: inline-flex; align-items: center; gap: 2px;">
                 ${Array.from({ length: Math.min(5, Math.max(1, r.review_rating)) }).map(() => Icons.star(13)).join('')}
               </div>
-              <span style="font-size: 0.5733rem; color: var(--text-muted); display: block;">Your Rating (${r.review_rating}/5)</span>
-              ${r.review_comment ? `<p style="font-size: 0.5833rem; color: var(--charcoal-700); margin-top: 0.15rem; font-style: italic; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtmlStr(r.review_comment)}">"${escapeHtmlStr(r.review_comment)}"</p>` : ''}
+              <span style="font-size: 0.6566rem; color: var(--text-muted); display: block;">Your Rating (${r.review_rating}/5)</span>
+              ${r.review_comment ? `<p style="font-size: 0.6666rem; color: var(--charcoal-700); margin-top: 0.15rem; font-style: italic; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtmlStr(r.review_comment)}">"${escapeHtmlStr(r.review_comment)}"</p>` : ''}
             </div>
           ` : `
-            <button class="btn btn-outline-gold btn-sm" onclick="Student.openReviewModal(${r.id}, '${escapeQuotes(r.tutor_name)}', '${escapeQuotes(r.subject)}')" style="font-size: 0.5833rem; padding: 0.25rem 0.6rem;">${Icons.star(12)} Rate Tutor (★ 1-5)</button>
+            <button class="btn btn-outline-gold btn-sm" onclick="Student.openReviewModal(${r.id}, '${escapeQuotes(r.tutor_name)}', '${escapeQuotes(r.subject)}')" style="font-size: 0.6666rem; padding: 0.25rem 0.6rem;">${Icons.star(12)} Rate Tutor (★ 1-5)</button>
           `}
         </div>
       </div>
@@ -2005,8 +2005,8 @@ const Student = {
       tutorsGrid.innerHTML = `
         <div style="grid-column: 1 / -1; padding: 2.5rem; text-align: center; background: var(--bg-surface-alt); border-radius: var(--radius-md); border: 1px dashed var(--border-light);">
           <div style="margin-bottom: 0.6rem; color: var(--gold-600);">${Icons.users(36)}</div>
-          <h4 style="color: var(--charcoal-900); font-size: 0.9333rem; margin-bottom: 0.4rem; font-weight: 700;">No Mentors Connected Yet</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7133rem; max-width: 480px; margin: 0 auto 1.25rem auto;">Browse verified faculty across mathematics, natural sciences, coding, and humanities to book your first tailored 50-minute session.</p>
+          <h4 style="color: var(--charcoal-900); font-size: 1.0166rem; margin-bottom: 0.4rem; font-weight: 700;">No Mentors Connected Yet</h4>
+          <p style="color: var(--text-secondary); font-size: 0.7966rem; max-width: 480px; margin: 0 auto 1.25rem auto;">Browse verified faculty across mathematics, natural sciences, coding, and humanities to book your first tailored 50-minute session.</p>
           <a href="#tutors" class="btn btn-primary btn-sm">Explore Verified Faculty →</a>
         </div>
       `;
@@ -2016,11 +2016,11 @@ const Student = {
           <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem;">
             <img src="${t.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}" style="width: 52px; height: 52px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" />
             <div>
-              <h4 style="color: var(--charcoal-900); font-size: 0.8333rem; margin: 0 0 0.2rem 0; font-weight: 700;">${t.name}</h4>
-              <span class="badge-gold" style="font-size: 0.54rem; padding: 0.15rem 0.45rem;">${t.subject}</span>
+              <h4 style="color: var(--charcoal-900); font-size: 0.9166rem; margin: 0 0 0.2rem 0; font-weight: 700;">${t.name}</h4>
+              <span class="badge-gold" style="font-size: 0.6233rem; padding: 0.15rem 0.45rem;">${t.subject}</span>
             </div>
           </div>
-          <div style="font-size: 0.6533rem; color: var(--text-secondary); margin-bottom: 1rem; display: flex; justify-content: space-between;">
+          <div style="font-size: 0.7366rem; color: var(--text-secondary); margin-bottom: 1rem; display: flex; justify-content: space-between;">
             <span>Total Sessions: <strong style="color: var(--charcoal-900);">${t.sessionsCount}</strong></span>
             <span>Rate: <strong style="color: var(--gold-600);">$${t.hourly_rate}/hr</strong></span>
           </div>
@@ -2198,9 +2198,9 @@ const Student = {
     const openText = fullLabel ? 'Reschedule' : 'Reschedule';
     const closedText = fullLabel ? 'Reschedule Closed (&lt;3h)' : 'Move Closed';
     if (canMove) {
-      return `<button type="button" class="btn btn-outline-gold btn-sm student-reschedule-btn" data-request-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" data-closed-label="${closedText}" onclick="Student.openRescheduleModal(${session.id})" style="font-size: 0.6133rem;" title="Reschedule allowed up to 3 hours before class (${escapeHtmlStr(info.deadlineText)})">↻ ${openText}</button>`;
+      return `<button type="button" class="btn btn-outline-gold btn-sm student-reschedule-btn" data-request-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" data-closed-label="${closedText}" onclick="Student.openRescheduleModal(${session.id})" style="font-size: 0.6966rem;" title="Reschedule allowed up to 3 hours before class (${escapeHtmlStr(info.deadlineText)})">↻ ${openText}</button>`;
     }
-    return `<button type="button" class="btn btn-secondary btn-sm student-reschedule-btn" disabled aria-disabled="true" data-request-id="${session.id}" style="font-size: 0.6133rem; opacity: 0.5; cursor: not-allowed; pointer-events: none;" title="${escapeHtmlStr(info.label || 'Rescheduling cutoff (3 hours prior) has passed')}">${closedText}</button>`;
+    return `<button type="button" class="btn btn-secondary btn-sm student-reschedule-btn" disabled aria-disabled="true" data-request-id="${session.id}" style="font-size: 0.6966rem; opacity: 0.5; cursor: not-allowed; pointer-events: none;" title="${escapeHtmlStr(info.label || 'Rescheduling cutoff (3 hours prior) has passed')}">${closedText}</button>`;
   },
 
   openModal(modalId) {
@@ -2246,11 +2246,11 @@ const Student = {
       infoBox.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
           <div>
-            <div style="font-weight: 800; color: var(--charcoal-950); font-size: 0.7733rem;">${escapeHtmlStr(session.subject)}</div>
-            <div style="color: var(--charcoal-700); margin-top: 0.15rem;">Educator: <strong>${escapeHtmlStr(session.tutor_name)}</strong>${session.subscription_plan_name ? ` • <span class="badge-gold" style="font-size: 0.54rem;">${escapeHtmlStr(session.subscription_plan_name)}</span>` : ''}</div>
+            <div style="font-weight: 800; color: var(--charcoal-950); font-size: 0.8566rem;">${escapeHtmlStr(session.subject)}</div>
+            <div style="color: var(--charcoal-700); margin-top: 0.15rem;">Educator: <strong>${escapeHtmlStr(session.tutor_name)}</strong>${session.subscription_plan_name ? ` • <span class="badge-gold" style="font-size: 0.6233rem;">${escapeHtmlStr(session.subscription_plan_name)}</span>` : ''}</div>
             <div style="color: var(--gold-800); font-weight: 700; margin-top: 0.2rem;">Current: ${session.requested_date} at ${session.requested_time}</div>
           </div>
-          ${info.deadlineText ? `<span style="font-size: 0.5533rem; color: #047857; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 700;">⏰ Cutoff: ${escapeHtmlStr(info.deadlineText)}</span>` : ''}
+          ${info.deadlineText ? `<span style="font-size: 0.6366rem; color: #047857; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); padding: 0.2rem 0.5rem; border-radius: 6px; font-weight: 700;">⏰ Cutoff: ${escapeHtmlStr(info.deadlineText)}</span>` : ''}
         </div>
       `;
     }
@@ -2260,7 +2260,7 @@ const Student = {
       tzLabel.textContent = tz ? `Timezone: ${tz}` : '';
     }
     if (slotsGrid) {
-      slotsGrid.innerHTML = '<div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.6533rem; padding: 0.5rem 0;">Loading tutor open slots...</div>';
+      slotsGrid.innerHTML = '<div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.7366rem; padding: 0.5rem 0;">Loading tutor open slots...</div>';
     }
 
     const modal = document.getElementById('reschedule-lesson-modal');
@@ -2302,7 +2302,7 @@ const Student = {
 
     this._rescheduleSelectedTime = null;
     if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      grid.innerHTML = '<div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.6533rem;">Please pick a valid date.</div>';
+      grid.innerHTML = '<div style="grid-column: 1 / -1; color: var(--text-secondary); font-size: 0.7366rem;">Please pick a valid date.</div>';
       return;
     }
 
@@ -2326,7 +2326,7 @@ const Student = {
     const isTutorWholeDayOff = tutorUnavailDates.includes(dateStr);
 
     if (isTutorWholeDayOff) {
-      grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 0.75rem; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; color: #B91C1C; font-size: 0.6533rem; font-weight: 600;">Tutor marked this date unavailable. Please pick another date.</div>';
+      grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 0.75rem; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 8px; color: #B91C1C; font-size: 0.7366rem; font-weight: 600;">Tutor marked this date unavailable. Please pick another date.</div>';
       return;
     }
 
@@ -2355,9 +2355,9 @@ const Student = {
           class="booking-slot-btn reschedule-slot-btn ${blocked ? 'disabled slot-occupied' : ''}"
           data-slot="${slotKey}"
           ${blocked ? 'disabled' : `onclick="Student.selectRescheduleTimeSlot('${slotKey}', this)"`}
-          style="padding: 0.5rem 0.6rem; text-align: left; display: flex; flex-direction: column; gap: 2px; font-size: 0.6133rem;">
+          style="padding: 0.5rem 0.6rem; text-align: left; display: flex; flex-direction: column; gap: 2px; font-size: 0.6966rem;">
           <span style="font-weight: 700;">${label}</span>
-          <span style="font-size: 0.54rem; font-weight: 700; color: ${blocked ? '#B91C1C' : '#047857'};">${reasonTag}</span>
+          <span style="font-size: 0.6233rem; font-weight: 700; color: ${blocked ? '#B91C1C' : '#047857'};">${reasonTag}</span>
         </button>
       `;
     }).join('');
@@ -2419,12 +2419,12 @@ const Student = {
     const info = this.getCancellationDeadlineInfo(session);
     if (!info.label) return '';
     if (info.cancelled) {
-      return `<div class="cancellation-deadline-note is-cancelled" data-student-deadline-id="${session.id}" style="font-size: 0.5533rem; color: #B91C1C; margin-top: 0.28rem; font-weight: 600;">✕ ${escapeHtmlStr(info.label)}</div>`;
+      return `<div class="cancellation-deadline-note is-cancelled" data-student-deadline-id="${session.id}" style="font-size: 0.6366rem; color: #B91C1C; margin-top: 0.28rem; font-weight: 600;">✕ ${escapeHtmlStr(info.label)}</div>`;
     }
     if (info.canCancel) {
-      return `<div class="cancellation-deadline-note is-open" data-student-deadline-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" style="font-size: 0.5533rem; color: #047857; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 6px; padding: 0.16rem 0.45rem; margin-top: 0.3rem; display: inline-block; font-weight: 600;">⏰ ${escapeHtmlStr(info.label)}</div>`;
+      return `<div class="cancellation-deadline-note is-open" data-student-deadline-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" style="font-size: 0.6366rem; color: #047857; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 6px; padding: 0.16rem 0.45rem; margin-top: 0.3rem; display: inline-block; font-weight: 600;">⏰ ${escapeHtmlStr(info.label)}</div>`;
     }
-    return `<div class="cancellation-deadline-note is-closed" data-student-deadline-id="${session.id}" style="font-size: 0.5533rem; color: #B91C1C; background: rgba(239, 68, 68, 0.07); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 6px; padding: 0.16rem 0.45rem; margin-top: 0.3rem; display: inline-block; font-weight: 600;">🔒 ${escapeHtmlStr(info.label)}</div>`;
+    return `<div class="cancellation-deadline-note is-closed" data-student-deadline-id="${session.id}" style="font-size: 0.6366rem; color: #B91C1C; background: rgba(239, 68, 68, 0.07); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 6px; padding: 0.16rem 0.45rem; margin-top: 0.3rem; display: inline-block; font-weight: 600;">🔒 ${escapeHtmlStr(info.label)}</div>`;
   },
 
   renderCancelActionButton(session, fullLabel = false) {
@@ -2433,9 +2433,9 @@ const Student = {
     const closedText = fullLabel ? 'Cancellation Closed (&lt;3h)' : 'Cancel Closed';
     const isInFlight = this._cancelInFlightIds && this._cancelInFlightIds.has(String(session.id));
     if (info.canCancel && !isInFlight) {
-      return `<button type="button" class="btn btn-secondary btn-sm student-cancel-btn" data-request-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" data-closed-label="${closedText}" onclick="Student.cancelRequest(${session.id})" style="font-size: 0.6133rem;" title="Cancel allowed up to 3 hours before class (${escapeHtmlStr(info.deadlineText)})">${openText}</button>`;
+      return `<button type="button" class="btn btn-secondary btn-sm student-cancel-btn" data-request-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" data-closed-label="${closedText}" onclick="Student.cancelRequest(${session.id})" style="font-size: 0.6966rem;" title="Cancel allowed up to 3 hours before class (${escapeHtmlStr(info.deadlineText)})">${openText}</button>`;
     }
-    return `<button type="button" class="btn btn-secondary btn-sm student-cancel-btn" disabled aria-disabled="true" data-request-id="${session.id}" style="font-size: 0.6133rem; opacity: 0.5; cursor: not-allowed; pointer-events: none;" title="${escapeHtmlStr(info.label || 'Cancellation cutoff (3 hours prior) has passed')}">${isInFlight ? 'Cancelling...' : closedText}</button>`;
+    return `<button type="button" class="btn btn-secondary btn-sm student-cancel-btn" disabled aria-disabled="true" data-request-id="${session.id}" style="font-size: 0.6966rem; opacity: 0.5; cursor: not-allowed; pointer-events: none;" title="${escapeHtmlStr(info.label || 'Cancellation cutoff (3 hours prior) has passed')}">${isInFlight ? 'Cancelling...' : closedText}</button>`;
   },
 
   ensureCancellationTicker() {
@@ -2874,9 +2874,9 @@ const Student = {
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border-color);">
             <div>
               <span class="badge-gold">${record.subject}</span>
-              <span style="font-size: 0.6533rem; color: var(--text-secondary); margin-left: 0.4rem;">${record.requested_date} (${record.requested_time})</span>
+              <span style="font-size: 0.7366rem; color: var(--text-secondary); margin-left: 0.4rem;">${record.requested_date} (${record.requested_time})</span>
             </div>
-            <div style="font-size: 0.6533rem; color: var(--gold-800); font-weight: 600;">
+            <div style="font-size: 0.7366rem; color: var(--gold-800); font-weight: 600;">
               Instructor: ${record.tutor_name} ${sentDateStr ? `• Sent ${sentDateStr}` : ''}
             </div>
           </div>
@@ -2888,10 +2888,10 @@ const Student = {
         if (record.lesson_summary) {
           html += `
             <div style="margin-bottom: 1.25rem;">
-              <h5 style="font-size: 0.7333rem; font-weight: 700; color: var(--gold-700); margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.35rem;">
+              <h5 style="font-size: 0.8166rem; font-weight: 700; color: var(--gold-700); margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.35rem;">
                 📝 Educator Lesson Summary
               </h5>
-              <div style="white-space: pre-wrap; line-height: 1.6; color: var(--text-primary); font-size: 0.7133rem;">${escapeHtmlStr(record.lesson_summary)}</div>
+              <div style="white-space: pre-wrap; line-height: 1.6; color: var(--text-primary); font-size: 0.7966rem;">${escapeHtmlStr(record.lesson_summary)}</div>
             </div>
           `;
         }
@@ -2900,25 +2900,25 @@ const Student = {
           html += `
             <div style="${record.lesson_summary ? 'border-top: 1px dashed var(--border-color); padding-top: 1.1rem; margin-top: 1.1rem;' : ''}">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.35rem;">
-                <h5 style="font-size: 0.7333rem; font-weight: 700; color: var(--gold-700); margin: 0; display: flex; align-items: center; gap: 0.35rem;">
+                <h5 style="font-size: 0.8166rem; font-weight: 700; color: var(--gold-700); margin: 0; display: flex; align-items: center; gap: 0.35rem;">
                   🎙️ Conversation Transcript Record
                 </h5>
                 <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="Student.copyTranscriptText()" style="font-size: 0.5533rem; padding: 0.2rem 0.5rem;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Student.copyTranscriptText()" style="font-size: 0.6366rem; padding: 0.2rem 0.5rem;">
                     Copy
                   </button>
-                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'txt', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.5533rem; padding: 0.2rem 0.45rem;">
+                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'txt', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.6366rem; padding: 0.2rem 0.45rem;">
                     TXT
                   </button>
-                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'pdf', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.5533rem; padding: 0.2rem 0.45rem;">
+                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'pdf', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.6366rem; padding: 0.2rem 0.45rem;">
                     PDF
                   </button>
-                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'docx', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.5533rem; padding: 0.2rem 0.45rem;">
+                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'docx', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.6366rem; padding: 0.2rem 0.45rem;">
                     DOCX
                   </button>
                 </div>
               </div>
-              <div id="student-rendered-transcript-text" style="font-family: monospace, sans-serif; font-size: 0.6533rem; background: rgba(0,0,0,0.03); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.85rem; line-height: 1.55; max-height: 240px; overflow-y: auto; white-space: pre-wrap; color: var(--text-primary);">${escapeHtmlStr(record.lesson_transcript)}</div>
+              <div id="student-rendered-transcript-text" style="font-family: monospace, sans-serif; font-size: 0.7366rem; background: rgba(0,0,0,0.03); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.85rem; line-height: 1.55; max-height: 240px; overflow-y: auto; white-space: pre-wrap; color: var(--text-primary);">${escapeHtmlStr(record.lesson_transcript)}</div>
             </div>
           `;
         }
@@ -3049,9 +3049,9 @@ const Student = {
       ];
       el.innerHTML = `
         <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.5rem; box-shadow: 0 8px 24px rgba(0,0,0,0.12); margin-bottom: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; max-height: 180px; overflow-y: auto;">
-          <div style="font-size: 0.5533rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; padding: 0.2rem 0.4rem;">Select Quick Template</div>
+          <div style="font-size: 0.6366rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; padding: 0.2rem 0.4rem;">Select Quick Template</div>
           ${templates.map(t => `
-            <button type="button" style="text-align: left; background: transparent; border: none; padding: 0.35rem 0.5rem; font-size: 0.6333rem; color: var(--text-primary); border-radius: 6px; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='rgba(37,99,235,0.08)'" onmouseout="this.style.background='transparent'" onclick="Student.insertTemplate('${this.escapeHtml(t).replace(/'/g, "\\'")}')">
+            <button type="button" style="text-align: left; background: transparent; border: none; padding: 0.35rem 0.5rem; font-size: 0.7166rem; color: var(--text-primary); border-radius: 6px; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='rgba(37,99,235,0.08)'" onmouseout="this.style.background='transparent'" onclick="Student.insertTemplate('${this.escapeHtml(t).replace(/'/g, "\\'")}')">
               ${this.escapeHtml(t)}
             </button>
           `).join('')}
@@ -3082,7 +3082,7 @@ const Student = {
       el.innerHTML = `
         <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.4rem; box-shadow: 0 8px 24px rgba(0,0,0,0.12); margin-bottom: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem;">
           ${emojis.map(e => `
-            <button type="button" style="background: transparent; border: none; font-size: 0.9833rem; cursor: pointer; padding: 0.2rem 0.35rem; border-radius: 6px;" onmouseover="this.style.background='rgba(0,0,0,0.08)'" onmouseout="this.style.background='transparent'" onclick="Student.insertEmoji('${e}')">
+            <button type="button" style="background: transparent; border: none; font-size: 1.0666rem; cursor: pointer; padding: 0.2rem 0.35rem; border-radius: 6px;" onmouseover="this.style.background='rgba(0,0,0,0.08)'" onmouseout="this.style.background='transparent'" onclick="Student.insertEmoji('${e}')">
               ${e}
             </button>
           `).join('')}
@@ -3342,8 +3342,8 @@ const Student = {
     if (convs.length === 0) {
       convListEl.innerHTML = `
         <div style="text-align: center; padding: 2.5rem 1rem; color: var(--text-secondary);">
-          <div style="font-size: 1.3333rem; margin-bottom: 0.4rem;">💬</div>
-          <div style="font-size: 0.6833rem; font-weight: 600;">No chats found</div>
+          <div style="font-size: 1.4166rem; margin-bottom: 0.4rem;">💬</div>
+          <div style="font-size: 0.7666rem; font-weight: 600;">No chats found</div>
         </div>
       `;
       return;
@@ -3447,8 +3447,8 @@ const Student = {
       container.innerHTML = `
         <div class="messenger-empty-state">
           <div style="color: var(--gold-600); margin-bottom: 0.75rem;">${Icons.message(44)}</div>
-          <h4 style="font-size: 0.9833rem; font-weight: 700; color: var(--text-primary); margin: 0 0 0.4rem;">Select an Educator</h4>
-          <p style="font-size: 0.7133rem; color: var(--text-secondary); max-width: 340px; margin: 0;">
+          <h4 style="font-size: 1.0666rem; font-weight: 700; color: var(--text-primary); margin: 0 0 0.4rem;">Select an Educator</h4>
+          <p style="font-size: 0.7966rem; color: var(--text-secondary); max-width: 340px; margin: 0;">
             Choose a tutor from the sidebar to view your conversation history or ask questions.
           </p>
         </div>
@@ -3476,13 +3476,13 @@ const Student = {
             <span class="messenger-status-dot ${activeConv.isOnline ? 'online' : 'offline'}" id="student-active-header-dot" style="background-color: ${dotBg}; box-shadow: ${dotShadow};" title="${activeConv.isOnline ? 'Active now' : 'Offline'}"></span>
           </div>
           <div>
-            <h4 style="margin: 0; font-size: 0.8833rem; font-weight: 700; color: var(--text-primary); line-height: 1.2;">${this.escapeHtml(activeConv.tutor_name)}</h4>
+            <h4 style="margin: 0; font-size: 0.9666rem; font-weight: 700; color: var(--text-primary); line-height: 1.2;">${this.escapeHtml(activeConv.tutor_name)}</h4>
             <div style="display: flex; align-items: center; gap: 0.35rem; margin-top: 2px;">
-              <span style="font-size: 0.6333rem; color: var(--text-secondary);">${this.escapeHtml(activeConv.tutor_phone || activeConv.tutor_headline || 'Educator')}</span>
+              <span style="font-size: 0.7166rem; color: var(--text-secondary);">${this.escapeHtml(activeConv.tutor_phone || activeConv.tutor_headline || 'Educator')}</span>
               <button type="button" class="messenger-header-copy-btn" onclick="Student.copyContactIdentifier('${this.escapeHtml(activeConv.tutor_phone || activeConv.tutor_name)}')" title="Copy identifier">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
               </button>
-              <span style="font-size: 0.5733rem; color: ${statusColor}; font-weight: 600;" id="student-active-header-status-text">${statusText}</span>
+              <span style="font-size: 0.6566rem; color: ${statusColor}; font-weight: 600;" id="student-active-header-status-text">${statusText}</span>
             </div>
           </div>
         </div>
@@ -3497,7 +3497,7 @@ const Student = {
       <!-- Messages Stream (Matching Reference Image) -->
       <div class="messenger-body" id="student-messages-stream" style="flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 0.85rem;">
         <div style="text-align: center; margin: 0.5rem 0 1rem;">
-          <span style="background: var(--bg-secondary, #F3F4F6); color: var(--text-secondary); font-size: 0.5833rem; font-weight: 600; padding: 0.25rem 0.85rem; border-radius: 999px;">Today</span>
+          <span style="background: var(--bg-secondary, #F3F4F6); color: var(--text-secondary); font-size: 0.6666rem; font-weight: 600; padding: 0.25rem 0.85rem; border-radius: 999px;">Today</span>
         </div>
 
         <div class="messenger-thread" id="student-messages-thread-container" style="display: flex; flex-direction: column; gap: 0.85rem;">
@@ -3577,15 +3577,15 @@ const Student = {
             ${activeConv.tutor_avatar ? `
               <img src="${activeConv.tutor_avatar}" alt="${this.escapeHtml(activeConv.tutor_name)}" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex-shrink: 0;" />
             ` : `
-              <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.6133rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.6966rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                 ${this.escapeHtml(activeConv.tutor_name.charAt(0).toUpperCase())}
               </div>
             `}
             <div>
-              <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
+              <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.8366rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
                 <div id="student-msg-content-${m.id}">${this.formatMessageBody(m)}</div>
               </div>
-              <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-left: 0.25rem;">
+              <div style="margin-top: 0.25rem; font-size: 0.6366rem; color: #9CA3AF; padding-left: 0.25rem;">
                 <span>${timeStr}</span>
                 ${m.is_edited ? '<span class="messenger-edited-tag">(edited)</span>' : ''}
               </div>
@@ -3595,10 +3595,10 @@ const Student = {
       } else {
         return `
           <div class="messenger-message outgoing" id="student-msg-row-${m.id}" style="display: flex; flex-direction: column; align-items: flex-end; align-self: flex-end; max-width: 75%;">
-            <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
+            <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.8366rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
               <div id="student-msg-content-${m.id}" style="color: #FFFFFF;">${this.formatMessageBody(m)}</div>
             </div>
-            <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
+            <div style="margin-top: 0.25rem; font-size: 0.6366rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
               <span>${timeStr}</span>
               ${statusHtml ? `<span class="messenger-msg-status">${statusHtml}</span>` : ''}
               ${m.is_edited ? '<span class="messenger-edited-tag">(edited)</span>' : ''}
@@ -3621,7 +3621,7 @@ const Student = {
     if (!activeConv) {
       container.innerHTML = `
         <div style="padding: 2.5rem 1.5rem; text-align: center; color: var(--text-secondary);">
-          <div style="font-size: 1.8333rem; margin-bottom: 0.5rem;">👤</div>
+          <div style="font-size: 1.9166rem; margin-bottom: 0.5rem;">👤</div>
           <h5>No Educator Selected</h5>
         </div>
       `;
@@ -3723,7 +3723,7 @@ const Student = {
         </div>
 
         <div class="contact-notes-list" id="student-contact-notes-list">
-          <div style="font-size: 0.6133rem; color: var(--text-secondary); text-align: center; padding: 0.75rem 0;">Loading notes...</div>
+          <div style="font-size: 0.6966rem; color: var(--text-secondary); text-align: center; padding: 0.75rem 0;">Loading notes...</div>
         </div>
       </div>
     `;
@@ -3747,7 +3747,7 @@ const Student = {
       const notes = res.notes || [];
       if (notes.length === 0) {
         listEl.innerHTML = `
-          <div style="font-size: 0.5933rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes added yet.</div>
+          <div style="font-size: 0.6766rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes added yet.</div>
         `;
         return;
       }
@@ -3764,7 +3764,7 @@ const Student = {
         `;
       }).join('');
     } catch (err) {
-      listEl.innerHTML = `<div style="font-size: 0.5933rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes available.</div>`;
+      listEl.innerHTML = `<div style="font-size: 0.6766rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes available.</div>`;
     }
   },
 
@@ -3813,10 +3813,10 @@ const Student = {
     if (isMe) {
       div.style.cssText = 'display: flex; flex-direction: column; align-items: flex-end; align-self: flex-end; max-width: 75%;';
       div.innerHTML = `
-        <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
+        <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.8366rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
           <div id="student-msg-content-${m.id}" style="color: #FFFFFF;">${this.formatMessageBody(m)}</div>
         </div>
-        <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
+        <div style="margin-top: 0.25rem; font-size: 0.6366rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
           <span>${timeStr}</span>
           ${statusHtml ? `<span class="messenger-msg-status">${statusHtml}</span>` : ''}
         </div>
@@ -3824,14 +3824,14 @@ const Student = {
     } else {
       div.style.cssText = 'display: flex; align-items: flex-end; gap: 0.65rem; align-self: flex-start; max-width: 75%;';
       div.innerHTML = `
-        <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.6133rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.6966rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           T
         </div>
         <div>
-          <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
+          <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.8366rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
             <div id="student-msg-content-${m.id}">${this.formatMessageBody(m)}</div>
           </div>
-          <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-left: 0.25rem;">
+          <div style="margin-top: 0.25rem; font-size: 0.6366rem; color: #9CA3AF; padding-left: 0.25rem;">
             <span>${timeStr}</span>
           </div>
         </div>

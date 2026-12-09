@@ -1180,8 +1180,8 @@ const RealTimeAnalyticsChart = {
 
         tooltip.innerHTML = `
           <div style="font-weight: 700; color: #F59E0B; margin-bottom: 2px;">${pt.time} • ${metricLabel}</div>
-          <div style="font-size: 0.9333rem; font-weight: 800; color: #FFFFFF;">${formattedVal}</div>
-          ${pt.topSubject ? `<div style="font-size: 0.5533rem; color: #E2E8F0; margin-top: 3px;">Top Subject: ${pt.topSubject}</div>` : ''}
+          <div style="font-size: 1.0166rem; font-weight: 800; color: #FFFFFF;">${formattedVal}</div>
+          ${pt.topSubject ? `<div style="font-size: 0.6366rem; color: #E2E8F0; margin-top: 3px;">Top Subject: ${pt.topSubject}</div>` : ''}
         `;
 
         tooltip.style.opacity = '1';
@@ -1309,7 +1309,7 @@ function renderStudentWorks(filter = 'all') {
       <div class="work-card-content">
         <!-- Prominent Student Attribution Tag -->
         <div class="student-creator-tag">
-          <span class="student-creator-avatar" style="font-weight: 700; font-size: 0.6333rem; letter-spacing: 0.05em; display: inline-flex; align-items: center; justify-content: center;">${escapeShowcaseHtml(work.studentAvatar) || Icons.graduationCap(16)}</span>
+          <span class="student-creator-avatar" style="font-weight: 700; font-size: 0.7166rem; letter-spacing: 0.05em; display: inline-flex; align-items: center; justify-content: center;">${escapeShowcaseHtml(work.studentAvatar) || Icons.graduationCap(16)}</span>
           <div class="student-creator-info">
             <span class="student-creator-name">Created by ${escapeShowcaseHtml(work.studentName)}</span>
             <span class="student-creator-grade">${escapeShowcaseHtml(work.studentGrade)}</span>
@@ -1372,10 +1372,10 @@ function openPolicyModal(type) {
       if (lines.length >= 2) {
         const heading = lines[0].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const rest = lines.slice(1).join(' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        return `<h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">${heading}</h4><p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">${rest}</p>`;
+        return `<h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">${heading}</h4><p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">${rest}</p>`;
       }
       const single = block.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      return `<p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">${single}</p>`;
+      return `<p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">${single}</p>`;
     }).join('');
   };
 
@@ -1387,15 +1387,15 @@ function openPolicyModal(type) {
       } else {
         body.innerHTML = `
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Data Protection & Trust</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">
             At Aviora Education, privacy and security are fundamental principles. We collect and process user data solely to facilitate academic matching, session scheduling, and secure communication between verified tutors and students.
           </p>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Credential Security</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">
             All educator credentials, academic degrees, and verification documents are stored securely on encrypted servers. Only authorized academic directors have permission to audit educator background records.
           </p>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Cookies & Session Management</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6;">
             Authentication tokens are managed strictly via industry standard JWT protocols. We do not sell personal student or tutor information to third-party advertisers.
           </p>
         `;
@@ -1409,19 +1409,19 @@ function openPolicyModal(type) {
       } else {
         body.innerHTML = `
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Academic Integrity</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">
             Aviora Education provides conceptual tutoring, exam preparation, and mentoring. Tutors and students agree to adhere to strict institutional honor codes and academic integrity standards.
           </p>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Verification & Directory Rules</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">
             Only educators whose academic credentials and background have been formally vetted and approved by our Academic Board will be listed publicly on the Aviora tutor directory.
           </p>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Cancellation & Rescheduling</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin-bottom: 1rem;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6; margin-bottom: 1rem;">
             Students and tutors may reschedule or cancel upcoming tutoring sessions up to 3 hours prior to scheduled start times without penalty.
           </p>
           <h4 style="color: var(--charcoal-900); font-weight: 700; margin-bottom: 0.5rem;">Class Duration</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6;">
+          <p style="color: var(--text-secondary); font-size: 0.8166rem; line-height: 1.6;">
             All subjects are a maximum of 50 minutes of class per session to optimize student focus and academic retention.
           </p>
         `;

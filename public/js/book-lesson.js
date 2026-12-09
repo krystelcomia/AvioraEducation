@@ -251,7 +251,7 @@ const BookLesson = {
           <div style="min-width: 0;">
             <div class="tutor-picker-name">${t.name}</div>
             <div class="tutor-picker-sub">${t.headline || t.institution || 'Verified Specialist'}</div>
-            <div style="font-size: 0.5533rem; color: var(--gold-800); font-weight: 600; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.2rem;">${Icons.star(12)} ${t.rating ? t.rating.toFixed(1) : '5.0'} (${t.reviews_count || 0} reviews)</div>
+            <div style="font-size: 0.6366rem; color: var(--gold-800); font-weight: 600; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.2rem;">${Icons.star(12)} ${t.rating ? t.rating.toFixed(1) : '5.0'} (${t.reviews_count || 0} reviews)</div>
             ${creditBadgeHtml}
           </div>
         </div>
@@ -303,12 +303,12 @@ const BookLesson = {
         <img src="${tutor.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}" alt="${tutor.name}" class="wallet-tutor-banner-avatar" />
         <div style="min-width: 0;">
           <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.2rem;">
-            <span class="badge-gold" style="font-size: 0.54rem;">Selected Tutor Prepaid Credit</span>
-            <span style="font-size: 0.5533rem; font-weight: 700; color: var(--gold-800);">${Icons.star(12)} ${tutor.rating ? tutor.rating.toFixed(1) : '5.0'} • ${fmtRate} / 50-min</span>
+            <span class="badge-gold" style="font-size: 0.6233rem;">Selected Tutor Prepaid Credit</span>
+            <span style="font-size: 0.6366rem; font-weight: 700; color: var(--gold-800);">${Icons.star(12)} ${tutor.rating ? tutor.rating.toFixed(1) : '5.0'} • ${fmtRate} / 50-min</span>
           </div>
-          <div style="font-size: 0.8833rem; font-weight: 800; color: var(--charcoal-950);">${tutor.name}</div>
-          <div style="font-size: 0.6333rem; color: var(--charcoal-600);">${tutor.headline || tutor.institution || 'Verified University Educator'}</div>
-          <div style="font-size: 0.5633rem; color: ${isShortForNext ? '#92400E' : 'var(--charcoal-600)'}; margin-top: 0.25rem; font-weight: 600;">
+          <div style="font-size: 0.9666rem; font-weight: 800; color: var(--charcoal-950);">${tutor.name}</div>
+          <div style="font-size: 0.7166rem; color: var(--charcoal-600);">${tutor.headline || tutor.institution || 'Verified University Educator'}</div>
+          <div style="font-size: 0.6466rem; color: ${isShortForNext ? '#92400E' : 'var(--charcoal-600)'}; margin-top: 0.25rem; font-weight: 600;">
             ${tutorCredit <= 0
               ? `No remaining wallet balance for ${tutor.name}. Use PayPal / GCash or Subscription below.`
               : tutorCredit < singlePrice
@@ -366,16 +366,16 @@ const BookLesson = {
         box.style.display = 'block';
         box.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-            <span style="font-size: 0.5933rem; font-weight: 800; color: var(--charcoal-900); text-transform: uppercase; letter-spacing: 0.03em;">Selected Lesson${count > 1 ? 's' : ''} (${count})</span>
-            ${count > 1 ? '<button type="button" onclick="BookLesson.clearQueuedSlots()" style="border:none;background:transparent;color:var(--gold-800);font-size:0.5533rem;font-weight:700;cursor:pointer;">Clear All</button>' : ''}
+            <span style="font-size: 0.6766rem; font-weight: 800; color: var(--charcoal-900); text-transform: uppercase; letter-spacing: 0.03em;">Selected Lesson${count > 1 ? 's' : ''} (${count})</span>
+            ${count > 1 ? '<button type="button" onclick="BookLesson.clearQueuedSlots()" style="border:none;background:transparent;color:var(--gold-800);font-size:0.6366rem;font-weight:700;cursor:pointer;">Clear All</button>' : ''}
           </div>
-          ${canAddMoreWallet ? `<div style="font-size: 0.54rem; color: var(--gold-800); font-weight: 600; margin-top: 0.2rem;">You can select additional date/time slots within your $${remainingAfter.toFixed(2)} remaining balance.</div>` : ''}
+          ${canAddMoreWallet ? `<div style="font-size: 0.6233rem; color: var(--gold-800); font-weight: 600; margin-top: 0.2rem;">You can select additional date/time slots within your $${remainingAfter.toFixed(2)} remaining balance.</div>` : ''}
           <div class="selected-slots-list">
             ${this.selectedSlots.map((s, idx) => `
               <div class="selected-slot-pill">
                 <div style="min-width: 0;">
                   <div style="font-weight: 700; color: var(--charcoal-900);">${s.formattedDateTime}</div>
-                  <div style="font-size: 0.54rem; color: var(--charcoal-500);">Lesson #${idx + 1} • ${fmtSingle}</div>
+                  <div style="font-size: 0.6233rem; color: var(--charcoal-500);">Lesson #${idx + 1} • ${fmtSingle}</div>
                 </div>
                 <button type="button" class="selected-slot-remove" title="Remove slot" onclick="BookLesson.removeQueuedSlot(${idx})">×</button>
               </div>
@@ -547,7 +547,7 @@ const BookLesson = {
 
     const slotsContainer = document.getElementById('page-booking-slots-container');
     if (slotsContainer) {
-      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.6833rem; grid-column: 1 / -1; padding: 0.5rem 0;">Please select an available date on the calendar above.</div>';
+      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.7666rem; grid-column: 1 / -1; padding: 0.5rem 0;">Please select an available date on the calendar above.</div>';
     }
     const dateLabel = document.getElementById('page-booking-date-label');
     if (dateLabel) dateLabel.textContent = 'Select a date above';
@@ -663,7 +663,7 @@ const BookLesson = {
       if (label) label.innerHTML = `<span style="color: #DC2626; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.ban(13)} ${dateFormatted} — Not Available / Date Occupied</span>`;
       if (slotsContainer) {
         slotsContainer.innerHTML = `
-          <div class="student-date-occupied-notice" style="grid-column: 1 / -1; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem; color: #B91C1C; font-size: 0.6733rem; display: flex; align-items: center; gap: 0.6rem;">
+          <div class="student-date-occupied-notice" style="grid-column: 1 / -1; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem; color: #B91C1C; font-size: 0.7566rem; display: flex; align-items: center; gap: 0.6rem;">
             <span style="display: flex; align-items: center; color: #DC2626;">${Icons.ban(18)}</span>
             <div>
               <strong>Not Available / Date Occupied:</strong> ${this.selectedTutor?.name || 'This tutor'} has marked <strong>${dateFormatted}</strong> as unavailable. Please select another available date on the calendar.
@@ -739,7 +739,7 @@ const BookLesson = {
     if (!slotsContainer) return;
 
     if (slots.length === 0) {
-      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.6833rem; grid-column: 1 / -1;">No slots available on this day.</div>';
+      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.7666rem; grid-column: 1 / -1;">No slots available on this day.</div>';
       return;
     }
 
@@ -752,7 +752,7 @@ const BookLesson = {
       const tAbbr = AvioraGeo.getTimezoneAbbr(tutorTz);
       const tzNotice = document.createElement('div');
       tzNotice.className = 'tz-conversion-alert';
-      tzNotice.style.cssText = 'grid-column: 1 / -1; margin-bottom: 0.65rem; padding: 0.5rem 0.8rem; background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 6px; font-size: 0.6333rem; color: var(--gold-800); display: flex; align-items: center; gap: 0.45rem;';
+      tzNotice.style.cssText = 'grid-column: 1 / -1; margin-bottom: 0.65rem; padding: 0.5rem 0.8rem; background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 6px; font-size: 0.7166rem; color: var(--gold-800); display: flex; align-items: center; gap: 0.45rem;';
       tzNotice.innerHTML = `<span>🌐</span><span><strong>Automatic Timezone Conversion:</strong> Showing available slots in your local time (${sFlag} ${sAbbr}) converted from educator's local schedule (${tFlag} ${tAbbr}).</span>`;
       slotsContainer.appendChild(tzNotice);
     }
@@ -778,10 +778,10 @@ const BookLesson = {
       if (occState.occupied) {
         btn.disabled = true;
         btn.classList.add('slot-occupied');
-        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.54rem; display: inline-flex; align-items: center; gap: 0.2rem;">${Icons.ban(10)} ${occState.reason || 'Unavailable'}</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.6233rem; display: inline-flex; align-items: center; gap: 0.2rem;">${Icons.ban(10)} ${occState.reason || 'Unavailable'}</span>`;
       } else if (isUnder3Hours) {
         btn.disabled = true;
-        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.54rem;">&lt; 3h notice</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.6233rem;">&lt; 3h notice</span>`;
       } else {
         btn.dataset.slotDate = dateStr;
         btn.dataset.slotKey = slot.key;

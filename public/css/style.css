@@ -33,7 +33,7 @@ html {
 
 body {
   font-family: var(--font-body);
-  font-size: 0.8333rem;
+  font-size: 0.9166rem;
   color: var(--text-primary);
   background-color: var(--bg-main);
   background-image: 
@@ -56,10 +56,10 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-primary);
 }
 
-h1 { font-size: clamp(2.3333rem, calc(5vw - 0.1667rem), 3.8333rem); font-weight: 800; }
-h2 { font-size: clamp(1.8333rem, calc(3.5vw - 0.1667rem), 2.5833rem); }
-h3 { font-size: 1.3333rem; }
-h4 { font-size: 1.0833rem; }
+h1 { font-size: clamp(2.4166rem, calc(5vw - 0.0833rem), 3.9166rem); font-weight: 800; }
+h2 { font-size: clamp(1.9166rem, calc(3.5vw - 0.0833rem), 2.6666rem); }
+h3 { font-size: 1.4166rem; }
+h4 { font-size: 1.1666rem; }
 p { color: var(--text-secondary); }
 a { text-decoration: none; color: inherit; transition: color var(--transition-fast); }
 
@@ -101,7 +101,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border: 1px solid rgba(198, 138, 40, 0.35);
   border-radius: var(--radius-full);
   color: var(--gold-900);
-  font-size: 0.6133rem;
+  font-size: 0.6966rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -116,7 +116,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   gap: 0.6rem;
   padding: 0.75rem 1.65rem;
   font-family: var(--font-heading);
-  font-size: 0.7133rem;
+  font-size: 0.7966rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   border-radius: var(--radius-sm);
@@ -171,13 +171,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .btn-sm {
   padding: 0.45rem 1rem;
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
   border-radius: var(--radius-xs);
 }
 
 .btn-lg {
   padding: 0.85rem 1.85rem;
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   border-radius: var(--radius-sm);
 }
 
@@ -621,10 +621,10 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .hero-subtitle {
-  font-size: 0.9833rem;
+  font-size: 1.0666rem;
   line-height: 1.7;
   color: var(--text-secondary);
-  margin-bottom: 1.35rem;
+  margin-bottom: 1.1rem;
   max-width: 720px;
   text-align: left !important;
 }
@@ -632,17 +632,17 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 .hero-ctas {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: 1rem;
   flex-wrap: wrap;
   margin-bottom: 0.5rem;
 }
 
 /* Hero Bottom Wrap: Trust Bar + 3 Pillars + Scroll Indicator */
 .hero-bottom-wrap {
-  margin-top: 1.5rem;
+  margin-top: 1.2rem;
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 0.9rem;
   position: relative;
   z-index: 2;
 }
@@ -651,8 +651,8 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1.25rem;
-  padding: 0.85rem 1.75rem;
+  gap: 0.95rem;
+  padding: 0.68rem 1.35rem;
   background: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(198, 138, 40, 0.22);
@@ -662,7 +662,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .trust-bar-label {
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   font-weight: 700;
   color: var(--gold-800);
   text-transform: uppercase;
@@ -678,7 +678,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .trust-pill {
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   font-weight: 600;
   color: var(--charcoal-900);
   display: inline-flex;
@@ -691,13 +691,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .trust-pill .pill-dot {
   color: var(--gold-600);
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
 }
 
 .hero-pillars-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
+  gap: 1.15rem;
 }
 
 @media (max-width: 992px) {
@@ -733,20 +733,20 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.0833rem;
+  font-size: 1.1666rem;
   flex-shrink: 0;
   box-shadow: 0 2px 8px rgba(198, 138, 40, 0.1);
 }
 
 .pillar-title {
-  font-size: 0.8133rem;
+  font-size: 0.8966rem;
   font-weight: 700;
   color: var(--charcoal-950);
   margin-bottom: 0.3rem;
 }
 
 .pillar-desc {
-  font-size: 0.6583rem;
+  font-size: 0.7416rem;
   color: var(--text-secondary);
   line-height: 1.5;
   margin: 0;
@@ -761,7 +761,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   font-weight: 700;
   color: var(--gold-800);
   padding: 0.5rem 1.25rem;
@@ -784,7 +784,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 .scroll-arrow {
   display: inline-block;
   animation: bounceArrow 1.6s infinite;
-  font-size: 0.8333rem;
+  font-size: 0.9166rem;
 }
 
 @keyframes bounceArrow {
@@ -810,13 +810,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .metric-number {
   font-family: var(--font-heading);
-  font-size: 1.8333rem;
+  font-size: 1.9166rem;
   font-weight: 800;
   color: var(--charcoal-900);
 }
 
 .metric-label {
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   color: var(--text-muted);
   margin-top: 0.15rem;
 }
@@ -917,18 +917,18 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   align-items: center;
   justify-content: center;
   color: #FFFFFF;
-  font-size: 0.9333rem;
+  font-size: 1.0166rem;
   flex-shrink: 0;
 }
 
 .floating-card-title {
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .floating-card-sub {
-  font-size: 0.6083rem;
+  font-size: 0.6916rem;
   color: var(--gold-700);
 }
 
@@ -986,28 +986,28 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.8333rem;
+  font-size: 1.9166rem;
   color: var(--gold-600);
   flex-shrink: 0;
   box-shadow: var(--shadow-gold);
 }
 
 .about-founder-title h3 {
-  font-size: 1.2833rem;
+  font-size: 1.3666rem;
   color: var(--text-primary);
   margin-bottom: 0.25rem;
 }
 
 .about-founder-title p {
   color: var(--gold-700);
-  font-size: 0.6583rem;
+  font-size: 0.7416rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .about-quote {
-  font-size: 0.8333rem;
+  font-size: 0.9166rem;
   line-height: 1.75;
   color: var(--text-secondary);
   font-style: italic;
@@ -1024,7 +1024,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .about-tag {
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   padding: 0.25rem 0.65rem;
   border-radius: var(--radius-xs);
   background: rgba(198, 138, 40, 0.09);
@@ -1074,18 +1074,18 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.9833rem;
+  font-size: 1.0666rem;
   color: var(--gold-600);
   flex-shrink: 0;
 }
 
 .about-feature-head h4 {
-  font-size: 0.9833rem;
+  font-size: 1.0666rem;
   color: var(--text-primary);
 }
 
 .about-feature-box p {
-  font-size: 0.7583rem;
+  font-size: 0.8416rem;
   line-height: 1.65;
   color: var(--text-secondary);
 }
@@ -1114,20 +1114,20 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .about-goal-num {
   font-family: var(--font-heading);
-  font-size: 1.1833rem;
+  font-size: 1.2666rem;
   font-weight: 800;
   color: var(--gold-600);
   margin-bottom: 0.5rem;
 }
 
 .about-goal-title {
-  font-size: 0.8833rem;
+  font-size: 0.9666rem;
   color: var(--text-primary);
   margin-bottom: 0.5rem;
 }
 
 .about-goal-desc {
-  font-size: 0.7083rem;
+  font-size: 0.7916rem;
   color: var(--text-secondary);
   line-height: 1.6;
 }
@@ -1180,12 +1180,12 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.0833rem;
+  font-size: 1.1666rem;
   box-shadow: 0 2px 8px rgba(198, 138, 40, 0.1);
 }
 
 .diff-badge {
-  font-size: 0.5933rem;
+  font-size: 0.6766rem;
   font-weight: 700;
   color: var(--gold-800);
   background: rgba(198, 138, 40, 0.09);
@@ -1197,14 +1197,14 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .diff-title {
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   font-weight: 700;
   color: var(--charcoal-950);
   margin-bottom: 0.6rem;
 }
 
 .diff-desc {
-  font-size: 0.7133rem;
+  font-size: 0.7966rem;
   color: var(--text-secondary);
   line-height: 1.65;
   margin-bottom: 1.25rem;
@@ -1212,7 +1212,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .diff-contrast {
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   background: rgba(246, 242, 233, 0.65);
   border-left: 3px solid var(--gold-600);
   padding: 0.75rem 1rem;
@@ -1276,7 +1276,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   flex-shrink: 0;
   box-shadow: 0 2px 8px rgba(198, 138, 40, 0.1);
 }
@@ -1287,7 +1287,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .contact-card-label {
-  font-size: 0.6133rem;
+  font-size: 0.6966rem;
   font-weight: 700;
   color: var(--gold-800);
   text-transform: uppercase;
@@ -1297,7 +1297,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .contact-card-value {
-  font-size: 0.8133rem;
+  font-size: 0.8966rem;
   font-weight: 700;
   color: var(--charcoal-950);
   transition: color var(--transition-fast);
@@ -1310,13 +1310,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .contact-card-value-text {
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   font-weight: 600;
   color: var(--charcoal-950);
 }
 
 .contact-card-sub {
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
   color: var(--text-secondary);
   margin: 0.25rem 0 0 0;
 }
@@ -1372,7 +1372,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 .section-title {
   margin: 0.5rem auto 1rem;
   color: var(--charcoal-950);
-  font-size: clamp(2.0333rem, calc(4vw - 0.1667rem), 2.8333rem);
+  font-size: clamp(2.1166rem, calc(4vw - 0.0833rem), 2.9166rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   position: relative;
@@ -1392,7 +1392,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .section-desc {
-  font-size: 0.8833rem;
+  font-size: 0.9666rem;
   color: var(--text-secondary);
   line-height: 1.7;
 }
@@ -1425,7 +1425,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   background: #FFFFFF;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: var(--radius-lg);
-  padding: 1.75rem 1.35rem;
+  padding: 1.35rem 1.15rem;
   text-align: left;
   transition: all var(--transition-smooth);
   cursor: pointer;
@@ -1465,20 +1465,20 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.2333rem;
+  font-size: 1.3166rem;
   color: var(--gold-600);
   margin-bottom: 1.25rem;
 }
 
 .category-name {
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.5rem;
 }
 
 .category-subjects {
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   color: var(--text-secondary);
   line-height: 1.5;
   margin-bottom: 1rem;
@@ -1488,7 +1488,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
   color: var(--gold-700);
   font-weight: 600;
 }
@@ -1512,7 +1512,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border-radius: var(--radius-full);
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   cursor: pointer;
   transition: all var(--transition-fast);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
@@ -1533,7 +1533,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 .steps-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
+  gap: 1.4rem;
   position: relative;
 }
 
@@ -1541,7 +1541,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   background: #FFFFFF;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: var(--radius-xl);
-  padding: 2.5rem 2rem;
+  padding: 1.75rem 1.45rem;
   position: relative;
   transition: transform var(--transition-smooth);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
@@ -1555,7 +1555,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .step-number-badge {
   font-family: var(--font-heading);
-  font-size: 2.3333rem;
+  font-size: 2.4166rem;
   font-weight: 800;
   background: var(--gradient-gold-text);
   -webkit-background-clip: text;
@@ -1566,13 +1566,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .step-title {
-  font-size: 1.0833rem;
+  font-size: 1.1666rem;
   color: var(--text-primary);
   margin-bottom: 0.75rem;
 }
 
 .step-desc {
-  font-size: 0.7583rem;
+  font-size: 0.8416rem;
   color: var(--text-secondary);
   line-height: 1.6;
 }
@@ -1604,7 +1604,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .benefit-col-title {
-  font-size: 1.3333rem;
+  font-size: 1.4166rem;
   margin-bottom: 1.5rem;
   display: flex;
   align-items: center;
@@ -1634,19 +1634,19 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   flex-shrink: 0;
   margin-top: 0.2rem;
 }
 
 .benefit-item-content h4 {
-  font-size: 0.8333rem;
+  font-size: 0.9166rem;
   color: var(--text-primary);
   margin-bottom: 0.25rem;
 }
 
 .benefit-item-content p {
-  font-size: 0.7083rem;
+  font-size: 0.7916rem;
   color: var(--text-secondary);
 }
 
@@ -1655,15 +1655,15 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
    ========================================= */
 .testimonials-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(295px, 1fr));
+  gap: 1.4rem;
 }
 
 .testimonial-card {
   background: #FFFFFF;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: var(--radius-lg);
-  padding: 2.25rem;
+  padding: 1.6rem;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1673,12 +1673,12 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .testimonial-stars {
   color: var(--gold-500);
-  font-size: 0.9333rem;
+  font-size: 1.0166rem;
   margin-bottom: 1rem;
 }
 
 .testimonial-quote {
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   color: var(--text-secondary);
   line-height: 1.65;
   margin-bottom: 1.5rem;
@@ -1702,13 +1702,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .author-name {
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .author-info {
-  font-size: 0.6083rem;
+  font-size: 0.6916rem;
   color: var(--text-muted);
 }
 
@@ -1745,13 +1745,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .t-stat h4 {
-  font-size: 1.5833rem;
+  font-size: 1.6666rem;
   color: var(--gold-600);
   font-family: var(--font-heading);
 }
 
 .t-stat span {
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   color: var(--text-muted);
 }
 
@@ -1785,14 +1785,14 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .footer-brand p {
-  font-size: 0.7333rem;
+  font-size: 0.8166rem;
   line-height: 1.6;
   margin: 1.25rem 0 1.5rem;
   max-width: 300px;
 }
 
 .footer-heading {
-  font-size: 0.8333rem;
+  font-size: 0.9166rem;
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 1.25rem;
@@ -1807,7 +1807,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .footer-links a {
-  font-size: 0.7083rem;
+  font-size: 0.7916rem;
   color: var(--text-secondary);
   transition: color var(--transition-fast);
 }
@@ -1820,7 +1820,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  font-size: 0.7133rem;
+  font-size: 0.7966rem;
   font-weight: 600;
   color: var(--charcoal-900) !important;
   padding: 0.5rem 0.85rem;
@@ -1889,7 +1889,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border-radius: var(--radius-full);
   padding: 0.65rem 1.1rem;
   color: var(--text-primary);
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   outline: none;
 }
 
@@ -1903,7 +1903,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.6583rem;
+  font-size: 0.7416rem;
   color: var(--text-muted);
 }
 
@@ -1913,12 +1913,12 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 .pricing-grid {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 3.75rem) / 4);
-  gap: 1.25rem;
+  grid-auto-columns: calc((100% - 3rem) / 4);
+  gap: 1rem;
   width: 100%;
-  max-width: 1240px;
-  margin: 2rem auto 4.5rem auto;
-  padding: 16px 4px 18px 4px;
+  max-width: 1160px;
+  margin: 1.5rem auto 3.25rem auto;
+  padding: 12px 4px 14px 4px;
   box-sizing: border-box;
   align-items: stretch;
   overflow-x: auto;
@@ -1948,8 +1948,8 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .pricing-grid.no-trial {
-  grid-auto-columns: calc((100% - 3.75rem) / 4);
-  max-width: 1240px;
+  grid-auto-columns: calc((100% - 3rem) / 4);
+  max-width: 1160px;
   margin-left: auto;
   margin-right: auto;
 }
@@ -1980,7 +1980,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   background: #FFFFFF;
   border: 1.5px solid rgba(198, 138, 40, 0.22);
   border-radius: var(--radius-lg);
-  padding: 1.6rem 1.2rem;
+  padding: 1.25rem 1.05rem;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -2019,7 +2019,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   top: -12px;
   right: 18px;
   color: #FFFFFF;
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   white-space: nowrap;
@@ -2048,7 +2048,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .pricing-plan-name {
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   font-weight: 800;
   color: var(--text-primary);
   margin: 0 0 0.45rem 0;
@@ -2068,19 +2068,19 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .pricing-amount {
   font-family: var(--font-heading);
-  font-size: 2.1833rem;
+  font-size: 2.2666rem;
   font-weight: 800;
   color: var(--text-primary);
   line-height: 1;
 }
 
 .pricing-period {
-  font-size: 0.6133rem;
+  font-size: 0.6966rem;
   color: var(--charcoal-400);
 }
 
 .pricing-desc {
-  font-size: 0.6433rem;
+  font-size: 0.7266rem;
   color: var(--charcoal-300);
   line-height: 1.48;
   height: 76px;
@@ -2103,7 +2103,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   gap: 0.45rem;
-  font-size: 0.6433rem;
+  font-size: 0.7266rem;
   color: var(--charcoal-200);
   line-height: 1.45;
   min-height: 22px;
@@ -2124,7 +2124,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   text-align: center;
   word-break: break-word;
   padding: 0.65rem 0.65rem;
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   box-sizing: border-box;
   min-height: 44px;
   display: inline-flex;
@@ -2156,7 +2156,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .rate-tier-badge {
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   color: var(--gold-800);
   font-weight: 700;
   text-transform: uppercase;
@@ -2167,14 +2167,14 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .rate-tier-price {
   font-family: var(--font-heading);
-  font-size: 1.6833rem;
+  font-size: 1.7666rem;
   font-weight: 800;
   color: var(--charcoal-900);
   margin-bottom: 0.5rem;
 }
 
 .rate-tier-desc {
-  font-size: 0.7083rem;
+  font-size: 0.7916rem;
   color: var(--text-secondary);
   line-height: 1.6;
 }
@@ -2267,7 +2267,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .analytics-chart-title {
-  font-size: 0.8833rem;
+  font-size: 0.9666rem;
   font-weight: 700;
   color: var(--charcoal-900);
   display: flex;
@@ -2283,7 +2283,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.5933rem;
+  font-size: 0.6766rem;
   font-weight: 600;
   color: #10B981;
 }
@@ -2312,7 +2312,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border-radius: var(--radius-full);
   border: none;
   background: transparent;
-  font-size: 0.5933rem;
+  font-size: 0.6766rem;
   font-weight: 600;
   color: var(--text-secondary);
   cursor: pointer;
@@ -2363,7 +2363,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .kpi-label {
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   font-weight: 700;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -2380,30 +2380,30 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .kpi-value {
   font-family: var(--font-heading);
-  font-size: 1.1833rem;
+  font-size: 1.2666rem;
   font-weight: 800;
   color: var(--charcoal-900);
   line-height: 1.1;
 }
 
 .kpi-subject-name {
-  font-size: 0.8833rem;
+  font-size: 0.9666rem;
 }
 
 .kpi-unit {
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
   font-weight: 700;
   color: var(--gold-800);
 }
 
 .kpi-trend {
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   font-weight: 700;
   color: #10B981;
 }
 
 .kpi-sub {
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   color: var(--text-muted);
   line-height: 1.3;
 }
@@ -2447,7 +2447,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   color: #FFFFFF;
   padding: 0.55rem 0.85rem;
   border-radius: 8px;
-  font-size: 0.5933rem;
+  font-size: 0.6766rem;
   border: 1px solid var(--gold-500);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
   z-index: 10;
@@ -2466,7 +2466,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .analytics-legend-title {
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   font-weight: 700;
   color: var(--gold-800);
   text-transform: uppercase;
@@ -2484,7 +2484,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   font-weight: 600;
   color: var(--charcoal-900);
   background: rgba(198, 138, 40, 0.08);
@@ -2530,7 +2530,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border: 1px solid rgba(16, 185, 129, 0.35);
   border-radius: 999px;
   padding: 0.35rem 0.9rem;
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2582,7 +2582,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .analytics-panel-title {
-  font-size: 0.9833rem;
+  font-size: 1.0666rem;
   font-weight: 700;
   color: var(--text-primary);
   display: flex;
@@ -2591,7 +2591,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .analytics-panel-badge {
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
   background: rgba(198, 138, 40, 0.1);
@@ -2625,7 +2625,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .subject-rank-num {
   font-family: var(--font-heading);
-  font-size: 0.9333rem;
+  font-size: 1.0166rem;
   font-weight: 800;
   color: var(--gold-600);
   width: 24px;
@@ -2644,13 +2644,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .subject-title-text {
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .subject-cat-tag {
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   padding: 0.15rem 0.5rem;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.05);
@@ -2679,13 +2679,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .subject-views-count {
-  font-size: 0.7133rem;
+  font-size: 0.7966rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .subject-growth-tag {
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   font-weight: 700;
   color: #10B981;
   display: inline-flex;
@@ -2723,19 +2723,19 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .content-resource-title {
-  font-size: 0.7333rem;
+  font-size: 0.8166rem;
   font-weight: 700;
   color: var(--charcoal-900);
 }
 
 .content-resource-sub {
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   color: var(--text-secondary);
 }
 
 .content-resource-stat {
   text-align: right;
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
   font-weight: 700;
   color: var(--gold-800);
 }
@@ -2749,7 +2749,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border: 1px solid rgba(198, 138, 40, 0.22);
   border-radius: var(--radius-sm);
   padding: 1rem;
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
 }
 
 .live-activity-event {
@@ -2761,7 +2761,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .live-activity-time {
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   color: var(--gold-800);
   font-weight: 700;
   white-space: nowrap;
@@ -2790,7 +2790,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   background: #FFFFFF;
   border: 1px solid rgba(0, 0, 0, 0.1);
   color: var(--text-secondary);
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   font-weight: 600;
   cursor: pointer;
   transition: all var(--transition-fast);
@@ -2863,7 +2863,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   left: 1rem;
   padding: 0.3rem 0.75rem;
   border-radius: 999px;
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -2905,7 +2905,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .student-creator-avatar {
-  font-size: 0.9333rem;
+  font-size: 1.0166rem;
 }
 
 .student-creator-info {
@@ -2914,18 +2914,18 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .student-creator-name {
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   font-weight: 700;
   color: var(--gold-800);
 }
 
 .student-creator-grade {
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   color: var(--text-muted);
 }
 
 .work-title-h3 {
-  font-size: 0.9833rem;
+  font-size: 1.0666rem;
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.5rem;
@@ -2933,7 +2933,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .work-materials-desc {
-  font-size: 0.6583rem;
+  font-size: 0.7416rem;
   color: var(--text-secondary);
   line-height: 1.55;
   margin-bottom: 1.25rem;
@@ -2946,7 +2946,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   justify-content: space-between;
   padding-top: 1rem;
   border-top: 1px solid rgba(0, 0, 0, 0.06);
-  font-size: 0.6133rem;
+  font-size: 0.6966rem;
 }
 
 .work-mentor-tag {
@@ -2967,7 +2967,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border: none;
   cursor: pointer;
   padding: 0;
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
 }
 
 .work-inspect-btn:hover {
@@ -3015,7 +3015,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   background: #FAF7F2;
   border: 1px solid rgba(0, 0, 0, 0.1);
   color: var(--text-primary);
-  font-size: 1.0833rem;
+  font-size: 1.1666rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3074,7 +3074,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .tutor-breadcrumb-text {
-  font-size: 0.7133rem;
+  font-size: 0.7966rem;
   color: var(--text-muted);
 }
 
@@ -3134,7 +3134,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.7333rem;
+  font-size: 0.8166rem;
   font-weight: 800;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
@@ -3153,21 +3153,21 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .tutor-hero-name {
-  font-size: 1.8333rem;
+  font-size: 1.9166rem;
   font-weight: 800;
   color: var(--charcoal-950);
   margin: 0;
 }
 
 .tutor-hero-headline {
-  font-size: 0.8833rem;
+  font-size: 0.9666rem;
   font-weight: 600;
   color: var(--gold-800);
   margin-bottom: 0.65rem;
 }
 
 .tutor-hero-credentials {
-  font-size: 0.7333rem;
+  font-size: 0.8166rem;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
@@ -3215,7 +3215,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.0833rem;
+  font-size: 1.1666rem;
   flex-shrink: 0;
 }
 
@@ -3225,13 +3225,13 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .tutor-stat-num {
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   font-weight: 800;
   color: var(--charcoal-950);
 }
 
 .tutor-stat-label {
-  font-size: 0.6133rem;
+  font-size: 0.6966rem;
   color: var(--text-muted);
   font-weight: 600;
   text-transform: uppercase;
@@ -3262,7 +3262,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .tutor-profile-card-title {
-  font-size: 1.0833rem;
+  font-size: 1.1666rem;
   font-weight: 700;
   color: var(--charcoal-950);
   margin-bottom: 1.25rem;
@@ -3310,7 +3310,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .schedule-slot-badge {
   display: inline-block;
-  font-size: 0.6333rem;
+  font-size: 0.7166rem;
   font-weight: 600;
   color: var(--charcoal-900);
   background: #FFFFFF;
@@ -3366,11 +3366,11 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   justify-content: center;
   font-weight: 700;
   color: var(--gold-900);
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
 }
 
 .tutor-review-comment {
-  font-size: 0.7333rem;
+  font-size: 0.8166rem;
   line-height: 1.6;
   color: var(--charcoal-900);
   font-style: italic;
@@ -3440,7 +3440,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   border-radius: 999px;
   background: #DC2626;
   color: #FFFFFF;
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -3449,7 +3449,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 }
 
 .aviora-suspended-text {
-  font-size: 0.6133rem;
+  font-size: 0.6966rem;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -3463,7 +3463,7 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 
 .aviora-suspended-actions .btn-sm {
   padding: 0.28rem 0.65rem;
-  font-size: 0.5633rem;
+  font-size: 0.6466rem;
 }
 
 .nav-suspended-pill {

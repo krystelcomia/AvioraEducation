@@ -48,7 +48,7 @@
   border: 1.5px solid var(--gold-500);
   border-radius: 999px;
   padding: 0.35rem 0.95rem;
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   font-weight: 800;
   color: var(--gold-800);
   box-shadow: 0 2px 8px rgba(198, 138, 40, 0.15);
@@ -57,16 +57,16 @@
 
 .buddy-feature-cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1.5rem;
-  margin-bottom: 3rem;
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  gap: 1.15rem;
+  margin-bottom: 2.25rem;
 }
 
 .buddy-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-md);
-  padding: 1.75rem;
+  padding: 1.35rem;
   box-shadow: var(--shadow-sm);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
@@ -139,7 +139,7 @@
 
 .buddy-player-score {
   font-family: var(--font-heading);
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   font-weight: 800;
   color: var(--gold-400);
 }
@@ -148,7 +148,7 @@
   background: var(--gradient-gold);
   color: #000;
   font-weight: 900;
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   padding: 0.2rem 0.5rem;
   border-radius: 6px;
   letter-spacing: 0.05em;
@@ -170,7 +170,7 @@
   color: rgba(255, 255, 255, 0.7);
   padding: 0.45rem 0.95rem;
   border-radius: 8px;
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -255,7 +255,7 @@
   padding: 1rem 1.25rem;
   border-radius: 12px;
   text-align: left;
-  font-size: 0.7833rem;
+  font-size: 0.8666rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -295,7 +295,7 @@
 
 .math-equation-display {
   font-family: var(--font-heading);
-  font-size: 2.3333rem;
+  font-size: 2.4166rem;
   font-weight: 900;
   color: var(--gold-300);
   margin: 1rem 0 1.5rem 0;
@@ -324,7 +324,7 @@
   background: var(--gradient-gold);
   color: #12151A;
   font-family: var(--font-heading);
-  font-size: 1.1833rem;
+  font-size: 1.2666rem;
   font-weight: 900;
   border-radius: 10px;
   display: flex;
@@ -353,7 +353,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.25s ease;
@@ -415,7 +415,7 @@
   align-items: center;
   justify-content: space-between;
   font-weight: 700;
-  font-size: 0.7333rem;
+  font-size: 0.8166rem;
 }
 
 .buddy-chat-messages {
@@ -433,7 +433,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 0.65rem 0.85rem;
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   line-height: 1.45;
 }
 
@@ -444,7 +444,7 @@
 }
 
 .buddy-chat-bubble-author {
-  font-size: 0.54rem;
+  font-size: 0.6233rem;
   font-weight: 700;
   color: var(--gold-400);
   margin-bottom: 0.2rem;
@@ -464,7 +464,7 @@
   border-radius: 8px;
   padding: 0.5rem 0.75rem;
   color: #FFFFFF;
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
 }
 
 .buddy-quick-reactions {
@@ -481,7 +481,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 999px;
   padding: 0.2rem 0.5rem;
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   cursor: pointer;
   color: rgba(255, 255, 255, 0.8);
   white-space: nowrap;
@@ -528,7 +528,7 @@
   color: rgba(255, 255, 255, 0.75);
   padding: 0.35rem 0.85rem;
   border-radius: 999px;
-  font-size: 0.5933rem;
+  font-size: 0.6766rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -560,7 +560,7 @@
 
 .discussion-topic-title {
   color: var(--gold-300);
-  font-size: 0.6533rem;
+  font-size: 0.7366rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -570,7 +570,7 @@
 .discussion-question-text {
   color: #FFFFFF;
   font-family: var(--font-heading);
-  font-size: 1.1133rem;
+  font-size: 1.1966rem;
   font-weight: 800;
   line-height: 1.5;
   margin-bottom: 1.35rem;
@@ -585,7 +585,7 @@
 }
 
 .discussion-guide-header {
-  font-size: 0.5833rem;
+  font-size: 0.6666rem;
   font-weight: 800;
   color: var(--gold-400);
   margin-bottom: 0.55rem;
@@ -606,7 +606,7 @@
 
 .discussion-guide-list li {
   color: rgba(255, 255, 255, 0.82);
-  font-size: 0.6733rem;
+  font-size: 0.7566rem;
   line-height: 1.5;
 }
 
@@ -642,7 +642,7 @@
 
 .conversational-title {
   font-family: var(--font-heading);
-  font-size: 1.0333rem;
+  font-size: 1.1166rem;
   font-weight: 800;
   color: #FFFFFF;
   margin-bottom: 0.35rem;
@@ -653,7 +653,7 @@
 }
 
 .conversational-subtitle {
-  font-size: 0.6733rem;
+  font-size: 0.7566rem;
   color: rgba(255, 255, 255, 0.72);
   margin-bottom: 1rem;
   line-height: 1.5;
@@ -699,7 +699,7 @@
 }
 
 .revealed-question-badge {
-  font-size: 0.5533rem;
+  font-size: 0.6366rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -712,7 +712,7 @@
 
 .revealed-question-title {
   color: var(--gold-400);
-  font-size: 0.7133rem;
+  font-size: 0.7966rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -722,7 +722,7 @@
 .revealed-question-text {
   color: #FFFFFF;
   font-family: var(--font-heading);
-  font-size: 1.0533rem;
+  font-size: 1.1366rem;
   font-weight: 800;
   line-height: 1.55;
   margin-bottom: 1.25rem;
@@ -740,7 +740,7 @@
 }
 
 .revealed-guide-header {
-  font-size: 0.5733rem;
+  font-size: 0.6566rem;
   font-weight: 800;
   color: var(--gold-400);
   margin-bottom: 0.5rem;
@@ -761,7 +761,7 @@
 
 .revealed-guide-list li {
   color: rgba(255, 255, 255, 0.82);
-  font-size: 0.6833rem;
+  font-size: 0.7666rem;
   line-height: 1.5;
 }
 

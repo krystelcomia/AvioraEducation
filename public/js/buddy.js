@@ -267,9 +267,9 @@ const AvioraBuddy = {
     if (listContainer) {
       listContainer.innerHTML = `
         <div class="buddy-empty-state" style="padding: 2.5rem; text-align: center; border-radius: 14px; border: 1.5px dashed rgba(198, 138, 40, 0.35);">
-          <div style="font-size: 1.8333rem; margin-bottom: 0.5rem;">👥</div>
-          <h4 style="font-family: var(--font-heading); font-size: 0.9833rem; color: var(--charcoal-900); margin-bottom: 0.35rem;">Experience Aviora Buddy for $6</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7133rem; max-width: 480px; margin: 0 auto 1.25rem;">
+          <div style="font-size: 1.9166rem; margin-bottom: 0.5rem;">👥</div>
+          <h4 style="font-family: var(--font-heading); font-size: 1.0666rem; color: var(--charcoal-900); margin-bottom: 0.35rem;">Experience Aviora Buddy for $6</h4>
+          <p style="color: var(--text-secondary); font-size: 0.7966rem; max-width: 480px; margin: 0 auto 1.25rem;">
             Join two students in a single classroom for interactive quiz bees, math duels, conversational discussion questions, and live co-learning. Coordinated and scheduled by our administrator at a flat $6 rate!
           </p>
           <a href="#login" class="btn btn-primary btn-sm" style="font-weight: 700;">Sign In to Aviora Buddy ($6)</a>
@@ -292,9 +292,9 @@ const AvioraBuddy = {
     if (!data.sessions || data.sessions.length === 0) {
       listContainer.innerHTML = `
         <div class="buddy-empty-state" style="padding: 2.5rem; text-align: center; border-radius: 14px; border: 1.5px dashed rgba(198, 138, 40, 0.35);">
-          <div style="font-size: 1.8333rem; margin-bottom: 0.5rem;">⚡</div>
-          <h4 style="font-family: var(--font-heading); font-size: 1.0333rem; color: var(--charcoal-900); margin-bottom: 0.35rem;">No Active Buddy Sessions Yet</h4>
-          <p style="color: var(--text-secondary); font-size: 0.7133rem; max-width: 480px; margin: 0 auto 1.25rem;">
+          <div style="font-size: 1.9166rem; margin-bottom: 0.5rem;">⚡</div>
+          <h4 style="font-family: var(--font-heading); font-size: 1.1166rem; color: var(--charcoal-900); margin-bottom: 0.35rem;">No Active Buddy Sessions Yet</h4>
+          <p style="color: var(--text-secondary); font-size: 0.7966rem; max-width: 480px; margin: 0 auto 1.25rem;">
             Ready to learn and compete with a buddy for $6? Set up a session with a faculty educator or launch a peer study battle below!
           </p>
           <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
@@ -323,48 +323,48 @@ const AvioraBuddy = {
           <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.4rem;">
             <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
               ${isCancelled 
-                ? '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.35); font-size: 0.54rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✕ Cancelled</span>'
+                ? '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #EF4444; border: 1px solid rgba(239, 68, 68, 0.35); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✕ Cancelled</span>'
                 : (isCompleted
-                    ? '<span class="badge" style="background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.54rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✓ Completed</span>'
+                    ? '<span class="badge" style="background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✓ Completed</span>'
                     : (isPending 
-                        ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-size: 0.54rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-                        : '<span class="badge-gold" style="font-size: 0.54rem; font-weight: 800;">✓ Confirmed &amp; Scheduled</span>'))
+                        ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
+                        : '<span class="badge-gold" style="font-size: 0.6233rem; font-weight: 800;">✓ Confirmed &amp; Scheduled</span>'))
               }
-              <span style="font-size: 0.54rem; font-weight: 800; background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.15rem 0.45rem; border-radius: 4px;">⏱️ 30m Call</span>
+              <span style="font-size: 0.6233rem; font-weight: 800; background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.15rem 0.45rem; border-radius: 4px;">⏱️ 30m Call</span>
             </div>
-            <span style="font-family: monospace; font-size: 0.5933rem; background: rgba(0,0,0,0.06); padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 700;">
+            <span style="font-family: monospace; font-size: 0.6766rem; background: rgba(0,0,0,0.06); padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 700;">
               Code: ${this.escapeHtml(s.session_code)}
             </span>
           </div>
 
-          <h4 style="font-family: var(--font-heading); font-size: 0.9833rem; font-weight: 800; color: var(--charcoal-900); margin-bottom: 0.35rem;">
+          <h4 style="font-family: var(--font-heading); font-size: 1.0666rem; font-weight: 800; color: var(--charcoal-900); margin-bottom: 0.35rem;">
             ${this.escapeHtml(s.subject)}
           </h4>
-          <p style="color: var(--text-secondary); font-size: 0.6533rem; margin-bottom: 0.75rem; line-height: 1.45;">
+          <p style="color: var(--text-secondary); font-size: 0.7366rem; margin-bottom: 0.75rem; line-height: 1.45;">
             ${this.escapeHtml(s.topic || 'Quiz Bee, Speed Equations & Conversational Questions')}
           </p>
 
           ${isCancelled ? `
-            <div style="background: rgba(239, 68, 68, 0.06); border-left: 3px solid #EF4444; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.6133rem; color: #991B1B; margin-bottom: 0.85rem; line-height: 1.5;">
+            <div style="background: rgba(239, 68, 68, 0.06); border-left: 3px solid #EF4444; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.6966rem; color: #991B1B; margin-bottom: 0.85rem; line-height: 1.5;">
               <strong>Session Cancelled:</strong> ${this.escapeHtml(s.cancellation_reason || 'This session has been cancelled.')}
-              ${s.cancelled_at ? `<div style="margin-top: 0.25rem; font-size: 0.5633rem; color: #7F1D1D;">Cancelled at: ${new Date(String(s.cancelled_at).includes('T') ? s.cancelled_at : `${s.cancelled_at}Z`).toLocaleString()}</div>` : ''}
+              ${s.cancelled_at ? `<div style="margin-top: 0.25rem; font-size: 0.6466rem; color: #7F1D1D;">Cancelled at: ${new Date(String(s.cancelled_at).includes('T') ? s.cancelled_at : `${s.cancelled_at}Z`).toLocaleString()}</div>` : ''}
             </div>
           ` : (isPending ? `
-            <div style="background: rgba(198, 138, 40, 0.08); border-left: 3px solid var(--gold-600); border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.6133rem; color: var(--charcoal-800); margin-bottom: 0.85rem; line-height: 1.5;">
+            <div style="background: rgba(198, 138, 40, 0.08); border-left: 3px solid var(--gold-600); border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.6966rem; color: var(--charcoal-800); margin-bottom: 0.85rem; line-height: 1.5;">
               <strong>Awaiting Admin Setup:</strong> Once the admin has set up the students in Aviora Buddy, a date and time for the 30-minute session will be provided, along with a code to be used for accessing the Aviora Buddy class.
-              <div class="buddy-deadline-note" data-buddy-deadline-id="${s.id}" style="margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px dashed rgba(198, 138, 40, 0.3); font-size: 0.5733rem; font-weight: 700; color: #92400E;">
+              <div class="buddy-deadline-note" data-buddy-deadline-id="${s.id}" style="margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px dashed rgba(198, 138, 40, 0.3); font-size: 0.6566rem; font-weight: 700; color: #92400E;">
                 ⏰ Cancellation Policy: Cancel anytime before Admin schedules date &amp; time (3h+ cutoff applies once scheduled).
               </div>
             </div>
           ` : `
-            <div style="background: rgba(16, 185, 129, 0.06); border-left: 3px solid #10B981; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.6133rem; color: #065F46; margin-bottom: 0.85rem; line-height: 1.5;">
+            <div style="background: rgba(16, 185, 129, 0.06); border-left: 3px solid #10B981; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.6966rem; color: #065F46; margin-bottom: 0.85rem; line-height: 1.5;">
               <div style="font-weight: 800; color: #065F46; margin-bottom: 0.2rem;">${isCompleted ? '✓ Session Completed (30-Min Call)' : '✓ Admin Setup Confirmed (30-Min Call)'}</div>
               <div><strong>Confirmed Date &amp; Time:</strong> ${this.escapeHtml(s.scheduled_date)} (${this.escapeHtml(s.scheduled_time)})</div>
-              <div style="font-family: monospace; font-size: 0.6833rem; font-weight: 800; color: var(--gold-800); margin-top: 0.3rem;">
+              <div style="font-family: monospace; font-size: 0.7666rem; font-weight: 800; color: var(--gold-800); margin-top: 0.3rem;">
                 Class Access Code: ${this.escapeHtml(s.session_code)}
               </div>
               ${!isCompleted ? `
-                <div class="buddy-deadline-note ${cancelState.canCancel ? 'is-open' : 'is-closed'}" data-buddy-deadline-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" style="margin-top: 0.45rem; padding: 0.35rem 0.55rem; border-radius: 6px; font-size: 0.5733rem; font-weight: 700; ${cancelState.canCancel ? 'background: rgba(16, 185, 129, 0.12); color: #065F46; border: 1px solid rgba(16, 185, 129, 0.3);' : 'background: rgba(239, 68, 68, 0.09); color: #991B1B; border: 1px solid rgba(239, 68, 68, 0.25);'}">
+                <div class="buddy-deadline-note ${cancelState.canCancel ? 'is-open' : 'is-closed'}" data-buddy-deadline-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" style="margin-top: 0.45rem; padding: 0.35rem 0.55rem; border-radius: 6px; font-size: 0.6566rem; font-weight: 700; ${cancelState.canCancel ? 'background: rgba(16, 185, 129, 0.12); color: #065F46; border: 1px solid rgba(16, 185, 129, 0.3);' : 'background: rgba(239, 68, 68, 0.09); color: #991B1B; border: 1px solid rgba(239, 68, 68, 0.25);'}">
                   ${this.escapeHtml(cancelState.deadlineNotice)}
                 </div>
               ` : ''}
@@ -383,48 +383,48 @@ const AvioraBuddy = {
                 <img src="${s.student1_avatar || '/assets/favicon.png'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" title="${this.escapeHtml(s.student1_name || 'Student 1')}" />
                 <img src="${s.student2_avatar || '/assets/favicon.png'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid ${hasSlot2 ? '#10B981' : 'rgba(0,0,0,0.2)'}; margin-left: -10px;" title="${this.escapeHtml(s.student2_name || 'Awaiting Partner')}" />
               </div>
-              <div style="font-size: 0.6133rem;">
+              <div style="font-size: 0.6966rem;">
                 <div style="font-weight: 700; color: var(--charcoal-900);">${this.escapeHtml(s.student1_name || 'Student 1')} &amp; ${this.escapeHtml(s.student2_name || 'Open Slot')}</div>
-                <div style="color: var(--text-secondary); font-size: 0.5533rem;">2-Student 30-Min Co-Learning</div>
+                <div style="color: var(--text-secondary); font-size: 0.6366rem;">2-Student 30-Min Co-Learning</div>
               </div>
             </div>
             <div style="text-align: right;">
-              <span style="font-size: 0.9333rem; font-weight: 900; color: var(--gold-700); font-family: var(--font-heading);">$6.00</span>
-              <div style="font-size: 0.54rem; color: var(--text-secondary);">flat duo rate</div>
+              <span style="font-size: 1.0166rem; font-weight: 900; color: var(--gold-700); font-family: var(--font-heading);">$6.00</span>
+              <div style="font-size: 0.6233rem; color: var(--text-secondary);">flat duo rate</div>
             </div>
           </div>
 
           <div style="display: flex; gap: 0.65rem; align-items: center; flex-wrap: wrap;">
             ${isCancelled ? `
-              <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.7; cursor: not-allowed; font-size: 0.6333rem; justify-content: center;">
+              <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.7; cursor: not-allowed; font-size: 0.7166rem; justify-content: center;">
                 ✕ Session Cancelled
               </button>
             ` : (isCompleted ? `
-              <button class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.selectSession(${s.id})" style="flex: 1; font-weight: 700; font-size: 0.6333rem; justify-content: center;">
+              <button class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.selectSession(${s.id})" style="flex: 1; font-weight: 700; font-size: 0.7166rem; justify-content: center;">
                 📋 View Completed Session
               </button>
               ${canRateNow ? `
-                <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.openPartnerRatingModal(${s.id})" style="font-weight: 800; font-size: 0.6333rem;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.openPartnerRatingModal(${s.id})" style="font-weight: 800; font-size: 0.7166rem;">
                   ⭐ Rate Your Buddy
                 </button>
               ` : ''}
             ` : (isPending ? `
-              <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.75; cursor: not-allowed; font-size: 0.6333rem; justify-content: center;">
+              <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.75; cursor: not-allowed; font-size: 0.7166rem; justify-content: center;">
                 ⏳ Awaiting Admin Setup
               </button>
-              <button type="button" class="btn btn-outline-danger btn-sm buddy-cancel-btn" data-buddy-cancel-id="${s.id}" onclick="AvioraBuddy.promptCancelSession(${s.id})" ${isInFlight ? 'disabled aria-disabled="true"' : ''} title="Cancel Session (Full $6.00 refund before schedule lock)" style="padding: 0.35rem 0.65rem; font-size: 0.6133rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
+              <button type="button" class="btn btn-outline-danger btn-sm buddy-cancel-btn" data-buddy-cancel-id="${s.id}" onclick="AvioraBuddy.promptCancelSession(${s.id})" ${isInFlight ? 'disabled aria-disabled="true"' : ''} title="Cancel Session (Full $6.00 refund before schedule lock)" style="padding: 0.35rem 0.65rem; font-size: 0.6966rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
                 ${isInFlight ? 'Cancelling...' : 'Cancel'}
               </button>
             ` : `
-              <button class="btn btn-primary btn-sm" onclick="AvioraBuddy.selectSession(${s.id})" style="flex: 1; font-weight: 700; font-size: 0.6333rem; justify-content: center;">
+              <button class="btn btn-primary btn-sm" onclick="AvioraBuddy.selectSession(${s.id})" style="flex: 1; font-weight: 700; font-size: 0.7166rem; justify-content: center;">
                 🎮 Access 30-Min Class
               </button>
               ${(cancelState.canCancel && !isInFlight) ? `
-                <button type="button" class="btn btn-outline-danger btn-sm buddy-cancel-btn" data-buddy-cancel-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" onclick="AvioraBuddy.promptCancelSession(${s.id})" title="Allowed until ${this.escapeHtml(cancelState.deadlineDisplay)}" style="padding: 0.35rem 0.65rem; font-size: 0.6133rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
+                <button type="button" class="btn btn-outline-danger btn-sm buddy-cancel-btn" data-buddy-cancel-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" onclick="AvioraBuddy.promptCancelSession(${s.id})" title="Allowed until ${this.escapeHtml(cancelState.deadlineDisplay)}" style="padding: 0.35rem 0.65rem; font-size: 0.6966rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
                   Cancel
                 </button>
               ` : `
-                <button type="button" class="btn btn-secondary btn-sm buddy-cancel-btn" disabled aria-disabled="true" data-buddy-cancel-id="${s.id}" title="${this.escapeHtml(cancelState.deadlineNotice)}" style="padding: 0.35rem 0.65rem; font-size: 0.6133rem; border-color: rgba(148, 163, 184, 0.45); color: #64748B; background: rgba(148, 163, 184, 0.1); font-weight: 700; opacity: 0.65; cursor: not-allowed; pointer-events: none;">
+                <button type="button" class="btn btn-secondary btn-sm buddy-cancel-btn" disabled aria-disabled="true" data-buddy-cancel-id="${s.id}" title="${this.escapeHtml(cancelState.deadlineNotice)}" style="padding: 0.35rem 0.65rem; font-size: 0.6966rem; border-color: rgba(148, 163, 184, 0.45); color: #64748B; background: rgba(148, 163, 184, 0.1); font-weight: 700; opacity: 0.65; cursor: not-allowed; pointer-events: none;">
                   ${isInFlight ? 'Cancelling...' : 'Cancel Closed'}
                 </button>
               `}
@@ -598,21 +598,21 @@ const AvioraBuddy = {
     pendingContainer.style.display = 'block';
     pendingContainer.innerHTML = `
       <div style="padding: 2.75rem 2rem; text-align: center; color: #FFFFFF; background: linear-gradient(135deg, #18181B 0%, #27272A 100%); border-radius: 16px; border: 1.5px solid rgba(198, 138, 40, 0.4); box-shadow: var(--shadow-md);">
-        <div style="display: inline-flex; align-items: center; gap: 0.5rem; background: rgba(198, 138, 40, 0.18); border: 1px solid rgba(198, 138, 40, 0.45); color: #F59E0B; padding: 0.35rem 0.95rem; border-radius: 999px; font-size: 0.6133rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1.25rem;">
+        <div style="display: inline-flex; align-items: center; gap: 0.5rem; background: rgba(198, 138, 40, 0.18); border: 1px solid rgba(198, 138, 40, 0.45); color: #F59E0B; padding: 0.35rem 0.95rem; border-radius: 999px; font-size: 0.6966rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1.25rem;">
           ⏳ Awaiting Admin Setup
         </div>
         
-        <h2 style="font-family: var(--font-heading); font-size: 1.5833rem; font-weight: 900; color: #FAF7F2; margin-bottom: 0.5rem;">
+        <h2 style="font-family: var(--font-heading); font-size: 1.6666rem; font-weight: 900; color: #FAF7F2; margin-bottom: 0.5rem;">
           ${this.escapeHtml(session.subject)}
         </h2>
-        <div style="font-size: 0.7333rem; color: #D1D5DB; margin-bottom: 1.5rem;">
+        <div style="font-size: 0.8166rem; color: #D1D5DB; margin-bottom: 1.5rem;">
           ${this.escapeHtml(session.topic || 'Peer Study, Quiz Bee Duel & Conversational Questions')}
         </div>
 
         <div style="max-width: 620px; margin: 0 auto 1.75rem; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 1.25rem 1.5rem; text-align: left; line-height: 1.6;">
           <div style="display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.85rem;">
-            <span style="font-size: 1.0833rem;">ℹ️</span>
-            <div style="font-size: 0.7133rem; color: #F3F4F6;">
+            <span style="font-size: 1.1666rem;">ℹ️</span>
+            <div style="font-size: 0.7966rem; color: #F3F4F6;">
               Once the admin has set up the students in Aviora Buddy, a date and time for the session will be provided, along with a code to be used for accessing the Aviora Buddy class.
             </div>
           </div>
@@ -621,16 +621,16 @@ const AvioraBuddy = {
 
         <div style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.75rem;">
           <div style="text-align: left; background: rgba(255, 255, 255, 0.05); padding: 0.85rem 1.25rem; border-radius: 10px; min-width: 190px;">
-            <div style="font-size: 0.5533rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">Student 1</div>
-            <div style="font-size: 0.7533rem; font-weight: 700; color: #FFFFFF; margin-top: 0.15rem;">${this.escapeHtml(session.student1_name || 'Enrolled Student')}</div>
+            <div style="font-size: 0.6366rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">Student 1</div>
+            <div style="font-size: 0.8366rem; font-weight: 700; color: #FFFFFF; margin-top: 0.15rem;">${this.escapeHtml(session.student1_name || 'Enrolled Student')}</div>
           </div>
           <div style="text-align: left; background: rgba(255, 255, 255, 0.05); padding: 0.85rem 1.25rem; border-radius: 10px; min-width: 190px;">
-            <div style="font-size: 0.5533rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">Student 2</div>
-            <div style="font-size: 0.7533rem; font-weight: 700; color: #F59E0B; margin-top: 0.15rem;">${session.student2_name ? this.escapeHtml(session.student2_name) : 'Admin Pairing in Progress'}</div>
+            <div style="font-size: 0.6366rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">Student 2</div>
+            <div style="font-size: 0.8366rem; font-weight: 700; color: #F59E0B; margin-top: 0.15rem;">${session.student2_name ? this.escapeHtml(session.student2_name) : 'Admin Pairing in Progress'}</div>
           </div>
           <div style="text-align: left; background: rgba(255, 255, 255, 0.05); padding: 0.85rem 1.25rem; border-radius: 10px; min-width: 190px;">
-            <div style="font-size: 0.5533rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">Date, Time &amp; Access Code</div>
-            <div style="font-size: 0.7533rem; font-weight: 700; color: #F59E0B; margin-top: 0.15rem;">Pending Admin Setup</div>
+            <div style="font-size: 0.6366rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">Date, Time &amp; Access Code</div>
+            <div style="font-size: 0.8366rem; font-weight: 700; color: #F59E0B; margin-top: 0.15rem;">Pending Admin Setup</div>
           </div>
         </div>
 
@@ -739,22 +739,22 @@ const AvioraBuddy = {
       <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 0.65rem 0.95rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem;">
         <div style="display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
           <div style="display: flex; align-items: center; gap: 0.4rem;">
-            <span style="font-size: 0.5633rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">${this.escapeHtml(session.student1_name || 'Student 1')}:</span>
+            <span style="font-size: 0.6466rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">${this.escapeHtml(session.student1_name || 'Student 1')}:</span>
             ${s1Attended 
-              ? '<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">✓ Present</span>'
-              : '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3); font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">⏳ Awaiting</span>'
+              ? '<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.6233rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">✓ Present</span>'
+              : '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3); font-size: 0.6233rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">⏳ Awaiting</span>'
             }
           </div>
           <div style="display: flex; align-items: center; gap: 0.4rem;">
-            <span style="font-size: 0.5633rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">${this.escapeHtml(session.student2_name || 'Student 2')}:</span>
+            <span style="font-size: 0.6466rem; color: #9CA3AF; text-transform: uppercase; font-weight: 700;">${this.escapeHtml(session.student2_name || 'Student 2')}:</span>
             ${s2Attended 
-              ? '<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">✓ Present</span>'
-              : '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3); font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">⏳ Awaiting</span>'
+              ? '<span class="badge" style="background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.6233rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">✓ Present</span>'
+              : '<span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3); font-size: 0.6233rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 4px;">⏳ Awaiting</span>'
             }
           </div>
         </div>
 
-        <div style="font-size: 0.5733rem; color: #D1D5DB; display: flex; align-items: center; gap: 0.45rem;">
+        <div style="font-size: 0.6566rem; color: #D1D5DB; display: flex; align-items: center; gap: 0.45rem;">
           <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10B981;"></span>
           <span>30-Minute Live Call Active</span>
         </div>
@@ -765,8 +765,8 @@ const AvioraBuddy = {
     if ((isStudent1 || isStudent2) && !partnerAttended) {
       if (userRefunded) {
         html += `
-          <div style="margin-top: 0.55rem; background: rgba(16, 185, 129, 0.14); border: 1.5px solid #10B981; border-radius: 8px; padding: 0.65rem 0.95rem; color: #34D399; font-size: 0.6333rem; display: flex; align-items: center; gap: 0.65rem;">
-            <span style="font-size: 0.9833rem;">💰</span>
+          <div style="margin-top: 0.55rem; background: rgba(16, 185, 129, 0.14); border: 1.5px solid #10B981; border-radius: 8px; padding: 0.65rem 0.95rem; color: #34D399; font-size: 0.7166rem; display: flex; align-items: center; gap: 0.65rem;">
+            <span style="font-size: 1.0666rem;">💰</span>
             <div>
               <strong>Partner No-Show Refund Claimed ($6.00):</strong> This amount has been credited to your in-app wallet balance (non-withdrawable).
             </div>
@@ -776,13 +776,13 @@ const AvioraBuddy = {
         html += `
           <div style="margin-top: 0.55rem; background: rgba(198, 138, 40, 0.15); border: 1.5px solid var(--gold-400); border-radius: 8px; padding: 0.75rem 0.95rem; color: #FAF7F2; display: flex; align-items: center; justify-content: space-between; gap: 0.85rem; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 0.65rem;">
-              <span style="font-size: 1.0833rem;">⏱️</span>
-              <div style="font-size: 0.6333rem; line-height: 1.45;">
+              <span style="font-size: 1.1666rem;">⏱️</span>
+              <div style="font-size: 0.7166rem; line-height: 1.45;">
                 <div style="font-weight: 800; color: #F59E0B; margin-bottom: 0.15rem;">Partner Attendance Notice: ${this.escapeHtml(partnerName)} has not joined</div>
                 <div style="color: #D1D5DB;">Under Aviora policy, since you attended while your partner did not, you are eligible for a <strong>$6.00 refund</strong> credited to your in-app wallet (non-withdrawable).</div>
               </div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.claimPartnerNoShowRefund(${session.id})" style="font-weight: 800; white-space: nowrap; font-size: 0.6133rem; padding: 0.4rem 0.85rem;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="AvioraBuddy.claimPartnerNoShowRefund(${session.id})" style="font-weight: 800; white-space: nowrap; font-size: 0.6966rem; padding: 0.4rem 0.85rem;">
               💰 Claim $6 Wallet Refund
             </button>
           </div>
@@ -1015,13 +1015,13 @@ const AvioraBuddy = {
     const q = this.quizBank[this.quizIndex % this.quizBank.length];
     stage.innerHTML = `
       <div style="width: 100%; max-width: 680px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; color: rgba(255,255,255,0.7); font-size: 0.6733rem;">
-          <span class="badge-gold" style="font-size: 0.5533rem; font-weight: 800;">🐝 Academic Quiz Bee • Question ${(this.quizIndex % this.quizBank.length) + 1} of ${this.quizBank.length}</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; color: rgba(255,255,255,0.7); font-size: 0.7566rem;">
+          <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">🐝 Academic Quiz Bee • Question ${(this.quizIndex % this.quizBank.length) + 1} of ${this.quizBank.length}</span>
           <span>Category: <strong style="color: var(--gold-300);">${q.subject}</strong></span>
         </div>
 
         <div class="quiz-question-box">
-          <h3 style="font-size: 1.0833rem; font-weight: 800; color: #FFFFFF; line-height: 1.5; margin: 0;">
+          <h3 style="font-size: 1.1666rem; font-weight: 800; color: #FFFFFF; line-height: 1.5; margin: 0;">
             ${q.question}
           </h3>
         </div>
@@ -1029,7 +1029,7 @@ const AvioraBuddy = {
         <div class="quiz-options-grid" id="quiz-options-container">
           ${q.options.map((opt, idx) => `
             <button type="button" class="quiz-option-btn" onclick="AvioraBuddy.handleQuizAnswer(${idx})">
-              <span style="width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.6133rem;">
+              <span style="width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.6966rem;">
                 ${['A', 'B', 'C', 'D'][idx]}
               </span>
               <span>${opt}</span>
@@ -1040,7 +1040,7 @@ const AvioraBuddy = {
         <div id="quiz-feedback-box" style="margin-top: 1.25rem; min-height: 48px; text-align: center;"></div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.08);">
-          <div style="font-size: 0.6333rem; color: rgba(255,255,255,0.6);">
+          <div style="font-size: 0.7166rem; color: rgba(255,255,255,0.6);">
             Streak Bonus: <strong style="color: var(--gold-400);">+${this.quizScores.streak * 20} pts</strong>
           </div>
           <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.nextQuizQuestion()" style="font-weight: 700;">
@@ -1071,7 +1071,7 @@ const AvioraBuddy = {
       this.quizScores.streak++;
       if (feedbackBox) {
         feedbackBox.innerHTML = `
-          <div style="background: rgba(16, 185, 129, 0.2); border: 1px solid #10B981; color: #34D399; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.6733rem; font-weight: 700;">
+          <div style="background: rgba(16, 185, 129, 0.2); border: 1px solid #10B981; color: #34D399; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.7566rem; font-weight: 700;">
             ✓ Correct! +${100 + (this.quizScores.streak * 20)} pts awarded! ${q.explanation}
           </div>
         `;
@@ -1081,7 +1081,7 @@ const AvioraBuddy = {
       this.quizScores.streak = 0;
       if (feedbackBox) {
         feedbackBox.innerHTML = `
-          <div style="background: rgba(239, 68, 68, 0.2); border: 1px solid #EF4444; color: #F87171; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.6733rem; font-weight: 600;">
+          <div style="background: rgba(239, 68, 68, 0.2); border: 1px solid #EF4444; color: #F87171; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.7566rem; font-weight: 600;">
             ✕ Incorrect. Correct answer was ${['A', 'B', 'C', 'D'][q.correct]}. ${q.explanation}
           </div>
         `;
@@ -1104,16 +1104,16 @@ const AvioraBuddy = {
     const item = this.mathDuelBank[this.mathCurrentIndex % this.mathDuelBank.length];
     stage.innerHTML = `
       <div class="math-duel-board">
-        <span class="badge-gold" style="font-size: 0.5533rem; font-weight: 800;">🔢 Math Duel • Round ${(this.mathCurrentIndex % this.mathDuelBank.length) + 1} of ${this.mathDuelBank.length}</span>
+        <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">🔢 Math Duel • Round ${(this.mathCurrentIndex % this.mathDuelBank.length) + 1} of ${this.mathDuelBank.length}</span>
         
         <div class="math-equation-display">${item.equation}</div>
 
-        <p style="color: rgba(255,255,255,0.7); font-size: 0.6733rem; margin-bottom: 1.5rem;">
+        <p style="color: rgba(255,255,255,0.7); font-size: 0.7566rem; margin-bottom: 1.5rem;">
           Hint: <em>${item.hint}</em>. Type the exact solution and hit Submit!
         </p>
 
         <form onsubmit="event.preventDefault(); AvioraBuddy.submitMathAnswer();" class="math-duel-input-wrap">
-          <input type="text" id="math-duel-input" class="form-control" placeholder="Type solution..." autocomplete="off" style="background: rgba(0,0,0,0.4); border: 1.5px solid rgba(198, 138, 40, 0.4); color: #fff; font-weight: 800; font-size: 0.9833rem; text-align: center;" autofocus />
+          <input type="text" id="math-duel-input" class="form-control" placeholder="Type solution..." autocomplete="off" style="background: rgba(0,0,0,0.4); border: 1.5px solid rgba(198, 138, 40, 0.4); color: #fff; font-weight: 800; font-size: 1.0666rem; text-align: center;" autofocus />
           <button type="submit" class="btn btn-primary" style="font-weight: 800; padding: 0 1.25rem;">Submit</button>
         </form>
 
@@ -1140,14 +1140,14 @@ const AvioraBuddy = {
     if (userVal === item.answer.toLowerCase()) {
       this.quizScores.student1 += 150;
       if (feedback) {
-        feedback.innerHTML = `<span style="color: #34D399; font-weight: 800; font-size: 0.7833rem;">🎉 Spot on! +150 Points!</span>`;
+        feedback.innerHTML = `<span style="color: #34D399; font-weight: 800; font-size: 0.8666rem;">🎉 Spot on! +150 Points!</span>`;
       }
       showToast('Math Duel Winner! +150 Points!', 'success');
       this.updateScoreboardDisplay();
       setTimeout(() => this.nextMathRound(), 1200);
     } else {
       if (feedback) {
-        feedback.innerHTML = `<span style="color: #F87171; font-weight: 700; font-size: 0.7133rem;">Not quite. Try again or check the hint!</span>`;
+        feedback.innerHTML = `<span style="color: #F87171; font-weight: 700; font-size: 0.7966rem;">Not quite. Try again or check the hint!</span>`;
       }
     }
   },
@@ -1167,9 +1167,9 @@ const AvioraBuddy = {
 
     stage.innerHTML = `
       <div style="width: 100%; max-width: 600px; text-align: center; background: rgba(255,255,255,0.04); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 16px; padding: 2.25rem;">
-        <span class="badge-gold" style="font-size: 0.5533rem; font-weight: 800;">🔤 Vocabulary Scramble • Word ${(this.scrambleIndex % this.scrambleBank.length) + 1}</span>
+        <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">🔤 Vocabulary Scramble • Word ${(this.scrambleIndex % this.scrambleBank.length) + 1}</span>
         
-        <p style="color: var(--gold-300); font-size: 0.7533rem; margin: 1rem 0 0.5rem 0; font-weight: 600;">
+        <p style="color: var(--gold-300); font-size: 0.8366rem; margin: 1rem 0 0.5rem 0; font-weight: 600;">
           "${item.clue}"
         </p>
 
@@ -1226,8 +1226,8 @@ const AvioraBuddy = {
     stage.innerHTML = `
       <div style="width: 100%; max-width: 680px; text-align: center;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
-          <span class="badge-gold" style="font-size: 0.5533rem; font-weight: 800;">🃏 Concept Match • Pair Scientific Laws &amp; Formulas</span>
-          <span style="font-size: 0.6333rem; color: rgba(255,255,255,0.7);" id="concept-match-counter">Pairs Matched: 0 / 6</span>
+          <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">🃏 Concept Match • Pair Scientific Laws &amp; Formulas</span>
+          <span style="font-size: 0.7166rem; color: rgba(255,255,255,0.7);" id="concept-match-counter">Pairs Matched: 0 / 6</span>
         </div>
 
         <div class="concept-match-grid" id="concept-match-grid">
@@ -1306,9 +1306,9 @@ const AvioraBuddy = {
   renderLogicQuest(stage) {
     stage.innerHTML = `
       <div style="width: 100%; max-width: 640px; background: rgba(255,255,255,0.04); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 16px; padding: 2.25rem; text-align: center;">
-        <span class="badge-gold" style="font-size: 0.5533rem; font-weight: 800;">🧩 Logic &amp; Code Riddle Quest</span>
+        <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">🧩 Logic &amp; Code Riddle Quest</span>
         
-        <h3 style="color: #FFFFFF; font-size: 1.0833rem; margin: 1.25rem 0 0.75rem 0; line-height: 1.5;">
+        <h3 style="color: #FFFFFF; font-size: 1.1666rem; margin: 1.25rem 0 0.75rem 0; line-height: 1.5;">
           "I am a function that calls myself to solve smaller sub-problems until a base condition is met. What programming paradigm am I?"
         </h3>
 
@@ -1465,20 +1465,20 @@ const AvioraBuddy = {
     if (this.questionLoading) {
       bodyCardHtml = `
         <div class="revealed-question-card" style="text-align: center; padding: 2.5rem 1.75rem;">
-          <div style="font-size: 1.3333rem; margin-bottom: 0.6rem;">✨</div>
-          <div style="font-family: var(--font-heading); font-size: 0.9333rem; font-weight: 800; color: #FFFFFF;">Picking a fresh conversation starter...</div>
-          <p style="font-size: 0.6733rem; color: rgba(255,255,255,0.68); margin: 0.35rem 0 0;">Choosing an unseen prompt tailored to your account history.</p>
+          <div style="font-size: 1.4166rem; margin-bottom: 0.6rem;">✨</div>
+          <div style="font-family: var(--font-heading); font-size: 1.0166rem; font-weight: 800; color: #FFFFFF;">Picking a fresh conversation starter...</div>
+          <p style="font-size: 0.7566rem; color: rgba(255,255,255,0.68); margin: 0.35rem 0 0;">Choosing an unseen prompt tailored to your account history.</p>
         </div>
       `;
     } else if (this.questionExhausted || !q) {
       const hasOtherCategories = this.currentQuestionFilter !== 'all' && Number(this.totalRemainingQuestions) > 0;
       bodyCardHtml = `
         <div class="revealed-question-card" style="text-align: center; padding: 2.25rem 1.75rem;">
-          <div style="font-size: 1.5833rem; margin-bottom: 0.55rem;">🎉</div>
+          <div style="font-size: 1.6666rem; margin-bottom: 0.55rem;">🎉</div>
           <div class="revealed-question-title" style="margin-bottom: 0.45rem;">
             ${hasOtherCategories ? 'You Have Explored Every Prompt in This Topic' : 'You Have Explored All Available Prompts'}
           </div>
-          <p style="color: rgba(255,255,255,0.82); font-size: 0.7533rem; max-width: 500px; margin: 0 auto 1.25rem; line-height: 1.55;">
+          <p style="color: rgba(255,255,255,0.82); font-size: 0.8366rem; max-width: 500px; margin: 0 auto 1.25rem; line-height: 1.55;">
             ${hasOtherCategories
               ? 'Every prompt in this topic has already appeared on your account, so nothing is repeated. Switch back to Any Topic to continue with fresh unseen conversations!'
               : 'Every single conversational prompt in the pool has already been presented on your account across your sessions—zero repeats guaranteed.'}
@@ -1500,11 +1500,11 @@ const AvioraBuddy = {
           <div class="revealed-question-topbar">
             <div class="revealed-question-meta">
               <span class="revealed-question-badge">${this.escapeHtml(q.category_label)}</span>
-              <span class="badge-accent" style="font-size: 0.5533rem; font-weight: 700;">${this.escapeHtml(q.prompt_topic)}</span>
-              ${isDiscussed ? '<span class="badge-gold" style="font-size: 0.54rem; background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 700;">✓ Talked About</span>' : ''}
+              <span class="badge-accent" style="font-size: 0.6366rem; font-weight: 700;">${this.escapeHtml(q.prompt_topic)}</span>
+              ${isDiscussed ? '<span class="badge-gold" style="font-size: 0.6233rem; background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 700;">✓ Talked About</span>' : ''}
             </div>
             <div>
-              <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.pickRandomQuestion()" style="font-size: 0.5833rem; padding: 0.25rem 0.65rem;">
+              <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraBuddy.pickRandomQuestion()" style="font-size: 0.6666rem; padding: 0.25rem 0.65rem;">
                 🎲 Fresh Prompt
               </button>
             </div>
@@ -1580,15 +1580,15 @@ const AvioraBuddy = {
       <div class="whiteboard-wrapper">
         <div class="whiteboard-toolbar">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span style="font-size: 0.5833rem; font-weight: 700; color: #4B5563;">Ink Color:</span>
+            <span style="font-size: 0.6666rem; font-weight: 700; color: #4B5563;">Ink Color:</span>
             <input type="color" value="${this.whiteboardColor}" onchange="AvioraBuddy.whiteboardColor = this.value" style="width: 28px; height: 28px; border: none; border-radius: 4px; cursor: pointer;" />
-            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#C68A28'" style="padding: 0.2rem 0.5rem; font-size: 0.5533rem;">Gold</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#1F2937'" style="padding: 0.2rem 0.5rem; font-size: 0.5533rem;">Charcoal</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#10B981'" style="padding: 0.2rem 0.5rem; font-size: 0.5533rem;">Emerald</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#FFFFFF'" style="padding: 0.2rem 0.5rem; font-size: 0.5533rem;">Eraser</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#C68A28'" style="padding: 0.2rem 0.5rem; font-size: 0.6366rem;">Gold</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#1F2937'" style="padding: 0.2rem 0.5rem; font-size: 0.6366rem;">Charcoal</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#10B981'" style="padding: 0.2rem 0.5rem; font-size: 0.6366rem;">Emerald</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.whiteboardColor = '#FFFFFF'" style="padding: 0.2rem 0.5rem; font-size: 0.6366rem;">Eraser</button>
           </div>
           <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.clearWhiteboard()" style="padding: 0.2rem 0.65rem; font-size: 0.5733rem;">Clear Canvas</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AvioraBuddy.clearWhiteboard()" style="padding: 0.2rem 0.65rem; font-size: 0.6566rem;">Clear Canvas</button>
           </div>
         </div>
         <canvas id="buddy-whiteboard-canvas"></canvas>
@@ -1668,10 +1668,10 @@ const AvioraBuddy = {
       <div style="width: 100%; max-width: 680px; text-align: center;">
         <div style="margin-bottom: 1.25rem; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 0.85rem 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
           <div style="text-align: left;">
-            <div style="font-weight: 800; color: #FFFFFF; font-size: 0.7833rem;">Live 30-Minute Duo Call</div>
-            <div style="font-size: 0.5733rem; color: #9CA3AF;">Audio &amp; HD Video Co-Learning Room</div>
+            <div style="font-weight: 800; color: #FFFFFF; font-size: 0.8666rem;">Live 30-Minute Duo Call</div>
+            <div style="font-size: 0.6566rem; color: #9CA3AF;">Audio &amp; HD Video Co-Learning Room</div>
           </div>
-          <div style="background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 800; font-size: 0.7333rem; padding: 0.35rem 0.85rem; border-radius: 8px;">
+          <div style="background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.4); color: #34D399; font-weight: 800; font-size: 0.8166rem; padding: 0.35rem 0.85rem; border-radius: 8px;">
             ⏱️ <span id="buddy-video-call-timer">${formatted}</span> (30m Call)
           </div>
         </div>
@@ -1680,13 +1680,13 @@ const AvioraBuddy = {
           <div style="background: #1A1F26; border: 2px solid var(--gold-400); border-radius: 14px; padding: 2rem 1rem; position: relative;">
             <img src="${this.activeSession?.student1_avatar || '/assets/favicon.png'}" style="width: 72px; height: 72px; border-radius: 50%; object-fit: cover; margin-bottom: 0.75rem; border: 2px solid var(--gold-400);" />
             <div style="font-weight: 800; color: #fff;">${this.escapeHtml(this.activeSession?.student1_name || 'Student 1')}</div>
-            <div style="font-size: 0.5733rem; color: #10B981; margin-top: 0.25rem;">● Audio/Video Active</div>
+            <div style="font-size: 0.6566rem; color: #10B981; margin-top: 0.25rem;">● Audio/Video Active</div>
           </div>
 
           <div style="background: #1A1F26; border: 2px solid #10B981; border-radius: 14px; padding: 2rem 1rem; position: relative;">
             <img src="${this.activeSession?.student2_avatar || '/assets/favicon.png'}" style="width: 72px; height: 72px; border-radius: 50%; object-fit: cover; margin-bottom: 0.75rem; border: 2px solid #10B981;" />
             <div style="font-weight: 800; color: #fff;">${this.escapeHtml(this.activeSession?.student2_name || 'Buddy Peer')}</div>
-            <div style="font-size: 0.5733rem; color: #10B981; margin-top: 0.25rem;">● Audio/Video Active</div>
+            <div style="font-size: 0.6566rem; color: #10B981; margin-top: 0.25rem;">● Audio/Video Active</div>
           </div>
         </div>
 
@@ -2101,7 +2101,7 @@ const AvioraBuddy = {
 
     banner.innerHTML = `
       <div style="background: rgba(198, 138, 40, 0.14); border: 1.5px solid rgba(198, 138, 40, 0.45); border-radius: 10px; padding: 0.75rem 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.85rem;">
-        <div style="font-size: 0.6533rem; color: #FAF7F2; line-height: 1.5;">
+        <div style="font-size: 0.7366rem; color: #FAF7F2; line-height: 1.5;">
           <div style="font-weight: 800; color: #F59E0B;">★ Post-Session Experience &amp; Peer Rating</div>
           ${myRating ? `
             <div>You rated <strong>${this.escapeHtml(partnerName)}</strong>: <strong style="color: #FBBF24;">${'★'.repeat(myRating.rating)}${'☆'.repeat(5 - myRating.rating)}</strong> (${myRating.rating}/5)${myRating.comment ? ` — "${this.escapeHtml(myRating.comment)}"` : ''}</div>

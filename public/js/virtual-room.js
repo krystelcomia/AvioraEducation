@@ -1264,7 +1264,7 @@ const VirtualRoom = {
 
     if (this.transcriptItems.length === 0) {
       list.innerHTML = `
-        <div id="vroom-transcript-placeholder" style="color: #6B7280; font-size: 0.8rem; text-align: center; padding: 2rem 1rem;">
+        <div id="vroom-transcript-placeholder" style="color: #6B7280; font-size: 0.6333rem; text-align: center; padding: 2rem 1rem;">
           Listening to conversation... Both tutor and student speech will appear automatically here with speaker names and timestamps.
         </div>
       `;
@@ -1286,11 +1286,11 @@ const VirtualRoom = {
 
       return `
         <div style="margin-bottom: 0.65rem; padding: 0.55rem 0.78rem; background: ${bgTint}; border-left: 3px solid ${borderCol}; border-radius: 10px;">
-          <div style="font-size: 0.72rem; color: ${badgeCol}; font-weight: 800; margin-bottom: 0.2rem; display: flex; justify-content: space-between; gap: 0.5rem;">
+          <div style="font-size: 0.5533rem; color: ${badgeCol}; font-weight: 800; margin-bottom: 0.2rem; display: flex; justify-content: space-between; gap: 0.5rem;">
             <span>🎙️ ${escapeHtmlStr(speakerName)} <span style="opacity: 0.8; font-weight: 600;">(${roleBadge})</span></span>
-            <span style="color: #6B7280; font-size: 0.68rem; font-weight: 600;">${escapeHtmlStr(timeStr)}${item.pending ? ' • syncing' : ''}</span>
+            <span style="color: #6B7280; font-size: 0.54rem; font-weight: 600;">${escapeHtmlStr(timeStr)}${item.pending ? ' • syncing' : ''}</span>
           </div>
-          <div style="font-size: 0.84rem; color: #14171E; line-height: 1.5; word-break: break-word;">
+          <div style="font-size: 0.6733rem; color: #14171E; line-height: 1.5; word-break: break-word;">
             ${escapeHtmlStr(spokenText)}
           </div>
         </div>
@@ -1527,7 +1527,7 @@ const VirtualRoom = {
 
     if (this.chatMessages.length === 0) {
       list.innerHTML = `
-        <div style="text-align: center; color: #6B7280; font-size: 0.8rem; padding: 2rem 1rem;">
+        <div style="text-align: center; color: #6B7280; font-size: 0.6333rem; padding: 2rem 1rem;">
           No messages yet. Send notes, formulas, or questions anytime during class.
         </div>
       `;
@@ -1545,19 +1545,19 @@ const VirtualRoom = {
       const bubbleTxt = isMe ? '#FFFFFF' : '#14171E';
       const statusHtml = isMe
         ? (m.delivery_status === 'failed'
-            ? `<span style="color: #DC2626; font-size: 0.68rem; font-weight: 700; margin-top: 3px;">Not sent • <a href="javascript:void(0)" onclick="VirtualRoom.retrySendMessage('${escapeQuotes(m.client_msg_id)}')" style="color: #B91C1C; text-decoration: underline;">Retry</a></span>`
+            ? `<span style="color: #DC2626; font-size: 0.54rem; font-weight: 700; margin-top: 3px;">Not sent • <a href="javascript:void(0)" onclick="VirtualRoom.retrySendMessage('${escapeQuotes(m.client_msg_id)}')" style="color: #B91C1C; text-decoration: underline;">Retry</a></span>`
             : (m.delivery_status === 'sending'
-                ? `<span style="color: #9CA3AF; font-size: 0.66rem; margin-top: 2px;">Sending...</span>`
-                : `<span style="color: #059669; font-size: 0.66rem; margin-top: 2px;">✓ Saved</span>`))
+                ? `<span style="color: #9CA3AF; font-size: 0.54rem; margin-top: 2px;">Sending...</span>`
+                : `<span style="color: #059669; font-size: 0.54rem; margin-top: 2px;">✓ Saved</span>`))
         : '';
 
       return `
         <div style="margin-bottom: 0.75rem; display: flex; flex-direction: column; align-items: ${isMe ? 'flex-end' : 'flex-start'};">
-          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; color: #9A6412; margin-bottom: 0.18rem;">
+          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.5533rem; color: #9A6412; margin-bottom: 0.18rem;">
             <strong>${escapeHtmlStr(m.sender_name)}</strong>
-            <span style="font-size: 0.66rem; color: #6B7280;">• ${roleLabel} • ${timeStr}</span>
+            <span style="font-size: 0.54rem; color: #6B7280;">• ${roleLabel} • ${timeStr}</span>
           </div>
-          <div style="max-width: 84%; padding: 0.55rem 0.85rem; border-radius: ${isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px'}; font-size: 0.84rem; line-height: 1.45; background: ${bubbleBg}; color: ${bubbleTxt}; word-break: break-word; box-shadow: 0 2px 8px rgba(20, 23, 30, 0.05);">
+          <div style="max-width: 84%; padding: 0.55rem 0.85rem; border-radius: ${isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px'}; font-size: 0.6733rem; line-height: 1.45; background: ${bubbleBg}; color: ${bubbleTxt}; word-break: break-word; box-shadow: 0 2px 8px rgba(20, 23, 30, 0.05);">
             ${escapeHtmlStr(m.message)}
           </div>
           ${statusHtml}

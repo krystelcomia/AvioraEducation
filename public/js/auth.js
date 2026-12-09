@@ -4228,7 +4228,7 @@ const Auth = {
 
     if (msgs.length === 0) {
       listEl.innerHTML = `
-        <div style="text-align: center; padding: 1.5rem 0.75rem; font-size: 0.83rem; color: var(--charcoal-500);">
+        <div style="text-align: center; padding: 1.5rem 0.75rem; font-size: 0.6633rem; color: var(--charcoal-500);">
           Select a reason above and send your wallet question directly to an Aviora Administrator.
         </div>
       `;
@@ -4242,19 +4242,19 @@ const Auth = {
         <div style="display: flex; flex-direction: column; align-items: ${isStudent ? 'flex-end' : 'flex-start'};">
           <div style="max-width: 86%; padding: 0.65rem 0.85rem; border-radius: 10px; background: ${isStudent ? 'rgba(198, 138, 40, 0.14)' : '#FFFFFF'}; border: 1px solid ${isStudent ? 'rgba(198, 138, 40, 0.35)' : 'rgba(16, 185, 129, 0.35)'}; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.28rem;">
-              <span style="font-size: 0.72rem; font-weight: 800; color: ${isStudent ? 'var(--gold-800)' : '#065F46'};">
+              <span style="font-size: 0.5533rem; font-weight: 800; color: ${isStudent ? 'var(--gold-800)' : '#065F46'};">
                 ${isStudent ? 'You' : `${escape(m.sender_name || 'Administrator')} (Admin)`}
               </span>
-              <span style="font-size: 0.66rem; color: var(--charcoal-500);">${escape(ts)}</span>
+              <span style="font-size: 0.54rem; color: var(--charcoal-500);">${escape(ts)}</span>
             </div>
             ${m.reason ? `
               <div style="margin-bottom: 0.3rem;">
-                <span style="display: inline-block; font-size: 0.67rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: ${isStudent ? 'rgba(198, 138, 40, 0.2)' : 'rgba(16, 185, 129, 0.14)'}; color: ${isStudent ? 'var(--gold-900)' : '#065F46'};">
+                <span style="display: inline-block; font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: ${isStudent ? 'rgba(198, 138, 40, 0.2)' : 'rgba(16, 185, 129, 0.14)'}; color: ${isStudent ? 'var(--gold-900)' : '#065F46'};">
                   Reason: ${escape(m.reason)}
                 </span>
               </div>
             ` : ''}
-            <div style="font-size: 0.85rem; color: var(--charcoal-900); line-height: 1.45; white-space: pre-wrap;">${escape(m.message)}</div>
+            <div style="font-size: 0.6833rem; color: var(--charcoal-900); line-height: 1.45; white-space: pre-wrap;">${escape(m.message)}</div>
           </div>
         </div>
       `;

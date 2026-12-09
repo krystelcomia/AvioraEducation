@@ -385,8 +385,8 @@ const Tutors = {
             <div class="tutor-name-header-row" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
               <h3 class="tutor-name" style="margin: 0;">${t.name}</h3>
               <div class="tutor-name-subjects-pills" style="display: inline-flex; align-items: center; gap: 0.3rem; flex-wrap: wrap;">
-                ${(t.subjects || []).slice(0, 3).map(s => `<span class="badge-gold" style="font-size: 0.7rem; padding: 0.12rem 0.45rem; font-weight: 600; border-radius: 4px;">${s}</span>`).join('')}
-                ${(t.subjects || []).length > 3 ? `<span class="badge-gold" style="font-size: 0.7rem; padding: 0.12rem 0.45rem; opacity: 0.85;">+${t.subjects.length - 3}</span>` : ''}
+                ${(t.subjects || []).slice(0, 3).map(s => `<span class="badge-gold" style="font-size: 0.54rem; padding: 0.12rem 0.45rem; font-weight: 600; border-radius: 4px;">${s}</span>`).join('')}
+                ${(t.subjects || []).length > 3 ? `<span class="badge-gold" style="font-size: 0.54rem; padding: 0.12rem 0.45rem; opacity: 0.85;">+${t.subjects.length - 3}</span>` : ''}
               </div>
             </div>
             <p class="tutor-headline">${t.headline || t.institution || 'Verified Academic Specialist'}</p>
@@ -472,7 +472,7 @@ const Tutors = {
     try {
       container.innerHTML = `
         <div style="text-align: center; padding: 4rem 0;">
-          <p style="color: var(--text-secondary); font-size: 1.05rem;">Loading educator academic profile...</p>
+          <p style="color: var(--text-secondary); font-size: 0.8833rem;">Loading educator academic profile...</p>
         </div>
       `;
 
@@ -526,7 +526,7 @@ const Tutors = {
           badgesHtml = `<span class="schedule-slot-badge" style="display: inline-flex; align-items: center; gap: 0.3rem; background: rgba(239, 68, 68, 0.08); color: #DC2626; border-color: rgba(239, 68, 68, 0.25);">🚫 Not Available</span>`;
         } else {
           const modeTag = dayMode === 'all_day'
-            ? `<span class="badge-gold" style="font-size: 0.68rem; margin-right: 0.35rem;">All Day</span>`
+            ? `<span class="badge-gold" style="font-size: 0.54rem; margin-right: 0.35rem;">All Day</span>`
             : '';
           badgesHtml = modeTag + slotsArray.map(slot => {
             const displaySlot = (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.formatTimeRangeForViewer === 'function')
@@ -565,12 +565,12 @@ const Tutors = {
               <div class="tutor-review-author">
                 <div class="tutor-review-avatar">${(r.student_name || 'S').charAt(0)}</div>
                 <div>
-                  <div style="font-weight: 700; color: var(--charcoal-950); font-size: 0.925rem;">${escapeHtmlStr(r.student_name || 'Verified Student')}</div>
-                  <div style="font-size: 0.76rem; color: var(--text-muted);">${r.created_at ? new Date(r.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Verified Student'}</div>
+                  <div style="font-weight: 700; color: var(--charcoal-950); font-size: 0.7583rem;">${escapeHtmlStr(r.student_name || 'Verified Student')}</div>
+                  <div style="font-size: 0.5933rem; color: var(--text-muted);">${r.created_at ? new Date(r.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Verified Student'}</div>
                 </div>
               </div>
               <div style="color: #F59E0B; display: inline-flex; align-items: center; gap: 2px;">
-                ${Array.from({ length: Math.min(5, Math.max(1, Math.round(r.rating || 5))) }).map(() => Icons.star(13)).join('')} <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: normal; margin-left: 4px;">(${r.rating}.0)</span>
+                ${Array.from({ length: Math.min(5, Math.max(1, Math.round(r.rating || 5))) }).map(() => Icons.star(13)).join('')} <span style="font-size: 0.6333rem; color: var(--text-muted); font-weight: normal; margin-left: 4px;">(${r.rating}.0)</span>
               </div>
             </div>
             <p class="tutor-review-comment">"${escapeHtmlStr(r.comment || 'Outstanding academic guidance and support.')}"</p>
@@ -613,7 +613,7 @@ const Tutors = {
                   <span class="badge-gold">Verified Educator</span>
                 </div>
                 <div class="tutor-hero-subjects-pills" style="display: inline-flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
-                  ${(tutor.subjects || []).map(s => `<span class="badge-gold" style="font-size: 0.75rem; padding: 0.18rem 0.55rem; font-weight: 600; border-radius: 4px;">${s}</span>`).join('')}
+                  ${(tutor.subjects || []).map(s => `<span class="badge-gold" style="font-size: 0.5833rem; padding: 0.18rem 0.55rem; font-weight: 600; border-radius: 4px;">${s}</span>`).join('')}
                 </div>
               </div>
               <div class="tutor-hero-headline">${tutor.headline || 'Distinguished Faculty Specialist'}</div>
@@ -692,11 +692,11 @@ const Tutors = {
                 <span style="display: inline-flex; align-items: center; color: var(--gold-700);">${Icons.book(18)}</span>
                 <span>Biography &amp; Mentorship Philosophy</span>
               </h2>
-              <p style="font-size: 0.95rem; line-height: 1.75; color: var(--charcoal-900); margin-bottom: 1.25rem;">
+              <p style="font-size: 0.7833rem; line-height: 1.75; color: var(--charcoal-900); margin-bottom: 1.25rem;">
                 ${tutor.bio || 'Expert educator committed to rigorous conceptual instruction and academic empowerment.'}
               </p>
               <div class="tutor-philosophy-callout" style="border-left: 3px solid var(--gold-600); padding: 0.85rem 1.15rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0;">
-                <p style="font-size: 0.85rem; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 0.35rem;">
+                <p style="font-size: 0.6833rem; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 0.35rem;">
                   <span style="color: var(--gold-600); display: inline-flex;">${Icons.sparkle(13)}</span> First-Principles Instruction: Lessons prioritize deep analytical understanding over memorization shortcuts.
                 </p>
               </div>
@@ -712,15 +712,15 @@ const Tutors = {
                 <div style="display: flex; align-items: flex-start; gap: 0.85rem;">
                   <span style="display: inline-flex; align-items: center; color: var(--gold-700); margin-top: 2px;">${Icons.landmark(18)}</span>
                   <div>
-                    <strong style="color: var(--charcoal-950); font-size: 0.95rem;">${tutor.institution || 'University Faculty'}</strong>
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0.2rem 0 0 0;">Highest Credential: ${tutor.highest_degree || 'Advanced Degree'}</p>
+                    <strong style="color: var(--charcoal-950); font-size: 0.7833rem;">${tutor.institution || 'University Faculty'}</strong>
+                    <p style="font-size: 0.6833rem; color: var(--text-secondary); margin: 0.2rem 0 0 0;">Highest Credential: ${tutor.highest_degree || 'Advanced Degree'}</p>
                   </div>
                 </div>
                 <div style="display: flex; align-items: flex-start; gap: 0.85rem;">
                   <span style="display: inline-flex; align-items: center; color: var(--gold-700); margin-top: 2px;">${Icons.shield(18)}</span>
                   <div>
-                    <strong style="color: var(--charcoal-950); font-size: 0.95rem;">Identity &amp; Degree Verified</strong>
-                    <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0.2rem 0 0 0;">Official transcripts, teaching pedigree, and identity authenticated by the Aviora Academic Board.</p>
+                    <strong style="color: var(--charcoal-950); font-size: 0.7833rem;">Identity &amp; Degree Verified</strong>
+                    <p style="font-size: 0.6833rem; color: var(--text-secondary); margin: 0.2rem 0 0 0;">Official transcripts, teaching pedigree, and identity authenticated by the Aviora Academic Board.</p>
                   </div>
                 </div>
               </div>
@@ -733,13 +733,13 @@ const Tutors = {
                 <span>Subjects &amp; Target Grade Levels</span>
               </h2>
               <div style="margin-bottom: 1.25rem;">
-                <h4 style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.65rem;">Instructional Disciplines:</h4>
+                <h4 style="font-size: 0.6833rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.65rem;">Instructional Disciplines:</h4>
                 <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
                   ${subjectsTags}
                 </div>
               </div>
               <div>
-                <h4 style="font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.65rem;">Target Grade Competencies:</h4>
+                <h4 style="font-size: 0.6833rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.65rem;">Target Grade Competencies:</h4>
                 <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
                   ${gradeLevelsTags}
                 </div>
@@ -749,7 +749,7 @@ const Tutors = {
             <!-- Student Reviews Card -->
             <div class="tutor-profile-card">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; border-bottom: 1px solid rgba(0,0,0,0.06); padding-bottom: 0.75rem;">
-                <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--charcoal-950); margin: 0; display: flex; align-items: center; gap: 0.6rem;">
+                <h2 style="font-size: 1.0833rem; font-weight: 700; color: var(--charcoal-950); margin: 0; display: flex; align-items: center; gap: 0.6rem;">
                   <span style="display: inline-flex; align-items: center; color: #F59E0B;">${Icons.star(18)}</span>
                   <span>Previous Student Ratings &amp; Reviews</span>
                 </h2>
@@ -769,7 +769,7 @@ const Tutors = {
                 <span style="display: inline-flex; align-items: center; color: var(--gold-700);">${Icons.calendar(18)}</span>
                 <span>Weekly Availability Schedule</span>
               </h2>
-              <p style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 1rem;">
+              <p style="font-size: 0.6533rem; color: var(--text-secondary); margin-bottom: 1rem;">
                 ${displayTz !== timezone
                   ? `Times adjusted to your timezone (<strong style="color: var(--gold-800);">${tzAbbr}</strong> — tutor is based in ${country} (${tutorAbbr})).`
                   : `Standard weekly time slots open for 1-on-1 sessions (${tzAbbr}):`}
@@ -807,7 +807,7 @@ const Tutors = {
     } catch (err) {
       container.innerHTML = `
         <div style="text-align: center; padding: 4rem 0;">
-          <p style="color: #EF4444; font-size: 1.1rem; margin-bottom: 1rem;">Could not load tutor profile: ${err.message}</p>
+          <p style="color: #EF4444; font-size: 0.9333rem; margin-bottom: 1rem;">Could not load tutor profile: ${err.message}</p>
           <button class="btn btn-primary btn-sm" onclick="window.location.hash = '#tutors'">Return to Tutors Directory</button>
         </div>
       `;
@@ -1078,8 +1078,8 @@ const Tutors = {
       threadContainer.innerHTML = `
         <div class="messenger-modal-empty-state" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-secondary);">
           <div class="messenger-modal-empty-icon" style="margin-bottom: 0.5rem; color: var(--gold-700);">${Icons.message(30)}</div>
-          <h4 class="messenger-modal-empty-title" style="font-size: 0.95rem; font-weight: 700; color: var(--charcoal-900); margin-bottom: 0.25rem;">Direct 1-on-1 Conversation</h4>
-          <p class="messenger-modal-empty-desc" style="font-size: 0.82rem; max-width: 320px; margin: 0 auto; line-height: 1.45;">This thread is private between you and ${this.escapeHtml(tutor.name)}. Send a message below to connect.</p>
+          <h4 class="messenger-modal-empty-title" style="font-size: 0.7833rem; font-weight: 700; color: var(--charcoal-900); margin-bottom: 0.25rem;">Direct 1-on-1 Conversation</h4>
+          <p class="messenger-modal-empty-desc" style="font-size: 0.6533rem; max-width: 320px; margin: 0 auto; line-height: 1.45;">This thread is private between you and ${this.escapeHtml(tutor.name)}. Send a message below to connect.</p>
         </div>
       `;
       return;
@@ -1624,17 +1624,17 @@ const Tutors = {
             <img src="${tutor.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80'}" style="width: 52px; height: 52px; border-radius: var(--radius-md); object-fit: cover; border: 2px solid var(--gold-500);" />
             <div>
               <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
-                <h4 style="color: var(--charcoal-950); font-size: 1.15rem; margin: 0;">${tutor.name}</h4>
+                <h4 style="color: var(--charcoal-950); font-size: 0.9833rem; margin: 0;">${tutor.name}</h4>
                 <div style="display: inline-flex; gap: 0.25rem; flex-wrap: wrap;">
-                  ${(tutor.subjects || []).map(s => `<span class="badge-gold" style="font-size: 0.68rem; padding: 0.12rem 0.4rem; font-weight: 600;">${s}</span>`).join('')}
+                  ${(tutor.subjects || []).map(s => `<span class="badge-gold" style="font-size: 0.54rem; padding: 0.12rem 0.4rem; font-weight: 600;">${s}</span>`).join('')}
                 </div>
               </div>
-              <p style="color: var(--gold-800); font-size: 0.85rem; font-weight: 600; margin: 0.2rem 0 0 0;">${tutor.headline || tutor.institution || 'Verified Educator'} • ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.formatTutorRate(tutor.hourly_rate, tutor, { perHour: true }) : `$${tutor.hourly_rate}/hour`}</p>
+              <p style="color: var(--gold-800); font-size: 0.6833rem; font-weight: 600; margin: 0.2rem 0 0 0;">${tutor.headline || tutor.institution || 'Verified Educator'} • ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.formatTutorRate(tutor.hourly_rate, tutor, { perHour: true }) : `$${tutor.hourly_rate}/hour`}</p>
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <label style="font-size: 0.8rem; font-weight: 600; color: var(--charcoal-600);">Switch Tutor:</label>
-            <select id="booking-tutor-switcher" class="form-control" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.82rem;">
+            <label style="font-size: 0.6333rem; font-weight: 600; color: var(--charcoal-600);">Switch Tutor:</label>
+            <select id="booking-tutor-switcher" class="form-control" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.6533rem;">
               ${this.allTutors.map(t => `<option value="${t.id}" ${t.id === tutor.id ? 'selected' : ''}>${t.name} (${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.formatTutorRate(t.hourly_rate, t, { perHour: true }) : `$${t.hourly_rate}/hr`})</option>`).join('')}
             </select>
           </div>
@@ -1678,7 +1678,7 @@ const Tutors = {
     // 6. Reset Slots Container & Button
     const slotsContainer = document.getElementById('booking-slots-container');
     if (slotsContainer) {
-      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.85rem; grid-column: 1 / -1; padding: 0.5rem 0;">Please select an available date on the calendar above.</div>';
+      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.6833rem; grid-column: 1 / -1; padding: 0.5rem 0;">Please select an available date on the calendar above.</div>';
     }
     const dateLabel = document.getElementById('booking-selected-date-label');
     if (dateLabel) dateLabel.textContent = 'Please pick an available date above';
@@ -1818,7 +1818,7 @@ const Tutors = {
       if (label) label.innerHTML = `<span style="color: #DC2626; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.ban(13)} ${dateFormatted} — Not Available / Date Occupied</span>`;
       if (slotsContainer) {
         slotsContainer.innerHTML = `
-          <div class="student-date-occupied-notice" style="grid-column: 1 / -1; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem; color: #B91C1C; font-size: 0.84rem; display: flex; align-items: center; gap: 0.6rem;">
+          <div class="student-date-occupied-notice" style="grid-column: 1 / -1; background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: var(--radius-md); padding: 0.9rem 1rem; color: #B91C1C; font-size: 0.6733rem; display: flex; align-items: center; gap: 0.6rem;">
             <span style="display: flex; align-items: center; color: #DC2626;">${Icons.ban(18)}</span>
             <div>
               <strong>Not Available / Date Occupied:</strong> ${this.escapeHtml(this.selectedTutor?.name || 'This tutor')} has marked <strong>${dateFormatted}</strong> as unavailable. Please select another available date on the calendar.
@@ -1858,7 +1858,7 @@ const Tutors = {
     if (!slotsContainer) return;
 
     if (slots.length === 0) {
-      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.85rem; grid-column: 1 / -1;">No slots scheduled on this day.</div>';
+      slotsContainer.innerHTML = '<div style="color: var(--charcoal-500); font-size: 0.6833rem; grid-column: 1 / -1;">No slots scheduled on this day.</div>';
       return;
     }
 
@@ -1883,10 +1883,10 @@ const Tutors = {
       if (occState.occupied) {
         btn.disabled = true;
         btn.classList.add('slot-occupied');
-        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.65rem; display: inline-flex; align-items: center; gap: 0.2rem;">${Icons.ban(10)} ${occState.reason || 'Unavailable'}</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.54rem; display: inline-flex; align-items: center; gap: 0.2rem;">${Icons.ban(10)} ${occState.reason || 'Unavailable'}</span>`;
       } else if (isUnder3Hours) {
         btn.disabled = true;
-        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.65rem;">&lt; 3h notice</span>`;
+        btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub" style="color: var(--danger); font-size: 0.54rem;">&lt; 3h notice</span>`;
       } else {
         btn.innerHTML = `<span>${displayLabel}</span><span class="slot-sub">50 min class</span>`;
         btn.addEventListener('click', () => {

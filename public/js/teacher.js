@@ -353,15 +353,15 @@ const Teacher = {
           </div>
           <div class="status-banner-content" style="flex: 1; min-width: 240px;">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-              <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;">
+              <div style="font-size: 0.5833rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;">
                 Tutor Onboarding • ${applicantName}
               </div>
-              <span class="status-pill pending" style="font-size: 0.75rem;">Credential Submission Required</span>
+              <span class="status-pill pending" style="font-size: 0.5833rem;">Credential Submission Required</span>
             </div>
-            <h3 style="color: var(--text-primary); margin: 0.2rem 0 0; font-size: 1.15rem; font-weight: 700;">
+            <h3 style="color: var(--text-primary); margin: 0.2rem 0 0; font-size: 0.9833rem; font-weight: 700;">
               Welcome to Your Tutor Dashboard
             </h3>
-            <p style="color: var(--text-secondary); margin: 0.45rem 0 0.85rem; font-size: 0.88rem; line-height: 1.5;">
+            <p style="color: var(--text-secondary); margin: 0.45rem 0 0.85rem; font-size: 0.7133rem; line-height: 1.5;">
               Your tutor account is ready in view mode. Submit your resume, diploma, and qualifications to complete onboarding and unlock student bookings, live virtual sessions, and public rate management after administrator review.
             </p>
             <a href="#teacher-application" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none;">
@@ -390,40 +390,40 @@ const Teacher = {
           </div>
           <div class="status-banner-content" style="flex: 1;">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-              <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;">
+              <div style="font-size: 0.5833rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;">
                 Tutor Application • ${applicantName}
               </div>
               <div style="display: flex; align-items: center; gap: 0.5rem;">
-                <span class="status-pill approved" style="font-size: 0.75rem;">Status: Approved</span>
-                <button type="button" class="btn btn-outline-secondary btn-xs" onclick="Teacher.dismissApprovedBanner()" title="Remove this banner so it no longer appears on your dashboard" style="font-size: 0.75rem; padding: 0.25rem 0.65rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); border-color: rgba(16, 185, 129, 0.45); background: rgba(255, 255, 255, 0.9); cursor: pointer; font-weight: 700; transition: all 0.2s ease;">
+                <span class="status-pill approved" style="font-size: 0.5833rem;">Status: Approved</span>
+                <button type="button" class="btn btn-outline-secondary btn-xs" onclick="Teacher.dismissApprovedBanner()" title="Remove this banner so it no longer appears on your dashboard" style="font-size: 0.5833rem; padding: 0.25rem 0.65rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); border-color: rgba(16, 185, 129, 0.45); background: rgba(255, 255, 255, 0.9); cursor: pointer; font-weight: 700; transition: all 0.2s ease;">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                   <span>Remove</span>
                 </button>
               </div>
             </div>
-            <h3 style="color: var(--text-primary); margin: 0.2rem 0 0; font-size: 1.15rem; font-weight: 700;">
+            <h3 style="color: var(--text-primary); margin: 0.2rem 0 0; font-size: 0.9833rem; font-weight: 700;">
               Application Approved • All Features Accessible
             </h3>
             <div style="display: flex; align-items: center; margin: 0.85rem 0 0.4rem; flex-wrap: wrap; row-gap: 0.5rem;">
               <div style="display: flex; align-items: center; gap: 0.45rem; flex: 1;">
-                <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700;">✓</span>
-                <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;">1. Application Submitted</span>
+                <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.5533rem; font-weight: 700;">✓</span>
+                <span style="font-size: 0.6333rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;">1. Application Submitted</span>
                 <span style="flex: 1; height: 2px; min-width: 16px; background: #10B981; margin: 0 0.35rem;"></span>
               </div>
               <div style="display: flex; align-items: center; gap: 0.45rem; flex: 1;">
-                <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700;">✓</span>
-                <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;">2. Virtual Interview</span>
+                <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.5533rem; font-weight: 700;">✓</span>
+                <span style="font-size: 0.6333rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;">2. Virtual Interview</span>
                 <span style="flex: 1; height: 2px; min-width: 16px; background: #10B981; margin: 0 0.35rem;"></span>
               </div>
               <div style="display: flex; align-items: center; gap: 0.45rem; flex: 0 0 auto;">
-                <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700;">✓</span>
-                <span style="font-size: 0.8rem; font-weight: 700; color: #10B981; white-space: nowrap;">3. Approved</span>
+                <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.5533rem; font-weight: 700;">✓</span>
+                <span style="font-size: 0.6333rem; font-weight: 700; color: #10B981; white-space: nowrap;">3. Approved</span>
               </div>
             </div>
-            <p style="color: var(--text-secondary); margin: 0.5rem 0 0 0; font-size: 0.88rem; line-height: 1.5;">
+            <p style="color: var(--text-secondary); margin: 0.5rem 0 0 0; font-size: 0.7133rem; line-height: 1.5;">
               Congratulations, <strong>${applicantName}</strong>! Your application has been marked as <strong>Approved</strong> by the administrator. All features are now accessible: you can begin operations, accept student bookings, and conduct classes.
             </p>
-            <div style="margin-top: 0.65rem; background: rgba(16, 185, 129, 0.08); border-left: 3px solid #10B981; padding: 0.5rem 0.75rem; font-size: 0.82rem; color: var(--text-primary);">
+            <div style="margin-top: 0.65rem; background: rgba(16, 185, 129, 0.08); border-left: 3px solid #10B981; padding: 0.5rem 0.75rem; font-size: 0.6533rem; color: var(--text-primary);">
               <strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.checkCircle(15, 'color: #10B981;')} Live Operations Active:</strong> Your tutor profile is live in the Aviora directory and open for student lesson bookings and coursework management.
             </div>
           </div>
@@ -468,8 +468,8 @@ const Teacher = {
       const textColor = (done || active) ? 'var(--text-primary)' : 'var(--text-secondary)';
       return `
         <div style="display: flex; align-items: center; gap: 0.45rem; flex: ${i < steps.length - 1 ? '1' : '0 0 auto'};">
-          <span style="width: 22px; height: 22px; border-radius: 50%; background: ${dotBg}; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700; flex-shrink: 0;">${done ? '✓' : i + 1}</span>
-          <span style="font-size: 0.8rem; font-weight: ${active ? '700' : '600'}; color: ${textColor}; white-space: nowrap;">${s.label}</span>
+          <span style="width: 22px; height: 22px; border-radius: 50%; background: ${dotBg}; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.5533rem; font-weight: 700; flex-shrink: 0;">${done ? '✓' : i + 1}</span>
+          <span style="font-size: 0.6333rem; font-weight: ${active ? '700' : '600'}; color: ${textColor}; white-space: nowrap;">${s.label}</span>
           ${i < steps.length - 1 ? `<span style="flex: 1; height: 2px; min-width: 16px; background: ${done ? '#10B981' : 'rgba(0,0,0,0.1)'}; margin: 0 0.35rem;"></span>` : ''}
         </div>
       `;
@@ -480,8 +480,8 @@ const Teacher = {
       : 'Application Under Review • Pending Admin Approval';
 
     const statusPill = isInterview
-      ? '<span class="status-pill accepted" style="font-size: 0.75rem;">Status: Virtual Interview Scheduled</span>'
-      : '<span class="status-pill pending" style="font-size: 0.75rem;">Status: Under Review</span>';
+      ? '<span class="status-pill accepted" style="font-size: 0.5833rem;">Status: Virtual Interview Scheduled</span>'
+      : '<span class="status-pill pending" style="font-size: 0.5833rem;">Status: Under Review</span>';
 
     const message = isInterview
       ? `Your application has been approved by the Administrator! The next step is your virtual interview, scheduled for <strong>${this.formatInterviewDate(this.application.interview_scheduled_at)}</strong>. Check your <strong>notification bell</strong> in the top header to see the date and time set by the admin for your interview.`
@@ -498,15 +498,15 @@ const Teacher = {
         </div>
         <div class="status-banner-content" style="flex: 1;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-            <div style="font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;">
+            <div style="font-size: 0.5833rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;">
               Tutor Application • Applicant: ${applicantName}
             </div>
             ${statusPill}
           </div>
-          <h3 style="color: var(--text-primary); margin: 0.2rem 0 0; font-size: 1.15rem; font-weight: 700;">${title}</h3>
+          <h3 style="color: var(--text-primary); margin: 0.2rem 0 0; font-size: 0.9833rem; font-weight: 700;">${title}</h3>
           <div style="display: flex; align-items: center; margin: 0.85rem 0 0.25rem; flex-wrap: wrap; row-gap: 0.5rem;">${tracker}</div>
-          <p style="color: var(--text-secondary); margin: 0.6rem 0 0 0; font-size: 0.88rem; line-height: 1.5;">${message}</p>
-          <div style="margin-top: 0.65rem; background: rgba(0, 0, 0, 0.04); border-left: 3px solid ${accent}; padding: 0.5rem 0.75rem; font-size: 0.82rem; color: var(--text-primary);">
+          <p style="color: var(--text-secondary); margin: 0.6rem 0 0 0; font-size: 0.7133rem; line-height: 1.5;">${message}</p>
+          <div style="margin-top: 0.65rem; background: rgba(0, 0, 0, 0.04); border-left: 3px solid ${accent}; padding: 0.5rem 0.75rem; font-size: 0.6533rem; color: var(--text-primary);">
             ${operationalNotice}
           </div>
           <div style="margin-top: 0.75rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
@@ -756,9 +756,9 @@ const Teacher = {
       if (!reviews.length) {
         const emptyHtml = `
           <div style="grid-column: 1 / -1; background: var(--bg-surface, #ffffff); border: 1.5px dashed var(--border-color); border-radius: 14px; padding: 3.5rem 1.5rem; text-align: center;">
-            <div style="font-size: 2.5rem; color: #f59e0b; margin-bottom: 0.65rem; line-height: 1;">★</div>
-            <div style="font-size: 1.15rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.35rem;">No student reviews recorded yet</div>
-            <div style="font-size: 0.88rem; color: var(--text-secondary); max-width: 480px; margin: 0 auto; line-height: 1.5;">
+            <div style="font-size: 2.3333rem; color: #f59e0b; margin-bottom: 0.65rem; line-height: 1;">★</div>
+            <div style="font-size: 0.9833rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.35rem;">No student reviews recorded yet</div>
+            <div style="font-size: 0.7133rem; color: var(--text-secondary); max-width: 480px; margin: 0 auto; line-height: 1.5;">
               Official evaluations and star ratings submitted by students upon completing tutoring sessions will automatically appear in this section.
             </div>
           </div>
@@ -786,7 +786,7 @@ const Teacher = {
 
         const avatarMarkup = studentAvatar
           ? `<img src="${this.escapeHtml(studentAvatar)}" alt="${this.escapeHtml(studentName)}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--border-color); flex-shrink: 0;" />`
-          : `<div style="width: 44px; height: 44px; border-radius: 50%; background: ${avatarBg}; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; flex-shrink: 0; user-select: none;">${this.escapeHtml(initial)}</div>`;
+          : `<div style="width: 44px; height: 44px; border-radius: 50%; background: ${avatarBg}; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9833rem; flex-shrink: 0; user-select: none;">${this.escapeHtml(initial)}</div>`;
 
         return `
           <div class="student-review-card" style="background: var(--bg-surface, #ffffff); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.45rem; display: flex; flex-direction: column; transition: transform 0.2s ease, box-shadow 0.2s ease; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
@@ -796,10 +796,10 @@ const Teacher = {
               <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 0;">
                 ${avatarMarkup}
                 <div style="min-width: 0;">
-                  <h4 style="font-size: 0.96rem; font-weight: 700; color: var(--text-primary); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  <h4 style="font-size: 0.7933rem; font-weight: 700; color: var(--text-primary); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                     ${this.escapeHtml(studentName)}
                   </h4>
-                  <span style="font-size: 0.78rem; color: var(--text-secondary); display: block; margin-top: 0.15rem;">
+                  <span style="font-size: 0.6133rem; color: var(--text-secondary); display: block; margin-top: 0.15rem;">
                     ${this.escapeHtml(relativeTime)}
                   </span>
                 </div>
@@ -817,21 +817,21 @@ const Teacher = {
             </div>
 
             <!-- Star Rating Row (Yellow Stars matching request) -->
-            <div style="color: #f59e0b; font-size: 1.15rem; letter-spacing: 2px; margin-bottom: 0.75rem; line-height: 1;">
+            <div style="color: #f59e0b; font-size: 0.9833rem; letter-spacing: 2px; margin-bottom: 0.75rem; line-height: 1;">
               ${starsHtml}
             </div>
 
             <!-- Review Feedback Text -->
-            <p style="font-size: 0.88rem; line-height: 1.6; color: var(--text-secondary); margin: 0 0 1.1rem 0; flex: 1; word-break: break-word;">
+            <p style="font-size: 0.7133rem; line-height: 1.6; color: var(--text-secondary); margin: 0 0 1.1rem 0; flex: 1; word-break: break-word;">
               ${comment}
             </p>
 
             <!-- Card Bottom Metadata -->
-            <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--border-color); padding-top: 0.75rem; font-size: 0.76rem; color: var(--text-secondary); margin-top: auto;">
-              <span class="badge-gold" style="font-size: 0.72rem; padding: 0.15rem 0.5rem; font-weight: 600;">
+            <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px dashed var(--border-color); padding-top: 0.75rem; font-size: 0.5933rem; color: var(--text-secondary); margin-top: auto;">
+              <span class="badge-gold" style="font-size: 0.5533rem; padding: 0.15rem 0.5rem; font-weight: 600;">
                 ${this.escapeHtml(subject)}
               </span>
-              <span style="font-size: 0.76rem;">
+              <span style="font-size: 0.5933rem;">
                 ${this.escapeHtml(schoolOrGrade)}
               </span>
             </div>
@@ -849,7 +849,7 @@ const Teacher = {
         cardsGrid.innerHTML = `
           <div style="grid-column: 1 / -1; text-align: center; padding: 3rem 1.5rem; color: #ef4444; background: rgba(239, 68, 68, 0.05); border-radius: 12px; border: 1px solid rgba(239, 68, 68, 0.2);">
             <div style="font-weight: 700; margin-bottom: 0.25rem;">Failed to load student ratings ledger</div>
-            <div style="font-size: 0.82rem; color: var(--text-secondary);">${this.escapeHtml(err.message || 'Please refresh or try again later.')}</div>
+            <div style="font-size: 0.6533rem; color: var(--text-secondary);">${this.escapeHtml(err.message || 'Please refresh or try again later.')}</div>
           </div>
         `;
       }
@@ -915,7 +915,7 @@ const Teacher = {
           const banner = document.createElement('div');
           banner.style.cssText = 'margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); padding: 0.85rem 1.25rem; border-radius: var(--radius-md);';
           banner.innerHTML = `
-            <div style="font-size: 0.9rem; color: var(--text-primary);">
+            <div style="font-size: 0.7333rem; color: var(--text-primary);">
               <strong>Updating Application Credentials:</strong> You can update qualifications or replace documents.
             </div>
             <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.toggleEditApplication()">
@@ -952,15 +952,15 @@ const Teacher = {
 
     const currentSubjs = (this.subjects && this.subjects.length > 0) ? this.subjects : (app.subjects || []);
     const subjectsArr = this.filterOutDeletedSubjects(Array.isArray(currentSubjs) ? currentSubjs : (typeof currentSubjs === 'string' ? currentSubjs.split(',').map(s => s.trim()).filter(Boolean) : ['Mathematics', 'Algebra']));
-    const subjectsBadges = subjectsArr.map(s => `<span class="badge-gold" style="font-size: 0.8rem; margin-right: 0.35rem; margin-bottom: 0.35rem; display: inline-block;">${s}</span>`).join('');
+    const subjectsBadges = subjectsArr.map(s => `<span class="badge-gold" style="font-size: 0.6333rem; margin-right: 0.35rem; margin-bottom: 0.35rem; display: inline-block;">${s}</span>`).join('');
 
     appSection.innerHTML = `
       <div style="text-align: center; margin-bottom: 2rem;">
-        <span class="badge-gold" style="font-size: 0.8rem; padding: 0.35rem 0.85rem;">${isApproved ? 'EDUCATOR ACCREDITATION • FULLY APPROVED' : 'EDUCATOR ACCREDITATION • UNDER REVIEW'}</span>
-        <h2 class="page-title-duotone" style="font-size: 1.85rem; margin-top: 0.65rem; font-weight: 800;">
+        <span class="badge-gold" style="font-size: 0.6333rem; padding: 0.35rem 0.85rem;">${isApproved ? 'EDUCATOR ACCREDITATION • FULLY APPROVED' : 'EDUCATOR ACCREDITATION • UNDER REVIEW'}</span>
+        <h2 class="page-title-duotone" style="font-size: 1.6833rem; margin-top: 0.65rem; font-weight: 800;">
           ${isApproved ? 'Application Approved & Active' : 'Application Under Review'}
         </h2>
-        <p style="font-size: 0.95rem; color: var(--text-secondary); max-width: 680px; margin: 0.5rem auto 0; line-height: 1.6;">
+        <p style="font-size: 0.7833rem; color: var(--text-secondary); max-width: 680px; margin: 0.5rem auto 0; line-height: 1.6;">
           ${isApproved
         ? 'Your tutor credentials and virtual interview have been approved. All operational features are unlocked for live teaching, booking management, and coursework.'
         : 'Your tutor application is currently under review by the Academic Board. <strong style="color: var(--text-primary);">There is no need to re-apply or fill out the form again.</strong> You can explore and view everything within your account while the review is underway.'}
@@ -975,17 +975,17 @@ const Teacher = {
           </div>
           <div style="flex: 1; min-width: 260px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-              <span style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--text-secondary);">
+              <span style="font-size: 0.6133rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--text-secondary);">
                 Applicant: ${applicantName} • Application ID: #${app.id || 'APP-2026'}
               </span>
-              <span class="status-pill ${isApproved ? 'approved' : 'pending'}" style="font-size: 0.8rem; background: ${accentBg}; color: ${accent}; border: 1px solid ${accentBorder};">
+              <span class="status-pill ${isApproved ? 'approved' : 'pending'}" style="font-size: 0.6333rem; background: ${accentBg}; color: ${accent}; border: 1px solid ${accentBorder};">
                 ● ${isApproved ? 'Status: Approved & Active' : (isInterview ? 'Virtual Interview Scheduled' : 'Status: Under Review')}
               </span>
             </div>
-            <h3 style="color: var(--text-primary); font-size: 1.25rem; margin: 0.4rem 0 0.25rem; font-weight: 800;">
+            <h3 style="color: var(--text-primary); font-size: 1.0833rem; margin: 0.4rem 0 0.25rem; font-weight: 800;">
               ${isApproved ? 'Accreditation Approved • All Operations Unlocked' : (isInterview ? 'Interview Scheduled • Pending Board Confirmation' : 'Credentials Under Review • No Further Action Needed')}
             </h3>
-            <p style="color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; margin: 0.4rem 0 0;">
+            <p style="color: var(--text-secondary); font-size: 0.7333rem; line-height: 1.6; margin: 0.4rem 0 0;">
               ${interviewNotice}
             </p>
           </div>
@@ -993,36 +993,36 @@ const Teacher = {
 
         <!-- 3-Step Verification Pipeline -->
         <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid ${accentBorder};">
-          <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); margin-bottom: 0.85rem;">
+          <div style="font-size: 0.6133rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); margin-bottom: 0.85rem;">
             Accreditation Progress
           </div>
           <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
             <!-- Step 1 -->
             <div style="display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 170px;">
-              <span style="width: 26px; height: 26px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700;">✓</span>
+              <span style="width: 26px; height: 26px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6333rem; font-weight: 700;">✓</span>
               <div>
-                <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-primary);">1. Application Submitted</div>
-                <div style="font-size: 0.72rem; color: #10B981; font-weight: 600;">Completed</div>
+                <div style="font-size: 0.6533rem; font-weight: 700; color: var(--text-primary);">1. Application Submitted</div>
+                <div style="font-size: 0.5533rem; color: #10B981; font-weight: 600;">Completed</div>
               </div>
               <span style="flex: 1; height: 2px; min-width: 12px; background: #10B981; margin: 0 0.25rem;"></span>
             </div>
 
             <!-- Step 2 -->
             <div style="display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 170px;">
-              <span style="width: 26px; height: 26px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700;">✓</span>
+              <span style="width: 26px; height: 26px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6333rem; font-weight: 700;">✓</span>
               <div>
-                <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-primary);">2. Virtual Interview</div>
-                <div style="font-size: 0.72rem; color: #10B981; font-weight: 600;">${isApproved ? 'Completed & Verified' : (isInterview ? 'Interview Scheduled' : 'Pending Scheduling')}</div>
+                <div style="font-size: 0.6533rem; font-weight: 700; color: var(--text-primary);">2. Virtual Interview</div>
+                <div style="font-size: 0.5533rem; color: #10B981; font-weight: 600;">${isApproved ? 'Completed & Verified' : (isInterview ? 'Interview Scheduled' : 'Pending Scheduling')}</div>
               </div>
               <span style="flex: 1; height: 2px; min-width: 12px; background: ${isApproved || isInterview ? '#10B981' : 'rgba(0,0,0,0.1)'}; margin: 0 0.25rem;"></span>
             </div>
 
             <!-- Step 3 -->
             <div style="display: flex; align-items: center; gap: 0.5rem; flex: 0 0 auto;">
-              <span style="width: 26px; height: 26px; border-radius: 50%; background: ${isApproved ? '#10B981' : 'rgba(0,0,0,0.12)'}; color: ${isApproved ? '#fff' : 'var(--text-secondary)'}; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700;">${isApproved ? '✓' : '3'}</span>
+              <span style="width: 26px; height: 26px; border-radius: 50%; background: ${isApproved ? '#10B981' : 'rgba(0,0,0,0.12)'}; color: ${isApproved ? '#fff' : 'var(--text-secondary)'}; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6333rem; font-weight: 700;">${isApproved ? '✓' : '3'}</span>
               <div>
-                <div style="font-size: 0.82rem; font-weight: ${isApproved ? '700' : '600'}; color: ${isApproved ? '#10B981' : 'var(--text-secondary)'};">3. Final Approval</div>
-                <div style="font-size: 0.72rem; color: ${isApproved ? '#10B981' : 'var(--text-secondary)'}; font-weight: 600;">${isApproved ? 'Approved & Operating' : 'Unlocks operations'}</div>
+                <div style="font-size: 0.6533rem; font-weight: ${isApproved ? '700' : '600'}; color: ${isApproved ? '#10B981' : 'var(--text-secondary)'};">3. Final Approval</div>
+                <div style="font-size: 0.5533rem; color: ${isApproved ? '#10B981' : 'var(--text-secondary)'}; font-weight: 600;">${isApproved ? 'Approved & Operating' : 'Unlocks operations'}</div>
               </div>
             </div>
           </div>
@@ -1030,7 +1030,7 @@ const Teacher = {
 
         <!-- Operational Status Box -->
         ${isApproved ? `
-          <div style="margin-top: 1.25rem; background: rgba(16, 185, 129, 0.12); border-left: 3px solid #10B981; padding: 0.85rem 1.1rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.86rem; color: var(--text-primary); line-height: 1.55;">
+          <div style="margin-top: 1.25rem; background: rgba(16, 185, 129, 0.12); border-left: 3px solid #10B981; padding: 0.85rem 1.1rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.6933rem; color: var(--text-primary); line-height: 1.55;">
             <strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.checkCircle(16, 'color: #10B981;')} Live Operations Active:</strong> Your tutor account has received final approval from the Administrator following your virtual interview. All operational functions are accessible: you can now conduct live virtual classes, accept student booking requests, assign coursework, and update your public teaching rates and availability schedule.
           </div>
           <div style="margin-top: 1rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
@@ -1039,7 +1039,7 @@ const Teacher = {
             <a href="#teacher-profile" class="btn btn-secondary btn-sm">Configure Profile &amp; Rates →</a>
           </div>
         ` : `
-          <div style="margin-top: 1.25rem; background: rgba(0,0,0,0.05); border-left: 3px solid ${accent}; padding: 0.75rem 1rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.84rem; color: var(--text-primary); line-height: 1.55;">
+          <div style="margin-top: 1.25rem; background: rgba(0,0,0,0.05); border-left: 3px solid ${accent}; padding: 0.75rem 1rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; font-size: 0.6733rem; color: var(--text-primary); line-height: 1.55;">
             <strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(15, 'color: ' + accent + ';')} Operational Lock Notice:</strong> While your application is under review, you can freely view and explore everything within your account (Dashboard, Classes, Students, and Schedule). Operational actions (conducting live sessions, assigning tasks, and accepting student bookings) remain locked until your application is approved following your virtual interview.
           </div>
         `}
@@ -1049,44 +1049,44 @@ const Teacher = {
       <div style="background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg, 16px); padding: 1.75rem; margin-bottom: 2rem; box-shadow: var(--shadow-sm);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border-light);">
           <div>
-            <h3 style="font-size: 1.15rem; color: var(--text-primary); margin: 0; font-weight: 700;">Submitted Qualifications &amp; Credentials</h3>
-            <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.2rem 0 0;">These credentials were recorded upon application submission and are under review.</p>
+            <h3 style="font-size: 0.9833rem; color: var(--text-primary); margin: 0; font-weight: 700;">Submitted Qualifications &amp; Credentials</h3>
+            <p style="font-size: 0.6533rem; color: var(--text-secondary); margin: 0.2rem 0 0;">These credentials were recorded upon application submission and are under review.</p>
           </div>
-          <span class="badge-gold" style="font-size: 0.75rem;">Verified on File</span>
+          <span class="badge-gold" style="font-size: 0.5833rem;">Verified on File</span>
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem;">
           <div>
-            <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Professional Headline</div>
-            <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-top: 0.25rem;">
+            <div style="font-size: 0.5933rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Professional Headline</div>
+            <div style="font-size: 0.7833rem; font-weight: 600; color: var(--text-primary); margin-top: 0.25rem;">
               ${app.headline || 'Mathematics & Calculus Specialist'}
             </div>
           </div>
 
           <div>
-            <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Academic Degree &amp; University</div>
-            <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-top: 0.25rem;">
+            <div style="font-size: 0.5933rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Academic Degree &amp; University</div>
+            <div style="font-size: 0.7833rem; font-weight: 600; color: var(--text-primary); margin-top: 0.25rem;">
               ${app.highest_degree || 'Bachelor of Science in Education'}
-              <span style="font-size: 0.85rem; color: var(--text-secondary); font-weight: normal;">• ${app.institution || 'University of California, Berkeley'} (${app.graduation_year || 2021})</span>
+              <span style="font-size: 0.6833rem; color: var(--text-secondary); font-weight: normal;">• ${app.institution || 'University of California, Berkeley'} (${app.graduation_year || 2021})</span>
             </div>
           </div>
 
           <div>
-            <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Tutoring Experience</div>
-            <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-top: 0.25rem;">
+            <div style="font-size: 0.5933rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Tutoring Experience</div>
+            <div style="font-size: 0.7833rem; font-weight: 600; color: var(--text-primary); margin-top: 0.25rem;">
               ${app.years_experience || 3} Years Teaching / Tutoring Experience
             </div>
           </div>
 
           <div>
-            <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Preferred Hourly Rate</div>
-            <div style="font-size: 0.95rem; font-weight: 700; color: var(--gold-600); margin-top: 0.25rem;">
+            <div style="font-size: 0.5933rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase;">Preferred Hourly Rate</div>
+            <div style="font-size: 0.7833rem; font-weight: 700; color: var(--gold-600); margin-top: 0.25rem;">
               ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(app.hourly_rate || 45, { from: app.rate_currency || AvioraCurrency.getCurrencyForCountry(app.country || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerCountry() : 'United States')).code, perHour: true, showCode: true }) : `$${Number(app.hourly_rate || 45).toFixed(2)} USD / hr`}
             </div>
           </div>
 
           <div style="grid-column: 1 / -1;">
-            <div style="font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 0.35rem;">Subjects Taught</div>
+            <div style="font-size: 0.5933rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 0.35rem;">Subjects Taught</div>
             <div>${subjectsBadges}</div>
           </div>
 
@@ -1094,23 +1094,23 @@ const Teacher = {
             <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: var(--radius-md); padding: 0.85rem 1rem; display: flex; align-items: center; gap: 0.75rem;">
               <span style="display: flex; align-items: center; color: #10B981;">${Icons.fileText(24)}</span>
               <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 0.78rem; font-weight: 700; color: #10B981; text-transform: uppercase;">1. Applicant Resume / CV</div>
-                <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <div style="font-size: 0.6133rem; font-weight: 700; color: #10B981; text-transform: uppercase;">1. Applicant Resume / CV</div>
+                <div style="font-size: 0.6833rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   ${app.resume_filename || 'Joshua_Garcia_Resume.pdf'}
                 </div>
               </div>
-              <span style="color: #10B981; font-weight: 700; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
+              <span style="color: #10B981; font-weight: 700; font-size: 0.6133rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
             </div>
 
             <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: var(--radius-md); padding: 0.85rem 1rem; display: flex; align-items: center; gap: 0.75rem;">
               <span style="display: flex; align-items: center; color: #10B981;">${Icons.award(24)}</span>
               <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 0.78rem; font-weight: 700; color: #10B981; text-transform: uppercase;">2. Degree Diploma</div>
-                <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <div style="font-size: 0.6133rem; font-weight: 700; color: #10B981; text-transform: uppercase;">2. Degree Diploma</div>
+                <div style="font-size: 0.6833rem; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   ${app.diploma_filename || 'UC_Berkeley_Diploma.pdf'}
                 </div>
               </div>
-              <span style="color: #10B981; font-weight: 700; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
+              <span style="color: #10B981; font-weight: 700; font-size: 0.6133rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
             </div>
 
             ${app.intro_video_file ? `
@@ -1119,13 +1119,13 @@ const Teacher = {
                   <div style="display: flex; align-items: center; gap: 0.65rem;">
                     <span style="display: flex; align-items: center; color: var(--gold-600);">${Icons.video ? Icons.video(22) : Icons.check(22)}</span>
                     <div>
-                      <div style="font-size: 0.78rem; font-weight: 700; color: var(--gold-700); text-transform: uppercase;">3. 3-Minute Introductory Video</div>
-                      <div style="font-size: 0.84rem; font-weight: 600; color: var(--text-primary);">
+                      <div style="font-size: 0.6133rem; font-weight: 700; color: var(--gold-700); text-transform: uppercase;">3. 3-Minute Introductory Video</div>
+                      <div style="font-size: 0.6733rem; font-weight: 600; color: var(--text-primary);">
                         ${app.intro_video_filename || 'Introductory_Video.mp4'}${app.intro_video_duration ? ` • ${Math.floor(app.intro_video_duration / 60)}:${String(app.intro_video_duration % 60).padStart(2, '0')}` : ''}
                       </div>
                     </div>
                   </div>
-                  <span style="color: #10B981; font-weight: 700; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
+                  <span style="color: #10B981; font-weight: 700; font-size: 0.6133rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Submitted</span>
                 </div>
                 <video src="${app.intro_video_file}" controls preload="metadata" style="width: 100%; max-height: 240px; border-radius: var(--radius-sm); background: #000;"></video>
               </div>
@@ -1144,10 +1144,10 @@ const Teacher = {
 
       <!-- Quick Platform Navigation Links (Explore everything in view mode) -->
       <div style="background: var(--bg-surface); border: 1px solid var(--border-light); border-radius: var(--radius-lg, 16px); padding: 1.75rem; text-align: center;">
-        <h3 style="font-size: 1.15rem; color: var(--text-primary); margin: 0 0 0.35rem; font-weight: 700;">
+        <h3 style="font-size: 0.9833rem; color: var(--text-primary); margin: 0 0 0.35rem; font-weight: 700;">
           Explore Your Account Sections (View Mode)
         </h3>
-        <p style="font-size: 0.88rem; color: var(--text-secondary); max-width: 600px; margin: 0 auto 1.5rem; line-height: 1.55;">
+        <p style="font-size: 0.7133rem; color: var(--text-secondary); max-width: 600px; margin: 0 auto 1.5rem; line-height: 1.55;">
           You can view everything within your account right now. Check your dashboard metrics, see your scheduled timetable calendar, or inspect classes.
         </p>
 
@@ -1166,9 +1166,9 @@ const Teacher = {
           </button>
         </div>
 
-        <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-light); font-size: 0.82rem; color: var(--text-secondary);">
+        <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-light); font-size: 0.6533rem; color: var(--text-secondary);">
           <span>Need to modify or replace your submitted credentials? </span>
-          <button type="button" class="btn btn-link" style="font-size: 0.82rem; color: var(--gold-600); text-decoration: underline; background: none; border: none; cursor: pointer; padding: 0;" onclick="Teacher.toggleEditApplication()">
+          <button type="button" class="btn btn-link" style="font-size: 0.6533rem; color: var(--gold-600); text-decoration: underline; background: none; border: none; cursor: pointer; padding: 0;" onclick="Teacher.toggleEditApplication()">
             Update Submitted Documents
           </button>
         </div>
@@ -1398,36 +1398,36 @@ const Teacher = {
           <td>
             <div style="display: flex; align-items: center; gap: 0.45rem;">
               <span style="color: var(--gold-400);">${Icons.calendar(15)}</span>
-              <strong style="color: var(--text-primary); font-size: 0.95rem;">${m.month_label}</strong>
+              <strong style="color: var(--text-primary); font-size: 0.7833rem;">${m.month_label}</strong>
             </div>
           </td>
           <td style="color: var(--text-secondary);">
             ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
           </td>
           <td>
-            <span class="badge-gold" style="font-size: 0.78rem; font-weight: 600;">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
+            <span class="badge-gold" style="font-size: 0.6133rem; font-weight: 600;">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
           </td>
           <td>
-            <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.95rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
+            <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.7833rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
           </td>
           <td>
             <span style="color: #EF4444; font-weight: 600;">-${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`}</span>
-            <span style="font-size: 0.75rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
+            <span style="font-size: 0.5833rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
           </td>
           <td>
-            <strong style="color: #10B981; font-size: 1rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
-            <span style="font-size: 0.75rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
+            <strong style="color: #10B981; font-size: 0.8333rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
+            <span style="font-size: 0.5833rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
           </td>
           <td style="text-align: right;">
             <div style="display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;">
               ${isDisbursed ? `
-                <span class="status-pill accepted" style="font-size: 0.775rem;">Disbursed</span>
+                <span class="status-pill accepted" style="font-size: 0.6083rem;">Disbursed</span>
               ` : isRequested ? `
-                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 700; padding: 0.25rem 0.55rem; font-size: 0.75rem; border-radius: 6px;">Requested ✓</span>
+                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10B981; border: 1px solid rgba(16, 185, 129, 0.3); font-weight: 700; padding: 0.25rem 0.55rem; font-size: 0.5833rem; border-radius: 6px;">Requested ✓</span>
               ` : `
-                <span class="status-pill pending" style="font-size: 0.775rem;">Pending Settlement</span>
+                <span class="status-pill pending" style="font-size: 0.6083rem;">Pending Settlement</span>
                 ${net > 0 ? `
-                  <button type="button" class="btn btn-primary btn-xs" onclick="Teacher.requestSalaryPayout()" style="padding: 0.2rem 0.6rem; font-size: 0.75rem; font-weight: 700;" title="Request salary withdrawal">
+                  <button type="button" class="btn btn-primary btn-xs" onclick="Teacher.requestSalaryPayout()" style="padding: 0.2rem 0.6rem; font-size: 0.5833rem; font-weight: 700;" title="Request salary withdrawal">
                     Request
                   </button>
                 ` : ''}
@@ -1475,20 +1475,20 @@ const Teacher = {
             <span class="badge-accent">${item.subject || 'Tutoring'}</span>
           </td>
           <td>
-            <span class="badge-gold" style="font-size: 0.78rem; font-weight: 600;">
+            <span class="badge-gold" style="font-size: 0.6133rem; font-weight: 600;">
               ${sessions} completed session${sessions === 1 ? '' : 's'}
             </span>
           </td>
           <td>
-            <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.95rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
+            <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.7833rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
           </td>
           <td>
             <span style="color: #EF4444; font-weight: 600;">-${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`}</span>
-            <span style="font-size: 0.75rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
+            <span style="font-size: 0.5833rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
           </td>
           <td>
-            <strong style="color: #10B981; font-size: 1rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
-            <span style="font-size: 0.75rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
+            <strong style="color: #10B981; font-size: 0.8333rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
+            <span style="font-size: 0.5833rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
           </td>
         </tr>
       `;
@@ -1531,11 +1531,11 @@ const Teacher = {
         </td>
         <td>
           <strong style="color: var(--text-primary);">${r.subject}</strong>
-          ${r.notes ? `<div style="font-size: 0.775rem; color: var(--text-secondary); max-width: 220px;">"${r.notes}"</div>` : ''}
+          ${r.notes ? `<div style="font-size: 0.6083rem; color: var(--text-secondary); max-width: 220px;">"${r.notes}"</div>` : ''}
         </td>
         <td>
           <div style="display: flex; align-items: center; gap: 0.3rem; color: var(--text-primary);">${Icons.calendar(14)} ${r.requested_date}</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.3rem;">${Icons.clock(14)} ${r.requested_time} (${r.duration_hours}h)</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.3rem;">${Icons.clock(14)} ${r.requested_time} (${r.duration_hours}h)</div>
         </td>
         <td>
           <span style="font-weight: 700; color: var(--gold-400);">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r.total_amount || 0) : `$${Number(r.total_amount || 0).toFixed(2)}`}</span>
@@ -1546,11 +1546,11 @@ const Teacher = {
         <td style="text-align: right;">
           <div style="display: flex; gap: 0.4rem; justify-content: flex-end; align-items: center;">
             ${!this.isApproved() ? `
-              <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.75rem; padding: 0.35rem 0.65rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked (Under Review)</span>
+              <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.5833rem; padding: 0.35rem 0.65rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked (Under Review)</span>
             ` : (r.status === 'completed' || r.status === 'done' || r.room_status === 'ended') ? `
-              <span style="font-size: 0.8rem; color: #10B981; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Done</span>
+              <span style="font-size: 0.6333rem; color: #10B981; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Done</span>
             ` : r.status === 'declined' || r.status === 'cancelled' ? `
-              <span style="font-size: 0.8rem; color: #EF4444; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.x(13)} Cancelled</span>
+              <span style="font-size: 0.6333rem; color: #EF4444; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.x(13)} Cancelled</span>
             ` : (r.status === 'pending' || r.status === 'accepted') ? `
               ${r.room_status === 'open' ? `
                 <button class="btn btn-primary btn-sm" onclick="VirtualRoom.joinRoom(${r.id}, 'tutor')" style="background: #10B981; border-color: #10B981;">${Icons.video(14)} Enter Room (Live)</button>
@@ -1887,8 +1887,8 @@ const Teacher = {
       grid.innerHTML = `
         <div class="teacher-subject-empty" style="grid-column: 1 / -1; text-align: center; padding: 2.5rem 1rem;">
           <div style="color: var(--gold-600); margin-bottom: 0.5rem;">${Icons.book(32)}</div>
-          <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.35rem; font-size: 1.05rem;">No Qualified Subjects Added Yet</div>
-          <p style="color: var(--text-secondary); font-size: 0.88rem; max-width: 440px; margin: 0 auto 1.25rem;">
+          <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.35rem; font-size: 0.8833rem;">No Qualified Subjects Added Yet</div>
+          <p style="color: var(--text-secondary); font-size: 0.7133rem; max-width: 440px; margin: 0 auto 1.25rem;">
             Add the academic subjects and specializations you are qualified to teach. They will appear on your profile for students to book.
           </p>
           <button type="button" class="btn btn-primary btn-sm" onclick="Teacher.openAddSubjectModal()">
@@ -2071,7 +2071,7 @@ const Teacher = {
 
     const list = suggestionsByCategory[category] || suggestionsByCategory['Mathematics'];
     pillsContainer.innerHTML = list.map(item => `
-      <button type="button" class="btn btn-outline-gold btn-xs" style="font-size: 0.72rem; padding: 0.2rem 0.5rem; border-radius: 999px;" onclick="Teacher.selectSuggestedSubject('${item}')">
+      <button type="button" class="btn btn-outline-gold btn-xs" style="font-size: 0.5533rem; padding: 0.2rem 0.5rem; border-radius: 999px;" onclick="Teacher.selectSuggestedSubject('${item}')">
         + ${item}
       </button>
     `).join('');
@@ -2392,8 +2392,8 @@ const Teacher = {
       container.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 4rem 2rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
           <div style="margin-bottom: 0.75rem; color: var(--gold-600);">${Icons.graduationCap(44)}</div>
-          <h3 style="color: var(--text-primary); font-size: 1.25rem;">No Classes Found</h3>
-          <p style="color: var(--text-secondary); font-size: 0.9rem; max-width: 480px; margin: 0.5rem auto 1.5rem;">
+          <h3 style="color: var(--text-primary); font-size: 1.0833rem;">No Classes Found</h3>
+          <p style="color: var(--text-secondary); font-size: 0.7333rem; max-width: 480px; margin: 0.5rem auto 1.5rem;">
             ${q
           ? 'No classes match your current search or filter criteria.'
           : this.classFilter === 'open'
@@ -2447,7 +2447,7 @@ const Teacher = {
           <!-- Card Header: Status & Room Badge (Compact) -->
           <div class="class-card-header">
             <div class="class-card-header-left" style="display: flex; align-items: center;">
-              <span class="badge-accent" style="font-size: 0.8rem; padding: 0.2rem 0.55rem;">${c.subject}</span>
+              <span class="badge-accent" style="font-size: 0.6333rem; padding: 0.2rem 0.55rem;">${c.subject}</span>
               ${isLive ? `
                 <span class="live-pulse-badge">
                   <span class="live-dot"></span> LIVE CLASSROOM OPEN
@@ -2455,7 +2455,7 @@ const Teacher = {
               ` : ''}
             </div>
             <div class="class-card-header-right">
-              <span class="status-pill ${statusClass}" style="font-size: 0.68rem; padding: 0.15rem 0.5rem;">${statusBadgeText}</span>
+              <span class="status-pill ${statusClass}" style="font-size: 0.54rem; padding: 0.15rem 0.5rem;">${statusBadgeText}</span>
             </div>
           </div>
 
@@ -2485,7 +2485,7 @@ const Teacher = {
                 ${isCompleted ? `<span class="class-calendar-sync-link" style="color: #10B981; font-weight: 600; text-decoration: none;">(Concluded Session)</span>` : `<span class="class-calendar-sync-link">View Schedule →</span>`}
               </div>
             ` : `
-              <div class="class-action-indicator-badge status-declined" style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">
+              <div class="class-action-indicator-badge status-declined" style="padding: 0.3rem 0.5rem; font-size: 0.5833rem;">
                 <strong>Cancelled:</strong> <span>${c.tutor_response_note || 'Session cancelled'}</span>
               </div>
             `}
@@ -2539,35 +2539,35 @@ const Teacher = {
           <!-- Action Launch Pad (Compact) -->
           <div class="class-card-actions">
             ${!this.isApproved() ? `
-              <button type="button" class="btn btn-secondary btn-sm" style="flex: 1; opacity: 0.7; cursor: not-allowed; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.35rem 0.6rem; font-size: 0.8rem;" disabled title="Classroom operations locked while application is under review">
+              <button type="button" class="btn btn-secondary btn-sm" style="flex: 1; opacity: 0.7; cursor: not-allowed; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.35rem 0.6rem; font-size: 0.6333rem;" disabled title="Classroom operations locked while application is under review">
                 ${Icons.lock(12)} Operations Locked (Under Review)
               </button>
             ` : isCompleted ? `
-              <div class="class-status-summary-pill is-completed-summary" style="flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.38rem 0.65rem; font-size: 0.82rem; font-weight: 700; border-radius: 6px;" title="This class has concluded (allotted 50-minute duration elapsed)">
+              <div class="class-status-summary-pill is-completed-summary" style="flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.38rem 0.65rem; font-size: 0.6533rem; font-weight: 700; border-radius: 6px;" title="This class has concluded (allotted 50-minute duration elapsed)">
                 ${Icons.check(14)} Done
               </div>
-              <button type="button" class="btn btn-outline-gold btn-sm" style="justify-content: center; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.82rem;" onclick="Teacher.openClassRecordModal(${c.id})" title="View class record, history, and send lesson summary to student">
+              <button type="button" class="btn btn-outline-gold btn-sm" style="justify-content: center; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.6533rem;" onclick="Teacher.openClassRecordModal(${c.id})" title="View class record, history, and send lesson summary to student">
                 ${Icons.fileText(13)} Class Record &amp; Summary
               </button>
             ` : isLive ? `
-              <button type="button" class="btn btn-primary btn-sm btn-vroom-live-pulse" style="flex: 1; justify-content: center; background: #10B981; border-color: #10B981; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.82rem;" onclick="VirtualRoom.joinRoom(${c.id}, 'tutor')">
+              <button type="button" class="btn btn-primary btn-sm btn-vroom-live-pulse" style="flex: 1; justify-content: center; background: #10B981; border-color: #10B981; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.6533rem;" onclick="VirtualRoom.joinRoom(${c.id}, 'tutor')">
                 ${Icons.video(13)} Enter Live Room
               </button>
-              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.82rem;" title="Update class schedule" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
+              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.6533rem;" title="Update class schedule" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
                 ${isEditing ? 'Close' : 'Update'}
               </button>
             ` : !isDeclined ? `
-              <button type="button" class="btn btn-primary btn-sm btn-start-virtual-class" style="flex: 1; justify-content: center; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.82rem;" onclick="Teacher.startVirtualClassSession(${c.id}, this)">
+              <button type="button" class="btn btn-primary btn-sm btn-start-virtual-class" style="flex: 1; justify-content: center; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.6533rem;" onclick="Teacher.startVirtualClassSession(${c.id}, this)">
                 ${Icons.video(13)} Start Virtual Class
               </button>
-              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.82rem;" title="Update class schedule" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
+              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.6533rem;" title="Update class schedule" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
                 ${isEditing ? 'Close' : 'Update'}
               </button>
             ` : `
-              <div class="class-status-summary-pill is-declined-summary" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.6rem; font-size: 0.8rem;">
+              <div class="class-status-summary-pill is-declined-summary" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.6rem; font-size: 0.6333rem;">
                 ${Icons.x(12)} Class Cancelled
               </div>
-              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.82rem;" title="Reschedule class" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
+              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.6533rem;" title="Reschedule class" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
                 ${isEditing ? 'Close' : 'Update'}
               </button>
             `}
@@ -2643,7 +2643,7 @@ const Teacher = {
 
     if (metaBox) {
       metaBox.innerHTML = `
-        <div style="text-align: center; padding: 1.25rem; color: var(--text-secondary); font-size: 0.88rem;">
+        <div style="text-align: center; padding: 1.25rem; color: var(--text-secondary); font-size: 0.7133rem;">
           Loading class record & history...
         </div>
       `;
@@ -2676,17 +2676,17 @@ const Teacher = {
           <div style="display: flex; align-items: center; gap: 0.65rem;">
             <img src="${record.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" />
             <div>
-              <h4 style="margin: 0 0 0.1rem; font-size: 1rem; color: var(--text-primary); font-weight: 700;">${record.student_name}</h4>
-              <div style="font-size: 0.76rem; color: var(--text-secondary);">${record.student_grade || 'Student'} • ${record.student_school || 'Enrolled Scholar'} • ${record.student_email || ''}</div>
+              <h4 style="margin: 0 0 0.1rem; font-size: 0.8333rem; color: var(--text-primary); font-weight: 700;">${record.student_name}</h4>
+              <div style="font-size: 0.5933rem; color: var(--text-secondary);">${record.student_grade || 'Student'} • ${record.student_school || 'Enrolled Scholar'} • ${record.student_email || ''}</div>
             </div>
           </div>
           <div style="text-align: right; display: flex; align-items: center; gap: 0.35rem;">
-            <span class="badge-accent" style="font-size: 0.78rem; padding: 0.2rem 0.5rem;">${record.subject}</span>
-            <span class="status-pill ${isCompleted ? 'completed' : record.status}" style="font-size: 0.68rem; padding: 0.15rem 0.5rem;">${isCompleted ? 'DONE' : record.status.toUpperCase()}</span>
+            <span class="badge-accent" style="font-size: 0.6133rem; padding: 0.2rem 0.5rem;">${record.subject}</span>
+            <span class="status-pill ${isCompleted ? 'completed' : record.status}" style="font-size: 0.54rem; padding: 0.15rem 0.5rem;">${isCompleted ? 'DONE' : record.status.toUpperCase()}</span>
           </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color); font-size: 0.78rem; color: var(--text-secondary);">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color); font-size: 0.6133rem; color: var(--text-secondary);">
           <div>📅 <strong>Date:</strong> ${record.requested_date}</div>
           <div>🕒 <strong>Time:</strong> ${record.requested_time} (50m)</div>
           <div>💰 <strong>Fee:</strong> ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(record.total_amount || record.hourly_rate || 0, { from: AvioraCurrency.getActiveCurrency().code, to: AvioraCurrency.getActiveCurrency().code }) : `$${Number(record.total_amount || 0).toFixed(2)}`}</div>
@@ -2694,7 +2694,7 @@ const Teacher = {
         </div>
 
         ${record.notes ? `
-          <div style="margin-top: 0.65rem; padding: 0.45rem 0.65rem; background: rgba(198, 138, 40, 0.07); border-left: 3px solid var(--gold-500); border-radius: 4px; font-size: 0.78rem; color: var(--text-primary);">
+          <div style="margin-top: 0.65rem; padding: 0.45rem 0.65rem; background: rgba(198, 138, 40, 0.07); border-left: 3px solid var(--gold-500); border-radius: 4px; font-size: 0.6133rem; color: var(--text-primary);">
             <strong>Student Focus Request:</strong> "${this.escapeHtml(record.notes)}"
           </div>
         ` : ''}
@@ -2997,8 +2997,8 @@ const Teacher = {
       container.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 3rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.users(36)}</div>
-          <h4 style="color: var(--text-primary); font-size: 1.15rem;">No Students Enrolled Yet</h4>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; max-width: 450px; margin: 0.5rem auto 0;">
+          <h4 style="color: var(--text-primary); font-size: 0.9833rem;">No Students Enrolled Yet</h4>
+          <p style="color: var(--text-secondary); font-size: 0.6833rem; max-width: 450px; margin: 0.5rem auto 0;">
             As students book lessons with you or enroll in your subjects, their profiles and coursework progress will appear here.
           </p>
         </div>
@@ -3023,7 +3023,7 @@ const Teacher = {
           <div class="student-subjects-wrap">
             <div class="student-section-subhead">Respective Subjects:</div>
             <div class="subject-tags-container">
-              ${subjectsList.map(subj => `<span class="badge-gold" style="font-size: 0.775rem;">${subj}</span>`).join('')}
+              ${subjectsList.map(subj => `<span class="badge-gold" style="font-size: 0.6083rem;">${subj}</span>`).join('')}
             </div>
           </div>
 
@@ -3047,20 +3047,20 @@ const Teacher = {
           ${s.latest_inquiry ? `
             <div class="student-inquiry-box" style="margin-top: 0.85rem; padding: 0.75rem 0.9rem; background: rgba(198, 138, 40, 0.07); border: 1.5px solid rgba(198, 138, 40, 0.25); border-radius: 10px;">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.3rem;">
-                <span style="font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); letter-spacing: 0.04em; display: inline-flex; align-items: center; gap: 4px;">
+                <span style="font-size: 0.5533rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); letter-spacing: 0.04em; display: inline-flex; align-items: center; gap: 4px;">
                   ${Icons.message(12)} Student Inquiry / Question
                 </span>
-                <span style="font-size: 0.72rem; color: var(--text-secondary);">${new Date(s.latest_inquiry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span style="font-size: 0.5533rem; color: var(--text-secondary);">${new Date(s.latest_inquiry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
-              <div style="font-size: 0.86rem; color: var(--charcoal-900); font-weight: 600; line-height: 1.4;">
+              <div style="font-size: 0.6933rem; color: var(--charcoal-900); font-weight: 600; line-height: 1.4;">
                 "${this.escapeHtml(s.latest_inquiry.content || s.latest_inquiry.subject || 'Student inquiry')}"
               </div>
               ${s.latest_reply ? `
-                <div style="margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed rgba(198, 138, 40, 0.25); font-size: 0.8rem; color: var(--charcoal-700);">
+                <div style="margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed rgba(198, 138, 40, 0.25); font-size: 0.6333rem; color: var(--charcoal-700);">
                   <strong style="color: var(--gold-800);">Your Response:</strong> "${this.escapeHtml(s.latest_reply.content)}"
                 </div>
               ` : `
-                <div style="margin-top: 0.4rem; font-size: 0.75rem; color: #B45309; font-weight: 700;">
+                <div style="margin-top: 0.4rem; font-size: 0.5833rem; color: #B45309; font-weight: 700;">
                   ● Needs Response
                 </div>
               `}
@@ -3114,8 +3114,8 @@ const Teacher = {
       container.innerHTML = `
         <div style="text-align: center; padding: 2.5rem 1rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.message(32)}</div>
-          <h4 style="color: var(--text-primary); font-size: 1.05rem;">No Student Inquiries Yet</h4>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; max-width: 440px; margin: 0.4rem auto 0; line-height: 1.45;">
+          <h4 style="color: var(--text-primary); font-size: 0.8833rem;">No Student Inquiries Yet</h4>
+          <p style="color: var(--text-secondary); font-size: 0.6833rem; max-width: 440px; margin: 0.4rem auto 0; line-height: 1.45;">
             When students submit questions or inquiries about your subjects, they will appear here where you can respond directly.
           </p>
         </div>
@@ -3130,8 +3130,8 @@ const Teacher = {
       const studentAvatar = s.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80';
       const isOnline = !!s.is_online;
       const statusPill = s.has_unanswered_inquiry 
-        ? `<span class="badge-accent" style="background: rgba(245, 158, 11, 0.15); color: #B45309; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem;">● Needs Response</span>`
-        : `<span class="badge-gold" style="background: rgba(16, 185, 129, 0.15); color: #047857; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem;">✓ Answered</span>`;
+        ? `<span class="badge-accent" style="background: rgba(245, 158, 11, 0.15); color: #B45309; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.5833rem;">● Needs Response</span>`
+        : `<span class="badge-gold" style="background: rgba(16, 185, 129, 0.15); color: #047857; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.5833rem;">✓ Answered</span>`;
 
       return `
         <div class="student-inquiry-card" id="student-inquiry-card-${s.student_id}" style="background: var(--bg-card); border: 1.5px solid var(--border-color); border-radius: var(--radius-xl); padding: 1.5rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 1rem;">
@@ -3144,17 +3144,17 @@ const Teacher = {
               </div>
               <div>
                 <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                  <h4 style="margin: 0; font-size: 1.05rem; color: var(--text-primary); font-weight: 700;">${this.escapeHtml(s.student_name)}</h4>
-                  <span class="badge-gold" style="font-size: 0.72rem;">${(s.enrolled_subjects || [])[0] || 'Academic Inquiry'}</span>
+                  <h4 style="margin: 0; font-size: 0.8833rem; color: var(--text-primary); font-weight: 700;">${this.escapeHtml(s.student_name)}</h4>
+                  <span class="badge-gold" style="font-size: 0.5533rem;">${(s.enrolled_subjects || [])[0] || 'Academic Inquiry'}</span>
                   ${statusPill}
                 </div>
-                <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px;">
+                <div style="font-size: 0.6333rem; color: var(--text-secondary); margin-top: 2px;">
                   ${this.escapeHtml(s.student_email)} • ${isOnline ? '<strong style="color: #10B981;">● Online (Account Open)</strong>' : '○ Offline'}
                 </div>
               </div>
             </div>
             <div>
-              <span style="font-size: 0.78rem; color: var(--text-secondary);">${messages.length} message${messages.length === 1 ? '' : 's'} in thread</span>
+              <span style="font-size: 0.6133rem; color: var(--text-secondary);">${messages.length} message${messages.length === 1 ? '' : 's'} in thread</span>
             </div>
           </div>
 
@@ -3168,10 +3168,10 @@ const Teacher = {
                 return `
                   <div style="display: flex; justify-content: flex-end; width: 100%;">
                     <div style="max-width: 80%;">
-                      <div style="font-size: 0.73rem; color: var(--text-secondary); margin-bottom: 2px; text-align: right;">
+                      <div style="font-size: 0.5633rem; color: var(--text-secondary); margin-bottom: 2px; text-align: right;">
                         <strong>You (Educator)</strong> • ${timeStr}
                       </div>
-                      <div style="background: #1E293B; border: 1px solid #334155; border-radius: 12px; border-top-right-radius: 2px; padding: 0.75rem 1rem; color: #FFFFFF; font-size: 0.88rem; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                      <div style="background: #1E293B; border: 1px solid #334155; border-radius: 12px; border-top-right-radius: 2px; padding: 0.75rem 1rem; color: #FFFFFF; font-size: 0.7133rem; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                         ${this.formatMessageBody(m)}
                       </div>
                     </div>
@@ -3182,11 +3182,11 @@ const Teacher = {
                   <div style="display: flex; gap: 0.65rem; align-items: flex-start; max-width: 80%;">
                     <img src="${studentAvatar}" alt="${s.student_name}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; margin-top: 2px;" />
                     <div style="flex: 1;">
-                      <div style="font-size: 0.73rem; color: var(--text-secondary); margin-bottom: 2px;">
+                      <div style="font-size: 0.5633rem; color: var(--text-secondary); margin-bottom: 2px;">
                         <strong>${this.escapeHtml(s.student_name)}</strong> • ${timeStr}
                       </div>
-                      <div style="background: #FFFFFF; border: 1.5px solid var(--border-color); border-radius: 12px; border-top-left-radius: 2px; padding: 0.75rem 1rem; color: var(--charcoal-900); font-size: 0.88rem; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
-                        ${m.subject ? `<div style="font-size: 0.73rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); margin-bottom: 0.25rem;">${this.escapeHtml(m.subject)}</div>` : ''}
+                      <div style="background: #FFFFFF; border: 1.5px solid var(--border-color); border-radius: 12px; border-top-left-radius: 2px; padding: 0.75rem 1rem; color: var(--charcoal-900); font-size: 0.7133rem; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
+                        ${m.subject ? `<div style="font-size: 0.5633rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); margin-bottom: 0.25rem;">${this.escapeHtml(m.subject)}</div>` : ''}
                         ${this.formatMessageBody(m)}
                       </div>
                     </div>
@@ -3199,7 +3199,7 @@ const Teacher = {
           <!-- Response Composer -->
           <div style="border-top: 1px solid var(--border-color); padding-top: 0.85rem;">
             ${!this.isApproved() ? `
-              <div style="font-size: 0.82rem; color: var(--text-secondary); font-style: italic; display: flex; align-items: center; gap: 4px;">
+              <div style="font-size: 0.6533rem; color: var(--text-secondary); font-style: italic; display: flex; align-items: center; gap: 4px;">
                 ${Icons.lock(13)} Response operations locked while teacher application is under review.
               </div>
             ` : `
@@ -3209,7 +3209,7 @@ const Teacher = {
                   class="form-control" 
                   rows="2" 
                   placeholder="Type your response to ${this.escapeHtml(s.student_name)}'s question..." 
-                  style="resize: vertical; font-size: 0.88rem; border-radius: 8px;"
+                  style="resize: vertical; font-size: 0.7133rem; border-radius: 8px;"
                   onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); Teacher.sendInquiryReply(${s.student_id}); }"
                 ></textarea>
 
@@ -3221,13 +3221,13 @@ const Teacher = {
                     <input type="file" id="inquiry-doc-input-${s.student_id}" accept="*/*" style="display: none;" onchange="Teacher.handleInquiryFileSelected(this, ${s.student_id}, false)" />
                     <input type="file" id="inquiry-pic-input-${s.student_id}" accept="image/*" style="display: none;" onchange="Teacher.handleInquiryFileSelected(this, ${s.student_id}, true)" />
 
-                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-pic-input-${s.student_id}').click()" title="Attach Photo" style="font-size: 0.75rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-pic-input-${s.student_id}').click()" title="Attach Photo" style="font-size: 0.5833rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
                       ${Icons.image(13)} Picture
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-doc-input-${s.student_id}').click()" title="Attach Document" style="font-size: 0.75rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-doc-input-${s.student_id}').click()" title="Attach Document" style="font-size: 0.5833rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
                       ${Icons.paperclip(13)} File
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="Teacher.insertInquiryLinkPrompt(${s.student_id})" title="Insert URL Link" style="font-size: 0.75rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="Teacher.insertInquiryLinkPrompt(${s.student_id})" title="Insert URL Link" style="font-size: 0.5833rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg> Link
                     </button>
                   </div>
@@ -3319,11 +3319,11 @@ const Teacher = {
     previewEl.style.borderRadius = '8px';
     previewEl.style.marginTop = '0.35rem';
     previewEl.innerHTML = `
-      ${isImg ? `<img src="${att.url}" alt="Preview" style="width: 32px; height: 32px; object-fit: cover; border-radius: 4px;" />` : `<span style="font-size: 1.1rem;">📄</span>`}
-      <div style="flex: 1; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+      ${isImg ? `<img src="${att.url}" alt="Preview" style="width: 32px; height: 32px; object-fit: cover; border-radius: 4px;" />` : `<span style="font-size: 0.9333rem;">📄</span>`}
+      <div style="flex: 1; font-size: 0.6333rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
         <strong>${this.escapeHtml(att.name)}</strong> (${this.formatFileSize(att.size)})
       </div>
-      <button type="button" class="btn btn-xs btn-outline-danger" onclick="Teacher.removeInquiryAttachment(${studentId})" title="Remove attachment" style="padding: 2px 6px; font-size: 0.75rem;">✕</button>
+      <button type="button" class="btn btn-xs btn-outline-danger" onclick="Teacher.removeInquiryAttachment(${studentId})" title="Remove attachment" style="padding: 2px 6px; font-size: 0.5833rem;">✕</button>
     `;
   },
 
@@ -3456,8 +3456,8 @@ const Teacher = {
       container.innerHTML = `
         <div style="text-align: center; padding: 3rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.fileText(36)}</div>
-          <h4 style="color: var(--text-primary); font-size: 1.15rem;">No Coursework Tasks Found</h4>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; max-width: 450px; margin: 0.5rem auto 1.25rem;">
+          <h4 style="color: var(--text-primary); font-size: 0.9833rem;">No Coursework Tasks Found</h4>
+          <p style="color: var(--text-secondary); font-size: 0.6833rem; max-width: 450px; margin: 0.5rem auto 1.25rem;">
             ${this.taskFilter === 'submitted'
           ? 'Great job! You have graded all submitted student assignments.'
           : 'You have not assigned tasks in this view yet.'}
@@ -3484,7 +3484,7 @@ const Teacher = {
                 ${isSubmitted ? 'SUBMITTED • NEEDS GRADING' : task.status.toUpperCase()}
               </span>
             </div>
-            <div style="font-size: 0.825rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.35rem;">
+            <div style="font-size: 0.6583rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.35rem;">
               ${Icons.calendar(14)} Due: <strong style="color: var(--text-primary);">${task.due_date}</strong>
             </div>
           </div>
@@ -3494,26 +3494,26 @@ const Teacher = {
               <img src="${task.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="user-cell-avatar" />
               <div>
                 <strong style="color: var(--text-primary);">${task.student_name}</strong>
-                <span style="font-size: 0.8rem; color: var(--text-secondary); margin-left: 0.4rem;">(${task.student_grade || 'Student'})</span>
+                <span style="font-size: 0.6333rem; color: var(--text-secondary); margin-left: 0.4rem;">(${task.student_grade || 'Student'})</span>
               </div>
             </div>
 
-            <h4 class="task-title" style="color: var(--text-primary); font-size: 1.15rem; margin: 0.65rem 0 0.35rem;">
+            <h4 class="task-title" style="color: var(--text-primary); font-size: 0.9833rem; margin: 0.65rem 0 0.35rem;">
               ${task.title}
             </h4>
-            <p class="task-desc" style="color: var(--text-secondary); font-size: 0.875rem; line-height: 1.5; margin: 0 0 0.85rem;">
+            <p class="task-desc" style="color: var(--text-secondary); font-size: 0.7083rem; line-height: 1.5; margin: 0 0 0.85rem;">
               ${task.description}
             </p>
 
             ${(task.activity_link || task.attachment_url) ? `
               <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1rem;">
                 ${task.attachment_url ? `
-                  <a href="${task.attachment_url}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-gold btn-sm" style="font-size: 0.78rem; padding: 0.3rem 0.7rem; text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem;">
+                  <a href="${task.attachment_url}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-gold btn-sm" style="font-size: 0.6133rem; padding: 0.3rem 0.7rem; text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem;">
                     ${Icons.paperclip(13)} ${task.attachment_name || 'Download Activity File'}
                   </a>
                 ` : ''}
                 ${task.activity_link ? `
-                  <a href="${task.activity_link}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="font-size: 0.78rem; padding: 0.3rem 0.7rem; text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem;">
+                  <a href="${task.activity_link}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="font-size: 0.6133rem; padding: 0.3rem 0.7rem; text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem;">
                     ${Icons.externalLink(13)} Open Activity Link
                   </a>
                 ` : ''}
@@ -3523,13 +3523,13 @@ const Teacher = {
             <!-- Student Submission Content -->
             ${task.student_submission ? `
               <div class="task-submission-preview">
-                <div style="font-size: 0.775rem; color: var(--gold-400); font-weight: 700; text-transform: uppercase; margin-bottom: 0.25rem;">
+                <div style="font-size: 0.6083rem; color: var(--gold-400); font-weight: 700; text-transform: uppercase; margin-bottom: 0.25rem;">
                   Student Submission:
                 </div>
-                <div style="font-size: 0.85rem; color: var(--text-primary); line-height: 1.5;">
+                <div style="font-size: 0.6833rem; color: var(--text-primary); line-height: 1.5;">
                   "${task.student_submission}"
                 </div>
-                <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.35rem;">
+                <div style="font-size: 0.5833rem; color: var(--text-secondary); margin-top: 0.35rem;">
                   Submitted: ${new Date(task.submitted_at || Date.now()).toLocaleString()}
                 </div>
               </div>
@@ -3539,10 +3539,10 @@ const Teacher = {
             ${isGraded ? `
               <div class="task-grade-banner">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-                  <span style="font-size: 0.8rem; font-weight: 700; color: #10B981;">EVALUATED GRADE:</span>
-                  <span class="badge-gold" style="font-size: 0.95rem; font-weight: 800;">${task.grade}</span>
+                  <span style="font-size: 0.6333rem; font-weight: 700; color: #10B981;">EVALUATED GRADE:</span>
+                  <span class="badge-gold" style="font-size: 0.7833rem; font-weight: 800;">${task.grade}</span>
                 </div>
-                <div style="font-size: 0.85rem; color: var(--text-primary); line-height: 1.5;">
+                <div style="font-size: 0.6833rem; color: var(--text-primary); line-height: 1.5;">
                   <strong>Educator Feedback:</strong> "${task.feedback || 'Excellent work!'}"
                 </div>
               </div>
@@ -3551,7 +3551,7 @@ const Teacher = {
 
           <div class="task-card-footer">
             ${!this.isApproved() ? `
-              <span style="font-size: 0.8rem; color: #D97706; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem;">
+              <span style="font-size: 0.6333rem; color: #D97706; font-weight: 600; display: inline-flex; align-items: center; gap: 0.3rem;">
                 ${Icons.lock(13)} Coursework grading locked while application is under review.
               </span>
             ` : isSubmitted ? `
@@ -3563,7 +3563,7 @@ const Teacher = {
                 ${Icons.edit(14)} Edit Grade / Feedback
               </button>
             ` : `
-              <span style="font-size: 0.8rem; color: var(--text-secondary);">
+              <span style="font-size: 0.6333rem; color: var(--text-secondary);">
                 Awaiting student coursework submission.
               </span>
             `}
@@ -3969,7 +3969,7 @@ const Teacher = {
               : `<span class="default-avail-badge off">${Icons.ban(12, 'color: var(--text-secondary);')} Off</span>`}
           </div>
           <div class="default-avail-day-hours">${hoursDisplay}</div>
-          <div style="font-size: 0.68rem; color: var(--gold-600); font-weight: 600; margin-top: 0.2rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.2rem;">${Icons.edit(10)} Modify</div>
+          <div style="font-size: 0.54rem; color: var(--gold-600); font-weight: 600; margin-top: 0.2rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.2rem;">${Icons.edit(10)} Modify</div>
         </div>
       `;
     }).join('');
@@ -3990,14 +3990,14 @@ const Teacher = {
           </button>
         </div>
       </div>
-      <div style="margin-top: 0.75rem; margin-bottom: 1.25rem; padding: 0.75rem 1rem; background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 8px; font-size: 0.83rem; color: var(--gold-800); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem;">
+      <div style="margin-top: 0.75rem; margin-bottom: 1.25rem; padding: 0.75rem 1rem; background: rgba(198, 138, 40, 0.08); border: 1px solid rgba(198, 138, 40, 0.25); border-radius: 8px; font-size: 0.6633rem; color: var(--gold-800); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem;">
         <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <span style="font-size: 1.2rem;">${typeof AvioraGeo !== 'undefined' ? AvioraGeo.getCountryFlag(this.tutorProfile?.country || (typeof Profile !== 'undefined' && Profile.getCountry ? Profile.getCountry() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerCountry() : 'United States')) : '🌐'}</span>
+          <span style="font-size: 1.0333rem;">${typeof AvioraGeo !== 'undefined' ? AvioraGeo.getCountryFlag(this.tutorProfile?.country || (typeof Profile !== 'undefined' && Profile.getCountry ? Profile.getCountry() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerCountry() : 'United States')) : '🌐'}</span>
           <span><strong>Your Operating Country & Timezone:</strong> ${this.tutorProfile?.country || (typeof Profile !== 'undefined' && Profile.getCountry ? Profile.getCountry() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerCountry() : 'United States')} (${this.tutorProfile?.timezone || (typeof Profile !== 'undefined' && Profile.getTimezone ? Profile.getTimezone() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerTimezone() : 'America/New_York')} • ${typeof AvioraGeo !== 'undefined' ? AvioraGeo.getTimezoneAbbr(this.tutorProfile?.timezone || (typeof Profile !== 'undefined' && Profile.getTimezone ? Profile.getTimezone() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerTimezone() : null)) : 'EST'})</span>
         </div>
         <div style="display: flex; align-items: center; gap: 0.4rem; font-weight: 600;">
           <span id="teacher-live-clock" data-tz="${this.tutorProfile?.timezone || (typeof Profile !== 'undefined' && Profile.getTimezone ? Profile.getTimezone() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerTimezone() : 'America/New_York')}">🕒 ${typeof AvioraGeo !== 'undefined' ? AvioraGeo.getCurrentTimeInZone(this.tutorProfile?.timezone || (typeof Profile !== 'undefined' && Profile.getTimezone ? Profile.getTimezone() : null) || (typeof AvioraGeo !== 'undefined' ? AvioraGeo.getViewerTimezone() : null)) : ''} local</span>
-          <span style="font-weight: 400; opacity: 0.8; font-size: 0.76rem;">• Availability is set in your local time; students see automatically converted slots</span>
+          <span style="font-weight: 400; opacity: 0.8; font-size: 0.5933rem;">• Availability is set in your local time; students see automatically converted slots</span>
         </div>
       </div>
       <div class="default-avail-days-grid">
@@ -4247,7 +4247,7 @@ const Teacher = {
 
           <div class="weekly-day-hours-controls" id="weekly-day-hours-wrap-${day}" style="display: ${!isDayOff ? 'flex' : 'none'};">
             <div style="display: flex; gap: 0.35rem; align-items: center;">
-              <label style="margin: 0; font-size: 0.76rem; color: var(--text-secondary); font-weight: 600;">Mode:</label>
+              <label style="margin: 0; font-size: 0.5933rem; color: var(--text-secondary); font-weight: 600;">Mode:</label>
               <select class="weekly-hour-select" id="weekly-day-mode-${day}" onchange="Teacher.onWeeklyDayModeChange('${day}', this.value)">
                 <option value="specific" ${!isAllDay ? 'selected' : ''}>Specific Hours</option>
                 <option value="all_day" ${isAllDay ? 'selected' : ''}>All Day (8 AM – 8 PM)</option>
@@ -4255,11 +4255,11 @@ const Teacher = {
             </div>
 
             <div id="weekly-day-time-selects-${day}" style="display: ${!isAllDay ? 'inline-flex' : 'none'}; align-items: center; gap: 0.35rem;">
-              <span style="font-size: 0.76rem; color: var(--text-secondary);">From:</span>
+              <span style="font-size: 0.5933rem; color: var(--text-secondary);">From:</span>
               <select class="weekly-hour-select" id="weekly-day-start-${day}">
                 ${timeOptions.slice(0, -1).map(t => `<option value="${t.val}" ${t.val === startVal ? 'selected' : ''}>${t.lbl}</option>`).join('')}
               </select>
-              <span style="font-size: 0.76rem; color: var(--text-secondary);">To:</span>
+              <span style="font-size: 0.5933rem; color: var(--text-secondary);">To:</span>
               <select class="weekly-hour-select" id="weekly-day-end-${day}">
                 ${timeOptions.slice(1).map(t => `<option value="${t.val}" ${t.val === endVal ? 'selected' : ''}>${t.lbl}</option>`).join('')}
               </select>
@@ -4273,31 +4273,31 @@ const Teacher = {
       <div class="weekly-avail-editor-panel" id="teacher-weekly-editor-panel">
         <div class="weekly-avail-editor-header">
           <div>
-            <h4 style="margin: 0 0 0.2rem 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.45rem;">
+            <h4 style="margin: 0 0 0.2rem 0; font-size: 0.8833rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.45rem;">
               ${Icons.edit(16)} Modify Standard Weekly Operating Schedule
             </h4>
-            <p style="margin: 0; font-size: 0.8rem; color: var(--text-secondary);">
+            <p style="margin: 0; font-size: 0.6333rem; color: var(--text-secondary);">
               Toggle available days and customize operating hours for recurring student bookings. Changes take effect immediately.
             </p>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.toggleWeeklyAvailabilityEditor()" style="padding: 0.25rem 0.65rem; font-size: 0.78rem;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.toggleWeeklyAvailabilityEditor()" style="padding: 0.25rem 0.65rem; font-size: 0.6133rem;">
             ${Icons.x(12)} Close
           </button>
         </div>
 
         <!-- Quick Presets -->
         <div class="weekly-presets-row">
-          <span style="font-size: 0.76rem; font-weight: 700; color: var(--text-primary); margin-right: 0.25rem;">Quick Presets:</span>
-          <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.applyWeeklyPreset('standard_workweek')" style="padding: 0.2rem 0.55rem; font-size: 0.74rem;">
+          <span style="font-size: 0.5933rem; font-weight: 700; color: var(--text-primary); margin-right: 0.25rem;">Quick Presets:</span>
+          <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.applyWeeklyPreset('standard_workweek')" style="padding: 0.2rem 0.55rem; font-size: 0.5733rem;">
             Mon–Fri 9 AM – 5 PM
           </button>
-          <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.applyWeeklyPreset('all_day_weekdays')" style="padding: 0.2rem 0.55rem; font-size: 0.74rem;">
+          <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.applyWeeklyPreset('all_day_weekdays')" style="padding: 0.2rem 0.55rem; font-size: 0.5733rem;">
             Mon–Fri 8 AM – 8 PM
           </button>
-          <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.applyWeeklyPreset('all_days_all_day')" style="padding: 0.2rem 0.55rem; font-size: 0.74rem;">
+          <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.applyWeeklyPreset('all_days_all_day')" style="padding: 0.2rem 0.55rem; font-size: 0.5733rem;">
             All 7 Days Open
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.applyWeeklyPreset('weekends_off')" style="padding: 0.2rem 0.55rem; font-size: 0.74rem;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.applyWeeklyPreset('weekends_off')" style="padding: 0.2rem 0.55rem; font-size: 0.5733rem;">
             Weekends Off
           </button>
         </div>
@@ -4434,12 +4434,12 @@ const Teacher = {
             <span style="font-weight: 700; color: #1D4ED8; display: inline-flex; align-items: center; gap: 0.35rem;">
               ${Icons.calendar(15, 'color: #3B82F6;')} Next Scheduled Class:
             </span>
-            <strong style="color: var(--text-primary); font-size: 0.88rem;">${this.escapeHtml(nextApt.student_name || 'Student')}</strong>
-            <span class="badge" style="background: rgba(59, 130, 246, 0.12); color: #2563EB; font-size: 0.72rem; padding: 0.15rem 0.5rem; font-weight: 600;">${this.escapeHtml(nextApt.subject || 'Class')}</span>
-            <span style="color: var(--text-secondary); font-size: 0.8rem;">● ${nextDateFormatted} at ${this.escapeHtml(nextApt.requested_time || '')} (50m)</span>
-            <span class="status-pill ${nextApt.status === 'accepted' ? 'accepted' : 'pending'}" style="font-size: 0.68rem; padding: 0.1rem 0.45rem; text-transform: uppercase;">${nextApt.status === 'accepted' ? 'Confirmed' : 'Pending'}</span>
+            <strong style="color: var(--text-primary); font-size: 0.7133rem;">${this.escapeHtml(nextApt.student_name || 'Student')}</strong>
+            <span class="badge" style="background: rgba(59, 130, 246, 0.12); color: #2563EB; font-size: 0.5533rem; padding: 0.15rem 0.5rem; font-weight: 600;">${this.escapeHtml(nextApt.subject || 'Class')}</span>
+            <span style="color: var(--text-secondary); font-size: 0.6333rem;">● ${nextDateFormatted} at ${this.escapeHtml(nextApt.requested_time || '')} (50m)</span>
+            <span class="status-pill ${nextApt.status === 'accepted' ? 'accepted' : 'pending'}" style="font-size: 0.54rem; padding: 0.1rem 0.45rem; text-transform: uppercase;">${nextApt.status === 'accepted' ? 'Confirmed' : 'Pending'}</span>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.selectCalendarDate('${nextDateStr}')" style="padding: 0.25rem 0.65rem; font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.selectCalendarDate('${nextDateStr}')" style="padding: 0.25rem 0.65rem; font-size: 0.5833rem; display: inline-flex; align-items: center; gap: 0.25rem;">
             View on Calendar →
           </button>
         `;
@@ -4448,7 +4448,7 @@ const Teacher = {
         nextSessionBar.style.background = 'rgba(16, 185, 129, 0.08)';
         nextSessionBar.style.borderColor = 'rgba(16, 185, 129, 0.2)';
         nextSessionBar.innerHTML = `
-          <div style="display: flex; align-items: center; gap: 0.5rem; color: #047857; font-size: 0.82rem;">
+          <div style="display: flex; align-items: center; gap: 0.5rem; color: #047857; font-size: 0.6533rem;">
             <span>${Icons.checkCircle(14, 'color: #10B981;')}</span>
             <span><strong>No pending or ongoing sessions</strong> — All completed classes are cleared from your schedule. Ready for upcoming bookings!</span>
           </div>
@@ -4465,12 +4465,12 @@ const Teacher = {
         calHintBox.innerHTML = `
           <div class="teacher-cal-selected-bar">
             <span class="teacher-cal-selected-label">Selected: <strong>${selShortDate}</strong></span>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.clearSelectedCalendarDate()" style="padding: 0.2rem 0.55rem; font-size: 0.72rem; display: inline-flex; align-items: center; gap: 0.25rem;" title="Deselect date">${Icons.x(12)} Deselect</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.clearSelectedCalendarDate()" style="padding: 0.2rem 0.55rem; font-size: 0.5533rem; display: inline-flex; align-items: center; gap: 0.25rem;" title="Deselect date">${Icons.x(12)} Deselect</button>
           </div>
         `;
       } else {
         calHintBox.innerHTML = `
-          <span style="font-size: 0.85rem; color: var(--gold-400); font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.calendar(13, 'color: var(--gold-500);')} Click any date to view notes &amp; edit availability</span>
+          <span style="font-size: 0.6833rem; color: var(--gold-400); font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.calendar(13, 'color: var(--gold-500);')} Click any date to view notes &amp; edit availability</span>
         `;
       }
     }
@@ -4548,7 +4548,7 @@ const Teacher = {
                   <div class="chip-student">${this.escapeHtml(apt.student_name || 'Student')}</div>
                 </div>
               `).join('')}
-              ${dayApts.length > 2 ? `<div style="font-size: 0.62rem; color: #2563EB; font-weight: 700; padding: 0.05rem 0.2rem;">+${dayApts.length - 2} more</div>` : ''}
+              ${dayApts.length > 2 ? `<div style="font-size: 0.54rem; color: #2563EB; font-weight: 700; padding: 0.05rem 0.2rem;">+${dayApts.length - 2} more</div>` : ''}
             ` : isDateOccupied ? `
               <div class="cal-event-chip chip-occupied" title="Marked Occupied">
                 <span>${Icons.ban(10, 'color: #EF4444;')} Occupied</span>
@@ -4620,10 +4620,10 @@ const Teacher = {
       panel.innerHTML = `
         <div class="date-schedule-empty-prompt">
           <div style="margin-bottom: 0.6rem; color: var(--gold-600);">${Icons.calendar(32)}</div>
-          <h4 style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin: 0 0 0.35rem;">
+          <h4 style="font-size: 0.8833rem; font-weight: 700; color: var(--text-primary); margin: 0 0 0.35rem;">
             Select a Date to View Notes &amp; Customize Availability
           </h4>
-          <p style="font-size: 0.85rem; color: var(--text-secondary); margin: 0; max-width: 520px;">
+          <p style="font-size: 0.6833rem; color: var(--text-secondary); margin: 0; max-width: 520px;">
             Click any date on the calendar above to view notes, mark availability, or customize hours for that date while preserving your default weekly schedule.
           </p>
         </div>
@@ -4692,16 +4692,16 @@ const Teacher = {
       <div class="date-schedule-header">
         <div>
           <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-            <h3 class="date-schedule-title" style="margin: 0; font-size: 1.15rem;">
+            <h3 class="date-schedule-title" style="margin: 0; font-size: 0.9833rem;">
               ${Icons.calendar(18)} ${formattedDate}
             </h3>
             ${isDateOccupied ? `
-              <span class="status-pill declined" style="font-size: 0.72rem; padding: 0.15rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.ban(12, 'color: #EF4444;')} Occupied</span>
+              <span class="status-pill declined" style="font-size: 0.5533rem; padding: 0.15rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.ban(12, 'color: #EF4444;')} Occupied</span>
             ` : `
-              <span class="status-pill accepted" style="font-size: 0.72rem; padding: 0.15rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.checkCircle(12, 'color: #10B981;')} Open</span>
+              <span class="status-pill accepted" style="font-size: 0.5533rem; padding: 0.15rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.checkCircle(12, 'color: #10B981;')} Open</span>
             `}
           </div>
-          <p style="margin: 0.2rem 0 0; font-size: 0.825rem; color: var(--text-secondary);">
+          <p style="margin: 0.2rem 0 0; font-size: 0.6583rem; color: var(--text-secondary);">
             Options for this selected date (maintains default settings on other dates).
           </p>
         </div>
@@ -4732,14 +4732,14 @@ const Teacher = {
           </h4>
           <div style="display: flex; gap: 0.4rem; align-items: center;">
             ${savedDateNote && !this.isEditingDateNote ? `
-              <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.toggleEditDateNote()" style="padding: 0.25rem 0.65rem; font-size: 0.76rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+              <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.toggleEditDateNote()" style="padding: 0.25rem 0.65rem; font-size: 0.5933rem; display: inline-flex; align-items: center; gap: 0.25rem;">
                 ${Icons.edit(12)} Edit
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.deleteDateNote('${this.selectedDate}')" style="padding: 0.25rem 0.65rem; font-size: 0.76rem; color: #EF4444; display: inline-flex; align-items: center; gap: 0.25rem;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.deleteDateNote('${this.selectedDate}')" style="padding: 0.25rem 0.65rem; font-size: 0.5933rem; color: #EF4444; display: inline-flex; align-items: center; gap: 0.25rem;">
                 ${Icons.trash(12)} Clear
               </button>
             ` : !this.isEditingDateNote ? `
-              <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.toggleEditDateNote()" style="padding: 0.25rem 0.65rem; font-size: 0.76rem; display: inline-flex; align-items: center; gap: 0.25rem;">
+              <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.toggleEditDateNote()" style="padding: 0.25rem 0.65rem; font-size: 0.5933rem; display: inline-flex; align-items: center; gap: 0.25rem;">
                 ${Icons.plus(12)} Add Note
               </button>
             ` : ''}
@@ -4751,7 +4751,7 @@ const Teacher = {
             <div class="date-note-box occupied-note-box">
               <div class="date-note-header">
                 <span class="date-note-badge" style="color: #DC2626; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.ban(12)} Date Status Note</span>
-                <span class="status-pill declined" style="font-size: 0.68rem; padding: 0.1rem 0.45rem;">Occupied</span>
+                <span class="status-pill declined" style="font-size: 0.54rem; padding: 0.1rem 0.45rem;">Occupied</span>
               </div>
               <div class="date-note-body" style="font-style: normal; color: #B91C1C;">
                 This date is marked as <strong>Not Available / Occupied</strong>. Student bookings are disabled on this date.
@@ -4766,7 +4766,7 @@ const Teacher = {
             </div>
             ${this.isEditingDateNote ? `
               <div style="margin-top: 0.5rem;">
-                <textarea id="teacher-date-note-input" class="form-control" rows="2" style="font-size: 0.85rem;" placeholder="Write a note or reminder for ${formattedDate}...">${savedDateNote || ''}</textarea>
+                <textarea id="teacher-date-note-input" class="form-control" rows="2" style="font-size: 0.6833rem;" placeholder="Write a note or reminder for ${formattedDate}...">${savedDateNote || ''}</textarea>
                 <div style="display: flex; justify-content: flex-end; gap: 0.45rem; margin-top: 0.45rem;">
                   <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.toggleEditDateNote()">Cancel</button>
                   <button type="button" class="btn btn-primary btn-sm" onclick="Teacher.saveDateNote('${this.selectedDate}')">Save</button>
@@ -4808,7 +4808,7 @@ const Teacher = {
         <div class="time-slot-availability-section">
           <div class="date-schedule-col-title">
             <span>Time Slot Availability</span>
-            <span style="font-size: 0.75rem; color: var(--gold-400); font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.zap(12, 'color: var(--gold-500);')} Live</span>
+            <span style="font-size: 0.5833rem; color: var(--gold-400); font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.zap(12, 'color: var(--gold-500);')} Live</span>
           </div>
 
           <!-- Specify & Edit Available Hours Card -->
@@ -4829,7 +4829,7 @@ const Teacher = {
                   </button>
                 </div>
 
-                <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.toggleHoursEditor()" style="padding: 0.35rem 0.75rem; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
+                <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.toggleHoursEditor()" style="padding: 0.35rem 0.75rem; font-size: 0.5933rem; font-weight: 700; display: inline-flex; align-items: center; gap: 0.3rem;">
                   ${this.showHoursEditor ? Icons.x(13) + ' Close' : Icons.edit(13) + ' Edit Hours'}
                 </button>
               </div>
@@ -4838,7 +4838,7 @@ const Teacher = {
             <div id="teacher-hours-editor-body" class="tsa-editor-body" style="display: ${this.showHoursEditor || activeMode === 'specific' ? 'block' : 'none'};">
               ${activeMode === 'all_day' ? `
                 <div class="tsa-allday-row">
-                  <div style="font-size: 0.85rem; color: var(--text-secondary);">
+                  <div style="font-size: 0.6833rem; color: var(--text-secondary);">
                     Set to <strong>Available All Day (8:00 AM – 8:00 PM)</strong>. Open 50-minute sessions throughout the day.
                   </div>
                   <div style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
@@ -4887,7 +4887,7 @@ const Teacher = {
             </div>
           </div>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; margin: 0.85rem 0 0.55rem; font-size: 0.78rem; color: var(--text-secondary);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin: 0.85rem 0 0.55rem; font-size: 0.6133rem; color: var(--text-secondary);">
             <span><strong>Hourly Slots</strong> (Click to toggle Available / Occupied)</span>
           </div>
 
@@ -5125,8 +5125,8 @@ const Teacher = {
         <div style="display: flex; gap: 0.75rem; align-items: center;">
           <img src="${apt.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}" class="appointment-avatar" />
           <div>
-            <strong style="color: var(--text-primary); font-size: 0.95rem;">${apt.student_name}</strong>
-            <div style="font-size: 0.8rem; color: var(--text-secondary);">${apt.subject}</div>
+            <strong style="color: var(--text-primary); font-size: 0.7833rem;">${apt.student_name}</strong>
+            <div style="font-size: 0.6333rem; color: var(--text-secondary);">${apt.subject}</div>
           </div>
         </div>
         <div class="appointment-meta">
@@ -5135,7 +5135,7 @@ const Teacher = {
         </div>
         <div onclick="event.stopPropagation();">
           ${!this.isApproved() ? `
-            <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.75rem; padding: 0.3rem 0.6rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked</span>
+            <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.5833rem; padding: 0.3rem 0.6rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked</span>
           ` : apt.room_status === 'open' ? `
             <button class="btn btn-primary btn-sm" onclick="VirtualRoom.joinRoom(${apt.id}, 'tutor')" style="background: #10B981; border-color: #10B981;">Enter (Live)</button>
           ` : `
@@ -5213,8 +5213,8 @@ const Teacher = {
       container.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 4rem 2rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
           <div style="margin-bottom: 0.75rem; color: var(--gold-600);">${Icons.users(40)}</div>
-          <h3 style="color: var(--text-primary); font-size: 1.25rem;">No Active Aviora Buddy Cohorts</h3>
-          <p style="color: var(--text-secondary); font-size: 0.9rem; max-width: 500px; margin: 0.5rem auto 1.5rem;">
+          <h3 style="color: var(--text-primary); font-size: 1.0833rem;">No Active Aviora Buddy Cohorts</h3>
+          <p style="color: var(--text-secondary); font-size: 0.7333rem; max-width: 500px; margin: 0.5rem auto 1.5rem;">
             When students pair up in your subjects for 2-student collaborative study sessions, their cohort pairings and battle sessions will appear here.
           </p>
           <a href="#aviora-buddy" class="btn btn-primary btn-sm">
@@ -5232,8 +5232,8 @@ const Teacher = {
           <span class="status-pill ${b.status}">${b.status.toUpperCase()}</span>
         </div>
 
-        <h4 style="color: var(--text-primary); font-size: 1.15rem; margin: 0.5rem 0;">${b.title}</h4>
-        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1.25rem;">
+        <h4 style="color: var(--text-primary); font-size: 0.9833rem; margin: 0.5rem 0;">${b.title}</h4>
+        <p style="font-size: 0.6833rem; color: var(--text-secondary); margin-bottom: 1.25rem;">
           ${b.notes || 'Collaborative 2-student diagnostic session.'}
         </p>
 
@@ -5254,7 +5254,7 @@ const Teacher = {
 
         <!-- Meta & Actions -->
         <div class="buddy-card-footer">
-          <div style="font-size: 0.8rem; color: var(--text-secondary);">
+          <div style="font-size: 0.6333rem; color: var(--text-secondary);">
             <div>${Icons.calendar(14)} ${b.scheduled_date}</div>
             <div>${Icons.clock(14)} ${b.scheduled_time}</div>
           </div>
@@ -5529,7 +5529,7 @@ const Teacher = {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
           <div>
             <div style="font-weight: 700; margin-bottom: 0.2rem; color: #EF4444;">Upload Rejected</div>
-            <div style="font-size: 0.78rem; color: #FCA5A5;">${state.error}</div>
+            <div style="font-size: 0.6133rem; color: #FCA5A5;">${state.error}</div>
           </div>
         </div>
       `;
@@ -5544,7 +5544,7 @@ const Teacher = {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           <div>
             <div style="font-weight: 700; margin-bottom: 0.2rem; color: #F59E0B;">Document Warning</div>
-            <div style="font-size: 0.78rem; color: #FCD34D;">${state.warning}</div>
+            <div style="font-size: 0.6133rem; color: #FCD34D;">${state.warning}</div>
           </div>
         </div>
       `;
@@ -5559,7 +5559,7 @@ const Teacher = {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
           <div>
             <div style="font-weight: 700; margin-bottom: 0.2rem; color: #10B981;">Document Verified</div>
-            <div style="font-size: 0.78rem; color: #6EE7B7;">Clear, complete, and authentic ${type === 'resume' ? 'Resume / CV' : 'Degree Diploma'} format detected.</div>
+            <div style="font-size: 0.6133rem; color: #6EE7B7;">Clear, complete, and authentic ${type === 'resume' ? 'Resume / CV' : 'Degree Diploma'} format detected.</div>
           </div>
         </div>
       `;
@@ -5675,7 +5675,7 @@ const Teacher = {
       feedbackBox.style.background = 'rgba(239, 68, 68, 0.12)';
       feedbackBox.style.border = '1px solid rgba(239, 68, 68, 0.35)';
       feedbackBox.style.color = '#EF4444';
-      feedbackBox.innerHTML = `<div style="font-weight: 700;">Intro Video Rejected</div><div style="font-size: 0.78rem; color: #FCA5A5;">${state.error}</div>`;
+      feedbackBox.innerHTML = `<div style="font-weight: 700;">Intro Video Rejected</div><div style="font-size: 0.6133rem; color: #FCA5A5;">${state.error}</div>`;
     } else if (state.valid === true) {
       const durText = state.duration !== null && state.duration !== undefined
         ? `${Math.floor(state.duration / 60)}:${String(state.duration % 60).padStart(2, '0')} / 3:00 max`
@@ -5685,7 +5685,7 @@ const Teacher = {
       feedbackBox.style.background = 'rgba(16, 185, 129, 0.12)';
       feedbackBox.style.border = '1px solid rgba(16, 185, 129, 0.35)';
       feedbackBox.style.color = '#10B981';
-      feedbackBox.innerHTML = `<div style="font-weight: 700;">Introductory Video Verified (${durText})</div><div style="font-size: 0.78rem; color: #6EE7B7;">Ready for Admin review. Confirm your full name and credentials are stated clearly.</div>`;
+      feedbackBox.innerHTML = `<div style="font-weight: 700;">Introductory Video Verified (${durText})</div><div style="font-size: 0.6133rem; color: #6EE7B7;">Ready for Admin review. Confirm your full name and credentials are stated clearly.</div>`;
     }
   },
 
@@ -6298,12 +6298,12 @@ const Teacher = {
         const rate = ratesMap[s]
           ? ((typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(ratesMap[s], { from: backupCurrCode, perHour: true }) : `$${ratesMap[s]}/hr`)
           : (creds.hourly_rate ? ((typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(creds.hourly_rate, { from: backupCurrCode, perHour: true }) : `$${creds.hourly_rate}/hr`) : '');
-        return `<span style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.55rem; border-radius: 9999px; background: rgba(198, 138, 40, 0.12); color: var(--gold-600); border: 1px solid rgba(198, 138, 40, 0.25); font-size: 0.72rem; font-weight: 600;">
-          ${escapeHTML(s)} ${rate ? `<span style="opacity: 0.75; font-size: 0.68rem;">(${rate})</span>` : ''}
+        return `<span style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.55rem; border-radius: 9999px; background: rgba(198, 138, 40, 0.12); color: var(--gold-600); border: 1px solid rgba(198, 138, 40, 0.25); font-size: 0.5533rem; font-weight: 600;">
+          ${escapeHTML(s)} ${rate ? `<span style="opacity: 0.75; font-size: 0.54rem;">(${rate})</span>` : ''}
         </span>`;
       }).join(' ');
     } else {
-      subjectsHtml = '<em style="color: var(--text-secondary); font-size: 0.75rem;">No explicit subjects recorded in backup</em>';
+      subjectsHtml = '<em style="color: var(--text-secondary); font-size: 0.5833rem;">No explicit subjects recorded in backup</em>';
     }
 
     let tasksHtml = '';
@@ -6320,10 +6320,10 @@ const Teacher = {
         <!-- Category 1: Profile & Identity -->
         <div class="backup-category-card" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem 1rem; background: var(--bg-surface-alt, rgba(0,0,0,0.015));">
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <span style="font-size: 1.1rem;">👤</span>
-            <strong style="font-size: 0.82rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Profile &amp; Personal Identity</strong>
+            <span style="font-size: 0.9333rem;">👤</span>
+            <strong style="font-size: 0.6533rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Profile &amp; Personal Identity</strong>
           </div>
-          <div style="font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary);">
+          <div style="font-size: 0.6133rem; line-height: 1.5; color: var(--text-secondary);">
             <div>Name: <strong style="color: var(--text-primary);">${escapeHTML(profile.name || 'Not specified')}</strong></div>
             <div>Email: <strong style="color: var(--text-primary);">${escapeHTML(profile.email || 'Not specified')}</strong></div>
             <div>Phone: <strong style="color: var(--text-primary);">${escapeHTML(profile.phone || 'None')}</strong></div>
@@ -6334,10 +6334,10 @@ const Teacher = {
         <!-- Category 2: Credentials & Bio -->
         <div class="backup-category-card" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem 1rem; background: var(--bg-surface-alt, rgba(0,0,0,0.015));">
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <span style="font-size: 1.1rem;">🎓</span>
-            <strong style="font-size: 0.82rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Credentials &amp; Biography</strong>
+            <span style="font-size: 0.9333rem;">🎓</span>
+            <strong style="font-size: 0.6533rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Credentials &amp; Biography</strong>
           </div>
-          <div style="font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary);">
+          <div style="font-size: 0.6133rem; line-height: 1.5; color: var(--text-secondary);">
             <div>Headline: <strong style="color: var(--text-primary);">${escapeHTML(creds.headline || 'Not specified')}</strong></div>
             <div>Degree: <strong style="color: var(--text-primary);">${escapeHTML(creds.highest_degree || 'None')}</strong></div>
             <div>Institution: <strong style="color: var(--text-primary);">${escapeHTML(creds.institution || 'None')}</strong></div>
@@ -6348,8 +6348,8 @@ const Teacher = {
         <!-- Category 3: Subjects & Rates -->
         <div class="backup-category-card" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem 1rem; background: var(--bg-surface-alt, rgba(0,0,0,0.015));">
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <span style="font-size: 1.1rem;">📚</span>
-            <strong style="font-size: 0.82rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Teaching Subjects (${subjectsList.length})</strong>
+            <span style="font-size: 0.9333rem;">📚</span>
+            <strong style="font-size: 0.6533rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Teaching Subjects (${subjectsList.length})</strong>
           </div>
           <div style="display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem;">
             ${subjectsHtml}
@@ -6359,10 +6359,10 @@ const Teacher = {
         <!-- Category 4: Schedule & Calendar -->
         <div class="backup-category-card" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem 1rem; background: var(--bg-surface-alt, rgba(0,0,0,0.015));">
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <span style="font-size: 1.1rem;">📅</span>
-            <strong style="font-size: 0.82rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Schedule &amp; Availability</strong>
+            <span style="font-size: 0.9333rem;">📅</span>
+            <strong style="font-size: 0.6533rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Schedule &amp; Availability</strong>
           </div>
-          <div style="font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary);">
+          <div style="font-size: 0.6133rem; line-height: 1.5; color: var(--text-secondary);">
             <div>Timezone: <strong style="color: var(--text-primary);">${escapeHTML(scheduleCat.timezone || creds.timezone || 'America/New_York')}</strong></div>
             <div>Occupied/Booked Slots: <strong style="color: var(--text-primary);">${slotsList.length} records</strong></div>
             <div>Date Calendar Notes: <strong style="color: var(--text-primary);">${notesList.length} entries</strong></div>
@@ -6372,10 +6372,10 @@ const Teacher = {
         <!-- Category 5: Academic Coursework -->
         <div class="backup-category-card" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem 1rem; background: var(--bg-surface-alt, rgba(0,0,0,0.015));">
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <span style="font-size: 1.1rem;">📝</span>
-            <strong style="font-size: 0.82rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Coursework Tasks (${tasksList.length})</strong>
+            <span style="font-size: 0.9333rem;">📝</span>
+            <strong style="font-size: 0.6533rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Coursework Tasks (${tasksList.length})</strong>
           </div>
-          <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.75rem; color: var(--text-secondary); line-height: 1.45;">
+          <ul style="margin: 0; padding-left: 1.2rem; font-size: 0.5833rem; color: var(--text-secondary); line-height: 1.45;">
             ${tasksHtml}
           </ul>
         </div>
@@ -6383,10 +6383,10 @@ const Teacher = {
         <!-- Category 6: Tutoring Sessions, Reviews & Settings -->
         <div class="backup-category-card" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem 1rem; background: var(--bg-surface-alt, rgba(0,0,0,0.015));">
           <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <span style="font-size: 1.1rem;">⚙️</span>
-            <strong style="font-size: 0.82rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Sessions, Reviews &amp; Settings</strong>
+            <span style="font-size: 0.9333rem;">⚙️</span>
+            <strong style="font-size: 0.6533rem; color: var(--gold-600); text-transform: uppercase; letter-spacing: 0.5px;">Sessions, Reviews &amp; Settings</strong>
           </div>
-          <div style="font-size: 0.78rem; line-height: 1.5; color: var(--text-secondary);">
+          <div style="font-size: 0.6133rem; line-height: 1.5; color: var(--text-secondary);">
             <div>Tutoring Sessions: <strong style="color: var(--text-primary);">${sessionsList.length} classes</strong></div>
             <div>Student Reviews: <strong style="color: var(--text-primary);">${reviewsList.length} reviews</strong></div>
             <div>Appearance Theme: <strong style="color: var(--text-primary); text-transform: capitalize;">${escapeHTML(prefsCat.theme || 'Light')} Mode</strong></div>
@@ -6396,11 +6396,11 @@ const Teacher = {
       </div>
 
       <!-- Collapsible Raw JSON Explorer -->
-      <details style="border: 1px solid var(--border-color); border-radius: 8px; padding: 0.65rem 0.85rem; font-size: 0.76rem; background: var(--bg-surface-alt, rgba(0,0,0,0.02)); margin-top: 0.5rem;">
+      <details style="border: 1px solid var(--border-color); border-radius: 8px; padding: 0.65rem 0.85rem; font-size: 0.5933rem; background: var(--bg-surface-alt, rgba(0,0,0,0.02)); margin-top: 0.5rem;">
         <summary style="cursor: pointer; font-weight: 700; color: var(--gold-600); outline: none;">
           🔍 Inspect Raw JSON Backup Content (${fileSizeKb})
         </summary>
-        <pre style="margin-top: 0.65rem; max-height: 200px; overflow-y: auto; background: var(--bg-surface, #FFFFFF); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem; font-family: var(--font-mono, monospace); font-size: 0.72rem; line-height: 1.45; white-space: pre-wrap; word-break: break-all; color: var(--text-primary);"><code>${escapeHTML(JSON.stringify(data, null, 2))}</code></pre>
+        <pre style="margin-top: 0.65rem; max-height: 200px; overflow-y: auto; background: var(--bg-surface, #FFFFFF); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.75rem; font-family: var(--font-mono, monospace); font-size: 0.5533rem; line-height: 1.45; white-space: pre-wrap; word-break: break-all; color: var(--text-primary);"><code>${escapeHTML(JSON.stringify(data, null, 2))}</code></pre>
       </details>
     `;
   },
@@ -6603,9 +6603,9 @@ const Teacher = {
       ];
       el.innerHTML = `
         <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.5rem; box-shadow: 0 8px 24px rgba(0,0,0,0.12); margin-bottom: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; max-height: 180px; overflow-y: auto;">
-          <div style="font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; padding: 0.2rem 0.4rem;">Select Response Template</div>
+          <div style="font-size: 0.5533rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; padding: 0.2rem 0.4rem;">Select Response Template</div>
           ${templates.map(t => `
-            <button type="button" style="text-align: left; background: transparent; border: none; padding: 0.35rem 0.5rem; font-size: 0.8rem; color: var(--text-primary); border-radius: 6px; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='rgba(37,99,235,0.08)'" onmouseout="this.style.background='transparent'" onclick="Teacher.insertTemplate('${this.escapeHtml(t).replace(/'/g, "\\'")}')">
+            <button type="button" style="text-align: left; background: transparent; border: none; padding: 0.35rem 0.5rem; font-size: 0.6333rem; color: var(--text-primary); border-radius: 6px; cursor: pointer; transition: background 0.15s;" onmouseover="this.style.background='rgba(37,99,235,0.08)'" onmouseout="this.style.background='transparent'" onclick="Teacher.insertTemplate('${this.escapeHtml(t).replace(/'/g, "\\'")}')">
               ${this.escapeHtml(t)}
             </button>
           `).join('')}
@@ -6636,7 +6636,7 @@ const Teacher = {
       el.innerHTML = `
         <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.4rem; box-shadow: 0 8px 24px rgba(0,0,0,0.12); margin-bottom: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem;">
           ${emojis.map(e => `
-            <button type="button" style="background: transparent; border: none; font-size: 1.15rem; cursor: pointer; padding: 0.2rem 0.35rem; border-radius: 6px;" onmouseover="this.style.background='rgba(0,0,0,0.08)'" onmouseout="this.style.background='transparent'" onclick="Teacher.insertEmoji('${e}')">
+            <button type="button" style="background: transparent; border: none; font-size: 0.9833rem; cursor: pointer; padding: 0.2rem 0.35rem; border-radius: 6px;" onmouseover="this.style.background='rgba(0,0,0,0.08)'" onmouseout="this.style.background='transparent'" onclick="Teacher.insertEmoji('${e}')">
               ${e}
             </button>
           `).join('')}
@@ -6890,8 +6890,8 @@ const Teacher = {
     if (convs.length === 0) {
       convListEl.innerHTML = `
         <div style="text-align: center; padding: 2.5rem 1rem; color: var(--text-secondary);">
-          <div style="font-size: 1.5rem; margin-bottom: 0.4rem;">💬</div>
-          <div style="font-size: 0.85rem; font-weight: 600;">No chats found</div>
+          <div style="font-size: 1.3333rem; margin-bottom: 0.4rem;">💬</div>
+          <div style="font-size: 0.6833rem; font-weight: 600;">No chats found</div>
         </div>
       `;
       return;
@@ -7011,25 +7011,25 @@ const Teacher = {
             <tr>
               <td>
                 <div style="display: flex; align-items: center; gap: 0.65rem;">
-                  <div style="width: 32px; height: 32px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--gold-800); font-size: 0.85rem; border: 1px solid var(--gold-400);">
+                  <div style="width: 32px; height: 32px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--gold-800); font-size: 0.6833rem; border: 1px solid var(--gold-400);">
                     ${c.name.charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <strong style="color: var(--text-primary); font-size: 0.88rem; display: block;">${this.escapeHtml(c.name)}</strong>
-                    <div style="font-size: 0.74rem; color: var(--text-secondary);">${this.escapeHtml(c.email)}</div>
+                    <strong style="color: var(--text-primary); font-size: 0.7133rem; display: block;">${this.escapeHtml(c.name)}</strong>
+                    <div style="font-size: 0.5733rem; color: var(--text-secondary);">${this.escapeHtml(c.email)}</div>
                   </div>
                 </div>
               </td>
               <td style="max-width: 300px;">
-                <div style="font-size: 0.85rem; color: var(--text-primary); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <div style="font-size: 0.6833rem; color: var(--text-primary); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                   ${this.escapeHtml(lastMsg?.content || '')}
                 </div>
               </td>
               <td>
-                <span class="messenger-conv-time" style="font-size: 0.78rem;">${timeStr}</span>
+                <span class="messenger-conv-time" style="font-size: 0.6133rem;">${timeStr}</span>
               </td>
               <td>
-                <span style="font-size: 0.75rem; font-weight: 700; color: ${c.unreadCount === 0 ? '#059669' : '#D97706'};">
+                <span style="font-size: 0.5833rem; font-weight: 700; color: ${c.unreadCount === 0 ? '#059669' : '#D97706'};">
                   ${c.unreadCount === 0 ? 'Seen' : 'Unread'}
                 </span>
               </td>
@@ -7056,8 +7056,8 @@ const Teacher = {
       container.innerHTML = `
         <div class="messenger-empty-state">
           <div style="color: var(--gold-600); margin-bottom: 0.75rem;">${Icons.message(44)}</div>
-          <h4 style="font-size: 1.15rem; font-weight: 700; color: var(--text-primary); margin: 0 0 0.4rem;">Select a Conversation</h4>
-          <p style="font-size: 0.88rem; color: var(--text-secondary); max-width: 340px; margin: 0;">
+          <h4 style="font-size: 0.9833rem; font-weight: 700; color: var(--text-primary); margin: 0 0 0.4rem;">Select a Conversation</h4>
+          <p style="font-size: 0.7133rem; color: var(--text-secondary); max-width: 340px; margin: 0;">
             Choose a student from the left sidebar to view their full message history and reply in real time.
           </p>
         </div>
@@ -7085,13 +7085,13 @@ const Teacher = {
             <span class="messenger-status-dot ${activeConv.isOnline ? 'online' : 'offline'}" id="teacher-active-header-dot" style="background-color: ${dotBg}; box-shadow: ${dotShadow};" title="${activeConv.isOnline ? 'Active now' : 'Offline'}"></span>
           </div>
           <div>
-            <h4 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary); line-height: 1.2;">${this.escapeHtml(activeConv.name)}</h4>
+            <h4 style="margin: 0; font-size: 0.8833rem; font-weight: 700; color: var(--text-primary); line-height: 1.2;">${this.escapeHtml(activeConv.name)}</h4>
             <div style="display: flex; align-items: center; gap: 0.35rem; margin-top: 2px;">
-              <span style="font-size: 0.8rem; color: var(--text-secondary);">${this.escapeHtml(activeConv.phone || activeConv.email)}</span>
+              <span style="font-size: 0.6333rem; color: var(--text-secondary);">${this.escapeHtml(activeConv.phone || activeConv.email)}</span>
               <button type="button" class="messenger-header-copy-btn" onclick="Teacher.copyContactIdentifier('${this.escapeHtml(activeConv.phone || activeConv.email)}')" title="Copy identifier">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
               </button>
-              <span style="font-size: 0.74rem; color: ${statusColor}; font-weight: 600;" id="teacher-active-header-status-text">${statusText}</span>
+              <span style="font-size: 0.5733rem; color: ${statusColor}; font-weight: 600;" id="teacher-active-header-status-text">${statusText}</span>
             </div>
           </div>
         </div>
@@ -7106,7 +7106,7 @@ const Teacher = {
       <!-- Messages Stream (Matching Reference Image) -->
       <div class="messenger-body" id="teacher-messages-stream" style="flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem; display: flex; flex-direction: column; gap: 0.85rem;">
         <div style="text-align: center; margin: 0.5rem 0 1rem;">
-          <span style="background: var(--bg-secondary, #F3F4F6); color: var(--text-secondary); font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.85rem; border-radius: 999px;">Today</span>
+          <span style="background: var(--bg-secondary, #F3F4F6); color: var(--text-secondary); font-size: 0.5833rem; font-weight: 600; padding: 0.25rem 0.85rem; border-radius: 999px;">Today</span>
         </div>
 
         <div class="messenger-thread" id="teacher-messages-thread-container" style="display: flex; flex-direction: column; gap: 0.85rem;">
@@ -7186,15 +7186,15 @@ const Teacher = {
             ${activeConv.avatar ? `
               <img src="${activeConv.avatar}" alt="${this.escapeHtml(activeConv.name)}" style="width: 30px; height: 30px; border-radius: 50%; object-fit: cover; flex-shrink: 0;" />
             ` : `
-              <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.78rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.6133rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                 ${this.escapeHtml(activeConv.name.charAt(0).toUpperCase())}
               </div>
             `}
             <div>
-              <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.92rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
+              <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
                 <div id="teacher-msg-content-${m.id}">${this.formatMessageBody(m)}</div>
               </div>
-              <div style="margin-top: 0.25rem; font-size: 0.72rem; color: #9CA3AF; padding-left: 0.25rem;">
+              <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-left: 0.25rem;">
                 <span>${timeStr}</span>
                 ${m.is_edited ? '<span class="messenger-edited-tag">(edited)</span>' : ''}
               </div>
@@ -7204,10 +7204,10 @@ const Teacher = {
       } else {
         return `
           <div class="messenger-message outgoing" id="teacher-msg-row-${m.id}" style="display: flex; flex-direction: column; align-items: flex-end; align-self: flex-end; max-width: 75%;">
-            <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.92rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
+            <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
               <div id="teacher-msg-content-${m.id}" style="color: #FFFFFF;">${this.formatMessageBody(m)}</div>
             </div>
-            <div style="margin-top: 0.25rem; font-size: 0.72rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
+            <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
               <span>${timeStr}</span>
               ${statusHtml ? `<span class="messenger-msg-status">${statusHtml}</span>` : ''}
               ${m.is_edited ? '<span class="messenger-edited-tag">(edited)</span>' : ''}
@@ -7230,7 +7230,7 @@ const Teacher = {
     if (!activeConv) {
       container.innerHTML = `
         <div style="padding: 2.5rem 1.5rem; text-align: center; color: var(--text-secondary);">
-          <div style="font-size: 2rem; margin-bottom: 0.5rem;">👤</div>
+          <div style="font-size: 1.8333rem; margin-bottom: 0.5rem;">👤</div>
           <h5>No Contact Selected</h5>
         </div>
       `;
@@ -7334,7 +7334,7 @@ const Teacher = {
         </div>
 
         <div class="contact-notes-list" id="teacher-contact-notes-list">
-          <div style="font-size: 0.78rem; color: var(--text-secondary); text-align: center; padding: 0.75rem 0;">Loading notes...</div>
+          <div style="font-size: 0.6133rem; color: var(--text-secondary); text-align: center; padding: 0.75rem 0;">Loading notes...</div>
         </div>
       </div>
     `;
@@ -7358,7 +7358,7 @@ const Teacher = {
       const notes = res.notes || [];
       if (notes.length === 0) {
         listEl.innerHTML = `
-          <div style="font-size: 0.76rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes added yet.</div>
+          <div style="font-size: 0.5933rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes added yet.</div>
         `;
         return;
       }
@@ -7375,7 +7375,7 @@ const Teacher = {
         `;
       }).join('');
     } catch (err) {
-      listEl.innerHTML = `<div style="font-size: 0.76rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes available.</div>`;
+      listEl.innerHTML = `<div style="font-size: 0.5933rem; color: var(--text-secondary); text-align: center; padding: 0.5rem 0;">No notes available.</div>`;
     }
   },
 
@@ -7424,10 +7424,10 @@ const Teacher = {
     if (isMe) {
       div.style.cssText = 'display: flex; flex-direction: column; align-items: flex-end; align-self: flex-end; max-width: 75%;';
       div.innerHTML = `
-        <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.92rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
+        <div class="messenger-bubble" style="background: #1D64F2; color: #FFFFFF; border-radius: 18px 18px 4px 18px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 4px 14px rgba(29, 100, 242, 0.22);">
           <div id="teacher-msg-content-${m.id}" style="color: #FFFFFF;">${this.formatMessageBody(m)}</div>
         </div>
-        <div style="margin-top: 0.25rem; font-size: 0.72rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
+        <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-right: 0.25rem; display: flex; align-items: center; gap: 0.35rem;">
           <span>${timeStr}</span>
           ${statusHtml ? `<span class="messenger-msg-status">${statusHtml}</span>` : ''}
         </div>
@@ -7435,14 +7435,14 @@ const Teacher = {
     } else {
       div.style.cssText = 'display: flex; align-items: flex-end; gap: 0.65rem; align-self: flex-start; max-width: 75%;';
       div.innerHTML = `
-        <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.78rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+        <div style="width: 30px; height: 30px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); color: var(--gold-700); font-weight: 700; font-size: 0.6133rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           S
         </div>
         <div>
-          <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.92rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
+          <div class="messenger-bubble" style="background: #F3F4F6; color: #1F2937; border-radius: 18px 18px 18px 4px; padding: 0.85rem 1.15rem; font-size: 0.7533rem; line-height: 1.5; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);">
             <div id="teacher-msg-content-${m.id}">${this.formatMessageBody(m)}</div>
           </div>
-          <div style="margin-top: 0.25rem; font-size: 0.72rem; color: #9CA3AF; padding-left: 0.25rem;">
+          <div style="margin-top: 0.25rem; font-size: 0.5533rem; color: #9CA3AF; padding-left: 0.25rem;">
             <span>${timeStr}</span>
           </div>
         </div>
@@ -7842,7 +7842,7 @@ const Teacher = {
 
     const listEl = document.getElementById('teacher-achievements-list');
     if (listEl) {
-      listEl.innerHTML = `<p style="color: var(--text-secondary); font-size: 0.88rem; text-align: center; padding: 1.5rem 0;">Loading Student's Achievement requests...</p>`;
+      listEl.innerHTML = `<p style="color: var(--text-secondary); font-size: 0.7133rem; text-align: center; padding: 1.5rem 0;">Loading Student's Achievement requests...</p>`;
     }
 
     try {
@@ -7891,7 +7891,7 @@ const Teacher = {
       this.renderAchievementSubmissions();
     } catch (err) {
       if (listEl) {
-        listEl.innerHTML = `<div style="padding: 1rem; border-radius: 10px; background: rgba(239,68,68,0.08); color: #DC2626; font-size: 0.86rem;">Failed to load requests: ${this.escapeHtml(err.message || 'Unknown error')}</div>`;
+        listEl.innerHTML = `<div style="padding: 1rem; border-radius: 10px; background: rgba(239,68,68,0.08); color: #DC2626; font-size: 0.6933rem;">Failed to load requests: ${this.escapeHtml(err.message || 'Unknown error')}</div>`;
       }
     }
   },
@@ -8038,7 +8038,7 @@ const Teacher = {
 
     if (!this.achievements || this.achievements.length === 0) {
       listEl.innerHTML = `
-        <div style="text-align: center; padding: 2rem 1rem; border: 1.5px dashed var(--border-color); border-radius: 12px; color: var(--text-secondary); font-size: 0.88rem;">
+        <div style="text-align: center; padding: 2rem 1rem; border: 1.5px dashed var(--border-color); border-radius: 12px; color: var(--text-secondary); font-size: 0.7133rem;">
           You have not submitted any Student's Achievement requests yet.<br />
           Use the form on the left to nominate an exemplary student project for Homepage showcase review.
         </div>
@@ -8059,22 +8059,22 @@ const Teacher = {
       return `
         <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem; background: rgba(198, 138, 40, 0.03); display: flex; flex-direction: column; gap: 0.7rem;">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-            <span style="font-size: 0.72rem; font-weight: 800; padding: 0.22rem 0.6rem; border-radius: 999px; background: ${st.bg}; color: ${st.color}; border: 1px solid ${st.border};">${st.label}</span>
-            <span style="font-size: 0.74rem; color: var(--text-secondary);">${this.escapeHtml(dateStr)}</span>
+            <span style="font-size: 0.5533rem; font-weight: 800; padding: 0.22rem 0.6rem; border-radius: 999px; background: ${st.bg}; color: ${st.color}; border: 1px solid ${st.border};">${st.label}</span>
+            <span style="font-size: 0.5733rem; color: var(--text-secondary);">${this.escapeHtml(dateStr)}</span>
           </div>
 
           <div style="display: flex; gap: 0.85rem; align-items: flex-start;">
             <img src="${this.escapeHtml(item.image_data)}" alt="${this.escapeHtml(item.title)}" style="width: 78px; height: 78px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border-color); flex-shrink: 0;" />
             <div style="min-width: 0; flex: 1;">
-              <div style="font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; color: var(--gold-700); text-transform: uppercase;">${catBadge} • ${this.escapeHtml(item.category_label)}</div>
-              <div style="font-weight: 800; font-size: 0.96rem; color: var(--text-primary); margin: 0.15rem 0;">${this.escapeHtml(item.title)}</div>
-              <div style="font-size: 0.8rem; color: var(--text-secondary);">By <strong>${this.escapeHtml(item.student_name)}</strong> (${this.escapeHtml(item.student_grade)})</div>
-              <div style="font-size: 0.76rem; color: var(--gold-700); margin-top: 0.15rem;">${this.escapeHtml(item.award)}</div>
+              <div style="font-size: 0.54rem; font-weight: 800; letter-spacing: 0.04em; color: var(--gold-700); text-transform: uppercase;">${catBadge} • ${this.escapeHtml(item.category_label)}</div>
+              <div style="font-weight: 800; font-size: 0.7933rem; color: var(--text-primary); margin: 0.15rem 0;">${this.escapeHtml(item.title)}</div>
+              <div style="font-size: 0.6333rem; color: var(--text-secondary);">By <strong>${this.escapeHtml(item.student_name)}</strong> (${this.escapeHtml(item.student_grade)})</div>
+              <div style="font-size: 0.5933rem; color: var(--gold-700); margin-top: 0.15rem;">${this.escapeHtml(item.award)}</div>
             </div>
           </div>
 
           ${item.admin_notes ? `
-            <div style="font-size: 0.8rem; padding: 0.6rem 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.04); border-left: 3px solid ${st.color}; color: var(--text-primary);">
+            <div style="font-size: 0.6333rem; padding: 0.6rem 0.75rem; border-radius: 8px; background: rgba(0,0,0,0.04); border-left: 3px solid ${st.color}; color: var(--text-primary);">
               <strong>Admin Feedback:</strong> ${this.escapeHtml(item.admin_notes)}
             </div>
           ` : ''}

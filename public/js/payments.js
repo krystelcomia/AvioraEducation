@@ -136,8 +136,8 @@ const AvioraPayments = {
     if (containerEl) {
       containerEl.innerHTML = `
         <div class="pay-details-card" style="text-align: center; padding: 2rem 1.25rem;">
-          <div style="font-weight: 700; color: var(--charcoal-900); font-size: 0.95rem;">Preparing your invoice &amp; registered payment details...</div>
-          <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.35rem;">Fetching live Administrator Bank, GCash &amp; PayPal settings.</div>
+          <div style="font-weight: 700; color: var(--charcoal-900); font-size: 0.7833rem;">Preparing your invoice &amp; registered payment details...</div>
+          <div style="font-size: 0.6333rem; color: var(--text-secondary); margin-top: 0.35rem;">Fetching live Administrator Bank, GCash &amp; PayPal settings.</div>
         </div>
       `;
     }
@@ -396,7 +396,7 @@ const AvioraPayments = {
       box.innerHTML = `
         <div class="pay-details-card" style="text-align: center; padding: 1.5rem;">
           <div style="font-weight: 700; color: var(--charcoal-900);">No active payment invoice selected.</div>
-          <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.35rem 0 0;">Please go back one step and submit your booking or subscription details to generate an invoice.</p>
+          <p style="font-size: 0.6533rem; color: var(--text-secondary); margin: 0.35rem 0 0;">Please go back one step and submit your booking or subscription details to generate an invoice.</p>
         </div>
       `;
       return;
@@ -490,7 +490,7 @@ const AvioraPayments = {
                 <strong>Important:</strong> Send the <strong>exact amount (${this.escapeHtml(exactAmountStr)})</strong> to the Administrator's registered account below and upload your receipt screenshot. Payments remain <strong>Pending Verification</strong> until approved by Admin.
               </div>
             </div>
-            <button type="button" class="btn btn-outline-gold btn-sm" style="padding: 0.28rem 0.7rem; font-size: 0.74rem; font-weight: 700; white-space: nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount (${this.escapeHtml(exactAmountStr)}) copied')">
+            <button type="button" class="btn btn-outline-gold btn-sm" style="padding: 0.28rem 0.7rem; font-size: 0.5733rem; font-weight: 700; white-space: nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount (${this.escapeHtml(exactAmountStr)}) copied')">
               Copy Exact Amount (${this.escapeHtml(rawExactAmt)})
             </button>
           </div>
@@ -510,7 +510,7 @@ const AvioraPayments = {
             <!-- STEP 1: CHOOSE REGISTERED PAYMENT METHOD -->
             <div class="pay-section-block" id="pay-step-app-section">
               <div class="pay-section-heading">
-                <span class="paypal-step-num" style="width:20px;height:20px;font-size:0.68rem;">1</span>
+                <span class="paypal-step-num" style="width:20px;height:20px;font-size:0.54rem;">1</span>
                 <span>Choose Registered Payment Method</span>
               </div>
               <div class="pay-app-grid ${hasBank ? 'cols-3' : ''}">
@@ -558,7 +558,7 @@ const AvioraPayments = {
                   ${isBank ? this.renderBankIcon(14) : (isGcash ? `<span class="pay-app-icon-wrap is-gcash" style="width:18px;height:18px;border-radius:4px;">${this.renderGCashIcon(12)}</span>` : this.renderPayPalIcon(15))}
                   <span>Official Registered ${this.escapeHtml(chosenAppLabel)} Details</span>
                 </div>
-                <span style="font-size:0.74rem;color:var(--text-secondary);font-weight:700;">Scan QR or tap Copy to send exact amount</span>
+                <span style="font-size:0.5733rem;color:var(--text-secondary);font-weight:700;">Scan QR or tap Copy to send exact amount</span>
               </div>
 
               <div class="pay-unified-split ${activeQrUrl ? '' : 'no-qr'}">
@@ -568,10 +568,10 @@ const AvioraPayments = {
                       <img id="student-official-${this.escapeHtml(this.selectedApp)}-qr" src="${this.escapeHtml(activeQrUrl)}" alt="${this.escapeHtml(activeQrTitle)}" class="paypal-qr-img" onclick="AvioraPayments.openImageModal('${this.escapeHtml(activeQrUrl)}', '${this.escapeHtml(activeQrTitle)}')" />
                     </div>
                     <div style="display:flex;gap:0.45rem;margin-top:0.5rem;">
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="flex:1;justify-content:center;font-size:0.74rem;" onclick="AvioraPayments.openImageModal('${this.escapeHtml(activeQrUrl)}', '${this.escapeHtml(activeQrTitle)}')">Enlarge QR</button>
-                      <a href="${this.escapeHtml(activeQrUrl)}" download="${this.escapeHtml(activeQrFilename)}" class="btn btn-secondary btn-sm" style="flex:1;justify-content:center;font-size:0.74rem;text-decoration:none;">Save QR</a>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="flex:1;justify-content:center;font-size:0.5733rem;" onclick="AvioraPayments.openImageModal('${this.escapeHtml(activeQrUrl)}', '${this.escapeHtml(activeQrTitle)}')">Enlarge QR</button>
+                      <a href="${this.escapeHtml(activeQrUrl)}" download="${this.escapeHtml(activeQrFilename)}" class="btn btn-secondary btn-sm" style="flex:1;justify-content:center;font-size:0.5733rem;text-decoration:none;">Save QR</a>
                     </div>
-                    <div style="font-size:0.72rem;color:var(--text-secondary);margin-top:0.45rem;text-align:center;line-height:1.4;">
+                    <div style="font-size:0.5533rem;color:var(--text-secondary);margin-top:0.45rem;text-align:center;line-height:1.4;">
                       Open your banking / e-wallet app, scan or upload this QR, &amp; send <strong>${this.escapeHtml(exactAmountStr)}</strong>.
                     </div>
                   </div>
@@ -584,7 +584,7 @@ const AvioraPayments = {
                         <div class="paypal-field-label">Exact Amount Due</div>
                         <div class="pay-copy-value text-gold">${this.escapeHtml(exactAmountStr)}</div>
                       </div>
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount copied: ${this.escapeHtml(exactAmountStr)}')">Copy</button>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount copied: ${this.escapeHtml(exactAmountStr)}')">Copy</button>
                     </div>
 
                     <div class="pay-copy-item">
@@ -592,7 +592,7 @@ const AvioraPayments = {
                         <div class="paypal-field-label">${isBank ? 'Bank / Channel Name' : 'E-Wallet / App Name'}</div>
                         <div class="pay-copy-value">${this.escapeHtml(isBank ? (bankName || 'Registered Bank QR') : (isGcash ? 'GCash (InstaPay)' : 'PayPal'))}</div>
                       </div>
-                      ${isBank && bankName ? `<button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankName)}', 'Bank name copied')">Copy</button>` : ''}
+                      ${isBank && bankName ? `<button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankName)}', 'Bank name copied')">Copy</button>` : ''}
                     </div>
 
                     <div class="pay-copy-item">
@@ -600,7 +600,7 @@ const AvioraPayments = {
                         <div class="paypal-field-label">Account Name</div>
                         <div class="pay-copy-value">${this.escapeHtml(isBank ? (bankAccountName || paypalHolderName) : (isGcash ? gcashHolderName : paypalHolderName))}</div>
                       </div>
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(isBank ? (bankAccountName || paypalHolderName) : (isGcash ? gcashHolderName : paypalHolderName))}', 'Account name copied')">Copy</button>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(isBank ? (bankAccountName || paypalHolderName) : (isGcash ? gcashHolderName : paypalHolderName))}', 'Account name copied')">Copy</button>
                     </div>
 
                     ${isBank ? (hasBankDetails ? `
@@ -609,7 +609,7 @@ const AvioraPayments = {
                           <div class="paypal-field-label">Bank Account Number</div>
                           <div class="pay-copy-value">${this.escapeHtml(bankAccountNumber)}</div>
                         </div>
-                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankAccountNumber)}', 'Account number copied')">Copy</button>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankAccountNumber)}', 'Account number copied')">Copy</button>
                       </div>
                     ` : '') : (isGcash ? `
                       <div class="pay-copy-item">
@@ -617,7 +617,7 @@ const AvioraPayments = {
                           <div class="paypal-field-label">GCash Mobile Number</div>
                           <div class="pay-copy-value">${this.escapeHtml(gcashNumber)}</div>
                         </div>
-                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(gcashNumber)}', 'GCash number copied')">Copy</button>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(gcashNumber)}', 'GCash number copied')">Copy</button>
                       </div>
                     ` : `
                       <div class="pay-copy-item">
@@ -625,7 +625,7 @@ const AvioraPayments = {
                           <div class="paypal-field-label">PayPal Email</div>
                           <div class="pay-copy-value">${this.escapeHtml(paypalEmail)}</div>
                         </div>
-                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(paypalEmail)}', 'PayPal email copied')">Copy</button>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(paypalEmail)}', 'PayPal email copied')">Copy</button>
                       </div>
                     `)}
 
@@ -635,7 +635,7 @@ const AvioraPayments = {
                           <div class="paypal-field-label">Branch / Channel / SWIFT</div>
                           <div class="pay-copy-value">${this.escapeHtml(bankRoutingInfo)}</div>
                         </div>
-                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankRoutingInfo)}', 'Routing info copied')">Copy</button>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankRoutingInfo)}', 'Routing info copied')">Copy</button>
                       </div>
                     ` : ''}
 
@@ -644,7 +644,7 @@ const AvioraPayments = {
                         <div class="paypal-field-label">Invoice Reference</div>
                         <div class="pay-copy-value">${this.escapeHtml(inv.invoice_number)}</div>
                       </div>
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(inv.invoice_number)}', 'Invoice reference copied')">Copy</button>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.5633rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(inv.invoice_number)}', 'Invoice reference copied')">Copy</button>
                     </div>
                   </div>
 
@@ -666,12 +666,12 @@ const AvioraPayments = {
               <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
                 <div>
                   <div class="paypal-eyebrow" style="margin-bottom: 0.2rem;">Step 3 • Upload Proof of Payment Receipt</div>
-                  <h3 style="margin: 0; font-size: 1.05rem;">Upload Payment Confirmation Screenshot *</h3>
+                  <h3 style="margin: 0; font-size: 0.8833rem;">Upload Payment Confirmation Screenshot *</h3>
                 </div>
-                <span class="badge-gold" style="font-size: 0.7rem;">${this.escapeHtml(chosenChannelText)}</span>
+                <span class="badge-gold" style="font-size: 0.54rem;">${this.escapeHtml(chosenChannelText)}</span>
               </div>
 
-              <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0 0 0.85rem 0; line-height: 1.45;">
+              <p style="font-size: 0.6333rem; color: var(--text-secondary); margin: 0 0 0.85rem 0; line-height: 1.45;">
                 After completing your <strong>${this.escapeHtml(chosenAppLabel)}</strong> transfer for <strong>${this.escapeHtml(exactAmountStr)}</strong>, upload your receipt screenshot below. Submitted payments are saved as <strong>Pending Verification</strong> and require explicit Administrator approval before activation.
               </p>
 
@@ -688,13 +688,13 @@ const AvioraPayments = {
                     <button type="button" class="btn btn-outline-gold btn-sm" id="btn-trigger-proof-upload" onclick="document.getElementById('proof-screenshot-input').click()">
                       Choose Screenshot / Receipt *
                     </button>
-                    <span id="proof-selected-filename" style="font-size: 0.78rem; color: var(--text-secondary);">${this.pendingProofFile ? this.escapeHtml(this.pendingProofFile.name) : 'No receipt selected yet (required)'}</span>
+                    <span id="proof-selected-filename" style="font-size: 0.6133rem; color: var(--text-secondary);">${this.pendingProofFile ? this.escapeHtml(this.pendingProofFile.name) : 'No receipt selected yet (required)'}</span>
                   </div>
                   <div id="proof-preview-wrap" class="paypal-proof-preview-wrap" style="display: ${this.pendingProofPreviewUrl ? 'block' : 'none'};">
                     <img id="proof-preview-img" src="${this.pendingProofPreviewUrl || ''}" alt="Proof of Payment Preview" class="paypal-proof-preview-img" />
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.45rem;">
-                      <span id="proof-preview-meta" style="font-size: 0.74rem; color: var(--text-secondary);">${this.pendingProofFile ? `${this.escapeHtml(this.pendingProofFile.name)} • ${(this.pendingProofFile.size / 1024).toFixed(1)} KB` : ''}</span>
-                      <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.18rem 0.55rem; font-size: 0.72rem;" onclick="AvioraPayments.clearProofSelection()">Remove</button>
+                      <span id="proof-preview-meta" style="font-size: 0.5733rem; color: var(--text-secondary);">${this.pendingProofFile ? `${this.escapeHtml(this.pendingProofFile.name)} • ${(this.pendingProofFile.size / 1024).toFixed(1)} KB` : ''}</span>
+                      <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.18rem 0.55rem; font-size: 0.5533rem;" onclick="AvioraPayments.clearProofSelection()">Remove</button>
                     </div>
                   </div>
                 </div>
@@ -885,17 +885,17 @@ const AvioraPayments = {
           <div class="paypal-history-top">
             <div>
               <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                <strong style="font-size: 0.96rem;">${this.escapeHtml(inv.invoice_number)}</strong>
+                <strong style="font-size: 0.7933rem;">${this.escapeHtml(inv.invoice_number)}</strong>
                 <span class="paypal-status-badge ${st.cls}">${st.label}</span>
               </div>
               <div style="font-weight: 700; margin-top: 0.25rem;">${this.escapeHtml(inv.title)}</div>
-              <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.15rem;">
+              <div style="font-size: 0.6133rem; color: var(--text-secondary); margin-top: 0.15rem;">
                 ${this.escapeHtml(inv.description || '')} • Created ${this.formatDateTime(inv.created_at)}
               </div>
             </div>
             <div style="text-align: right;">
-              <div style="font-size: 1.2rem; font-weight: 800; color: var(--gold-700); font-family: var(--font-heading);">${this.escapeHtml(amtStr)}</div>
-              ${latest ? `<div style="font-size: 0.72rem; color: var(--text-secondary);">Ref: ${this.escapeHtml(latest.transaction_code)}</div>` : ''}
+              <div style="font-size: 1.0333rem; font-weight: 800; color: var(--gold-700); font-family: var(--font-heading);">${this.escapeHtml(amtStr)}</div>
+              ${latest ? `<div style="font-size: 0.5533rem; color: var(--text-secondary);">Ref: ${this.escapeHtml(latest.transaction_code)}</div>` : ''}
             </div>
           </div>
 
@@ -906,14 +906,14 @@ const AvioraPayments = {
                 return `
                   <div class="paypal-attempt-row">
                     <div>
-                      <div style="font-size: 0.8rem; font-weight: 700;">
-                        ${this.escapeHtml(p.transaction_code)} • <span class="paypal-status-badge ${pm.cls}" style="font-size: 0.68rem;">${pm.label}</span>
+                      <div style="font-size: 0.6333rem; font-weight: 700;">
+                        ${this.escapeHtml(p.transaction_code)} • <span class="paypal-status-badge ${pm.cls}" style="font-size: 0.54rem;">${pm.label}</span>
                       </div>
-                      <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.15rem;">
+                      <div style="font-size: 0.5833rem; color: var(--text-secondary); margin-top: 0.15rem;">
                         ${this.escapeHtml(this.channelLabel(p.payment_channel))} • Submitted: ${this.formatDateTime(p.submitted_at)} • Pay Date: ${this.escapeHtml(p.payment_date || '—')}
                         ${p.paypal_reference_number ? ` • Ref ID: <code>${this.escapeHtml(p.paypal_reference_number)}</code>` : ''}
                       </div>
-                      ${p.admin_notes ? `<div style="font-size: 0.76rem; color: var(--gold-800); margin-top: 0.2rem;"><strong>Admin Note:</strong> ${this.escapeHtml(p.admin_notes)}</div>` : ''}
+                      ${p.admin_notes ? `<div style="font-size: 0.5933rem; color: var(--gold-800); margin-top: 0.2rem;"><strong>Admin Note:</strong> ${this.escapeHtml(p.admin_notes)}</div>` : ''}
                     </div>
                     <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.viewProofScreenshot(${p.id})">
                       View Proof Screenshot
@@ -965,10 +965,10 @@ const AvioraPayments = {
             ${pendingCount > 0 ? `<span class="paypal-status-badge paypal-status-pending">${pendingCount} Pending Verification</span>` : ''}
             ${unpaidOrRejected.length > 0 ? `<span class="paypal-status-badge paypal-status-rejected">${unpaidOrRejected.length} Action Needed</span>` : ''}
           </div>
-          <span style="font-size: 0.78rem; color: var(--text-secondary);">${this.escapeHtml(activeMethodsSummary)}</span>
+          <span style="font-size: 0.6133rem; color: var(--text-secondary);">${this.escapeHtml(activeMethodsSummary)}</span>
         </div>
         ${invoices.length === 0 ? `
-          <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0;">No PayPal invoices yet. When booking a paid lesson or lesson plan, payment continues seamlessly right inside the booking flow.</p>
+          <p style="font-size: 0.6733rem; color: var(--text-secondary); margin: 0;">No PayPal invoices yet. When booking a paid lesson or lesson plan, payment continues seamlessly right inside the booking flow.</p>
         ` : invoices.map(inv => {
           const st = this.statusMeta(inv.status);
           const latest = inv.latest_payment;
@@ -977,11 +977,11 @@ const AvioraPayments = {
             <div class="paypal-attempt-row">
               <div>
                 <strong>${this.escapeHtml(inv.invoice_number)}</strong> — ${this.escapeHtml(inv.title)}
-                <div style="font-size: 0.75rem; color: var(--text-secondary);">
-                  ${this.escapeHtml(this.formatMoney(inv.amount, inv.currency_code, inv.currency_symbol))} • <span class="paypal-status-badge ${st.cls}" style="font-size: 0.68rem;">${st.label}</span>
+                <div style="font-size: 0.5833rem; color: var(--text-secondary);">
+                  ${this.escapeHtml(this.formatMoney(inv.amount, inv.currency_code, inv.currency_symbol))} • <span class="paypal-status-badge ${st.cls}" style="font-size: 0.54rem;">${st.label}</span>
                   ${latest ? ` • Ref: <code>${this.escapeHtml(latest.paypal_reference_number || latest.transaction_code)}</code>` : ''}
                 </div>
-                ${latest && latest.admin_notes ? `<div style="font-size: 0.74rem; color: var(--gold-800); margin-top: 0.2rem;"><strong>Note:</strong> ${this.escapeHtml(latest.admin_notes)}</div>` : ''}
+                ${latest && latest.admin_notes ? `<div style="font-size: 0.5733rem; color: var(--gold-800); margin-top: 0.2rem;"><strong>Note:</strong> ${this.escapeHtml(latest.admin_notes)}</div>` : ''}
               </div>
               <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
                 ${latest ? `<button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.viewProofScreenshot(${latest.id})">View Proof</button>` : ''}
@@ -992,7 +992,7 @@ const AvioraPayments = {
         }).join('')}
       `;
     } catch (e) {
-      container.innerHTML = `<p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0;">PayPal billing records will appear here after generating an invoice during checkout.</p>`;
+      container.innerHTML = `<p style="font-size: 0.6733rem; color: var(--text-secondary); margin: 0;">PayPal billing records will appear here after generating an invoice during checkout.</p>`;
     }
   },
 
@@ -1118,14 +1118,14 @@ const AvioraPayments = {
       return `
         <div class="paypal-admin-verify-card" id="admin-paypal-card-${p.id}">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
-            <span style="font-size: 0.82rem; font-weight: 800; color: #F8FAFC; letter-spacing: 0.01em;">Student Payment Details</span>
-            <span style="font-size: 0.74rem; color: #94A3B8;">Tx: ${this.escapeHtml(p.transaction_code)}</span>
+            <span style="font-size: 0.6533rem; font-weight: 800; color: #F8FAFC; letter-spacing: 0.01em;">Student Payment Details</span>
+            <span style="font-size: 0.5733rem; color: #94A3B8;">Tx: ${this.escapeHtml(p.transaction_code)}</span>
           </div>
 
           <div class="paypal-admin-verify-top" style="padding-bottom: 0.85rem; border-bottom: 1px solid rgba(255,255,255,0.1);">
             <div>
-              <div style="font-size: 1.55rem; font-weight: 900; color: #F0B84A; font-family: var(--font-heading); line-height: 1.15;">${this.escapeHtml(amtStr)}</div>
-              <div style="font-size: 0.82rem; color: #CBD5E1; margin-top: 0.25rem;">
+              <div style="font-size: 1.3833rem; font-weight: 900; color: #F0B84A; font-family: var(--font-heading); line-height: 1.15;">${this.escapeHtml(amtStr)}</div>
+              <div style="font-size: 0.6533rem; color: #CBD5E1; margin-top: 0.25rem;">
                 ${this.escapeHtml(p.invoice_title)} ${p.invoice_description ? '— ' + this.escapeHtml(p.invoice_description) : ''}
               </div>
             </div>
@@ -1159,7 +1159,7 @@ const AvioraPayments = {
             </div>
             <div class="paypal-admin-kv-row">
               <span class="paypal-admin-kv-key">Proof Verification Status</span>
-              <span class="paypal-status-badge ${st.cls}" style="font-size: 0.72rem;">${verifySummary}</span>
+              <span class="paypal-status-badge ${st.cls}" style="font-size: 0.5533rem;">${verifySummary}</span>
             </div>
           </div>
 
@@ -1168,13 +1168,13 @@ const AvioraPayments = {
               <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.viewProofScreenshot(${p.id})">
                 View &amp; Enlarge Proof Screenshot (${this.escapeHtml(p.proof_filename)})
               </button>
-              ${p.admin_notes ? `<span style="font-size: 0.78rem; color: #FDE68A;">Note: ${this.escapeHtml(p.admin_notes)}</span>` : ''}
+              ${p.admin_notes ? `<span style="font-size: 0.6133rem; color: #FDE68A;">Note: ${this.escapeHtml(p.admin_notes)}</span>` : ''}
             </div>
 
             ${p.status === 'pending' ? `
               <div style="padding-top: 0.85rem; border-top: 1px dashed rgba(255,255,255,0.12);">
-                <div style="font-size: 0.9rem; font-weight: 800; color: #FFFFFF; margin-bottom: 0.25rem;">Admin Receipt Verification</div>
-                <p style="font-size: 0.78rem; color: #CBD5E1; margin: 0 0 0.85rem 0; line-height: 1.45;">
+                <div style="font-size: 0.7333rem; font-weight: 800; color: #FFFFFF; margin-bottom: 0.25rem;">Admin Receipt Verification</div>
+                <p style="font-size: 0.6133rem; color: #CBD5E1; margin: 0 0 0.85rem 0; line-height: 1.45;">
                   Verify that exact <strong>${this.escapeHtml(chLabelShort)}</strong> funds of <strong>${this.escapeHtml(amtStr)}</strong> actually arrived in <strong>${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</strong> before approving. Approval records today's exact date as the activation date.
                 </p>
                 <div style="display: flex; flex-direction: column; gap: 0.55rem;">

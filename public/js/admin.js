@@ -935,7 +935,7 @@ const Admin = {
         </div>
 
         <div class="app-breakdown-footer">
-          <div style="font-size: 0.8rem; color: var(--charcoal-600);">
+          <div style="font-size: 0.6333rem; color: var(--charcoal-600);">
             <strong style="color: var(--charcoal-900);">${pending} Pending Verification</strong> &mdash; Candidates awaiting interview decision.
           </div>
           <button type="button" class="app-review-action-btn" onclick="Admin.switchSection('applications')">
@@ -978,7 +978,7 @@ const Admin = {
         desc = `Tutoring Session booked for ${a.info}`;
       }
       return `
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 0; border-bottom: 1px solid rgba(0,0,0,0.06); font-size: 0.875rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 0; border-bottom: 1px solid rgba(0,0,0,0.06); font-size: 0.7083rem;">
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <span style="color: var(--gold-600); display: flex; align-items: center;">${icon}</span>
             <div>
@@ -988,7 +988,7 @@ const Admin = {
           </div>
           <div style="display: flex; align-items: center; gap: 0.75rem;">
             <span class="status-pill ${a.status}">${a.status}</span>
-            <span style="font-size: 0.75rem; color: var(--text-secondary);">${new Date(a.created_at).toLocaleDateString()}</span>
+            <span style="font-size: 0.5833rem; color: var(--text-secondary);">${new Date(a.created_at).toLocaleDateString()}</span>
           </div>
         </div>
       `;
@@ -1080,22 +1080,22 @@ const Admin = {
           ? tSubjs.map(s => `${s} ($${tRates[s] !== undefined ? tRates[s] : (u.tutor_rate || 45)}/hr)`).join(', ')
           : '';
         detailsHtml = `
-          <div style="font-weight: 600; color: var(--charcoal-900); font-size: 0.85rem;">${u.highest_degree || u.teacher_headline || 'Educator Specialist'}</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.25rem;">${u.institution || 'Aviora Faculty'} • ${u.application_status === 'approved' ? Icons.check(12) + ' Verified' : (u.application_status || 'Pending')}</div>
-          ${subjSummary ? `<div style="font-size: 0.75rem; color: var(--gold-800); font-weight: 600; margin-top: 0.2rem;">${subjSummary}</div>` : ''}
+          <div style="font-weight: 600; color: var(--charcoal-900); font-size: 0.6833rem;">${u.highest_degree || u.teacher_headline || 'Educator Specialist'}</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.25rem;">${u.institution || 'Aviora Faculty'} • ${u.application_status === 'approved' ? Icons.check(12) + ' Verified' : (u.application_status || 'Pending')}</div>
+          ${subjSummary ? `<div style="font-size: 0.5833rem; color: var(--gold-800); font-weight: 600; margin-top: 0.2rem;">${subjSummary}</div>` : ''}
         `;
       } else if (u.role === 'admin') {
         roleIcon = Icons.shield(14);
         roleClass = 'admin';
         roleLabel = 'Administrator';
         detailsHtml = `
-          <div style="font-weight: 600; color: #DC2626; font-size: 0.85rem;">System Super-Administrator</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary);">Full Platform &amp; Database Authority</div>
+          <div style="font-weight: 600; color: #DC2626; font-size: 0.6833rem;">System Super-Administrator</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary);">Full Platform &amp; Database Authority</div>
         `;
       } else {
         detailsHtml = `
-          <div style="font-weight: 600; color: var(--charcoal-900); font-size: 0.85rem;">${u.grade_level || 'Grade 11 - High School'}</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary);">${u.school || 'High School'} • ${u.student_requests || 0} sessions</div>
+          <div style="font-weight: 600; color: var(--charcoal-900); font-size: 0.6833rem;">${u.grade_level || 'Grade 11 - High School'}</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary);">${u.school || 'High School'} • ${u.student_requests || 0} sessions</div>
         `;
       }
 
@@ -1115,7 +1115,7 @@ const Admin = {
               <div>
                 <div class="user-cell-name">${u.name}</div>
                 <div class="user-cell-email">${u.email}</div>
-                ${u.phone ? `<div style="font-size: 0.725rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.25rem;">${Icons.phone(12)} ${u.phone}</div>` : ''}
+                ${u.phone ? `<div style="font-size: 0.5583rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.25rem;">${Icons.phone(12)} ${u.phone}</div>` : ''}
               </div>
             </div>
           </td>
@@ -1126,15 +1126,15 @@ const Admin = {
             ${detailsHtml}
           </td>
           <td>
-            <div style="font-size: 0.84rem; color: var(--charcoal-900); font-weight: 500;">${dateStr}</div>
-            <div style="font-size: 0.725rem; color: var(--text-secondary);">ID: #${u.id}</div>
+            <div style="font-size: 0.6733rem; color: var(--charcoal-900); font-weight: 500;">${dateStr}</div>
+            <div style="font-size: 0.5583rem; color: var(--text-secondary);">ID: #${u.id}</div>
           </td>
           <td>
             <span class="status-pill ${u.status}">${u.status}</span>
           </td>
           <td style="text-align: right;">
             ${isProtectedAdmin ? `
-              <span style="font-size: 0.8rem; color: var(--text-secondary); font-style: italic;">Protected</span>
+              <span style="font-size: 0.6333rem; color: var(--text-secondary); font-style: italic;">Protected</span>
             ` : `
               <button class="btn ${u.status === 'active' ? 'btn-secondary' : 'btn-outline-gold'} btn-sm" onclick="Admin.toggleUserStatus(${u.id}, '${u.status === 'active' ? 'suspended' : 'active'}', true)">
                 ${u.status === 'active' ? 'Suspend' : 'Activate'}
@@ -1228,10 +1228,10 @@ const Admin = {
         </td>
         <td>
           <div style="font-weight: 600; color: var(--charcoal-900);">${app.highest_degree || 'Degree'}</div>
-          <div style="font-size: 0.775rem; color: var(--gold-800);">${app.institution || 'University'} (${app.years_experience} yrs exp)</div>
+          <div style="font-size: 0.6083rem; color: var(--gold-800);">${app.institution || 'University'} (${app.years_experience} yrs exp)</div>
         </td>
         <td>
-          <div style="font-size: 0.8rem; color: var(--charcoal-700); max-width: 220px;">
+          <div style="font-size: 0.6333rem; color: var(--charcoal-700); max-width: 220px;">
             ${appSubjs.slice(0, 2).join(', ')} ${appSubjs.length > 2 ? `+${appSubjs.length - 2}` : ''}
           </div>
         </td>
@@ -1240,7 +1240,7 @@ const Admin = {
         </td>
         <td>
           <span class="status-pill ${this.getAppStage(app) === 'interview' ? 'accepted' : app.status}">${this.getAppStageLabel(this.getAppStage(app))}</span>
-          ${this.getAppStage(app) === 'interview' && app.interview_scheduled_at ? `<div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.25rem;">${this.formatInterviewDate(app.interview_scheduled_at)}</div>` : ''}
+          ${this.getAppStage(app) === 'interview' && app.interview_scheduled_at ? `<div style="font-size: 0.5533rem; color: var(--text-secondary); margin-top: 0.25rem;">${this.formatInterviewDate(app.interview_scheduled_at)}</div>` : ''}
         </td>
         <td>
           <div style="display: flex; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap;">
@@ -1263,20 +1263,20 @@ const Admin = {
 
   formatAvailabilityHtml(avail) {
     if (!avail || typeof avail !== 'object') {
-      return '<span style="color: var(--text-secondary); font-size: 0.82rem;">No weekly schedule specified.</span>';
+      return '<span style="color: var(--text-secondary); font-size: 0.6533rem;">No weekly schedule specified.</span>';
     }
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const entries = days
       .map(d => {
         const val = avail[d];
         if (Array.isArray(val) && val.length > 0) {
-          return `<div style="font-size: 0.8rem; color: var(--charcoal-700); padding: 0.2rem 0;"><strong>${d}:</strong> ${val.join(', ')}</div>`;
+          return `<div style="font-size: 0.6333rem; color: var(--charcoal-700); padding: 0.2rem 0;"><strong>${d}:</strong> ${val.join(', ')}</div>`;
         }
         return null;
       })
       .filter(Boolean);
     if (entries.length === 0) {
-      return '<span style="color: var(--text-secondary); font-size: 0.82rem;">Flexible / open schedule (see notes).</span>';
+      return '<span style="color: var(--text-secondary); font-size: 0.6533rem;">Flexible / open schedule (see notes).</span>';
     }
     return entries.join('');
   },
@@ -1310,55 +1310,55 @@ const Admin = {
         <div style="display: flex; gap: 1.15rem; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap;">
           <img src="${app.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}" style="width: 68px; height: 68px; border-radius: var(--radius-md); object-fit: cover; border: 2px solid var(--gold-500);" />
           <div style="flex: 1; min-width: 220px;">
-            <h3 style="color: var(--charcoal-900); font-size: 1.25rem; margin: 0;">${app.name}</h3>
-            <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 0.2rem 0;">${app.email} • ${app.phone || 'No phone provided'}</p>
-            <p style="color: var(--text-secondary); font-size: 0.8rem; margin: 0.15rem 0 0.45rem;">Location: <strong>${appCountry}</strong> • Timezone: <strong>${appTimezone}</strong></p>
+            <h3 style="color: var(--charcoal-900); font-size: 1.0833rem; margin: 0;">${app.name}</h3>
+            <p style="color: var(--text-secondary); font-size: 0.6833rem; margin: 0.2rem 0;">${app.email} • ${app.phone || 'No phone provided'}</p>
+            <p style="color: var(--text-secondary); font-size: 0.6333rem; margin: 0.15rem 0 0.45rem;">Location: <strong>${appCountry}</strong> • Timezone: <strong>${appTimezone}</strong></p>
             <span class="status-pill ${stage === 'interview' ? 'accepted' : app.status}">${this.getAppStageLabel(stage)}</span>
-            ${app.created_at ? `<span style="font-size: 0.75rem; color: var(--text-secondary); margin-left: 0.5rem;">Applied ${new Date(app.created_at).toLocaleDateString()}</span>` : ''}
+            ${app.created_at ? `<span style="font-size: 0.5833rem; color: var(--text-secondary); margin-left: 0.5rem;">Applied ${new Date(app.created_at).toLocaleDateString()}</span>` : ''}
           </div>
         </div>
 
         <div style="background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 1rem 1.15rem; margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.5rem; font-size: 0.92rem;">Academic Qualifications &amp; Headline</h4>
-          ${app.headline ? `<p style="font-size: 0.86rem; color: var(--charcoal-900); font-weight: 600; margin-bottom: 0.45rem;">"${app.headline}"</p>` : ''}
-          <p style="font-size: 0.85rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.5rem; font-size: 0.7533rem;">Academic Qualifications &amp; Headline</h4>
+          ${app.headline ? `<p style="font-size: 0.6933rem; color: var(--charcoal-900); font-weight: 600; margin-bottom: 0.45rem;">"${app.headline}"</p>` : ''}
+          <p style="font-size: 0.6833rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
             ${Icons.graduationCap(15)} <strong>Degree:</strong> ${app.highest_degree || 'N/A'} (Graduated: ${app.graduation_year || 'N/A'})
           </p>
-          <p style="font-size: 0.85rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
+          <p style="font-size: 0.6833rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
             ${Icons.landmark(15)} <strong>University / Alma Mater:</strong> ${app.institution || 'N/A'}
           </p>
-          <p style="font-size: 0.85rem; color: var(--charcoal-700); margin: 0; display: flex; align-items: center; gap: 0.4rem;">
+          <p style="font-size: 0.6833rem; color: var(--charcoal-700); margin: 0; display: flex; align-items: center; gap: 0.4rem;">
             ${Icons.clock(15)} <strong>Experience:</strong> ${app.years_experience ?? 0} years • <strong>Target Hourly Rate:</strong> ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(app.hourly_rate, { to: (typeof AvioraCurrency !== 'undefined' ? AvioraCurrency.getAdminCurrency().code : 'USD'), perHour: true }) : `$${app.hourly_rate}/hr`} (${app.rate_currency || 'USD'})
           </p>
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
           <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.9rem;">Subjects, Rates &amp; Grade Levels</h4>
-            <p style="color: var(--gold-800); font-size: 0.83rem; font-weight: 600; margin-bottom: 0.35rem;">
+            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.7333rem;">Subjects, Rates &amp; Grade Levels</h4>
+            <p style="color: var(--gold-800); font-size: 0.6633rem; font-weight: 600; margin-bottom: 0.35rem;">
               ${(app.subjects || []).map(s => {
                 const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
                 const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: AvioraCurrency.getAdminCurrency().code, perHour: true }) : `$${r}/hr`;
                 return `${s} (${f})`;
               }).join(' • ') || 'None specified'}
             </p>
-            <p style="color: var(--text-secondary); font-size: 0.8rem; margin: 0;"><strong>Grade Levels:</strong> ${(app.grade_levels || []).join(', ') || 'None specified'}</p>
+            <p style="color: var(--text-secondary); font-size: 0.6333rem; margin: 0;"><strong>Grade Levels:</strong> ${(app.grade_levels || []).join(', ') || 'None specified'}</p>
           </div>
           <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.9rem;">Availability Schedule</h4>
+            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.7333rem;">Availability Schedule</h4>
             ${this.formatAvailabilityHtml(app.availability_schedule)}
           </div>
         </div>
 
         <div style="margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.92rem;">Tutor Biography</h4>
-          <p style="color: var(--charcoal-700); font-size: 0.85rem; line-height: 1.5; margin-bottom: 0.75rem;">${app.bio || 'None provided.'}</p>
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.92rem;">Teaching Philosophy &amp; Approach</h4>
-          <p style="color: var(--charcoal-700); font-size: 0.85rem; line-height: 1.5; margin: 0;">${app.teaching_philosophy || 'None provided.'}</p>
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.7533rem;">Tutor Biography</h4>
+          <p style="color: var(--charcoal-700); font-size: 0.6833rem; line-height: 1.5; margin-bottom: 0.75rem;">${app.bio || 'None provided.'}</p>
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.7533rem;">Teaching Philosophy &amp; Approach</h4>
+          <p style="color: var(--charcoal-700); font-size: 0.6833rem; line-height: 1.5; margin: 0;">${app.teaching_philosophy || 'None provided.'}</p>
         </div>
 
         <div style="margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.55rem; font-size: 0.92rem;">Submitted Credentials, Diplomas &amp; 3-Minute Intro Video</h4>
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.55rem; font-size: 0.7533rem;">Submitted Credentials, Diplomas &amp; 3-Minute Intro Video</h4>
           <div style="display: flex; flex-direction: column; gap: 0.75rem;">
             <!-- Resume Document -->
             ${(app.resume_file || app.resume_filename) ? `
@@ -1366,15 +1366,15 @@ const Admin = {
                 <div style="display: flex; align-items: center; gap: 0.75rem;">
                   <span style="display: inline-flex; align-items: center; justify-content: center; color: #3B82F6;">${Icons.fileText(22)}</span>
                   <div style="flex: 1;">
-                    <div style="font-size: 0.85rem; font-weight: 600; color: #1D4ED8;">${app.resume_filename || 'Applicant_Resume_CV.pdf'}</div>
-                    <div style="font-size: 0.75rem; color: var(--text-secondary);">1. Applicant Resume / Curriculum Vitae</div>
+                    <div style="font-size: 0.6833rem; font-weight: 600; color: #1D4ED8;">${app.resume_filename || 'Applicant_Resume_CV.pdf'}</div>
+                    <div style="font-size: 0.5833rem; color: var(--text-secondary);">1. Applicant Resume / Curriculum Vitae</div>
                   </div>
                   ${app.resume_file ? `<a href="${app.resume_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Resume</a>` : ''}
                 </div>
                 ${isResumeImg && app.resume_file ? `<div style="margin-top: 0.65rem;"><img src="${app.resume_file}" alt="Applicant Resume" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : ''}
               </div>
             ` : `
-              <div style="font-size: 0.82rem; color: var(--text-muted); font-style: italic;">No separate resume uploaded (legacy application).</div>
+              <div style="font-size: 0.6533rem; color: var(--text-muted); font-style: italic;">No separate resume uploaded (legacy application).</div>
             `}
 
             <!-- Diploma Document -->
@@ -1383,15 +1383,15 @@ const Admin = {
                 <div style="display: flex; align-items: center; gap: 0.75rem;">
                   <span style="display: inline-flex; align-items: center; justify-content: center; color: #10B981;">${Icons.award(22)}</span>
                   <div style="flex: 1;">
-                    <div style="font-size: 0.85rem; font-weight: 600; color: #047857;">${diplomaName}</div>
-                    <div style="font-size: 0.75rem; color: var(--text-secondary);">2. Official Degree Diploma / Academic Certificate</div>
+                    <div style="font-size: 0.6833rem; font-weight: 600; color: #047857;">${diplomaName}</div>
+                    <div style="font-size: 0.5833rem; color: var(--text-secondary);">2. Official Degree Diploma / Academic Certificate</div>
                   </div>
                   <a href="${diplomaUrl}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Diploma</a>
                 </div>
                 ${isDiplomaImg ? `<div style="margin-top: 0.65rem;"><img src="${diplomaUrl}" alt="Applicant Diploma" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isDiplomaPdf ? `<div style="margin-top: 0.65rem;"><iframe src="${diplomaUrl}" title="Applicant Diploma PDF" style="width: 100%; height: 240px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
               </div>
             ` : `
-              <p style="color: var(--text-secondary); font-size: 0.84rem; margin: 0;">Standard verified document cleared via institutional portal.</p>
+              <p style="color: var(--text-secondary); font-size: 0.6733rem; margin: 0;">Standard verified document cleared via institutional portal.</p>
             `}
 
             <!-- 3-Minute Introductory Video -->
@@ -1401,8 +1401,8 @@ const Admin = {
                   <div style="display: flex; align-items: center; gap: 0.65rem;">
                     <span style="display: inline-flex; align-items: center; justify-content: center; color: var(--gold-700);">${Icons.video(22)}</span>
                     <div>
-                      <div style="font-size: 0.85rem; font-weight: 700; color: var(--charcoal-900);">${app.intro_video_filename || 'Introductory_Video.mp4'}</div>
-                      <div style="font-size: 0.75rem; color: var(--text-secondary);">3. Candidate Introductory Video (${videoDurLabel}) — Verify name &amp; credentials stated</div>
+                      <div style="font-size: 0.6833rem; font-weight: 700; color: var(--charcoal-900);">${app.intro_video_filename || 'Introductory_Video.mp4'}</div>
+                      <div style="font-size: 0.5833rem; color: var(--text-secondary);">3. Candidate Introductory Video (${videoDurLabel}) — Verify name &amp; credentials stated</div>
                     </div>
                   </div>
                   <a href="${app.intro_video_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open Video</a>
@@ -1410,7 +1410,7 @@ const Admin = {
                 <video src="${app.intro_video_file}" controls preload="metadata" class="admin-review-video-player"></video>
               </div>
             ` : `
-              <div style="background: rgba(0,0,0,0.03); border: 1px dashed rgba(0,0,0,0.15); border-radius: var(--radius-md); padding: 0.75rem 1rem; font-size: 0.82rem; color: var(--text-secondary);">
+              <div style="background: rgba(0,0,0,0.03); border: 1px dashed rgba(0,0,0,0.15); border-radius: var(--radius-md); padding: 0.75rem 1rem; font-size: 0.6533rem; color: var(--text-secondary);">
                 ${Icons.video(16)} <strong>3-Minute Introductory Video:</strong> No introductory video attached (submitted prior to video requirement).
               </div>
             `}
@@ -1419,8 +1419,8 @@ const Admin = {
 
         ${stage === 'under_review' ? `
           <div style="background: rgba(198, 138, 40, 0.06); border: 1px solid rgba(198, 138, 40, 0.35); border-radius: var(--radius-md); padding: 0.9rem 1.15rem; margin-bottom: 0.5rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.92rem;">Step 2: Approve (Schedule Interview)</h4>
-            <p style="color: var(--text-secondary); font-size: 0.8rem; margin-bottom: 0.55rem;">
+            <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.7533rem;">Step 2: Approve (Schedule Interview)</h4>
+            <p style="color: var(--text-secondary); font-size: 0.6333rem; margin-bottom: 0.55rem;">
               Once documents and intro video are verified, schedule a virtual interview below or via the "Approve (Schedule Interview)" button. Email &amp; portal notifications will be sent to both you and the applicant.
             </p>
             <label class="form-label" for="admin-interview-datetime">Interview Date &amp; Time *</label>
@@ -1429,8 +1429,8 @@ const Admin = {
         ` : stage === 'interview' ? `
           <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-md); padding: 0.9rem 1.15rem; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
             <div>
-              <h4 style="color: var(--charcoal-900); margin-bottom: 0.25rem; font-size: 0.92rem;">Scheduled Virtual Interview</h4>
-              <p style="color: var(--text-secondary); font-size: 0.83rem; margin: 0;">
+              <h4 style="color: var(--charcoal-900); margin-bottom: 0.25rem; font-size: 0.7533rem;">Scheduled Virtual Interview</h4>
+              <p style="color: var(--text-secondary); font-size: 0.6633rem; margin: 0;">
                 Scheduled for <strong>${this.formatInterviewDate(app.interview_scheduled_at)}</strong>. Launch the Call or grant final approval below.
               </p>
             </div>
@@ -1477,9 +1477,9 @@ const Admin = {
         <div style="display: flex; align-items: center; gap: 0.85rem; background: #FAF7F2; border: 1px solid rgba(198,138,40,0.25); border-radius: var(--radius-md); padding: 0.85rem 1rem;">
           <img src="${app.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--gold-500);" />
           <div style="flex: 1; min-width: 0;">
-            <strong style="font-size: 0.95rem; color: var(--charcoal-950); display: block;">${app.name}</strong>
-            <div style="font-size: 0.8rem; color: var(--text-secondary);">${app.email} • ${app.highest_degree || 'Applicant'}</div>
-            <div style="font-size: 0.75rem; margin-top: 0.2rem; color: ${app.intro_video_file ? '#047857' : '#B45309'}; font-weight: 600;">
+            <strong style="font-size: 0.7833rem; color: var(--charcoal-950); display: block;">${app.name}</strong>
+            <div style="font-size: 0.6333rem; color: var(--text-secondary);">${app.email} • ${app.highest_degree || 'Applicant'}</div>
+            <div style="font-size: 0.5833rem; margin-top: 0.2rem; color: ${app.intro_video_file ? '#047857' : '#B45309'}; font-weight: 600;">
               ${app.intro_video_file ? '✓ 3-Minute Introductory Video & Credentials Submitted' : 'Legacy Application (No Intro Video)'}
             </div>
           </div>
@@ -1650,7 +1650,7 @@ const Admin = {
       const subjListHtml = (t.subjects || []).map(s => {
         const r = tRates[s] !== undefined ? tRates[s] : t.hourly_rate;
         const formatted = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: adminCurr.code, perHour: true }) : `$${r}/hr`;
-        return `<span style="display:inline-block; background: rgba(198,138,40,0.1); border: 1px solid rgba(198,138,40,0.3); border-radius: 999px; padding: 0.1rem 0.45rem; font-size: 0.72rem; font-weight: 700; color: var(--gold-800); margin: 0.1rem 0.2rem 0.1rem 0;">${s}: ${formatted}</span>`;
+        return `<span style="display:inline-block; background: rgba(198,138,40,0.1); border: 1px solid rgba(198,138,40,0.3); border-radius: 999px; padding: 0.1rem 0.45rem; font-size: 0.5533rem; font-weight: 700; color: var(--gold-800); margin: 0.1rem 0.2rem 0.1rem 0;">${s}: ${formatted}</span>`;
       }).join('');
       const rateVals = Object.values(tRates).map(v => Number(v)).filter(v => !isNaN(v) && v > 0);
       const rateSummary = rateVals.length > 1 && Math.min(...rateVals) !== Math.max(...rateVals)
@@ -1668,13 +1668,13 @@ const Admin = {
           </div>
         </td>
         <td>
-          <div style="font-size: 0.85rem; color: var(--gold-800); font-weight: 600;">${t.headline || 'Tutor Specialist'}</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary);">${t.institution}</div>
+          <div style="font-size: 0.6833rem; color: var(--gold-800); font-weight: 600;">${t.headline || 'Tutor Specialist'}</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary);">${t.institution}</div>
           ${subjListHtml ? `<div style="margin-top: 0.25rem;">${subjListHtml}</div>` : ''}
         </td>
         <td>
-          <div style="font-size: 0.85rem; color: #F59E0B; font-weight: 700; display: flex; align-items: center; gap: 0.25rem;">${Icons.star(13)} ${t.rating.toFixed(1)} (${t.reviews_count})</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary);">${t.total_sessions} completed</div>
+          <div style="font-size: 0.6833rem; color: #F59E0B; font-weight: 700; display: flex; align-items: center; gap: 0.25rem;">${Icons.star(13)} ${t.rating.toFixed(1)} (${t.reviews_count})</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary);">${t.total_sessions} completed</div>
         </td>
         <td>
           <strong style="color: var(--charcoal-900);">${rateSummary}</strong>
@@ -1735,12 +1735,12 @@ const Admin = {
           </div>
         </td>
         <td>
-          <div style="font-size: 0.85rem; color: var(--charcoal-900); font-weight: 600;">${s.grade_level || 'Grade 11'}</div>
-          <div style="font-size: 0.775rem; color: var(--text-secondary);">${s.school || 'High School'}</div>
+          <div style="font-size: 0.6833rem; color: var(--charcoal-900); font-weight: 600;">${s.grade_level || 'Grade 11'}</div>
+          <div style="font-size: 0.6083rem; color: var(--text-secondary);">${s.school || 'High School'}</div>
         </td>
         <td>
-          <div style="font-size: 0.85rem; color: var(--charcoal-900); font-weight: 600;">${s.request_count} sessions</div>
-          <div style="font-size: 0.75rem; color: var(--gold-800);">${s.completed_count} completed</div>
+          <div style="font-size: 0.6833rem; color: var(--charcoal-900); font-weight: 600;">${s.request_count} sessions</div>
+          <div style="font-size: 0.5833rem; color: var(--gold-800);">${s.completed_count} completed</div>
         </td>
         <td>
           <span class="status-pill ${s.status}">${s.status}</span>
@@ -1797,38 +1797,38 @@ const Admin = {
       const reschPolicy = r.reschedule_policy || {};
       const isCancelled = r.status === 'cancelled';
       const rescheduleMetaLine = (!isCancelled && Number(r.reschedule_count) > 0)
-        ? `<div style="font-size: 0.71rem; color: #B45309; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.28); border-radius: 5px; padding: 0.12rem 0.35rem; margin-top: 3px; display: inline-block; font-weight: 600;">
+        ? `<div style="font-size: 0.5433rem; color: #B45309; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.28); border-radius: 5px; padding: 0.12rem 0.35rem; margin-top: 3px; display: inline-block; font-weight: 600;">
             ↻ Rescheduled ${r.reschedule_count}x${r.last_old_date ? ` (was ${r.last_old_date} ${r.last_old_time || ''})` : ''}
            </div>`
         : '';
       const cancelMetaLine = isCancelled
-        ? `<div style="font-size: 0.71rem; color: #B91C1C; margin-top: 3px;">
+        ? `<div style="font-size: 0.5433rem; color: #B91C1C; margin-top: 3px;">
             ${r.cancelled_by_name ? `By ${r.cancelled_by_name}` : 'Cancelled by student'}
             ${r.cancelled_at ? ` • ${new Date(String(r.cancelled_at).includes('T') ? r.cancelled_at : `${r.cancelled_at}Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
             ${r.cancellation_refund_type === 'subscription_credit' ? ' • Credit restored' : (Number(r.cancellation_refund_amount) > 0 ? ` • $${Number(r.cancellation_refund_amount).toFixed(2)} refunded` : '')}
            </div>`
         : (policy.deadline_display && (r.status === 'pending' || r.status === 'accepted')
-            ? `<div style="font-size: 0.71rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel/Move by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
+            ? `<div style="font-size: 0.5433rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel/Move by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
             : '');
       return `
       <tr>
         <td>
           <strong style="color: var(--charcoal-900);">${r.student_name}</strong>
-          <div style="font-size: 0.75rem; color: var(--text-secondary);">${r.student_email}</div>
+          <div style="font-size: 0.5833rem; color: var(--text-secondary);">${r.student_email}</div>
         </td>
         <td>
           <strong style="color: var(--gold-800);">${r.tutor_name}</strong>
-          <div style="font-size: 0.75rem; color: var(--text-secondary);">${r.tutor_email}</div>
+          <div style="font-size: 0.5833rem; color: var(--text-secondary);">${r.tutor_email}</div>
         </td>
         <td>
           <strong style="color: var(--charcoal-900);">${r.subject}</strong>
-          ${r.subscription_plan_name ? `<div style="font-size: 0.7rem; color: var(--gold-800); font-weight: 600; margin-top: 2px;">Plan: ${escapeHtmlStr(r.subscription_plan_name)}</div>` : ''}
+          ${r.subscription_plan_name ? `<div style="font-size: 0.54rem; color: var(--gold-800); font-weight: 600; margin-top: 2px;">Plan: ${escapeHtmlStr(r.subscription_plan_name)}</div>` : ''}
         </td>
         <td>
           <div style="display: flex; align-items: center; gap: 0.35rem;">${Icons.calendar(13)} ${r.requested_date}</div>
-          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px;">${Icons.clock(13)} ${r.requested_time} (${r.duration_hours}h)</div>
+          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.5833rem; color: var(--text-secondary); margin-top: 2px;">${Icons.clock(13)} ${r.requested_time} (${r.duration_hours}h)</div>
           ${rescheduleMetaLine}
-          ${!isCancelled && (reschPolicy.deadline_display || policy.deadline_display) && (r.status === 'pending' || r.status === 'accepted') ? `<div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 2px;">Cutoff (3h): ${reschPolicy.deadline_display || policy.deadline_display}</div>` : ''}
+          ${!isCancelled && (reschPolicy.deadline_display || policy.deadline_display) && (r.status === 'pending' || r.status === 'accepted') ? `<div style="font-size: 0.54rem; color: var(--text-secondary); margin-top: 2px;">Cutoff (3h): ${reschPolicy.deadline_display || policy.deadline_display}</div>` : ''}
         </td>
         <td>
           <span style="font-weight: 700; color: var(--charcoal-900);">$${Number(r.total_amount || 0).toFixed(2)}</span>
@@ -1888,8 +1888,8 @@ const Admin = {
           <div style="width: 48px; height: 48px; border-radius: 50%; background: rgba(198,138,40,0.12); color: var(--gold-400); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem;">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
           </div>
-          <h3 style="color: var(--white); font-size: 1.15rem; margin-bottom: 0.35rem;">No Inquiries Found</h3>
-          <p style="color: var(--charcoal-400); font-size: 0.88rem; max-width: 450px; margin: 0 auto;">No student or guest inquiries match the current filter. Inquiries submitted via "Send Inquiry" are automatically routed here for personal admin response.</p>
+          <h3 style="color: var(--white); font-size: 0.9833rem; margin-bottom: 0.35rem;">No Inquiries Found</h3>
+          <p style="color: var(--charcoal-400); font-size: 0.7133rem; max-width: 450px; margin: 0 auto;">No student or guest inquiries match the current filter. Inquiries submitted via "Send Inquiry" are automatically routed here for personal admin response.</p>
         </div>
       `;
       return;
@@ -1898,8 +1898,8 @@ const Admin = {
     container.innerHTML = inquiries.map(inq => {
       const isPending = inq.status === 'pending';
       const statusBadge = isPending
-        ? `<span class="badge-gold" style="background: rgba(245, 158, 11, 0.15); color: #F59E0B; border-color: rgba(245, 158, 11, 0.3); font-size: 0.75rem;">● Pending Response</span>`
-        : `<span class="badge-gold" style="background: rgba(16, 185, 129, 0.15); color: #10B981; border-color: rgba(16, 185, 129, 0.3); font-size: 0.75rem;">✓ Responded</span>`;
+        ? `<span class="badge-gold" style="background: rgba(245, 158, 11, 0.15); color: #F59E0B; border-color: rgba(245, 158, 11, 0.3); font-size: 0.5833rem;">● Pending Response</span>`
+        : `<span class="badge-gold" style="background: rgba(16, 185, 129, 0.15); color: #10B981; border-color: rgba(16, 185, 129, 0.3); font-size: 0.5833rem;">✓ Responded</span>`;
 
       const roleColors = {
         'Student': 'rgba(198, 138, 40, 0.15)',
@@ -1915,11 +1915,11 @@ const Admin = {
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
             <div>
               <div style="display: flex; align-items: center; gap: 0.65rem; margin-bottom: 0.25rem;">
-                <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--charcoal-950); margin: 0;">${inq.name}</h3>
-                <span class="badge-gold" style="font-size: 0.72rem; background: ${roleColors[inq.role] || 'rgba(0,0,0,0.06)'}; color: var(--charcoal-800);">${inq.role || 'Student'}</span>
+                <h3 style="font-size: 0.9833rem; font-weight: 800; color: var(--charcoal-950); margin: 0;">${inq.name}</h3>
+                <span class="badge-gold" style="font-size: 0.5533rem; background: ${roleColors[inq.role] || 'rgba(0,0,0,0.06)'}; color: var(--charcoal-800);">${inq.role || 'Student'}</span>
                 ${statusBadge}
               </div>
-              <div style="font-size: 0.85rem; color: var(--charcoal-600); display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
+              <div style="font-size: 0.6833rem; color: var(--charcoal-600); display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;">
                 <span><strong>Email:</strong> <a href="mailto:${inq.email}" style="color: var(--gold-700); text-decoration: underline;">${inq.email}</a></span>
                 <span>•</span>
                 <span><strong>Received:</strong> ${dateStr}</span>
@@ -1937,27 +1937,27 @@ const Admin = {
 
           <!-- Subject -->
           <div style="background: #FAF7F2; border-left: 3px solid var(--gold-500); padding: 0.6rem 0.85rem; margin-bottom: 0.85rem; border-radius: 0 6px 6px 0;">
-            <span style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); font-weight: 700;">Subject of Interest:</span>
-            <div style="font-weight: 700; color: var(--charcoal-950); font-size: 0.95rem;">${inq.subject || 'General Inquiry'}</div>
+            <span style="font-size: 0.5833rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); font-weight: 700;">Subject of Interest:</span>
+            <div style="font-weight: 700; color: var(--charcoal-950); font-size: 0.7833rem;">${inq.subject || 'General Inquiry'}</div>
           </div>
 
           <!-- Question message -->
           <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.06); border-radius: 8px; padding: 1rem; margin-bottom: ${inq.admin_response ? '1rem' : '0'};">
-            <div style="font-size: 0.75rem; color: var(--charcoal-500); font-weight: 700; text-transform: uppercase; margin-bottom: 0.35rem;">Question / Inquiry Message:</div>
-            <p style="font-size: 0.92rem; color: var(--charcoal-900); line-height: 1.6; margin: 0; white-space: pre-wrap;">${inq.message}</p>
+            <div style="font-size: 0.5833rem; color: var(--charcoal-500); font-weight: 700; text-transform: uppercase; margin-bottom: 0.35rem;">Question / Inquiry Message:</div>
+            <p style="font-size: 0.7533rem; color: var(--charcoal-900); line-height: 1.6; margin: 0; white-space: pre-wrap;">${inq.message}</p>
           </div>
 
           <!-- Admin Response Box if already responded -->
           ${inq.admin_response ? `
             <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 1rem;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
-                <div style="font-size: 0.78rem; color: #059669; font-weight: 700; text-transform: uppercase; display: flex; align-items: center; gap: 0.35rem;">
+                <div style="font-size: 0.6133rem; color: #059669; font-weight: 700; text-transform: uppercase; display: flex; align-items: center; gap: 0.35rem;">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
                   Admin Personal Response (${inq.responder_name || 'Administrator'}):
                 </div>
-                <div style="font-size: 0.72rem; color: var(--charcoal-500);">${inq.responded_at ? new Date(inq.responded_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''}</div>
+                <div style="font-size: 0.5533rem; color: var(--charcoal-500);">${inq.responded_at ? new Date(inq.responded_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''}</div>
               </div>
-              <p style="font-size: 0.9rem; color: var(--charcoal-900); line-height: 1.6; margin: 0; white-space: pre-wrap;">${inq.admin_response}</p>
+              <p style="font-size: 0.7333rem; color: var(--charcoal-900); line-height: 1.6; margin: 0; white-space: pre-wrap;">${inq.admin_response}</p>
             </div>
           ` : ''}
         </div>
@@ -2171,11 +2171,11 @@ const Admin = {
     if (this.buddySessions.length === 0) {
       container.innerHTML = `
         <div style="background: var(--bg-surface); border: 1.5px dashed var(--border-light); border-radius: 14px; padding: 3rem 2rem; text-align: center;">
-          <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">👥</div>
-          <h4 style="font-family: var(--font-heading); color: var(--charcoal-900); font-size: 1.15rem; margin-bottom: 0.25rem;">
+          <div style="font-size: 2.0333rem; margin-bottom: 0.5rem;">👥</div>
+          <h4 style="font-family: var(--font-heading); color: var(--charcoal-900); font-size: 0.9833rem; margin-bottom: 0.25rem;">
             No ${this.currentBuddyFilter === 'pending' ? 'Pending' : ''} Buddy Sessions Found
           </h4>
-          <p style="color: var(--text-secondary); font-size: 0.85rem; max-width: 440px; margin: 0 auto;">
+          <p style="color: var(--text-secondary); font-size: 0.6833rem; max-width: 440px; margin: 0 auto;">
             ${this.currentBuddyFilter === 'pending' 
               ? 'All Aviora Buddy bookings currently have confirmed schedules and paired students.' 
               : 'Student Aviora Buddy duo bookings will display here for scheduling and student pairing.'}
@@ -2194,38 +2194,38 @@ const Admin = {
           const policy = s.cancellation_policy || {};
           const hasStudent2 = !!s.student2_name;
           const statusBadge = isCancelled
-            ? '<span class="badge" style="background: rgba(239, 68, 68, 0.14); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✕ Cancelled</span>'
+            ? '<span class="badge" style="background: rgba(239, 68, 68, 0.14); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); font-weight: 800; font-size: 0.5533rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✕ Cancelled</span>'
             : (isCompleted
-                ? '<span class="badge" style="background: rgba(59, 130, 246, 0.14); color: #1D4ED8; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Completed</span>'
+                ? '<span class="badge" style="background: rgba(59, 130, 246, 0.14); color: #1D4ED8; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 800; font-size: 0.5533rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Completed</span>'
                 : (isPending 
-                    ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-                    : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>'));
+                    ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.5533rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
+                    : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.5533rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>'));
 
           return `
             <div style="background: #FFFFFF; border: 1px solid ${isCancelled ? 'rgba(239, 68, 68, 0.28)' : 'var(--border-light)'}; border-radius: 14px; padding: 1.35rem 1.6rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 0.85rem;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.65rem;">
                   ${statusBadge}
-                  <span style="font-family: monospace; font-size: 0.78rem; font-weight: 700; background: rgba(0,0,0,0.05); padding: 0.2rem 0.5rem; border-radius: 5px;">
+                  <span style="font-family: monospace; font-size: 0.6133rem; font-weight: 700; background: rgba(0,0,0,0.05); padding: 0.2rem 0.5rem; border-radius: 5px;">
                     Code: ${s.session_code} (Limited to 2)
                   </span>
-                  <span style="font-size: 0.8rem; color: var(--text-secondary);">$6 Flat Duo Fee</span>
+                  <span style="font-size: 0.6333rem; color: var(--text-secondary);">$6 Flat Duo Fee</span>
                 </div>
-                <div style="font-size: 0.8rem; color: var(--text-secondary);">
+                <div style="font-size: 0.6333rem; color: var(--text-secondary);">
                   Created: ${new Date(s.created_at || Date.now()).toLocaleDateString()}
                 </div>
               </div>
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                 <div>
-                  <h4 style="font-family: var(--font-heading); font-size: 1.15rem; font-weight: 800; color: var(--charcoal-900); margin: 0 0 0.25rem 0;">
+                  <h4 style="font-family: var(--font-heading); font-size: 0.9833rem; font-weight: 800; color: var(--charcoal-900); margin: 0 0 0.25rem 0;">
                     ${s.subject}
                   </h4>
-                  <div style="font-size: 0.84rem; color: var(--text-secondary);">
+                  <div style="font-size: 0.6733rem; color: var(--text-secondary);">
                     ${s.topic || 'Quiz Bee, Math Duel & Discussion Questions'}
                   </div>
                   ${isCancelled ? `
-                    <div style="margin-top: 0.55rem; background: rgba(239, 68, 68, 0.06); border-left: 3px solid #EF4444; border-radius: 6px; padding: 0.45rem 0.65rem; font-size: 0.76rem; color: #991B1B;">
+                    <div style="margin-top: 0.55rem; background: rgba(239, 68, 68, 0.06); border-left: 3px solid #EF4444; border-radius: 6px; padding: 0.45rem 0.65rem; font-size: 0.5933rem; color: #991B1B;">
                       <strong>Cancelled${s.cancelled_by_name ? ` by ${s.cancelled_by_name}` : ''}:</strong> ${s.cancellation_reason || 'Cancelled under 3h policy.'}
                       ${s.cancelled_at ? ` (${new Date(String(s.cancelled_at).includes('T') ? s.cancelled_at : `${s.cancelled_at}Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}
                       ${Number(s.cancellation_refund_amount) > 0 ? ` • Refund: $${Number(s.cancellation_refund_amount).toFixed(2)} wallet credit` : ''}
@@ -2234,17 +2234,17 @@ const Admin = {
                 </div>
 
                 <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.06); border-radius: 10px; padding: 0.75rem 1rem;">
-                  <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 800; color: var(--text-secondary); margin-bottom: 0.35rem;">
+                  <div style="font-size: 0.5533rem; text-transform: uppercase; font-weight: 800; color: var(--text-secondary); margin-bottom: 0.35rem;">
                     ${isCancelled ? 'Original Schedule' : 'Confirmed Schedule'}
                   </div>
-                  <div style="font-size: 0.88rem; font-weight: 700; color: ${isPending ? 'var(--gold-700)' : 'var(--charcoal-900)'};">
+                  <div style="font-size: 0.7133rem; font-weight: 700; color: ${isPending ? 'var(--gold-700)' : 'var(--charcoal-900)'};">
                     📅 ${s.scheduled_date || 'Pending Schedule'}
                   </div>
-                  <div style="font-size: 0.82rem; color: var(--charcoal-700); margin-top: 0.15rem;">
+                  <div style="font-size: 0.6533rem; color: var(--charcoal-700); margin-top: 0.15rem;">
                     ⏰ ${s.scheduled_time || 'Pending Time Window'}
                   </div>
                   ${!isCancelled && !isCompleted && policy.deadline_display ? `
-                    <div style="font-size: 0.72rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 0.3rem; font-weight: 600;">
+                    <div style="font-size: 0.5533rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 0.3rem; font-weight: 600;">
                       ${policy.can_cancel ? `3h Cutoff: ${policy.deadline_display}` : `3h Cutoff Passed (${policy.deadline_display})`}
                     </div>
                   ` : ''}
@@ -2258,21 +2258,21 @@ const Admin = {
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <img src="${s.student1_avatar || '/assets/favicon.png'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" />
                     <div>
-                      <div style="font-size: 0.84rem; font-weight: 800; color: var(--charcoal-900);">${s.student1_name || 'Student 1'}</div>
-                      <div style="font-size: 0.72rem; color: var(--text-secondary);">Initiating Student</div>
+                      <div style="font-size: 0.6733rem; font-weight: 800; color: var(--charcoal-900);">${s.student1_name || 'Student 1'}</div>
+                      <div style="font-size: 0.5533rem; color: var(--text-secondary);">Initiating Student</div>
                     </div>
                   </div>
 
-                  <span style="font-weight: 800; color: var(--gold-600); font-size: 0.85rem;">+</span>
+                  <span style="font-weight: 800; color: var(--gold-600); font-size: 0.6833rem;">+</span>
 
                   <!-- Student 2 -->
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <img src="${s.student2_avatar || '/assets/favicon.png'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid ${hasStudent2 ? '#10B981' : 'rgba(0,0,0,0.2)'};" />
                     <div>
-                      <div style="font-size: 0.84rem; font-weight: 800; color: ${hasStudent2 ? 'var(--charcoal-900)' : 'var(--text-secondary)'};">
+                      <div style="font-size: 0.6733rem; font-weight: 800; color: ${hasStudent2 ? 'var(--charcoal-900)' : 'var(--text-secondary)'};">
                         ${s.student2_name || 'Awaiting Peer Assignment'}
                       </div>
-                      <div style="font-size: 0.72rem; color: var(--text-secondary);">
+                      <div style="font-size: 0.5533rem; color: var(--text-secondary);">
                         ${hasStudent2 ? 'Paired Peer' : 'Pending Admin Match'}
                       </div>
                     </div>
@@ -2286,7 +2286,7 @@ const Admin = {
                       <span>${isPending ? '⚙️ Set Up Students &amp; Schedule' : '✏️ Edit Setup &amp; Code'}</span>
                       <span>→</span>
                     </button>
-                  ` : `<span style="font-size: 0.76rem; color: var(--text-secondary); font-weight: 600;">${isCancelled ? 'Session Locked (Cancelled)' : 'Session Concluded'}</span>`}
+                  ` : `<span style="font-size: 0.5933rem; color: var(--text-secondary); font-weight: 600;">${isCancelled ? 'Session Locked (Cancelled)' : 'Session Concluded'}</span>`}
                 </div>
               </div>
             </div>
@@ -2577,7 +2577,7 @@ const Admin = {
     const summaryPill = document.getElementById('admin-wallet-chat-summary-pill');
 
     if (forceShowLoading && threadsEl && !this.walletChats.length) {
-      threadsEl.innerHTML = `<div style="padding: 1.5rem 0.75rem; text-align: center; color: var(--charcoal-500); font-size: 0.85rem;">Loading student wallet inquiries...</div>`;
+      threadsEl.innerHTML = `<div style="padding: 1.5rem 0.75rem; text-align: center; color: var(--charcoal-500); font-size: 0.6833rem;">Loading student wallet inquiries...</div>`;
     }
 
     try {
@@ -2605,7 +2605,7 @@ const Admin = {
       }
     } catch (err) {
       if (!isBackgroundPoll && threadsEl) {
-        threadsEl.innerHTML = `<div style="padding: 1.25rem; text-align: center; color: #DC2626; font-size: 0.85rem;">Failed to load wallet support threads.</div>`;
+        threadsEl.innerHTML = `<div style="padding: 1.25rem; text-align: center; color: #DC2626; font-size: 0.6833rem;">Failed to load wallet support threads.</div>`;
       }
     }
   },
@@ -2617,7 +2617,7 @@ const Admin = {
     const threads = Array.isArray(this.walletChats) ? this.walletChats : [];
     if (threads.length === 0) {
       threadsEl.innerHTML = `
-        <div style="padding: 1.75rem 0.75rem; text-align: center; color: var(--charcoal-500); font-size: 0.84rem;">
+        <div style="padding: 1.75rem 0.75rem; text-align: center; color: var(--charcoal-500); font-size: 0.6733rem;">
           No student wallet support messages yet.
         </div>
       `;
@@ -2635,19 +2635,19 @@ const Admin = {
         <div onclick="Admin.openWalletChatThread(${Number(t.student_id)})"
              style="padding: 0.75rem; border-radius: 9px; cursor: pointer; transition: all 0.15s ease; border: 1.5px solid ${isSelected ? 'var(--gold-500)' : 'rgba(0,0,0,0.08)'}; background: ${isSelected ? 'rgba(198, 138, 40, 0.11)' : '#FFFFFF'};">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.45rem; margin-bottom: 0.25rem;">
-            <strong style="font-size: 0.88rem; color: var(--charcoal-900);">${this.escapeWalletHtml(t.student_name)}</strong>
+            <strong style="font-size: 0.7133rem; color: var(--charcoal-900);">${this.escapeWalletHtml(t.student_name)}</strong>
             <div style="display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0;">
-              ${t.awaiting_reply ? `<span style="font-size: 0.64rem; font-weight: 800; padding: 0.12rem 0.42rem; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #B45309;">Needs Reply</span>` : `<span style="font-size: 0.64rem; font-weight: 700; padding: 0.12rem 0.42rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #065F46;">Replied</span>`}
-              ${t.unread_count > 0 ? `<span style="font-size: 0.64rem; font-weight: 800; padding: 0.12rem 0.4rem; border-radius: 999px; background: #DC2626; color: #FFFFFF;">${t.unread_count}</span>` : ''}
+              ${t.awaiting_reply ? `<span style="font-size: 0.54rem; font-weight: 800; padding: 0.12rem 0.42rem; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #B45309;">Needs Reply</span>` : `<span style="font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.42rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #065F46;">Replied</span>`}
+              ${t.unread_count > 0 ? `<span style="font-size: 0.54rem; font-weight: 800; padding: 0.12rem 0.4rem; border-radius: 999px; background: #DC2626; color: #FFFFFF;">${t.unread_count}</span>` : ''}
             </div>
           </div>
-          <div style="font-size: 0.73rem; font-weight: 700; color: var(--gold-800); margin-bottom: 0.25rem;">
+          <div style="font-size: 0.5633rem; font-weight: 700; color: var(--gold-800); margin-bottom: 0.25rem;">
             ${this.escapeWalletHtml(t.latest_reason || 'Wallet Inquiry')} • Live Wallet: $${bal}
           </div>
-          <div style="font-size: 0.76rem; color: var(--charcoal-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.2rem;">
+          <div style="font-size: 0.5933rem; color: var(--charcoal-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.2rem;">
             ${this.escapeWalletHtml(t.last_message || '')}
           </div>
-          <div style="font-size: 0.67rem; color: var(--charcoal-500);">${this.escapeWalletHtml(ts)}</div>
+          <div style="font-size: 0.54rem; color: var(--charcoal-500);">${this.escapeWalletHtml(ts)}</div>
         </div>
       `;
     }).join('');
@@ -2703,44 +2703,44 @@ const Admin = {
     ledgerEl.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
         <div>
-          <div style="font-size: 1rem; font-weight: 800; color: var(--charcoal-900);">${this.escapeWalletHtml(student.name || 'Student')}</div>
-          <div style="font-size: 0.78rem; color: var(--charcoal-600);">${this.escapeWalletHtml(student.email || '')} • ${this.escapeWalletHtml(student.country || 'United States')}</div>
+          <div style="font-size: 0.8333rem; font-weight: 800; color: var(--charcoal-900);">${this.escapeWalletHtml(student.name || 'Student')}</div>
+          <div style="font-size: 0.6133rem; color: var(--charcoal-600);">${this.escapeWalletHtml(student.email || '')} • ${this.escapeWalletHtml(student.country || 'United States')}</div>
         </div>
-        <span style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold-800); background: rgba(198, 138, 40, 0.18); padding: 0.22rem 0.6rem; border-radius: 999px;">
+        <span style="font-size: 0.54rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold-800); background: rgba(198, 138, 40, 0.18); padding: 0.22rem 0.6rem; border-radius: 999px;">
           Verified Reconciled Wallet (USD)
         </span>
       </div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.5rem; margin-bottom: 0.6rem;">
         <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.67rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Total Balance</div>
-          <strong style="font-size: 0.96rem; color: var(--gold-700);">$${parseFloat(w.balance || 0).toFixed(2)}</strong>
+          <div style="font-size: 0.54rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Total Balance</div>
+          <strong style="font-size: 0.7933rem; color: var(--gold-700);">$${parseFloat(w.balance || 0).toFixed(2)}</strong>
         </div>
         <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.67rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Tutor Credits</div>
-          <strong style="font-size: 0.96rem; color: var(--charcoal-900);">$${parseFloat(w.tutor_balance || 0).toFixed(2)}</strong>
+          <div style="font-size: 0.54rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Tutor Credits</div>
+          <strong style="font-size: 0.7933rem; color: var(--charcoal-900);">$${parseFloat(w.tutor_balance || 0).toFixed(2)}</strong>
         </div>
         <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.67rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Aviora Buddy Credits</div>
-          <strong style="font-size: 0.96rem; color: #059669;">$${parseFloat(w.buddy_balance || 0).toFixed(2)}</strong>
+          <div style="font-size: 0.54rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Aviora Buddy Credits</div>
+          <strong style="font-size: 0.7933rem; color: #059669;">$${parseFloat(w.buddy_balance || 0).toFixed(2)}</strong>
         </div>
         <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.67rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Logged Refunds</div>
-          <strong style="font-size: 0.96rem; color: var(--charcoal-800);">${cancellations.length} record${cancellations.length === 1 ? '' : 's'}</strong>
+          <div style="font-size: 0.54rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Logged Refunds</div>
+          <strong style="font-size: 0.7933rem; color: var(--charcoal-800);">${cancellations.length} record${cancellations.length === 1 ? '' : 's'}</strong>
         </div>
       </div>
       ${tutorCredits.length > 0 ? `
-        <div style="font-size: 0.74rem; color: var(--charcoal-700); margin-bottom: 0.25rem;">
+        <div style="font-size: 0.5733rem; color: var(--charcoal-700); margin-bottom: 0.25rem;">
           <strong>Tutor Breakdown:</strong>
           ${tutorCredits.map(tc => `${this.escapeWalletHtml(tc.name)}: $${parseFloat(tc.balance || 0).toFixed(2)}`).join(' • ')}
         </div>
       ` : ''}
       ${cancellations.length > 0 ? `
-        <div style="font-size: 0.73rem; color: var(--charcoal-600);">
+        <div style="font-size: 0.5633rem; color: var(--charcoal-600);">
           <strong>Latest Cancellation Credit:</strong> ${this.escapeWalletHtml(cancellations[0].title)} (+$${parseFloat(cancellations[0].amount || 0).toFixed(2)} • ${this.escapeWalletHtml(cancellations[0].reason || '')})
         </div>
       ` : ''}
       ${(w.soonest_expires_label || (w.forfeited_total > 0)) ? `
-        <div style="font-size: 0.73rem; color: var(--charcoal-700); margin-top: 0.25rem;">
+        <div style="font-size: 0.5633rem; color: var(--charcoal-700); margin-top: 0.25rem;">
           ${w.soonest_expires_label ? `<strong>60-Day Validity:</strong> Next expiration ${this.escapeWalletHtml(w.soonest_expires_label)} (${w.soonest_days_remaining}d left)` : ''}
           ${(w.soonest_expires_label && w.forfeited_total > 0) ? ' • ' : ''}
           ${w.forfeited_total > 0 ? `<strong style="color: #B91C1C;">Forfeited to Company (60d Unused):</strong> $${parseFloat(w.forfeited_total || 0).toFixed(2)}` : ''}
@@ -2755,7 +2755,7 @@ const Admin = {
     this._walletChatLastMsgSignature = signature;
 
     if (msgs.length === 0) {
-      msgsEl.innerHTML = `<div style="text-align: center; padding: 1.25rem; color: var(--charcoal-500); font-size: 0.84rem;">No messages in this thread yet.</div>`;
+      msgsEl.innerHTML = `<div style="text-align: center; padding: 1.25rem; color: var(--charcoal-500); font-size: 0.6733rem;">No messages in this thread yet.</div>`;
       return;
     }
 
@@ -2766,19 +2766,19 @@ const Admin = {
         <div style="display: flex; flex-direction: column; align-items: ${isAdmin ? 'flex-end' : 'flex-start'};">
           <div style="max-width: 84%; padding: 0.65rem 0.85rem; border-radius: 10px; background: ${isAdmin ? 'rgba(198, 138, 40, 0.14)' : '#FFFFFF'}; border: 1px solid ${isAdmin ? 'rgba(198, 138, 40, 0.35)' : 'rgba(0,0,0,0.09)'};">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem;">
-              <span style="font-size: 0.72rem; font-weight: 800; color: ${isAdmin ? 'var(--gold-800)' : 'var(--charcoal-900)'};">
+              <span style="font-size: 0.5533rem; font-weight: 800; color: ${isAdmin ? 'var(--gold-800)' : 'var(--charcoal-900)'};">
                 ${isAdmin ? `${this.escapeWalletHtml(m.sender_name || 'Administrator')} (Admin)` : this.escapeWalletHtml(m.sender_name || student.name || 'Student')}
               </span>
-              <span style="font-size: 0.66rem; color: var(--charcoal-500);">${this.escapeWalletHtml(ts)}</span>
+              <span style="font-size: 0.54rem; color: var(--charcoal-500);">${this.escapeWalletHtml(ts)}</span>
             </div>
             ${m.reason ? `
               <div style="margin-bottom: 0.28rem;">
-                <span style="display: inline-block; font-size: 0.67rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(198, 138, 40, 0.15); color: var(--gold-900);">
+                <span style="display: inline-block; font-size: 0.54rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(198, 138, 40, 0.15); color: var(--gold-900);">
                   Reason: ${this.escapeWalletHtml(m.reason)}
                 </span>
               </div>
             ` : ''}
-            <div style="font-size: 0.85rem; color: var(--charcoal-900); line-height: 1.45; white-space: pre-wrap;">${this.escapeWalletHtml(m.message)}</div>
+            <div style="font-size: 0.6833rem; color: var(--charcoal-900); line-height: 1.45; white-space: pre-wrap;">${this.escapeWalletHtml(m.message)}</div>
           </div>
         </div>
       `;
@@ -2885,7 +2885,7 @@ const Admin = {
     if (!this.achievements || this.achievements.length === 0) {
       container.innerHTML = `
         <div class="card" style="padding: 2.5rem; text-align: center;">
-          <p style="color: var(--charcoal-500); margin: 0; font-size: 0.95rem;">No Student's Achievement requests match this filter yet.</p>
+          <p style="color: var(--charcoal-500); margin: 0; font-size: 0.7833rem;">No Student's Achievement requests match this filter yet.</p>
         </div>
       `;
       return;
@@ -2906,11 +2906,11 @@ const Admin = {
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--border-light);">
             <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               ${statusBadge}
-              <span class="badge-gold" style="font-size: 0.72rem;">${catLabel}</span>
-              <span style="font-size: 0.78rem; font-weight: 700; padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px solid var(--gold-300); color: var(--gold-800); background: rgba(198, 138, 40, 0.08);">${this.escapeAchievementHtml(item.category_label)}</span>
-              <span style="font-size: 0.78rem; font-weight: 600; color: var(--gold-700);">${this.escapeAchievementHtml(item.award)}</span>
+              <span class="badge-gold" style="font-size: 0.5533rem;">${catLabel}</span>
+              <span style="font-size: 0.6133rem; font-weight: 700; padding: 0.2rem 0.65rem; border-radius: 999px; border: 1px solid var(--gold-300); color: var(--gold-800); background: rgba(198, 138, 40, 0.08);">${this.escapeAchievementHtml(item.category_label)}</span>
+              <span style="font-size: 0.6133rem; font-weight: 600; color: var(--gold-700);">${this.escapeAchievementHtml(item.award)}</span>
             </div>
-            <div style="font-size: 0.78rem; color: var(--text-secondary);">
+            <div style="font-size: 0.6133rem; color: var(--text-secondary);">
               Submitted ${this.escapeAchievementHtml(createdStr)} by <strong>${this.escapeAchievementHtml(item.tutor_account_name || item.mentor_name)}</strong>
             </div>
           </div>
@@ -2929,33 +2929,33 @@ const Admin = {
             <!-- Metadata matching Student's Achievement Details -->
             <div style="display: flex; flex-direction: column; gap: 0.65rem;">
               <div style="display: flex; align-items: center; gap: 0.65rem;">
-                <span style="width: 34px; height: 34px; border-radius: 50%; background: rgba(198, 138, 40, 0.16); color: var(--gold-800); font-weight: 800; font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">${this.escapeAchievementHtml(item.student_avatar)}</span>
+                <span style="width: 34px; height: 34px; border-radius: 50%; background: rgba(198, 138, 40, 0.16); color: var(--gold-800); font-weight: 800; font-size: 0.6333rem; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">${this.escapeAchievementHtml(item.student_avatar)}</span>
                 <div>
-                  <div style="font-weight: 800; font-size: 0.92rem; color: var(--text-primary);">Created by ${this.escapeAchievementHtml(item.student_name)}</div>
-                  <div style="font-size: 0.78rem; color: var(--text-secondary);">${this.escapeAchievementHtml(item.student_grade)} • Student Contributor</div>
+                  <div style="font-weight: 800; font-size: 0.7533rem; color: var(--text-primary);">Created by ${this.escapeAchievementHtml(item.student_name)}</div>
+                  <div style="font-size: 0.6133rem; color: var(--text-secondary);">${this.escapeAchievementHtml(item.student_grade)} • Student Contributor</div>
                 </div>
               </div>
 
-              <h3 style="margin: 0.15rem 0 0 0; font-size: 1.2rem; color: var(--text-primary);">${this.escapeAchievementHtml(item.title)}</h3>
-              <p style="margin: 0; font-size: 0.88rem; color: var(--text-secondary); line-height: 1.55;">${this.escapeAchievementHtml(item.summary)}</p>
+              <h3 style="margin: 0.15rem 0 0 0; font-size: 1.0333rem; color: var(--text-primary);">${this.escapeAchievementHtml(item.title)}</h3>
+              <p style="margin: 0; font-size: 0.7133rem; color: var(--text-secondary); line-height: 1.55;">${this.escapeAchievementHtml(item.summary)}</p>
 
               <div style="padding: 0.7rem 0.9rem; border-left: 3px solid var(--gold-500); background: rgba(198, 138, 40, 0.06); border-radius: 0 8px 8px 0;">
-                <div style="font-size: 0.68rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--gold-700); margin-bottom: 0.2rem;">Student Reflection</div>
-                <div style="font-size: 0.84rem; font-style: italic; color: var(--text-primary);">"${this.escapeAchievementHtml(item.reflection)}"</div>
+                <div style="font-size: 0.54rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--gold-700); margin-bottom: 0.2rem;">Student Reflection</div>
+                <div style="font-size: 0.6733rem; font-style: italic; color: var(--text-primary);">"${this.escapeAchievementHtml(item.reflection)}"</div>
               </div>
 
-              <div style="font-size: 0.83rem; color: var(--text-secondary);">
+              <div style="font-size: 0.6633rem; color: var(--text-secondary);">
                 <strong style="color: var(--text-primary);">Medium / Materials:</strong> ${this.escapeAchievementHtml(item.materials)}
               </div>
-              <div style="font-size: 0.83rem; color: var(--text-secondary);">
+              <div style="font-size: 0.6633rem; color: var(--text-secondary);">
                 <strong style="color: var(--text-primary);">Academic Mentor:</strong> ${this.escapeAchievementHtml(item.mentor_name)} (${this.escapeAchievementHtml(item.mentor_specialty)})
               </div>
 
               <!-- Admin Feedback & Actions -->
               <div style="margin-top: 0.4rem; padding-top: 0.8rem; border-top: 1px dashed var(--border-color); display: flex; flex-direction: column; gap: 0.65rem;">
                 <div>
-                  <label for="admin-ach-notes-${item.id}" style="display: block; font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.25rem;">Admin Review Notes / Feedback for Tutor</label>
-                  <textarea id="admin-ach-notes-${item.id}" class="form-control" rows="2" placeholder="Optional approval note or revision feedback..." style="font-size: 0.84rem;">${this.escapeAchievementHtml(item.admin_notes || '')}</textarea>
+                  <label for="admin-ach-notes-${item.id}" style="display: block; font-size: 0.5833rem; font-weight: 700; color: var(--text-secondary); margin-bottom: 0.25rem;">Admin Review Notes / Feedback for Tutor</label>
+                  <textarea id="admin-ach-notes-${item.id}" class="form-control" rows="2" placeholder="Optional approval note or revision feedback..." style="font-size: 0.6733rem;">${this.escapeAchievementHtml(item.admin_notes || '')}</textarea>
                 </div>
 
                 <div style="display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
@@ -2969,7 +2969,7 @@ const Admin = {
                       ✕ ${item.status === 'approved' ? 'Decline & Unpublish' : 'Decline Request'}
                     </button>
                   ` : ''}
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="Admin.deleteAchievement(${item.id})" style="font-size: 0.78rem;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Admin.deleteAchievement(${item.id})" style="font-size: 0.6133rem;">
                     🗑 Remove
                   </button>
                 </div>

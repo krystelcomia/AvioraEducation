@@ -24,6 +24,7 @@ html {
 
 body {
   font-family: var(--font-body);
+  font-size: 0.8333rem;
   background-color: var(--bg-main);
   color: var(--text-primary);
   line-height: 1.62;
@@ -177,7 +178,7 @@ h1, h2, h3, h4, h5, h6,
   justify-content: center;
   gap: 0.45rem;
   font-family: var(--font-heading);
-  font-size: 0.72rem;
+  font-size: 0.5533rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -202,7 +203,7 @@ h1, h2, h3, h4, h5, h6,
 .section-title,
 .section-header .portal-title {
   font-family: var(--font-heading) !important;
-  font-size: clamp(1.9rem, 3.1vw, 2.55rem) !important;
+  font-size: clamp(1.7333rem, calc(3.1vw - 0.1667rem), 2.3833rem) !important;
   font-weight: 800 !important;
   letter-spacing: -0.028em !important;
   line-height: 1.16 !important;
@@ -278,7 +279,7 @@ h1, h2, h3, h4, h5, h6,
 .hero-subtitle,
 .portal-subtitle {
   color: var(--text-secondary);
-  font-size: 1.01rem;
+  font-size: 0.8433rem;
   line-height: 1.66;
 }
 
@@ -295,7 +296,7 @@ h1, h2, h3, h4, h5, h6,
   align-items: center;
   gap: 0.42rem;
   font-family: var(--font-heading);
-  font-size: 0.84rem;
+  font-size: 0.6733rem;
   font-weight: 700;
   color: var(--gold-800);
   background: var(--bg-surface);
@@ -405,6 +406,7 @@ h1, h2, h3, h4, h5, h6,
    -------------------------------------------------------------------------- */
 .site-header {
   height: auto !important;
+  font-size: 1rem;
   min-height: var(--header-height);
   display: flex;
   flex-direction: column;
@@ -757,7 +759,7 @@ a.btn {
   gap: 0.5rem;
   font-family: var(--font-heading);
   font-weight: 600;
-  font-size: 0.93rem;
+  font-size: 0.7633rem;
   line-height: 1.2;
   letter-spacing: -0.005em;
   padding: 0.72rem 1.38rem;
@@ -797,13 +799,13 @@ textarea:focus-visible {
 }
 
 .btn-sm {
-  font-size: 0.82rem;
+  font-size: 0.6533rem;
   padding: 0.46rem 0.92rem;
   border-radius: var(--radius-sm);
 }
 
 .btn-lg {
-  font-size: 1rem;
+  font-size: 0.8333rem;
   padding: 0.9rem 1.75rem;
   border-radius: var(--radius-md);
 }
@@ -1011,7 +1013,7 @@ input[type="search"],
 textarea,
 select {
   font-family: var(--font-body);
-  font-size: 0.94rem;
+  font-size: 0.7733rem;
   color: var(--text-primary);
   background-color: #FFFFFF;
   border: 1.5px solid rgba(15, 23, 42, 0.14);
@@ -1114,7 +1116,7 @@ select:focus {
   display: inline-block;
   max-width: 210px;
   padding: 0.26rem 0.72rem;
-  font-size: 0.68rem !important;
+  font-size: 0.54rem !important;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1122,7 +1124,7 @@ select:focus {
 
 .form-label {
   font-family: var(--font-heading);
-  font-size: 0.85rem;
+  font-size: 0.6833rem;
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.42rem;
@@ -1130,7 +1132,7 @@ select:focus {
 
 .form-hint,
 .input-hint {
-  font-size: 0.8rem;
+  font-size: 0.6333rem;
   color: var(--text-muted);
 }
 
@@ -1397,7 +1399,7 @@ select:focus {
 .pricing-card .pkg-tier-row .badge-gold,
 .pricing-card .pkg-tier-row span {
   white-space: nowrap;
-  font-size: 0.62rem !important;
+  font-size: 0.54rem !important;
   padding: 0.16rem 0.42rem !important;
 }
 
@@ -1445,7 +1447,7 @@ select:focus {
 .site-footer .footer-heading {
   font-family: var(--font-heading);
   color: #0F172A !important;
-  font-size: 0.96rem;
+  font-size: 0.7933rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   margin-bottom: 0.9rem;
@@ -1484,7 +1486,7 @@ select:focus {
   padding: 0.45rem 0.95rem !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
   font-weight: 600;
-  font-size: 0.84rem;
+  font-size: 0.6733rem;
   transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
 }
 
@@ -1567,7 +1569,7 @@ select:focus {
 .admin-data-table thead th,
 .word-standard-table thead th {
   font-family: var(--font-heading);
-  font-size: 0.76rem;
+  font-size: 0.5933rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1686,7 +1688,7 @@ select:focus {
   align-items: center;
   gap: 0.35rem;
   font-family: var(--font-heading);
-  font-size: 0.76rem;
+  font-size: 0.5933rem;
   font-weight: 700;
   padding: 0.28rem 0.72rem;
   border-radius: var(--radius-full);
@@ -2200,7 +2202,7 @@ select:focus {
 
   .btn-lg {
     padding: 0.78rem 1.25rem;
-    font-size: 0.94rem;
+    font-size: 0.7733rem;
   }
 
   .data-table thead th,

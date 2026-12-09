@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/variables.css?v=2.8" />
   <link rel="stylesheet" href="/css/style.css?v=2.7" />
   <link rel="stylesheet" href="/css/components.css?v=3.6" />
-  <link rel="stylesheet" href="/css/student.css?v=2.3" />
+  <link rel="stylesheet" href="/css/student.css?v=2.4" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.5" />
   <link rel="stylesheet" href="/css/admin.css?v=2.7" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.4" />
@@ -10694,26 +10694,25 @@
         </div>
 
         <!-- =========================================
-       MODAL: FULL VIRTUAL ROOM (50-MIN DURATION)
+       MODAL: FULL VIRTUAL ROOM (LIGHT MODE • 50-MIN TRACKED)
        ========================================= -->
         <div class="vroom-overlay" id="virtual-room-modal">
           <div class="vroom-window">
-            <!-- Top Bar -->
+            <!-- Top Bar (Clean Light Header) -->
             <div class="vroom-header">
-              <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 0.7rem; min-width: 0;">
                 <div class="vroom-pulse-dot"></div>
-                <div>
-                  <div style="color: #FFFFFF; font-weight: 800; font-size: 1.05rem;" id="vroom-header-subject">Calculus
+                <div style="min-width: 0;">
+                  <div style="color: #14171E; font-weight: 800; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="vroom-header-subject">Calculus
                     BC • 50-Min Class</div>
-                  <div
-                    style="color: var(--gold-400); font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">
-                    Aviora Virtual Classroom • 1-on-1 Mentorship</div>
+                  <div style="color: #9A6412; font-size: 0.74rem; font-weight: 600;" id="vroom-header-subline">
+                    Aviora Virtual Classroom</div>
                 </div>
               </div>
 
-              <!-- 50-Minute Countdown Clock -->
-              <div class="vroom-timer-badge" id="vroom-timer-box">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              <!-- Elapsed / Expected Duration Clock (00:01 / 50:00) -->
+              <div class="vroom-timer-badge" id="vroom-timer-box" title="Elapsed class time / Expected 50-minute duration">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                   stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="12" cy="13" r="8"></circle>
                   <path d="M12 9v4l2 2"></path>
@@ -10721,40 +10720,48 @@
                   <path d="m22 6-3-3"></path>
                   <path d="M12 2v2"></path>
                 </svg>
-                <span id="vroom-timer-display">50:00</span>
-                <span style="font-size: 0.75rem; font-weight: 600; opacity: 0.85;">remaining</span>
+                <span id="vroom-timer-display">00:00 / 50:00</span>
+                <span id="vroom-timer-status" style="font-size: 0.72rem; font-weight: 700; opacity: 0.9;">Live</span>
               </div>
 
-              <div style="display: flex; align-items: center; gap: 0.65rem;">
-                <span
-                  style="font-size: 0.72rem; color: #9CA3AF; display: inline-flex; align-items: center; gap: 0.3rem;">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  </svg>
-                  Encrypted HD 1080p
+              <div style="display: flex; align-items: center; gap: 0.6rem;">
+                <span class="vroom-conn-pill" id="vroom-conn-pill">
+                  <span style="width: 7px; height: 7px; border-radius: 50%; background: currentColor;"></span>
+                  <span id="vroom-conn-pill-text">Connected</span>
                 </span>
-                <button type="button" class="vroom-ctrl-btn" id="vroom-top-close-btn" style="width: 32px; height: 32px;"
-                  onclick="VirtualRoom.handleCloseClick()" title="End Class">✕</button>
+                <button type="button" class="vroom-ctrl-btn" id="vroom-top-close-btn" style="width: 34px; height: 34px;"
+                  onclick="VirtualRoom.handleCloseClick()" title="End Call">✕</button>
               </div>
+            </div>
+
+            <!-- Non-Blocking Scheduled Duration Reached Notice -->
+            <div class="vroom-duration-banner" id="vroom-duration-banner" style="display: none;">
+              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <span>⏰</span>
+                <span id="vroom-duration-banner-text">Your scheduled 50-minute class duration has ended. You may continue the session if needed and click End Call when finished.</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm"
+                style="padding: 0.18rem 0.6rem; font-size: 0.72rem; background: #FFFFFF;"
+                onclick="VirtualRoom.dismissDurationBanner()">Dismiss</button>
             </div>
 
             <!-- Main Stage -->
             <div class="vroom-stage">
               <!-- Video Grid -->
               <div class="vroom-video-grid">
-                <!-- Screen Share Presentation Tile (Hidden by default; can be pinned as large slide) -->
+                <!-- Screen Share Presentation Tile -->
                 <div class="vroom-video-card" id="vroom-screen-share-container"
-                  style="display: none; grid-column: span 2; min-height: 420px; background: #000;">
+                  style="display: none; grid-column: span 2; min-height: 400px; background: #F3F1EC;">
                   <video id="vroom-screen-video" autoplay playsinline
                     style="width: 100%; height: 100%; object-fit: contain;"></video>
                   <div class="vroom-card-label"
-                    style="background: rgba(198, 138, 40, 0.9); color: #000; font-weight: 800; display: flex; align-items: center; justify-content: space-between; width: calc(100% - 1.7rem);">
+                    style="background: rgba(255, 255, 255, 0.94); color: #14171E; font-weight: 800; display: flex; align-items: center; justify-content: space-between; width: calc(100% - 1.7rem); border-radius: 12px;">
                     <span style="display: inline-flex; align-items: center; gap: 0.4rem;">
-                      <span>🖥️</span> <span>Active Presentation</span>
+                      <span>🖥️</span> <span>Shared Screen</span>
                     </span>
                     <button type="button" class="vroom-pin-pill-btn" id="vroom-btn-pin-screen"
-                      onclick="VirtualRoom.togglePinPresentation()" title="Pin Presentation to Large Slide">
-                      <span id="vroom-pin-icon">📌</span> <span id="vroom-pin-text">Pin as Large Slide</span>
+                      onclick="VirtualRoom.togglePinPresentation()" title="Pin or unpin presentation slide">
+                      <span id="vroom-pin-icon">📌</span> <span id="vroom-pin-text">Pin Slide</span>
                     </button>
                   </div>
                 </div>
@@ -10766,35 +10773,27 @@
                     <div class="vroom-avatar-fallback" id="vroom-peer-fallback">
                       <img id="vroom-peer-avatar" src="/assets/favicon.png" alt="Peer Avatar" />
                       <div style="text-align: center;">
-                        <div style="color: #FFFFFF; font-weight: 700; font-size: 1rem;" id="vroom-peer-name">Educator
-                        </div>
-                        <div style="color: var(--gold-400); font-size: 0.75rem;" id="vroom-peer-role-badge">Faculty
-                          Educator</div>
+                        <div style="color: #14171E; font-weight: 800; font-size: 1.02rem;" id="vroom-peer-name">Educator</div>
+                        <div style="color: #9A6412; font-size: 0.78rem; font-weight: 600;" id="vroom-peer-role-badge">Faculty Educator</div>
                       </div>
-                      <!-- Waiting for Student / Peer State -->
+                      <!-- Waiting for Peer State -->
                       <div id="vroom-peer-waiting-box" class="vroom-peer-waiting-box">
                         <div class="vroom-waiting-spinner"></div>
                         <div id="vroom-peer-waiting-text"
-                          style="color: #FBBF24; font-size: 0.82rem; font-weight: 700; text-align: center;">Waiting for
-                          student to join...</div>
-                        <div id="vroom-peer-waiting-desc"
-                          style="color: #9CA3AF; font-size: 0.72rem; text-align: center; max-width: 250px; line-height: 1.35;">
-                          The classroom is open. Waiting for the student to connect to this live 1-on-1 session.
-                        </div>
-                        <button type="button" id="vroom-btn-ping-student" class="btn btn-secondary btn-sm"
-                          style="margin-top: 0.25rem; font-size: 0.72rem; padding: 0.25rem 0.65rem; background: rgba(198, 138, 40, 0.2); border-color: var(--gold-500); color: var(--gold-300);"
+                          style="color: #9A6412; font-size: 0.82rem; font-weight: 700; text-align: center;">Waiting for participant to join...</div>
+                        <button type="button" id="vroom-btn-ping-student" class="btn btn-outline-gold btn-sm"
+                          style="margin-top: 0.15rem; font-size: 0.74rem; padding: 0.25rem 0.7rem;"
                           onclick="VirtualRoom.pingStudent()">
-                          🔔 Re-send Alert Notification
+                          🔔 Notify Participant
                         </button>
                       </div>
                     </div>
                     <div class="vroom-card-label" id="vroom-peer-status-label">
                       <span class="vroom-waiting-dot" id="vroom-peer-status-dot"></span>
                       <span id="vroom-peer-mic-badge"
-                        style="color: #EF4444; display: none; font-size: 0.75rem;">[Muted]</span>
-                      <span id="vroom-peer-cam-badge" style="color: #9CA3AF; display: none; font-size: 0.75rem;">[Camera
-                        Off]</span>
-                      <span id="vroom-peer-status-text">Waiting for Student to Join</span>
+                        style="color: #DC2626; display: none; font-size: 0.72rem;">🔇 Muted</span>
+                      <span id="vroom-peer-cam-badge" style="color: #6B7280; display: none; font-size: 0.72rem;">Cam Off</span>
+                      <span id="vroom-peer-status-text">Waiting to Join</span>
                     </div>
                   </div>
 
@@ -10804,94 +10803,126 @@
                     <div class="vroom-avatar-fallback" id="vroom-local-fallback">
                       <img id="vroom-local-avatar" src="/assets/favicon.png" alt="Local Avatar" />
                       <div style="text-align: center;">
-                        <div style="color: #FFFFFF; font-weight: 700; font-size: 1rem;" id="vroom-local-name">You</div>
-                        <div style="color: var(--gold-400); font-size: 0.75rem;">Connected to Classroom</div>
+                        <div style="color: #14171E; font-weight: 800; font-size: 1.02rem;" id="vroom-local-name">You</div>
+                        <div style="color: #059669; font-size: 0.78rem; font-weight: 600;">Connected</div>
                       </div>
                     </div>
                     <div class="vroom-card-label" id="vroom-local-status-label">
-                      <span id="vroom-local-mic-badge" style="color: #EF4444; display: none;">[Muted]</span>
-                      <span id="vroom-local-cam-badge" style="color: #9CA3AF; display: none;">[Camera Off]</span>
-                      <span id="vroom-local-label-text">Your Camera (HD)</span>
+                      <span id="vroom-local-mic-badge" style="color: #DC2626; display: none; font-size: 0.72rem;">🔇 Muted</span>
+                      <span id="vroom-local-cam-badge" style="color: #6B7280; display: none; font-size: 0.72rem;">Cam Off</span>
+                      <span id="vroom-local-label-text">You</span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <!-- Live Subtitle Caption Bar (Tutor Voice Only) -->
+              <!-- Live Subtitle Caption Bar (Both Voices, attributed speaker) -->
               <div id="vroom-live-caption-bar" class="vroom-live-caption-bar" style="display: none;">
-                <span class="vroom-caption-pill">🎙️ Tutor Voice (Live)</span>
-                <span id="vroom-live-caption-text">Transcribing speech...</span>
+                <span class="vroom-caption-pill" id="vroom-live-caption-speaker">🎙️ Live Voice</span>
+                <span id="vroom-live-caption-text">Listening...</span>
               </div>
 
-              <!-- In-Room Live Chat & Notes Sidebar -->
+              <!-- In-Room Live Chat Drawer -->
               <div class="vroom-chat-drawer" id="vroom-chat-drawer">
                 <div class="vroom-chat-header">
-                  <span>In-Class Messages</span>
-                  <button type="button" style="background: transparent; border: none; color: #9CA3AF; cursor: pointer;"
+                  <span>💬 Class Chat</span>
+                  <button type="button" style="background: transparent; border: none; color: #6B7280; font-size: 1rem; cursor: pointer;"
                     onclick="VirtualRoom.toggleChat()">✕</button>
+                </div>
+                <div id="vroom-chat-status-banner"
+                  style="display: none; padding: 0.45rem 0.9rem; background: #FEF3C7; color: #92400E; font-size: 0.74rem; font-weight: 600;">
+                  Connection interrupted — queued messages will sync once back online.
                 </div>
                 <div class="vroom-chat-list" id="vroom-chat-list">
                   <!-- Dynamically populated -->
                 </div>
                 <form class="vroom-chat-form" onsubmit="VirtualRoom.handleSendMessage(event)">
                   <input type="text" id="vroom-chat-input" class="vroom-chat-input"
-                    placeholder="Type a message or formula..." autocomplete="off" />
+                    placeholder="Type a message..." autocomplete="off" />
                   <button type="submit" class="btn btn-primary btn-sm"
-                    style="padding: 0.45rem 0.85rem; font-size: 0.8rem;">Send</button>
+                    style="padding: 0.48rem 0.95rem; font-size: 0.8rem; border-radius: 999px;">Send</button>
                 </form>
               </div>
 
-              <!-- In-Room Live Auto-Transcript Sidebar (Tutor Voice Only) -->
-              <div class="vroom-chat-drawer" id="vroom-transcript-drawer" style="display: none; width: 360px;">
+              <!-- In-Room Live Multi-Speaker Transcript Drawer -->
+              <div class="vroom-chat-drawer" id="vroom-transcript-drawer" style="display: none; width: 375px;">
                 <div class="vroom-chat-header" style="justify-content: space-between;">
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <span class="vroom-live-rec-dot"></span>
-                    <span style="font-weight: 700; color: #FFFFFF; font-size: 0.92rem;">Lesson Auto-Transcript</span>
+                    <span style="font-weight: 800; color: #14171E; font-size: 0.92rem;">Conversation Transcript</span>
                   </div>
-                  <button type="button" style="background: transparent; border: none; color: #9CA3AF; cursor: pointer;"
+                  <button type="button" style="background: transparent; border: none; color: #6B7280; font-size: 1rem; cursor: pointer;"
                     onclick="VirtualRoom.toggleTranscriptDrawer()">✕</button>
                 </div>
                 <div
-                  style="padding: 0.5rem 1rem; background: rgba(0,0,0,0.3); border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.74rem; color: var(--gold-400); display: flex; align-items: center; justify-content: space-between;">
-                  <span>🎙️ Auto-transcribing tutor voice only</span>
-                  <span id="vroom-transcript-status-tag" style="color: #10B981; font-weight: 600;">● Active</span>
+                  style="padding: 0.5rem 1rem; background: #FAF6EE; font-size: 0.74rem; color: #9A6412; display: flex; align-items: center; justify-content: space-between;">
+                  <span>🎙️ Capturing tutor &amp; student voices</span>
+                  <span id="vroom-transcript-status-tag" style="color: #059669; font-weight: 700;">● Active</span>
                 </div>
                 <div class="vroom-chat-list" id="vroom-transcript-list"
-                  style="padding: 0.85rem; font-size: 0.84rem; line-height: 1.55; color: #F3F4F6; user-select: text;">
+                  style="padding: 0.85rem; font-size: 0.84rem; line-height: 1.55; color: #14171E; user-select: text;">
                   <div id="vroom-transcript-placeholder"
-                    style="color: #9CA3AF; font-size: 0.8rem; text-align: center; padding: 2rem 1rem;">
-                    Listening to educator speech... The live transcript will generate automatically here as the tutor
-                    teaches.
+                    style="color: #6B7280; font-size: 0.8rem; text-align: center; padding: 2rem 1rem;">
+                    Listening to conversation... Both tutor and student speech will appear automatically here with speaker names and timestamps.
                   </div>
                 </div>
-                <!-- Action footer for Tutor -->
+                <!-- Action footer for Save, Copy & TXT/PDF/DOCX Exports -->
                 <div id="vroom-transcript-actions"
-                  style="padding: 0.75rem 1rem; border-top: 1px solid rgba(255,255,255,0.08); background: #111827; display: flex; flex-direction: column; gap: 0.5rem;">
-                  <div style="display: flex; gap: 0.5rem;">
-                    <button type="button" class="btn btn-secondary btn-sm" id="vroom-btn-save-transcript"
-                      style="flex: 1; font-size: 0.78rem;" onclick="VirtualRoom.saveTranscript(false)">
-                      💾 Save Transcript
+                  style="padding: 0.75rem 1rem; border-top: 1px solid rgba(0,0,0,0.06); background: #FFFFFF; display: flex; flex-direction: column; gap: 0.5rem;">
+                  <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" id="vroom-btn-save-transcript"
+                      style="flex: 1; font-size: 0.76rem; padding: 0.36rem 0.55rem;"
+                      onclick="VirtualRoom.saveTranscript(false)">
+                      💾 Save
                     </button>
-                    <button type="button" class="btn btn-primary btn-sm" id="vroom-btn-send-transcript"
-                      style="flex: 1.3; font-size: 0.78rem; background: linear-gradient(135deg, #10B981 0%, #059669 100%); border-color: #10B981;"
-                      onclick="VirtualRoom.saveTranscript(true)">
-                      📤 Save &amp; Send to Student
-                    </button>
-                  </div>
-                  <div style="display: flex; gap: 0.5rem;">
-                    <button type="button" class="btn btn-outline-gold btn-sm"
-                      style="flex: 1; font-size: 0.75rem; padding: 0.3rem 0.5rem;"
+                    <button type="button" class="btn btn-outline-gold btn-sm" id="vroom-btn-copy-transcript"
+                      style="flex: 0.9; font-size: 0.76rem; padding: 0.36rem 0.55rem;"
                       onclick="VirtualRoom.copyTranscript()">
                       📋 Copy
                     </button>
-                    <button type="button" class="btn btn-outline-gold btn-sm"
-                      style="flex: 1; font-size: 0.75rem; padding: 0.3rem 0.5rem;"
-                      onclick="VirtualRoom.downloadTranscript()">
-                      ⬇️ Download .txt
+                    <button type="button" class="btn btn-secondary btn-sm" id="vroom-btn-send-transcript"
+                      style="flex: 1.2; font-size: 0.74rem; padding: 0.36rem 0.55rem; background: #ECFDF5; color: #047857; border-color: #A7F3D0; font-weight: 700;"
+                      onclick="VirtualRoom.saveTranscript(true)">
+                      📤 Send Record
+                    </button>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 0.4rem;">
+                    <span style="font-size: 0.72rem; font-weight: 700; color: #6B7280; white-space: nowrap;">Download:</span>
+                    <button type="button" class="btn btn-secondary btn-sm"
+                      style="flex: 1; font-size: 0.73rem; padding: 0.28rem 0.45rem;"
+                      onclick="VirtualRoom.downloadTranscript('txt')">
+                      ⬇️ TXT
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm"
+                      style="flex: 1; font-size: 0.73rem; padding: 0.28rem 0.45rem;"
+                      onclick="VirtualRoom.downloadTranscript('pdf')">
+                      📄 PDF
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm"
+                      style="flex: 1; font-size: 0.73rem; padding: 0.28rem 0.45rem;"
+                      onclick="VirtualRoom.downloadTranscript('docx')">
+                      📝 DOCX
                     </button>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <!-- Notification Alert Settings & Peer Ping Popover -->
+            <div class="vroom-notif-popover" id="vroom-notif-popover">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
+                <strong style="font-size: 0.86rem;">Classroom Notifications</strong>
+                <button type="button" style="background: transparent; border: none; cursor: pointer; color: #6B7280;"
+                  onclick="VirtualRoom.toggleNotificationsMenu(false)">✕</button>
+              </div>
+              <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.8rem; color: #374151; margin-bottom: 0.65rem; cursor: pointer;">
+                <span>Chime on messages &amp; 50m alert</span>
+                <input type="checkbox" id="vroom-notif-sound-toggle" checked onchange="VirtualRoom.toggleNotificationSound(this.checked)" />
+              </label>
+              <button type="button" class="btn btn-outline-gold btn-sm" style="width: 100%; font-size: 0.78rem;"
+                onclick="VirtualRoom.pingStudent()">
+                🔔 Send Alert Ping to Participant
+              </button>
             </div>
 
             <!-- Controls Bar -->
@@ -10933,8 +10964,16 @@
                 </svg>
               </button>
 
+              <button type="button" class="vroom-ctrl-btn" id="vroom-btn-notifications"
+                onclick="VirtualRoom.toggleNotificationsMenu()" title="Classroom Notifications & Peer Alert">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+              </button>
+
               <button type="button" class="vroom-ctrl-btn" id="vroom-btn-transcript"
-                onclick="VirtualRoom.toggleTranscriptDrawer()" title="Lesson Auto-Transcript (Tutor Voice)"
+                onclick="VirtualRoom.toggleTranscriptDrawer()" title="Live Conversation Transcript"
                 style="position: relative;">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -10947,11 +10986,11 @@
               </button>
 
               <button type="button" class="vroom-ctrl-btn" id="vroom-btn-chat" onclick="VirtualRoom.toggleChat()"
-                title="Open Chat Drawer" style="position: relative;">
+                title="Open Class Chat" style="position: relative;">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                 </svg>
-                <span id="vroom-chat-unread-dot" class="vroom-unread-dot" style="display: none;"></span>
+                <span id="vroom-chat-unread-dot" class="vroom-unread-dot" style="display: none;">1</span>
               </button>
 
               <button type="button" class="vroom-ctrl-btn" id="vroom-btn-fullscreen"
@@ -10963,7 +11002,6 @@
                 </svg>
               </button>
 
-              <!-- Only the educator has the End Class button (hidden for students) -->
               <button type="button" class="vroom-ctrl-btn vroom-btn-danger" id="vroom-end-call-btn"
                 style="display: none;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -10972,59 +11010,57 @@
                   </path>
                   <line x1="1" y1="1" x2="23" y2="23"></line>
                 </svg>
-                <span>End Class</span>
+                <span>End Call</span>
               </button>
             </div>
 
-            <!-- 50-Minute Expired Auto-End / Post-Class Rating Overlay -->
+            <!-- Post-Class Summary & Feedback Overlay (Light Mode) -->
             <div class="vroom-ended-overlay" id="vroom-ended-overlay">
               <!-- Student Post-Class Rating & Feedback View -->
               <div class="vroom-rating-box" id="vroom-ended-student-view"
-                style="display: none; max-width: 580px; width: 95%;">
+                style="display: none; max-width: 560px; width: 95%;">
                 <div
-                  style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.85rem; border-radius: 999px; background: rgba(198, 138, 40, 0.2); border: 1px solid var(--gold-500); color: var(--gold-400); font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.85rem;">
+                  style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.85rem; border-radius: 999px; background: #FAF3E6; color: #9A6412; font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.85rem;">
                   <span>★</span>
                   <span>Class Concluded</span>
                 </div>
 
                 <h2
-                  style="font-family: var(--font-heading); color: #FFFFFF; font-size: 1.55rem; font-weight: 800; margin-bottom: 0.3rem;">
-                  Rate Your Tutor: <span id="vroom-rate-tutor-name" style="color: var(--gold-400);">Educator</span>
+                  style="font-family: var(--font-heading); color: #14171E; font-size: 1.5rem; font-weight: 800; margin-bottom: 0.3rem;">
+                  Rate Your Tutor: <span id="vroom-rate-tutor-name" style="color: #C68A28;">Educator</span>
                 </h2>
-                <p style="color: var(--charcoal-300); font-size: 0.86rem; margin-bottom: 1.15rem; line-height: 1.45;">
+                <p style="color: #6B7280; font-size: 0.86rem; margin-bottom: 1.15rem; line-height: 1.45;">
                   Your feedback and rating will be submitted directly to your educator's public profile and reflected in
                   their overall score.
                 </p>
 
                 <!-- Tutor Snippet Card -->
                 <div
-                  style="display: flex; align-items: center; gap: 0.85rem; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); padding: 0.75rem 1rem; border-radius: 12px; margin-bottom: 1.15rem; text-align: left;">
+                  style="display: flex; align-items: center; gap: 0.85rem; background: #FAF8F4; padding: 0.75rem 1rem; border-radius: 12px; margin-bottom: 1.15rem; text-align: left;">
                   <img id="vroom-rate-tutor-avatar" src="/assets/favicon.png"
-                    style="width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-500);"
+                    style="width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid #C68A28;"
                     alt="Tutor" />
                   <div style="flex: 1; min-width: 0;">
                     <div
-                      style="color: #FFFFFF; font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                      style="color: #14171E; font-weight: 700; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
                       id="vroom-rate-tutor-name-2">Educator</div>
                     <div
-                      style="color: var(--gold-400); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                      style="color: #9A6412; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
                       id="vroom-rate-tutor-headline">Aviora Faculty Specialist</div>
-                    <div style="color: var(--charcoal-400); font-size: 0.74rem;" id="vroom-rate-subject-badge">Calculus
-                      BC</div>
+                    <div style="color: #6B7280; font-size: 0.74rem;" id="vroom-rate-subject-badge">Calculus BC</div>
                   </div>
                 </div>
 
                 <!-- Star Rating Selector (Up to 5 stars) -->
                 <div style="margin-bottom: 1.15rem;">
                   <label
-                    style="display: block; color: var(--charcoal-300); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.35rem;">
-                    Select Rating (Up to 5 Stars) <span style="color: #F87171;">*</span>
+                    style="display: block; color: #374151; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.35rem;">
+                    Select Rating (Up to 5 Stars) <span style="color: #DC2626;">*</span>
                   </label>
                   <div id="vroom-star-row"
                     style="display: flex; justify-content: center; gap: 0.4rem; margin-bottom: 0.35rem;">
-                    <!-- Dynamically populated 5 stars -->
                   </div>
-                  <div id="vroom-rating-caption" style="color: var(--gold-400); font-size: 0.88rem; font-weight: 700;">
+                  <div id="vroom-rating-caption" style="color: #9A6412; font-size: 0.88rem; font-weight: 700;">
                     5.0 — Outstanding Mentorship
                   </div>
                 </div>
@@ -11032,19 +11068,18 @@
                 <!-- Review Comment Textarea -->
                 <div style="margin-bottom: 1.25rem; text-align: left;">
                   <label for="vroom-rating-comment"
-                    style="display: block; color: var(--charcoal-300); font-size: 0.8rem; font-weight: 600; margin-bottom: 0.35rem;">
-                    Feedback for Tutor's Profile <span style="color: #F87171; font-weight: 700;">* (Required)</span>:
+                    style="display: block; color: #374151; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.35rem;">
+                    Feedback for Tutor's Profile <span style="color: #DC2626; font-weight: 700;">* (Required)</span>:
                   </label>
                   <textarea id="vroom-rating-comment" rows="3"
-                    style="width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, 0.4); border: 1.5px solid rgba(255, 255, 255, 0.15); border-radius: 8px; color: #FFFFFF; padding: 0.65rem 0.85rem; font-size: 0.85rem; line-height: 1.4; resize: vertical;"
+                    style="width: 100%; box-sizing: border-box; background: #FAF8F4; border: 1.5px solid #E5E7EB; border-radius: 10px; color: #14171E; padding: 0.65rem 0.85rem; font-size: 0.85rem; line-height: 1.4; resize: vertical;"
                     placeholder="How was your tutor's explanation, pacing, and approach? Share your feedback for their profile..."></textarea>
                   <div id="vroom-student-rating-error"
-                    style="display: none; color: #F87171; font-size: 0.82rem; margin-top: 0.35rem; font-weight: 600;">
+                    style="display: none; color: #DC2626; font-size: 0.82rem; margin-top: 0.35rem; font-weight: 600;">
                     Please provide feedback for your tutor before submitting.
                   </div>
                 </div>
 
-                <!-- Actions -->
                 <div style="display: flex; flex-direction: column; gap: 0.55rem;">
                   <button type="button" class="btn btn-primary" id="vroom-submit-review-btn"
                     onclick="VirtualRoom.submitPostClassRating()"
@@ -11061,33 +11096,30 @@
 
               <!-- Student Rating Success Confirmation View -->
               <div class="vroom-rating-box" id="vroom-ended-success-view"
-                style="display: none; max-width: 580px; width: 95%;">
+                style="display: none; max-width: 560px; width: 95%;">
                 <div
-                  style="width: 64px; height: 64px; border-radius: 50%; background: rgba(16, 185, 129, 0.2); border: 2px solid #10B981; color: #10B981; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.15rem auto;">
+                  style="width: 64px; height: 64px; border-radius: 50%; background: #ECFDF5; border: 2px solid #10B981; color: #059669; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.15rem auto;">
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                     <polyline points="20 6 9 17 4 12"></polyline>
                   </svg>
                 </div>
                 <h2
-                  style="font-family: var(--font-heading); color: #FFFFFF; font-size: 1.55rem; font-weight: 800; margin-bottom: 0.4rem;">
+                  style="font-family: var(--font-heading); color: #14171E; font-size: 1.5rem; font-weight: 800; margin-bottom: 0.4rem;">
                   Rating &amp; Feedback Published!
                 </h2>
-                <p style="color: var(--charcoal-300); font-size: 0.9rem; line-height: 1.55; margin-bottom: 1rem;">
-                  Your <span id="vroom-success-stars-text" style="color: #F59E0B; font-weight: 700;">5-Star
-                    Rating</span> and feedback have been published. It is now proudly reflected in <strong
-                    id="vroom-success-tutor-name" style="color: #FFFFFF;">your educator's</strong> overall score and
-                  displayed on their profile!
+                <p style="color: #4B5563; font-size: 0.9rem; line-height: 1.55; margin-bottom: 1rem;">
+                  Your <span id="vroom-success-stars-text" style="color: #D97706; font-weight: 700;">5-Star Rating</span>
+                  and feedback have been published to <strong id="vroom-success-tutor-name" style="color: #14171E;">your educator's</strong> profile!
                 </p>
                 <div id="vroom-success-comment-quote"
-                  style="display: none; font-style: italic; color: var(--gold-400); background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 0.65rem 0.9rem; border-radius: 8px; font-size: 0.84rem; margin-bottom: 1.25rem; text-align: left;">
+                  style="display: none; font-style: italic; color: #9A6412; background: #FAF6EE; padding: 0.65rem 0.9rem; border-radius: 8px; font-size: 0.84rem; margin-bottom: 1.25rem; text-align: left;">
                 </div>
                 <div style="display: flex; flex-direction: column; gap: 0.55rem;">
                   <button type="button" class="btn btn-primary" onclick="VirtualRoom.goToTutorProfile()"
                     style="width: 100%; padding: 0.75rem; font-weight: 700;">
                     View Tutor's Updated Profile &amp; Reviews →
                   </button>
-                  <button type="button" class="btn btn-secondary" onclick="VirtualRoom.leaveRoom()"
-                    style="background: transparent; border-color: rgba(255, 255, 255, 0.15); color: var(--charcoal-400);">
+                  <button type="button" class="btn btn-secondary vroom-btn-later" onclick="VirtualRoom.leaveRoom()">
                     Back to Student Dashboard
                   </button>
                 </div>
@@ -11095,35 +11127,34 @@
 
               <!-- Tutor Class Concluded View (Comments Required Before Returning) -->
               <div class="vroom-rating-box" id="vroom-ended-tutor-view"
-                style="display: none; max-width: 600px; width: 95%;">
+                style="display: none; max-width: 580px; width: 95%;">
                 <div
-                  style="width: 64px; height: 64px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); border: 2px solid var(--gold-500); display: flex; align-items: center; justify-content: center; margin: 0 auto 0.85rem auto; color: var(--gold-400);">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  style="width: 60px; height: 60px; border-radius: 50%; background: #FAF3E6; display: flex; align-items: center; justify-content: center; margin: 0 auto 0.85rem auto; color: #C68A28;">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="12" cy="12" r="10"></circle>
                     <polyline points="12 6 12 12 16 14"></polyline>
                   </svg>
                 </div>
                 <h2
-                  style="font-family: var(--font-heading); color: #FFFFFF; font-size: 1.55rem; font-weight: 800; margin-bottom: 0.3rem;">
+                  style="font-family: var(--font-heading); color: #14171E; font-size: 1.5rem; font-weight: 800; margin-bottom: 0.3rem;">
                   Class Concluded
                 </h2>
-                <p style="color: var(--charcoal-300); font-size: 0.86rem; line-height: 1.5; margin-bottom: 0.85rem;">
-                  The virtual classroom session has completed. You are required to provide lesson comments and feedback
-                  for your student before returning to the dashboard.
+                <p style="color: #6B7280; font-size: 0.86rem; line-height: 1.5; margin-bottom: 0.85rem;">
+                  The virtual classroom session has completed. Conversation transcripts are saved automatically. Provide your lesson summary for your student before returning.
                 </p>
 
                 <!-- Student Card -->
                 <div
-                  style="display: flex; align-items: center; gap: 0.85rem; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); padding: 0.65rem 0.95rem; border-radius: 12px; margin-bottom: 1rem; text-align: left;">
+                  style="display: flex; align-items: center; gap: 0.85rem; background: #FAF8F4; padding: 0.65rem 0.95rem; border-radius: 12px; margin-bottom: 1rem; text-align: left;">
                   <img id="vroom-tutor-ended-student-avatar"
                     src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80"
-                    style="width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-500);"
+                    style="width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid #C68A28;"
                     alt="Student" />
                   <div style="flex: 1; min-width: 0;">
                     <div
-                      style="color: #FFFFFF; font-weight: 700; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                      style="color: #14171E; font-weight: 700; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
                       id="vroom-tutor-ended-student-name">Student Scholar</div>
-                    <div style="color: var(--gold-400); font-size: 0.76rem;" id="vroom-tutor-ended-subject-badge">
+                    <div style="color: #9A6412; font-size: 0.76rem; font-weight: 600;" id="vroom-tutor-ended-subject-badge">
                       Calculus BC • 50-Min Class</div>
                   </div>
                 </div>
@@ -11132,9 +11163,9 @@
                 <div
                   style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.4rem;">
                   <label for="vroom-tutor-ended-comments"
-                    style="margin: 0; font-weight: 700; color: #FFFFFF; font-size: 0.84rem; display: flex; align-items: center; gap: 0.35rem;">
+                    style="margin: 0; font-weight: 700; color: #14171E; font-size: 0.84rem; display: flex; align-items: center; gap: 0.35rem;">
                     <span>📝 Lesson Comments &amp; Feedback</span>
-                    <span style="color: #F87171; font-size: 0.76rem; font-weight: 700;">* Required</span>
+                    <span style="color: #DC2626; font-size: 0.76rem; font-weight: 700;">* Required</span>
                   </label>
                   <div style="display: flex; gap: 0.35rem; align-items: center;">
                     <button type="button" class="btn btn-outline-gold btn-sm"
@@ -11144,13 +11175,13 @@
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm"
                       onclick="VirtualRoom.applyTutorPostTemplate()"
-                      style="font-size: 0.74rem; padding: 0.2rem 0.5rem; background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.15); color: #E5E7EB;">
+                      style="font-size: 0.74rem; padding: 0.2rem 0.5rem;">
                       Template
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm" id="vroom-btn-use-transcript"
                       onclick="VirtualRoom.useTranscriptInPostComments()"
-                      style="font-size: 0.74rem; padding: 0.2rem 0.5rem; display: none; background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.15); color: #E5E7EB;"
-                      title="Insert remarks from auto-transcribed voice session">
+                      style="font-size: 0.74rem; padding: 0.2rem 0.5rem; display: none;"
+                      title="Insert remarks from session conversation transcript">
                       Insert Transcript
                     </button>
                   </div>
@@ -11158,15 +11189,14 @@
 
                 <!-- Required Comments Textarea -->
                 <textarea id="vroom-tutor-ended-comments" rows="5" class="form-control"
-                  style="width: 100%; box-sizing: border-box; background: rgba(0, 0, 0, 0.45); border: 1.5px solid rgba(255, 255, 255, 0.18); border-radius: 8px; color: #FFFFFF; padding: 0.75rem 0.9rem; font-size: 0.86rem; line-height: 1.5; resize: vertical;"
+                  style="width: 100%; box-sizing: border-box; background: #FAF8F4; border: 1.5px solid #E5E7EB; border-radius: 10px; color: #14171E; padding: 0.75rem 0.9rem; font-size: 0.86rem; line-height: 1.5; resize: vertical;"
                   placeholder="Provide comprehensive comments for your student covering topics mastered, practice problems solved, areas for improvement, and next steps before returning to your dashboard..."></textarea>
 
                 <div id="vroom-tutor-comments-error"
-                  style="display: none; color: #F87171; font-size: 0.82rem; margin-top: 0.4rem; text-align: left; font-weight: 600;">
+                  style="display: none; color: #DC2626; font-size: 0.82rem; margin-top: 0.4rem; text-align: left; font-weight: 600;">
                   ⚠️ Please enter comments for your student or select "Later" to return to the dashboard.
                 </div>
 
-                <!-- Submit Comments & Return to Dashboard Actions -->
                 <div style="margin-top: 1.15rem; display: flex; flex-direction: column; gap: 0.55rem;">
                   <button type="button" class="btn btn-primary" id="vroom-btn-submit-tutor-comments"
                     onclick="VirtualRoom.submitTutorCommentsAndExit()"
@@ -11178,9 +11208,8 @@
                     style="width: 100%; padding: 0.65rem; font-size: 0.88rem; font-weight: 600;">
                     Later
                   </button>
-                  <span style="font-size: 0.75rem; color: var(--charcoal-400); display: block; margin-top: 0.25rem;">
-                    Your comments will be sent to the student and saved to their official lesson records. You can also
-                    provide or edit comments later from your Class Records.
+                  <span style="font-size: 0.75rem; color: #6B7280; display: block; margin-top: 0.25rem;">
+                    Your comments and transcript will be accessible from both student and tutor official lesson records.
                   </span>
                 </div>
               </div>
@@ -11819,21 +11848,27 @@
               <!-- Lesson Voice Transcript (Auto-Generated) -->
               <div id="class-record-transcript-section" style="margin-top: 1rem; display: none;">
                 <div
-                  style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+                  style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.35rem;">
                   <label class="form-label"
                     style="margin: 0; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 0.35rem; font-size: 0.88rem;">
-                    <span>🎙️ Tutor Voice Session Transcript (Auto-Generated)</span>
+                    <span>🎙️ Conversation Transcript (Auto-Generated)</span>
                   </label>
-                  <div style="display: flex; gap: 0.35rem;">
+                  <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
                     <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.insertTranscriptToSummary()"
                       style="font-size: 0.74rem; padding: 0.2rem 0.5rem;"
                       title="Append transcript excerpts to the lesson summary">
-                      Insert into Summary
+                      Insert
                     </button>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="Teacher.copyClassTranscript()"
                       style="font-size: 0.74rem; padding: 0.2rem 0.5rem;">
                       Copy
                     </button>
+                    <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.downloadClassTranscript('txt')"
+                      style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">TXT</button>
+                    <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.downloadClassTranscript('pdf')"
+                      style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">PDF</button>
+                    <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.downloadClassTranscript('docx')"
+                      style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">DOCX</button>
                   </div>
                 </div>
                 <div id="class-record-transcript-preview"
@@ -11940,25 +11975,25 @@
       <!-- JavaScript Modules -->
       <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
       <script src="/js/icons.js?v=2.3"></script>
-      <script src="/js/api.js?v=3.8"></script>
+      <script src="/js/api.js?v=3.9"></script>
       <script src="/js/timezone-helper.js?v=2.5"></script>
       <script src="/js/i18n.js?v=2.5"></script>
-      <script src="/js/auth.js?v=4.4"></script>
+      <script src="/js/auth.js?v=4.5"></script>
       <script src="/js/notifications.js?v=2.6"></script>
       <script src="/js/tutors.js?v=2.7"></script>
-      <script src="/js/student.js?v=2.8"></script>
+      <script src="/js/student.js?v=2.9"></script>
       <script src="/js/book-lesson.js?v=2.5"></script>
       <script src="/js/subscription.js?v=3.0"></script>
       <script src="/js/profile.js?v=3.0"></script>
       <script src="/js/spin-wheel.js?v=2.4"></script>
-      <script src="/js/teacher.js?v=3.0"></script>
+      <script src="/js/teacher.js?v=3.1"></script>
       <script src="/js/admin.js?v=3.2"></script>
       <script src="/js/admin-modules.js?v=1.2"></script>
       <script src="/js/buddy.js?v=2.7"></script>
-      <script src="/js/virtual-room.js?v=2.4"></script>
+      <script src="/js/virtual-room.js?v=2.5"></script>
       <script src="/js/payments.js?v=1.4"></script>
       <script src="/js/chatbot.js?v=1.0"></script>
-      <script src="/js/main.js?v=3.4"></script>
+      <script src="/js/main.js?v=3.5"></script>
 
       <!-- Modal: Lightbox for QR Code & Uploaded Payment Proof -->
       <div class="modal-overlay" id="paypal-image-lightbox-modal"

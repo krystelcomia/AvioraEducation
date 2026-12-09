@@ -1131,6 +1131,9 @@ function initSchema() {
       if (!reqCols.some(c => c.name === 'reschedule_count')) {
         db.prepare("ALTER TABLE tutoring_requests ADD COLUMN reschedule_count INTEGER DEFAULT 0").run();
       }
+      if (!reqCols.some(c => c.name === 'duration_limit_notified_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN duration_limit_notified_at DATETIME").run();
+      }
     }
   } catch (e) {}
 
@@ -1910,6 +1913,19 @@ function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_schedule_change_logs_req ON schedule_change_logs(request_id);
     CREATE INDEX IF NOT EXISTS idx_schedule_change_logs_student ON schedule_change_logs(student_id);
+
+    CREATE TABLE IF NOT EXISTS virtual_room_transcripts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      request_id INTEGER NOT NULL REFERENCES tutoring_requests(id) ON DELETE CASCADE,
+      speaker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      speaker_name TEXT NOT NULL,
+      speaker_role TEXT NOT NULL,
+      spoken_text TEXT NOT NULL,
+      spoken_at_display TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_vroom_transcripts_req ON virtual_room_transcripts(request_id, id);
+    CREATE INDEX IF NOT EXISTS idx_vroom_messages_req ON virtual_room_messages(request_id, id);
   `);
 
   // Safe idempotent backfill of existing subscriptions into subscription_schedules

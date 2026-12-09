@@ -270,7 +270,7 @@ const API = {
   getRoomDetails: (id) => apiRequest(`/sessions/${id}/room`),
   openRoom: (id) => apiRequest(`/sessions/${id}/room/open`, { method: 'POST' }),
   endRoom: (id) => apiRequest(`/sessions/${id}/room/end`, { method: 'POST' }),
-  getRoomMessages: (id) => apiRequest(`/sessions/${id}/room/messages`),
+  getRoomMessages: (id, afterId = 0) => apiRequest(`/sessions/${id}/room/messages${afterId > 0 ? `?after_id=${afterId}` : ''}`),
   sendRoomMessage: (id, body) => apiRequest(`/sessions/${id}/room/messages`, { method: 'POST', body }),
   sendRoomSignal: (id, body) => apiRequest(`/sessions/${id}/room/signal`, { method: 'POST', body }),
   getRoomSignals: (id, since = 0) => apiRequest(`/sessions/${id}/room/signal?since=${since}`),
@@ -278,9 +278,34 @@ const API = {
   leaveRoomPresence: (id) => apiRequest(`/sessions/${id}/room/leave`, { method: 'POST' }),
   notifyStudentToJoinRoom: (id) => apiRequest(`/sessions/${id}/room/notify-join`, { method: 'POST' }),
   getStudentLiveClass: () => apiRequest('/student/live-class'),
+  addRoomTranscriptEntry: (id, body) => apiRequest(`/sessions/${id}/transcript/entries`, { method: 'POST', body }),
   saveRoomTranscript: (id, body) => apiRequest(`/sessions/${id}/transcript`, { method: 'POST', body }),
   sendRoomTranscriptToStudent: (id, body) => apiRequest(`/sessions/${id}/transcript/send-to-student`, { method: 'POST', body }),
-  getRoomTranscript: (id) => apiRequest(`/sessions/${id}/transcript`),
+  getRoomTranscript: (id, afterId = 0) => apiRequest(`/sessions/${id}/transcript${afterId > 0 ? `?after_id=${afterId}` : ''}`),
+  async downloadTranscriptFile(id, format = 'txt', fallbackSubject = 'Lesson') {
+    const cleanFmt = ['txt', 'pdf', 'docx'].includes(String(format).toLowerCase()) ? String(format).toLowerCase() : 'txt';
+    const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+    const res = await fetch(`${API_BASE_URL}/sessions/${id}/transcript/export?format=${encodeURIComponent(cleanFmt)}`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!res.ok) {
+      let msg = 'Failed to download transcript file.';
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const safeSubj = String(fallbackSubject || 'Lesson').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeSubj}_Transcript.${cleanFmt}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    return true;
+  },
 
   // Virtual Interview Call Room
   getInterviewRoom: (appId) => apiRequest(`/interviews/${appId}/room`),

@@ -2475,13 +2475,24 @@ const Student = {
         if (record.lesson_transcript) {
           html += `
             <div style="${record.lesson_summary ? 'border-top: 1px dashed var(--border-color); padding-top: 1.1rem; margin-top: 1.1rem;' : ''}">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.35rem;">
                 <h5 style="font-size: 0.9rem; font-weight: 700; color: var(--gold-700); margin: 0; display: flex; align-items: center; gap: 0.35rem;">
-                  🎙️ Auto-Transcribed Lesson Voice Record
+                  🎙️ Conversation Transcript Record
                 </h5>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="Student.copyTranscriptText()" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">
-                  Copy Transcript
-                </button>
+                <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Student.copyTranscriptText()" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">
+                    Copy
+                  </button>
+                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'txt', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">
+                    TXT
+                  </button>
+                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'pdf', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">
+                    PDF
+                  </button>
+                  <button type="button" class="btn btn-outline-gold btn-sm" onclick="Student.downloadLessonTranscript(${requestId}, 'docx', '${escapeQuotes(record.subject || 'Lesson')}')" style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">
+                    DOCX
+                  </button>
+                </div>
               </div>
               <div id="student-rendered-transcript-text" style="font-family: monospace, sans-serif; font-size: 0.82rem; background: rgba(0,0,0,0.03); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.85rem; line-height: 1.55; max-height: 240px; overflow-y: auto; white-space: pre-wrap; color: var(--text-primary);">${escapeHtmlStr(record.lesson_transcript)}</div>
             </div>
@@ -2502,6 +2513,15 @@ const Student = {
       showToast('Lesson transcript copied to clipboard!', 'success');
     } catch (e) {
       showToast('Could not copy transcript.', 'error');
+    }
+  },
+
+  async downloadLessonTranscript(requestId, format = 'txt', subject = 'Lesson') {
+    try {
+      await API.downloadTranscriptFile(requestId, format, subject);
+      showToast(`Downloaded transcript (${format.toUpperCase()}).`, 'success');
+    } catch (err) {
+      showToast(err.message || `Failed to export ${format.toUpperCase()} transcript.`, 'error');
     }
   },
 

@@ -1,18 +1,12 @@
 /**
- * AVIORA EDUCATION - LIVE VIRTUAL CLASSROOM & REAL-TIME 1-ON-1 CALL LOGIC
- * Features:
- * - Real-time two-way WebRTC video & audio calling (Google Meet style)
- * - Waiting state on tutor screen when room is open but student has not joined
- * - Dynamic status indicators: Waiting for student vs Live Feed
- * - Screen sharing with WebRTC track replacement
- * - Option to "pin" the presentation so that it appears as the large slide
- * - Auto-transcription feature: Only the tutor's voice is transcribed; transcript generated automatically; tutor can save and send to student
- * - Role permission: Student cannot end the call; only the teacher has the ability to end the call
- * - Camera on/off and mic mute/unmute with visual indicators for both parties
- * - Web Audio active speaker detection & visualizer (speaking pulse)
- * - In-room live chat with unread notification badge
- * - Fullscreen toggle
- * - 50-minute synchronized countdown timer with auto-conclude & 5-star rating overlay
+ * AVIORA EDUCATION - LIVE VIRTUAL CLASSROOM & REAL-TIME 1-ON-1 CALL ENGINE
+ * Light-Mode Architecture:
+ * - Real-time two-way WebRTC video, audio, and screen sharing with automatic ICE restart & reconnect
+ * - Elapsed / Expected timer (00:01 / 50:00) with non-blocking 50m alert (NEVER auto-terminates calls)
+ * - Automatic real-time conversation transcription capturing BOTH tutor and student voices
+ * - Complete transcript Save, Copy & Download in TXT, PDF, and DOCX persisted to Student & Tutor records
+ * - Instant SSE + Polling Classroom Chat with history persistence, delivery indicators & retry queue
+ * - Refresh / Reconnect session recovery so transient network drops never lose chat or transcripts
  */
 
 const VirtualRoom = {
@@ -27,6 +21,7 @@ const VirtualRoom = {
   timerInterval: null,
   waitingPollInterval: null,
   chatPollInterval: null,
+  transcriptPollInterval: null,
   signalingPollInterval: null,
   heartbeatPollInterval: null,
   audioVisualizerContext: null,
@@ -37,6 +32,8 @@ const VirtualRoom = {
   isPresentationPinned: false,
   isChatOpen: false,
   isTranscriptDrawerOpen: false,
+  isNotifMenuOpen: false,
+  notifSoundEnabled: true,
   unreadChatCount: 0,
   peerInRoom: false,
   peerConnected: false,
@@ -45,10 +42,20 @@ const VirtualRoom = {
   postClassRating: 5,
   pendingIceCandidates: [],
 
-  // Auto-Transcription (Tutor Voice Only)
+  // Resilient Timing, Chat & Multi-Speaker Transcript State
+  roomStartedClientMs: 0,
+  expectedDurationSeconds: 3000,
+  durationNotifiedLocal: false,
+  chatMessages: [],
+  lastChatMessageId: 0,
+  pendingChatQueue: [],
   transcriptItems: [],
+  lastTranscriptId: 0,
+  pendingTranscriptQueue: [],
   speechRecognition: null,
   isTranscribing: false,
+  connectionState: 'connected', // 'connected' | 'reconnecting' | 'offline'
+  _networkBound: false,
 
   // Google Public STUN Servers
   rtcConfig: {
@@ -69,7 +76,7 @@ const VirtualRoom = {
       getDetails: (id) => API.getInterviewRoom(id),
       open: (id) => API.openInterviewRoom(id),
       end: (id) => API.endInterviewRoom(id),
-      getMessages: (id) => API.getInterviewRoomMessages(id),
+      getMessages: (id, afterId) => API.getInterviewRoomMessages(id, afterId),
       sendMessage: (id, body) => API.sendInterviewRoomMessage(id, body),
       sendSignal: (id, body) => API.sendInterviewRoomSignal(id, body),
       getSignals: (id, since) => API.getInterviewRoomSignals(id, since),
@@ -80,7 +87,7 @@ const VirtualRoom = {
       getDetails: (id) => API.getRoomDetails(id),
       open: (id) => API.openRoom(id),
       end: (id) => API.endRoom(id),
-      getMessages: (id) => API.getRoomMessages(id),
+      getMessages: (id, afterId) => API.getRoomMessages(id, afterId),
       sendMessage: (id, body) => API.sendRoomMessage(id, body),
       sendSignal: (id, body) => API.sendRoomSignal(id, body),
       getSignals: (id, since) => API.getRoomSignals(id, since),
@@ -90,8 +97,93 @@ const VirtualRoom = {
     };
   },
 
+  persistActiveSessionMarker() {
+    try {
+      if (!this.activeSessionId) return;
+      sessionStorage.setItem('aviora_active_vroom_id', String(this.activeSessionId));
+      sessionStorage.setItem('aviora_active_vroom_role', String(this.currentUserRole || ''));
+      sessionStorage.setItem('aviora_active_vroom_interview', this.isInterviewMode ? '1' : '0');
+    } catch (e) {}
+  },
+
+  clearActiveSessionMarker() {
+    try {
+      sessionStorage.removeItem('aviora_active_vroom_id');
+      sessionStorage.removeItem('aviora_active_vroom_role');
+      sessionStorage.removeItem('aviora_active_vroom_interview');
+    } catch (e) {}
+  },
+
+  bindNetworkListeners() {
+    if (this._networkBound) return;
+    this._networkBound = true;
+    window.addEventListener('offline', () => {
+      if (!this.activeSessionId) return;
+      this.setConnectionIndicator('offline', 'Offline — Queuing');
+      const banner = document.getElementById('vroom-chat-status-banner');
+      if (banner) banner.style.display = 'block';
+    });
+    window.addEventListener('online', () => {
+      if (!this.activeSessionId) return;
+      this.setConnectionIndicator('reconnecting', 'Reconnecting...');
+      this.recoverAfterConnectivityChange();
+    });
+  },
+
+  async recoverAfterConnectivityChange() {
+    if (!this.activeSessionId) return;
+    const banner = document.getElementById('vroom-chat-status-banner');
+    if (banner) banner.style.display = 'none';
+    await this.flushOfflineQueues();
+    await this.loadMessages(false);
+    if (!this.isInterviewMode) {
+      await this.pollTranscriptUpdates();
+    }
+    if (this.peerConnection && ['failed', 'disconnected'].includes(this.peerConnection.iceConnectionState)) {
+      if (this.isHostRole()) {
+        await this.renegotiateOffer({ iceRestart: true });
+      }
+    }
+    this.setConnectionIndicator('connected', 'Connected');
+  },
+
+  setConnectionIndicator(state, label) {
+    this.connectionState = state;
+    const pill = document.getElementById('vroom-conn-pill');
+    const txt = document.getElementById('vroom-conn-pill-text');
+    if (pill) {
+      pill.classList.remove('is-reconnecting', 'is-offline');
+      if (state === 'reconnecting') pill.classList.add('is-reconnecting');
+      if (state === 'offline') pill.classList.add('is-offline');
+    }
+    if (txt && label) txt.textContent = label;
+  },
+
+  playNotificationChime() {
+    if (!this.notifSoundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(587.33, now);
+      osc1.frequency.setValueAtTime(880, now + 0.12);
+      osc1.connect(gain);
+      osc1.start(now);
+      osc1.stop(now + 0.36);
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 500);
+    } catch (e) {}
+  },
+
   /**
-   * Main entrypoint when user clicks "Call" on a scheduled Tutor Interview
+   * Main entrypoint for Tutor Application Interviews
    */
   async joinInterviewRoom(appId) {
     this.isInterviewMode = true;
@@ -108,6 +200,10 @@ const VirtualRoom = {
           data = await API.getInterviewRoom(appId);
           this.sessionData = data;
           await this.launchClassroom(data);
+        } else if (data.interview_room_status === 'ended') {
+          this.clearActiveSessionMarker();
+          this.activeSessionId = null;
+          this.isInterviewMode = false;
         } else {
           this.showWaitingRoom(data);
         }
@@ -117,13 +213,14 @@ const VirtualRoom = {
       await this.launchClassroom(data);
     } catch (err) {
       this.isInterviewMode = false;
+      this.clearActiveSessionMarker();
       console.error('Failed to join interview call:', err);
       showToast(err.message || 'Unable to connect to virtual interview call.', 'error');
     }
   },
 
   /**
-   * Main entrypoint when user clicks "Virtual Room" or "Join Live Class"
+   * Main entrypoint when clicking "Join Class"
    */
   async joinRoom(sessionId, preferredRole = null) {
     this.isInterviewMode = false;
@@ -134,30 +231,30 @@ const VirtualRoom = {
       this.sessionData = data;
       this.currentUserRole = preferredRole || data.current_user_role;
 
-      // Access control:
-      // "It will only become accessible once the tutor opens the virtual room to begin the class."
+      if (data.room_status === 'ended') {
+        this.clearActiveSessionMarker();
+        this.activeSessionId = null;
+        showToast('This class session has already ended.', 'info');
+        return;
+      }
+
       if (!data.is_open) {
         if (this.currentUserRole === 'tutor') {
-          // Tutor has not opened room yet: prompt tutor to open
           this.promptTutorToOpen(data);
         } else {
-          // Student waits for tutor to open
           this.showWaitingRoom(data);
         }
         return;
       }
 
-      // Room is open: enter live classroom!
       await this.launchClassroom(data);
     } catch (err) {
+      this.clearActiveSessionMarker();
       console.error('Failed to join virtual room:', err);
       showToast(err.message || 'Unable to connect to virtual room.', 'error');
     }
   },
 
-  /**
-   * Tutor opens room directly
-   */
   async openRoomAsTutor(sessionId) {
     if (typeof Teacher !== 'undefined' && Teacher.isApproved && !Teacher.isApproved()) {
       showToast('Account Under Review: Launching live virtual classroom sessions is locked until your tutor account is approved by an administrator.', 'warning');
@@ -173,13 +270,10 @@ const VirtualRoom = {
     }
   },
 
-  /**
-   * Prompt tutor before opening class
-   */
   promptTutorToOpen(data) {
     const modal = document.getElementById('virtual-room-tutor-prompt-modal');
     if (!modal) {
-      if (confirm(`Open the virtual classroom for ${data.session.subject} with ${data.session.student_name}? This will start the 50-minute class session.`)) {
+      if (confirm(`Open the virtual classroom for ${data.session.subject} with ${data.session.student_name}?`)) {
         this.openRoomAsTutor(data.session.id);
       }
       return;
@@ -187,9 +281,10 @@ const VirtualRoom = {
 
     const titleEl = document.getElementById('vroom-tutor-prompt-title');
     const descEl = document.getElementById('vroom-tutor-prompt-desc');
+    const durMins = data.duration_minutes || 50;
     if (titleEl) titleEl.textContent = `Open Virtual Room: ${data.session.subject}`;
     if (descEl) {
-      descEl.innerHTML = `Student: <strong>${data.session.student_name}</strong><br>Scheduled: <strong>${data.session.requested_date} at ${data.session.requested_time}</strong><br><br>Opening the virtual room will begin the <strong>50-minute tailored class</strong> and notify the student that the room is accessible.`;
+      descEl.innerHTML = `Student: <strong>${escapeHtmlStr(data.session.student_name)}</strong><br>Scheduled: <strong>${data.session.requested_date} at ${data.session.requested_time}</strong><br><br>Opening the classroom notifies the student to join and starts your ${durMins}-minute session timer.`;
     }
 
     const openBtn = document.getElementById('vroom-tutor-prompt-open-btn');
@@ -203,9 +298,6 @@ const VirtualRoom = {
     modal.classList.add('active');
   },
 
-  /**
-   * Student Waiting Room - polls until tutor opens the room
-   */
   showWaitingRoom(data) {
     this.closeModal('virtual-room-modal');
     const modal = document.getElementById('virtual-room-waiting-modal');
@@ -219,9 +311,10 @@ const VirtualRoom = {
     const subject = document.getElementById('vroom-wait-subject');
     const sched = document.getElementById('vroom-wait-schedule');
 
+    const durMins = data.duration_minutes || 50;
     const roomLabel = this.isInterviewMode
       ? `${data.session.requested_time || 'Scheduled Virtual Interview'}`
-      : `${data.session.requested_date} • ${data.session.requested_time} (50 Mins)`;
+      : `${data.session.requested_date} • ${data.session.requested_time} (${durMins} Mins)`;
     if (tutorAvatar) tutorAvatar.src = data.session.tutor_avatar || '/assets/favicon.png';
     if (tutorName) tutorName.textContent = data.session.tutor_name;
     if (subject) subject.textContent = data.session.subject;
@@ -229,7 +322,6 @@ const VirtualRoom = {
 
     modal.classList.add('active');
 
-    // Poll every 2.5 seconds to check if host opens the room
     if (this.waitingPollInterval) clearInterval(this.waitingPollInterval);
     this.waitingPollInterval = setInterval(async () => {
       try {
@@ -241,9 +333,7 @@ const VirtualRoom = {
           showToast(this.isInterviewMode ? 'Administrator has started the interview call! Connecting...' : 'Your educator has opened the classroom! Connecting you now...', 'success');
           this.launchClassroom(check);
         }
-      } catch (e) {
-        // Silent polling error catch
-      }
+      } catch (e) {}
     }, 2500);
   },
 
@@ -256,36 +346,51 @@ const VirtualRoom = {
   },
 
   /**
-   * Launch Live Classroom
+   * Launch Live Classroom (Light Mode)
    */
   async launchClassroom(data) {
     this.sessionData = data;
     this.closeWaitingModal();
     this.stopAllMediaTracks();
+    this.bindNetworkListeners();
+    this.persistActiveSessionMarker();
 
     const modal = document.getElementById('virtual-room-modal');
     if (!modal) return;
 
-    // Reset UI state
-    document.getElementById('vroom-ended-overlay').style.display = 'none';
+    // Reset transient UI state (chat & transcript will hydrate from SQLite below)
+    const endedOverlay = document.getElementById('vroom-ended-overlay');
+    if (endedOverlay) endedOverlay.style.display = 'none';
+    const durBanner = document.getElementById('vroom-duration-banner');
+    if (durBanner) durBanner.style.display = 'none';
+
     this.isMicMuted = false;
     this.isVideoOff = false;
     this.isScreenSharing = false;
     this.isPresentationPinned = false;
     this.isChatOpen = false;
     this.isTranscriptDrawerOpen = false;
+    this.isNotifMenuOpen = false;
     this.unreadChatCount = 0;
     this.peerConnected = false;
     this.peerMicMuted = false;
     this.peerVideoOff = false;
     this.pendingIceCandidates = [];
     this.lastSignalTimestamp = 0;
+    this.durationNotifiedLocal = false;
+    this.chatMessages = [];
+    this.lastChatMessageId = 0;
+    this.pendingChatQueue = [];
     this.transcriptItems = [];
+    this.lastTranscriptId = 0;
+    this.pendingTranscriptQueue = [];
 
     const chatDrawer = document.getElementById('vroom-chat-drawer');
     if (chatDrawer) chatDrawer.style.display = 'none';
     const transcriptDrawer = document.getElementById('vroom-transcript-drawer');
     if (transcriptDrawer) transcriptDrawer.style.display = 'none';
+    const notifPop = document.getElementById('vroom-notif-popover');
+    if (notifPop) notifPop.style.display = 'none';
     const captionBar = document.getElementById('vroom-live-caption-bar');
     if (captionBar) captionBar.style.display = 'none';
     const chatDot = document.getElementById('vroom-chat-unread-dot');
@@ -293,10 +398,22 @@ const VirtualRoom = {
     const recDot = document.getElementById('vroom-transcript-rec-dot');
     if (recDot) recDot.style.display = 'none';
 
-    // Populate session / interview info
+    this.setConnectionIndicator(navigator.onLine ? 'connected' : 'offline', navigator.onLine ? 'Connected' : 'Offline');
+
+    // Sync control button classes cleanly for light mode
+    ['vroom-btn-mic', 'vroom-btn-video', 'vroom-btn-screen', 'vroom-btn-pin-ctrl', 'vroom-btn-chat', 'vroom-btn-transcript', 'vroom-btn-notifications'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) {
+        b.classList.remove('is-active', 'is-muted');
+        b.style.background = '';
+      }
+    });
+
     const isInterview = !!this.isInterviewMode;
     const isHost = this.isHostRole();
     const isTutor = !isInterview && (this.currentUserRole === 'tutor');
+    const durMins = data.duration_minutes || 50;
+
     const peer = isHost ? {
       name: data.session.student_name,
       role: isInterview ? 'Tutor Applicant' : 'Student',
@@ -309,7 +426,7 @@ const VirtualRoom = {
 
     const me = isHost ? {
       name: data.session.tutor_name,
-      role: isInterview ? 'Administrator (You)' : 'Instructor (You)',
+      role: isInterview ? 'Administrator (You)' : 'Tutor (You)',
       avatar: data.session.tutor_avatar
     } : {
       name: data.session.student_name,
@@ -318,28 +435,30 @@ const VirtualRoom = {
     };
 
     const subjectEl = document.getElementById('vroom-header-subject');
+    const sublineEl = document.getElementById('vroom-header-subline');
     const peerNameEl = document.getElementById('vroom-peer-name');
     const peerRoleBadge = document.getElementById('vroom-peer-role-badge');
     const peerAvatar = document.getElementById('vroom-peer-avatar');
     const localNameEl = document.getElementById('vroom-local-name');
     const localAvatar = document.getElementById('vroom-local-avatar');
 
-    if (subjectEl) subjectEl.textContent = isInterview ? `${data.session.subject} • Scheduled Interview` : `${data.session.subject} • 50-Min Class`;
+    if (subjectEl) subjectEl.textContent = isInterview ? `${data.session.subject} • Interview` : `${data.session.subject} • ${durMins}-Min Class`;
+    if (sublineEl) sublineEl.textContent = isInterview ? 'Aviora Virtual Interview' : `1-on-1 Session with ${peer.name}`;
     if (peerNameEl) peerNameEl.textContent = peer.name;
     if (peerRoleBadge) peerRoleBadge.textContent = peer.role;
     if (peerAvatar) peerAvatar.src = peer.avatar || '/assets/favicon.png';
 
-    if (localNameEl) localNameEl.textContent = `${me.name} (${isInterview ? (isHost ? 'Admin' : 'Applicant') : (isTutor ? 'Educator' : 'Student')})`;
+    if (localNameEl) localNameEl.textContent = me.name;
     if (localAvatar) localAvatar.src = me.avatar || '/assets/favicon.png';
+    const localLabelText = document.getElementById('vroom-local-label-text');
+    if (localLabelText) localLabelText.textContent = `${me.name} (You)`;
 
-    // Initial waiting / presence state on peer card
     this.peerInRoom = !!data.peer_online;
     this.updatePeerPresenceUI(this.peerInRoom, peer.name);
 
-    // Button actions customized by role
     const pingBtn = document.getElementById('vroom-btn-ping-student');
     if (pingBtn) {
-      pingBtn.style.display = isHost ? 'inline-flex' : 'none';
+      pingBtn.style.display = 'inline-flex';
     }
 
     const endBtn = document.getElementById('vroom-end-call-btn');
@@ -347,14 +466,14 @@ const VirtualRoom = {
       endBtn.style.display = 'inline-flex';
       if (isInterview) {
         if (isHost) {
-          endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Interview Call</span>`;
+          endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Call</span>`;
           endBtn.onclick = () => this.confirmEndInterviewCall();
         } else {
           endBtn.innerHTML = `${Icons.phoneOff(16)} <span>Leave Call</span>`;
           endBtn.onclick = () => this.leaveRoom();
         }
       } else if (isTutor) {
-        endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Class</span>`;
+        endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Call</span>`;
         endBtn.onclick = () => this.confirmEndClass();
       } else {
         endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Call</span>`;
@@ -368,42 +487,81 @@ const VirtualRoom = {
       topCloseBtn.onclick = () => this.handleCloseClick();
     }
 
-    // Role-specific action panel for transcript
+    // Both Tutor and Student see Save, Copy & Download (TXT/PDF/DOCX); only Tutor gets Send Notification
+    const transcriptBtn = document.getElementById('vroom-btn-transcript');
+    if (transcriptBtn) transcriptBtn.style.display = isInterview ? 'none' : 'inline-flex';
     const transcriptActions = document.getElementById('vroom-transcript-actions');
-    if (transcriptActions) {
-      transcriptActions.style.display = isTutor ? 'flex' : 'none';
-    }
+    if (transcriptActions) transcriptActions.style.display = isInterview ? 'none' : 'flex';
+    const sendRecordBtn = document.getElementById('vroom-btn-send-transcript');
+    if (sendRecordBtn) sendRecordBtn.style.display = isTutor ? 'inline-flex' : 'none';
 
-    // Reset presentation pinned layout
     this.togglePinPresentation(false);
-
     modal.classList.add('active');
 
-    // Synchronized countdown clock
-    this.startTimer(data.remaining_seconds);
+    // Start elapsed / scheduled timer (00:01 / 50:00, NO auto-termination)
+    this.startTimer(data.elapsed_seconds || 0, durMins);
 
     // Initialize local camera and microphone
     await this.initLocalMedia();
 
-    // Initialize auto-transcription for tutoring class tutor voice ONLY
-    if (isTutor && !isInterview) {
+    // Hydrate persisted conversation transcript & start BOTH-VOICES live speech capture
+    if (!isInterview) {
+      this.hydrateTranscriptFromServer(data);
       this.initAutoTranscription();
+      this.startTranscriptPolling();
     }
 
-    // In-room live chat
-    await this.loadMessages();
+    // Hydrate persisted in-room chat & start instant/polling sync
+    await this.loadMessages(true);
     this.startChatPolling();
 
-    // Start participant heartbeat & presence polling
-    this.startHeartbeat();
+    // Ensure Auth SSE stream is live for instant delivery
+    if (typeof Auth !== 'undefined' && typeof Auth.connectRealtimeMessages === 'function') {
+      Auth.connectRealtimeMessages();
+    }
 
-    // Start WebRTC connection & signaling
+    this.startHeartbeat();
     await this.initWebRTC();
   },
 
-  /**
-   * Top bar close handler
-   */
+  handleRealtimeEvent(ev) {
+    if (!ev || !this.activeSessionId) return;
+    if (ev.type === 'room_chat_message' && ev.message) {
+      if (!!ev.is_interview !== !!this.isInterviewMode) return;
+      const targetId = ev.is_interview ? ev.application_id : ev.request_id;
+      if (String(targetId) !== String(this.activeSessionId)) return;
+      this.mergeIncomingChatMessages([ev.message], true);
+      return;
+    }
+
+    if (!this.isInterviewMode && ev.type === 'room_transcript_entry' && ev.entry && String(ev.request_id) === String(this.activeSessionId)) {
+      this.mergeTranscriptEntries([ev.entry], true);
+      return;
+    }
+
+    if (!this.isInterviewMode && ev.type === 'room_duration_reached' && String(ev.request_id) === String(this.activeSessionId)) {
+      this.notifyScheduledDurationReached(ev.duration_minutes || 50, ev.message);
+      return;
+    }
+
+    if (!this.isInterviewMode && ev.type === 'room_peer_alert' && String(ev.request_id) === String(this.activeSessionId)) {
+      if (Number(ev.sender_id) !== Number(Auth?.currentUser?.id)) {
+        this.playNotificationChime();
+        showToast(`🔔 ${ev.sender_name || 'Participant'} sent an attention alert in the classroom.`, 'info');
+      }
+      return;
+    }
+
+    if (!this.isInterviewMode && ev.type === 'room_call_ended' && String(ev.request_id) === String(this.activeSessionId)) {
+      if (Number(ev.ended_by) !== Number(Auth?.currentUser?.id) && this.currentUserRole === 'student') {
+        this.clearActiveSessionMarker();
+        this.stopAllMediaTracks();
+        this.showPostClassOverlay();
+        showToast('Your educator has ended the class.', 'info');
+      }
+    }
+  },
+
   handleCloseClick() {
     if (this.isInterviewMode) {
       if (this.isHostRole()) this.confirmEndInterviewCall();
@@ -415,7 +573,6 @@ const VirtualRoom = {
       return;
     }
 
-    // For tutor: if overlay is active, enforce required comments before returning
     const overlay = document.getElementById('vroom-ended-overlay');
     if (overlay && overlay.style.display === 'flex') {
       const commentsInput = document.getElementById('vroom-tutor-ended-comments');
@@ -424,10 +581,10 @@ const VirtualRoom = {
         const errorEl = document.getElementById('vroom-tutor-comments-error');
         if (errorEl) errorEl.style.display = 'block';
         if (commentsInput) {
-          commentsInput.style.borderColor = '#F87171';
+          commentsInput.style.borderColor = '#DC2626';
           commentsInput.focus();
         }
-        showToast('Please provide required comments for your student before returning to the dashboard.', 'warning');
+        showToast('Please provide comments or choose "Later" to return to the dashboard.', 'warning');
         return;
       }
     }
@@ -435,32 +592,29 @@ const VirtualRoom = {
     this.confirmEndClass();
   },
 
-  /**
-   * When student ends the call:
-   * Prompt, stop tracks, and open the post-class rating and feedback overlay
-   */
   confirmStudentEndCall() {
-    if (this.sessionData?.session?.has_reviewed) {
-      this.leaveRoom();
-      return;
-    }
+    if (!confirm('End this call now?')) return;
 
-    if (!confirm('Are you sure you want to end this class? You will now rate your tutor and provide feedback.')) {
-      return;
-    }
-
+    this.clearActiveSessionMarker();
+    this.saveTranscriptSilently();
     this.stopAllMediaTracks();
+
     if (this.activeSessionId) {
       API.leaveRoomPresence(this.activeSessionId).catch(() => {});
     }
 
+    if (this.sessionData?.session?.has_reviewed) {
+      this.activeSessionId = null;
+      this.closeModal('virtual-room-modal');
+      showToast('Call ended.', 'info');
+      if (typeof Student !== 'undefined' && Student.init) Student.init();
+      return;
+    }
+
     this.showPostClassOverlay();
-    showToast('Call ended. Please rate your educator and provide feedback.', 'info');
+    showToast('Call ended. Feel free to rate your tutor below.', 'info');
   },
 
-  /**
-   * Update Peer Card state between "Waiting for Student to Join" and "Live Feed (Connected)"
-   */
   updatePeerPresenceUI(peerOnline, peerDisplayName) {
     const statusLabel = document.getElementById('vroom-peer-status-label');
     const statusDot = document.getElementById('vroom-peer-status-dot');
@@ -472,42 +626,27 @@ const VirtualRoom = {
     const isHost = this.isHostRole();
 
     if (!peerOnline && !this.peerConnected) {
-      // Waiting State: Peer has not joined yet
-      if (statusLabel) {
-        statusLabel.style.borderColor = 'rgba(245, 158, 11, 0.4)';
-        statusLabel.style.background = 'rgba(11, 15, 25, 0.85)';
-      }
-      if (statusDot) {
-        statusDot.className = 'vroom-waiting-dot';
-      }
+      if (statusDot) statusDot.className = 'vroom-waiting-dot';
       if (statusText) {
-        statusText.textContent = isHost ? (this.isInterviewMode ? 'Waiting for Applicant to Join...' : 'Waiting for Student to Join...') : (this.isInterviewMode ? 'Connecting to Administrator...' : 'Connecting to Educator...');
-        statusText.style.color = '#FBBF24';
+        statusText.textContent = isHost ? (this.isInterviewMode ? 'Waiting for Applicant' : 'Waiting for Student') : 'Connecting...';
+        statusText.style.color = '#9A6412';
       }
-      if (waitingBox) {
-        waitingBox.style.display = 'flex';
-      }
+      if (waitingBox) waitingBox.style.display = 'flex';
       if (waitingText) {
-        waitingText.textContent = isHost ? `Waiting for ${peerDisplayName || (this.isInterviewMode ? 'applicant' : 'student')} to join...` : (this.isInterviewMode ? 'Connecting to administrator...' : 'Connecting to educator...');
+        waitingText.textContent = isHost
+          ? `Waiting for ${peerDisplayName || 'participant'} to join...`
+          : `Waiting for ${peerDisplayName || 'instructor'}...`;
       }
       if (remoteVideo) remoteVideo.style.display = 'none';
       if (remoteFallback) remoteFallback.style.display = 'flex';
     } else {
-      // Connected / Live Feed State
-      if (statusLabel) {
-        statusLabel.style.borderColor = 'rgba(16, 185, 129, 0.4)';
-        statusLabel.style.background = 'rgba(11, 15, 25, 0.85)';
-      }
-      if (statusDot) {
-        statusDot.className = 'vroom-pulse-dot';
-      }
+      if (statusLabel) statusLabel.style.background = 'rgba(255, 255, 255, 0.94)';
+      if (statusDot) statusDot.className = 'vroom-pulse-dot';
       if (statusText) {
-        statusText.textContent = 'Live Feed';
-        statusText.style.color = '#10B981';
+        statusText.textContent = peerDisplayName || this.sessionData?.session?.tutor_name || 'Connected';
+        statusText.style.color = '#047857';
       }
-      if (waitingBox) {
-        waitingBox.style.display = 'none';
-      }
+      if (waitingBox) waitingBox.style.display = 'none';
       if (this.peerConnected && !this.peerVideoOff && remoteVideo && remoteVideo.srcObject) {
         remoteVideo.style.display = 'block';
         if (remoteFallback) remoteFallback.style.display = 'none';
@@ -517,22 +656,29 @@ const VirtualRoom = {
     }
   },
 
-  /**
-   * Re-send high priority alert to student
-   */
   async pingStudent() {
     if (!this.activeSessionId) return;
     try {
-      await this.getRoomApi().notify(this.activeSessionId);
-      showToast(this.isInterviewMode ? '🔔 Notification re-sent to applicant!' : '🔔 Notification and invitation re-sent to student!', 'success');
+      const res = await this.getRoomApi().notify(this.activeSessionId);
+      showToast(res?.message || '🔔 Alert sent to participant!', 'success');
     } catch (e) {
       showToast('Alert sent.', 'info');
     }
   },
 
-  /**
-   * Heartbeat to track who is inside the virtual room in real-time
-   */
+  toggleNotificationsMenu(forceState = null) {
+    const pop = document.getElementById('vroom-notif-popover');
+    const btn = document.getElementById('vroom-btn-notifications');
+    this.isNotifMenuOpen = forceState !== null ? Boolean(forceState) : !this.isNotifMenuOpen;
+    if (pop) pop.style.display = this.isNotifMenuOpen ? 'block' : 'none';
+    if (btn) btn.classList.toggle('is-active', this.isNotifMenuOpen);
+  },
+
+  toggleNotificationSound(enabled) {
+    this.notifSoundEnabled = Boolean(enabled);
+    showToast(this.notifSoundEnabled ? 'Notification chime enabled.' : 'Notification chime muted.', 'info');
+  },
+
   startHeartbeat() {
     if (this.heartbeatPollInterval) clearInterval(this.heartbeatPollInterval);
 
@@ -546,24 +692,31 @@ const VirtualRoom = {
           isScreenSharing: this.isScreenSharing
         });
 
+        if (this.connectionState !== 'connected') {
+          this.recoverAfterConnectivityChange();
+        }
+
         if (res && typeof res.peerOnline !== 'undefined') {
           const wasOnline = this.peerInRoom;
           this.peerInRoom = !!res.peerOnline;
-
           const peerName = this.isHostRole()
-            ? (this.sessionData?.session?.student_name || (this.isInterviewMode ? 'applicant' : 'student'))
-            : (this.sessionData?.session?.tutor_name || (this.isInterviewMode ? 'administrator' : 'educator'));
+            ? (this.sessionData?.session?.student_name || 'Student')
+            : (this.sessionData?.session?.tutor_name || 'Educator');
 
           this.updatePeerPresenceUI(this.peerInRoom, peerName);
 
-          // If peer just arrived and we are host, re-negotiate offer
           if (!wasOnline && this.peerInRoom && this.isHostRole()) {
-            showToast(`${peerName} has entered the call! Connecting live feed...`, 'success');
+            showToast(`${peerName} joined the classroom!`, 'success');
+            this.playNotificationChime();
             await this.renegotiateOffer();
           }
         }
       } catch (e) {
-        // Silent heartbeat catch
+        if (!navigator.onLine) {
+          this.setConnectionIndicator('offline', 'Offline — Queuing');
+        } else {
+          this.setConnectionIndicator('reconnecting', 'Reconnecting...');
+        }
       }
     };
 
@@ -571,11 +724,6 @@ const VirtualRoom = {
     this.heartbeatPollInterval = setInterval(sendPulse, 2500);
   },
 
-  /**
-   * Request webcam & mic access
-   * If camera is locked (e.g. testing two accounts in one computer),
-   * falls back gracefully to synthetic canvas video track so WebRTC negotiation always succeeds!
-   */
   async initLocalMedia() {
     const localVideo = document.getElementById('vroom-local-video');
     const localFallback = document.getElementById('vroom-local-fallback');
@@ -586,22 +734,18 @@ const VirtualRoom = {
           video: { width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: true
         });
-
         if (localVideo) {
           localVideo.srcObject = this.localStream;
           localVideo.style.display = 'block';
         }
         if (localFallback) localFallback.style.display = 'none';
-
-        // Setup active speaker visualizer for local audio
         this.setupAudioVisualizer(this.localStream, true);
         return;
       }
     } catch (err) {
-      console.warn('Real webcam device unavailable or in use by another tab. Generating live audio + HD video track:', err);
+      console.warn('Real camera/mic unavailable or busy; using synthetic stream:', err);
     }
 
-    // Fallback: Attempt audio-only capture + create simulated live canvas video track
     try {
       let audioStream = null;
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
@@ -609,92 +753,78 @@ const VirtualRoom = {
           audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } catch (e) {}
       }
-
-      const userName = (Auth.currentUser && Auth.currentUser.name) || (this.currentUserRole === 'tutor' ? 'Joshua Garcia' : 'Krystel Comia');
+      const userName = (Auth.currentUser && Auth.currentUser.name) || (this.currentUserRole === 'tutor' ? 'Tutor' : 'Student');
       const fallbackVideoTrack = this.createFallbackVideoTrack(userName);
 
       this.localStream = new MediaStream();
-      if (audioStream) {
-        audioStream.getAudioTracks().forEach(t => this.localStream.addTrack(t));
-      }
-      this.localStream.addTrack(fallbackVideoTrack);
+      if (audioStream) audioStream.getAudioTracks().forEach(t => this.localStream.addTrack(t));
+      if (fallbackVideoTrack) this.localStream.addTrack(fallbackVideoTrack);
 
-      if (localVideo) {
+      if (localVideo && fallbackVideoTrack) {
         localVideo.srcObject = this.localStream;
         localVideo.style.display = 'block';
       }
-      if (localFallback) localFallback.style.display = 'none';
-
+      if (localFallback) localFallback.style.display = fallbackVideoTrack ? 'none' : 'flex';
       this.setupAudioVisualizer(this.localStream, true);
-      showToast('Live media stream active (Simulated HD feed for multi-tab testing).', 'info');
     } catch (e) {
       console.warn('Failed to initialize fallback stream:', e);
     }
   },
 
-  /**
-   * Generates a 640x360 canvas video track with user's name and animated waves
-   */
   createFallbackVideoTrack(name) {
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 360;
     const ctx = canvas.getContext('2d');
     let frame = 0;
+    const self = this;
 
     const render = () => {
+      if (!self.activeSessionId) return;
       frame++;
-      // Luxury dark gradient background
       const grad = ctx.createLinearGradient(0, 0, 640, 360);
-      grad.addColorStop(0, '#0B0F19');
-      grad.addColorStop(1, '#1A233A');
+      grad.addColorStop(0, '#FFFDF9');
+      grad.addColorStop(1, '#F5EFE3');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 640, 360);
 
-      // Animated glowing orb in center
-      const pulse = 48 + Math.sin(frame * 0.05) * 5;
-      const orbGrad = ctx.createRadialGradient(320, 160, 10, 320, 160, pulse);
-      orbGrad.addColorStop(0, 'rgba(198, 138, 40, 0.45)');
+      const pulse = 52 + Math.sin(frame * 0.05) * 4;
+      const orbGrad = ctx.createRadialGradient(320, 155, 10, 320, 155, pulse);
+      orbGrad.addColorStop(0, 'rgba(198, 138, 40, 0.28)');
       orbGrad.addColorStop(1, 'rgba(198, 138, 40, 0)');
       ctx.fillStyle = orbGrad;
       ctx.beginPath();
-      ctx.arc(320, 160, pulse, 0, Math.PI * 2);
+      ctx.arc(320, 155, pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Avatar circle
       ctx.fillStyle = '#C68A28';
       ctx.beginPath();
-      ctx.arc(320, 160, 38, 0, Math.PI * 2);
+      ctx.arc(320, 155, 40, 0, Math.PI * 2);
       ctx.fill();
 
-      // Initials
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 22px Inter, sans-serif';
+      ctx.font = 'bold 22px Plus Jakarta Sans, Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const initials = (name || 'Educator').split(' ').map(n => n[0]).join('').substring(0, 2);
-      ctx.fillText(initials, 320, 160);
+      const initials = (name || 'User').split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+      ctx.fillText(initials, 320, 155);
 
-      // Name & live indicator
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '600 16px Inter, sans-serif';
-      ctx.fillText(name, 320, 230);
+      ctx.fillStyle = '#14171E';
+      ctx.font = '700 17px Plus Jakarta Sans, Inter, sans-serif';
+      ctx.fillText(name || 'Participant', 320, 224);
 
-      ctx.fillStyle = '#10B981';
-      ctx.font = '600 12px Inter, sans-serif';
-      ctx.fillText('● LIVE AUDIO & VIDEO FEED', 320, 255);
+      ctx.fillStyle = '#059669';
+      ctx.font = '700 12px Plus Jakarta Sans, Inter, sans-serif';
+      ctx.fillText('● LIVE AUDIO & VIDEO', 320, 250);
 
       requestAnimationFrame(render);
     };
     render();
 
-    const stream = canvas.captureStream ? canvas.captureStream(30) : null;
+    const stream = canvas.captureStream ? canvas.captureStream(24) : null;
     return stream ? stream.getVideoTracks()[0] : null;
   },
 
-  /**
-   * Google Meet Active Speaker Visualizer (Speaking Pulse)
-   */
   setupAudioVisualizer(stream, isLocal) {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -716,18 +846,14 @@ const VirtualRoom = {
           try { audioCtx.close(); } catch (e) {}
           return;
         }
-
         analyser.getByteFrequencyData(dataArray);
         let sum = 0;
-        for (let i = 0; i < bufferLength; i++) {
-          sum += dataArray[i];
-        }
+        for (let i = 0; i < bufferLength; i++) sum += dataArray[i];
         const avg = sum / bufferLength;
         const isSpeaking = avg > 20;
 
         const card = document.getElementById(isLocal ? 'vroom-local-card' : 'vroom-peer-card');
         const avatar = document.getElementById(isLocal ? 'vroom-local-avatar' : 'vroom-peer-avatar');
-
         const muted = isLocal ? this.isMicMuted : this.peerMicMuted;
 
         if (card) {
@@ -739,18 +865,12 @@ const VirtualRoom = {
             if (avatar) avatar.classList.remove('vroom-speaking-avatar');
           }
         }
-
         requestAnimationFrame(checkVolume);
       };
       checkVolume();
-    } catch (e) {
-      console.warn('Audio visualizer note:', e);
-    }
+    } catch (e) {}
   },
 
-  /**
-   * Toggle Audio Microphone Mute/Unmute
-   */
   toggleMic() {
     this.isMicMuted = !this.isMicMuted;
     if (this.localStream) {
@@ -762,30 +882,26 @@ const VirtualRoom = {
     const btn = document.getElementById('vroom-btn-mic');
     if (btn) {
       btn.innerHTML = this.isMicMuted ? Icons.micOff(20) : Icons.mic(20);
-      btn.style.background = this.isMicMuted ? '#EF4444' : 'rgba(255, 255, 255, 0.12)';
+      btn.classList.toggle('is-muted', this.isMicMuted);
       btn.title = this.isMicMuted ? 'Unmute Microphone' : 'Mute Microphone';
     }
 
     const badge = document.getElementById('vroom-local-mic-badge');
-    if (badge) {
-      badge.style.display = this.isMicMuted ? 'inline' : 'none';
-    }
+    if (badge) badge.style.display = this.isMicMuted ? 'inline' : 'none';
 
-    // Pause/Resume Speech Recognition for tutor voice
-    if (this.speechRecognition && this.currentUserRole === 'tutor') {
+    if (this.speechRecognition && !this.isInterviewMode) {
       if (this.isMicMuted) {
         try { this.speechRecognition.stop(); } catch (e) {}
         const tag = document.getElementById('vroom-transcript-status-tag');
         if (tag) {
-          tag.textContent = '⏸️ Paused (Mic Muted)';
-          tag.style.color = '#F59E0B';
+          tag.textContent = '⏸️ Mic Muted';
+          tag.style.color = '#D97706';
         }
       } else {
         try { this.speechRecognition.start(); } catch (e) {}
       }
     }
 
-    // Broadcast state to peer
     this.sendRoomSignal({
       type: 'media-status',
       micActive: !this.isMicMuted,
@@ -795,9 +911,6 @@ const VirtualRoom = {
     showToast(this.isMicMuted ? 'Microphone muted' : 'Microphone unmuted', 'info');
   },
 
-  /**
-   * Toggle Video Camera On/Off
-   */
   toggleVideo() {
     this.isVideoOff = !this.isVideoOff;
     if (this.localStream) {
@@ -817,11 +930,10 @@ const VirtualRoom = {
     const btn = document.getElementById('vroom-btn-video');
     if (btn) {
       btn.innerHTML = this.isVideoOff ? Icons.videoOff(20) : Icons.video(20);
-      btn.style.background = this.isVideoOff ? '#EF4444' : 'rgba(255, 255, 255, 0.12)';
+      btn.classList.toggle('is-muted', this.isVideoOff);
       btn.title = this.isVideoOff ? 'Turn On Camera' : 'Turn Off Camera';
     }
 
-    // Broadcast state to peer
     this.sendRoomSignal({
       type: 'media-status',
       micActive: !this.isMicMuted,
@@ -831,9 +943,6 @@ const VirtualRoom = {
     showToast(this.isVideoOff ? 'Camera turned off' : 'Camera turned on', 'info');
   },
 
-  /**
-   * Screen Sharing with WebRTC track replacement (Google Meet style)
-   */
   async toggleScreenShare() {
     if (this.isScreenSharing) {
       this.stopScreenShare();
@@ -847,40 +956,33 @@ const VirtualRoom = {
 
         const screenContainer = document.getElementById('vroom-screen-share-container');
         const screenVideo = document.getElementById('vroom-screen-video');
-
         if (screenVideo) screenVideo.srcObject = this.screenStream;
         if (screenContainer) screenContainer.style.display = 'block';
 
         const btn = document.getElementById('vroom-btn-screen');
         if (btn) {
-          btn.style.background = 'var(--gold-600)';
+          btn.classList.add('is-active');
           btn.title = 'Stop Sharing Screen';
         }
 
         const pinCtrlBtn = document.getElementById('vroom-btn-pin-ctrl');
         if (pinCtrlBtn) pinCtrlBtn.style.display = 'inline-flex';
 
-        // Auto-pin presentation as large slide whenever presenting
         this.togglePinPresentation(true);
 
-        // Replace track on WebRTC sender so the other party sees the screen in real-time
         if (this.peerConnection) {
           const screenTrack = this.screenStream.getVideoTracks()[0];
-          const senders = this.peerConnection.getSenders();
-          const videoSender = senders.find(s => s.track && s.track.kind === 'video');
+          const videoSender = this.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
           if (videoSender && screenTrack) {
             await videoSender.replaceTrack(screenTrack);
           }
         }
 
         this.sendRoomSignal({ type: 'screen-status', active: true });
-
-        // Handle user stopping screen share via browser's native ribbon
-        this.screenStream.getVideoTracks()[0].onended = () => {
-          this.stopScreenShare();
-        };
-
-        showToast('Screen presentation started — pinned as large slide.', 'success');
+        this.screenStream.getVideoTracks()[0].onended = () => this.stopScreenShare();
+        showToast('Screen sharing started.', 'success');
+      } else {
+        showToast('Screen sharing is not supported in this browser.', 'warning');
       }
     } catch (err) {
       console.warn('Screen share canceled or failed:', err);
@@ -899,39 +1001,29 @@ const VirtualRoom = {
 
     const btn = document.getElementById('vroom-btn-screen');
     if (btn) {
-      btn.style.background = 'rgba(255, 255, 255, 0.12)';
+      btn.classList.remove('is-active');
       btn.title = 'Share Screen';
     }
 
     const pinCtrlBtn = document.getElementById('vroom-btn-pin-ctrl');
     if (pinCtrlBtn) pinCtrlBtn.style.display = 'none';
 
-    // Unpin presentation layout
     this.togglePinPresentation(false);
 
-    // Revert WebRTC sender track back to local camera track
     if (this.peerConnection && this.localStream) {
       const cameraTrack = this.localStream.getVideoTracks()[0];
-      const senders = this.peerConnection.getSenders();
-      const videoSender = senders.find(s => s.track && s.track.kind === 'video');
+      const videoSender = this.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
       if (videoSender && cameraTrack) {
         await videoSender.replaceTrack(cameraTrack);
       }
     }
 
     this.sendRoomSignal({ type: 'screen-status', active: false });
-    showToast('Screen presentation ended.', 'info');
+    showToast('Screen sharing stopped.', 'info');
   },
 
-  /**
-   * USER REQUIREMENT: Option to "pin" the presentation so that it appears as the large slide
-   */
   togglePinPresentation(forcedState = null) {
-    if (forcedState !== null) {
-      this.isPresentationPinned = forcedState;
-    } else {
-      this.isPresentationPinned = !this.isPresentationPinned;
-    }
+    this.isPresentationPinned = (forcedState !== null) ? forcedState : !this.isPresentationPinned;
 
     const grid = document.querySelector('.vroom-video-grid');
     const pinBtn = document.getElementById('vroom-btn-pin-screen');
@@ -939,54 +1031,58 @@ const VirtualRoom = {
     const pinIcon = document.getElementById('vroom-pin-icon');
     const pinText = document.getElementById('vroom-pin-text');
 
-    if (grid) {
-      if (this.isPresentationPinned) {
-        grid.classList.add('presentation-pinned');
-      } else {
-        grid.classList.remove('presentation-pinned');
-      }
-    }
+    if (grid) grid.classList.toggle('presentation-pinned', this.isPresentationPinned);
 
     if (pinBtn) {
-      if (this.isPresentationPinned) {
-        pinBtn.classList.add('pinned');
-        if (pinText) pinText.textContent = 'Unpin Slide';
-        if (pinIcon) pinIcon.textContent = '📌';
-      } else {
-        pinBtn.classList.remove('pinned');
-        if (pinText) pinText.textContent = 'Pin as Large Slide';
-        if (pinIcon) pinIcon.textContent = '📍';
-      }
+      pinBtn.classList.toggle('pinned', this.isPresentationPinned);
+      if (pinText) pinText.textContent = this.isPresentationPinned ? 'Unpin Slide' : 'Pin Slide';
+      if (pinIcon) pinIcon.textContent = this.isPresentationPinned ? '📌' : '📍';
     }
 
     if (pinCtrlBtn) {
-      pinCtrlBtn.style.background = this.isPresentationPinned ? 'var(--gold-600)' : 'rgba(255, 255, 255, 0.12)';
-      pinCtrlBtn.title = this.isPresentationPinned ? 'Unpin Presentation' : 'Pin Presentation to Large Slide';
+      pinCtrlBtn.classList.toggle('is-active', this.isPresentationPinned);
+      pinCtrlBtn.title = this.isPresentationPinned ? 'Unpin Presentation' : 'Pin Presentation';
     }
 
-    this.sendRoomSignal({
-      type: 'pin-status',
-      isPinned: this.isPresentationPinned
-    });
+    if (forcedState === null) {
+      this.sendRoomSignal({ type: 'pin-status', isPinned: this.isPresentationPinned });
+    }
   },
 
   /**
-   * USER REQUIREMENT: Auto-Transcription for Lesson Session (Tutor Voice Only)
-   * Only the tutor's voice is transcribed; transcript is generated automatically.
+   * Conversation Transcription (BOTH Tutor & Student Voices)
    */
-  initAutoTranscription() {
-    if (this.currentUserRole !== 'tutor') {
-      console.log('Auto-transcription is disabled for students: only the tutor voice is transcribed.');
-      return;
+  hydrateTranscriptFromServer(data) {
+    if (Array.isArray(data?.transcript_entries) && data.transcript_entries.length > 0) {
+      this.mergeTranscriptEntries(data.transcript_entries, false);
+    } else if (this.activeSessionId) {
+      this.pollTranscriptUpdates(true);
     }
+  },
 
+  async pollTranscriptUpdates(forceFull = false) {
+    if (!this.activeSessionId || this.isInterviewMode) return;
+    try {
+      const res = await API.getRoomTranscript(this.activeSessionId, forceFull ? 0 : this.lastTranscriptId);
+      if (res && Array.isArray(res.entries) && res.entries.length > 0) {
+        this.mergeTranscriptEntries(res.entries, !forceFull && this.lastTranscriptId > 0);
+      }
+    } catch (e) {}
+  },
+
+  startTranscriptPolling() {
+    if (this.transcriptPollInterval) clearInterval(this.transcriptPollInterval);
+    this.transcriptPollInterval = setInterval(() => this.pollTranscriptUpdates(false), 3000);
+  },
+
+  initAutoTranscription() {
+    if (this.isInterviewMode) return;
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const tag = document.getElementById('vroom-transcript-status-tag');
     if (!SpeechRec) {
-      console.warn('SpeechRecognition API not supported in this browser.');
-      const tag = document.getElementById('vroom-transcript-status-tag');
       if (tag) {
-        tag.textContent = '● Web Speech API unavailable in browser';
-        tag.style.color = '#9CA3AF';
+        tag.textContent = '● Live Sync (Speech API unsupported here)';
+        tag.style.color = '#6B7280';
       }
       return;
     }
@@ -1001,10 +1097,9 @@ const VirtualRoom = {
         this.isTranscribing = true;
         const recDot = document.getElementById('vroom-transcript-rec-dot');
         if (recDot) recDot.style.display = 'block';
-        const tag = document.getElementById('vroom-transcript-status-tag');
         if (tag) {
-          tag.textContent = '● Transcribing Tutor Voice (Live)';
-          tag.style.color = '#10B981';
+          tag.textContent = '● Listening (Both Voices)';
+          tag.style.color = '#059669';
         }
       };
 
@@ -1014,41 +1109,43 @@ const VirtualRoom = {
           const res = event.results[i];
           const text = res[0].transcript.trim();
           if (res.isFinal) {
-            if (text) {
-              this.addTranscriptLine(text);
-            }
+            if (text) this.submitTranscriptUtterance(text);
           } else {
             interim += ' ' + text;
           }
         }
 
-        // Live floating subtitle bar
         const captionBar = document.getElementById('vroom-live-caption-bar');
+        const captionSpeaker = document.getElementById('vroom-live-caption-speaker');
         const captionText = document.getElementById('vroom-live-caption-text');
         if (interim.trim() && !this.isMicMuted) {
-          if (captionBar) captionBar.style.display = 'flex';
+          const speakerLabel = Auth?.currentUser?.name || (this.currentUserRole === 'tutor' ? 'Tutor' : 'Student');
+          if (captionSpeaker) captionSpeaker.textContent = `🎙️ ${speakerLabel}`;
           if (captionText) captionText.textContent = interim.trim();
-        } else {
-          if (captionBar) captionBar.style.display = 'none';
+          if (captionBar) captionBar.style.display = 'flex';
+        } else if (captionBar && !this._peerCaptionTimer) {
+          captionBar.style.display = 'none';
         }
       };
 
       this.speechRecognition.onerror = (event) => {
-        console.warn('Speech recognition status:', event.error);
+        if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          console.warn('Speech recognition status:', event.error);
+        }
       };
 
       this.speechRecognition.onend = () => {
-        // Auto-restart if session is still active and tutor is unmuted
-        if (this.activeSessionId && !this.isMicMuted && this.currentUserRole === 'tutor') {
-          try {
-            this.speechRecognition.start();
-          } catch (e) {}
+        if (this.activeSessionId && !this.isMicMuted && !this.isInterviewMode) {
+          setTimeout(() => {
+            if (this.activeSessionId && !this.isMicMuted && this.speechRecognition) {
+              try { this.speechRecognition.start(); } catch (e) {}
+            }
+          }, 300);
         } else {
           this.isTranscribing = false;
-          const tag = document.getElementById('vroom-transcript-status-tag');
           if (tag) {
-            tag.textContent = this.isMicMuted ? '⏸️ Paused (Microphone Muted)' : '● Paused';
-            tag.style.color = '#F59E0B';
+            tag.textContent = this.isMicMuted ? '⏸️ Paused (Mic Muted)' : '● Paused';
+            tag.style.color = '#D97706';
           }
         }
       };
@@ -1059,23 +1156,106 @@ const VirtualRoom = {
     }
   },
 
-  addTranscriptLine(text) {
+  async submitTranscriptUtterance(text) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText || !this.activeSessionId) return;
+
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const item = {
-      time: timeStr,
-      speaker: this.sessionData?.session?.tutor_name || 'Educator',
-      text: text
-    };
+    const myId = Auth?.currentUser?.id || 0;
+    const myName = Auth?.currentUser?.name || (this.currentUserRole === 'tutor' ? (this.sessionData?.session?.tutor_name || 'Tutor') : (this.sessionData?.session?.student_name || 'Student'));
+    const myRole = this.currentUserRole === 'tutor' ? 'tutor' : 'student';
+    const localKey = `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    this.transcriptItems.push(item);
+    const tempEntry = {
+      id: localKey,
+      speaker_id: myId,
+      speaker_name: myName,
+      speaker_role: myRole,
+      spoken_text: cleanText,
+      spoken_at_display: timeStr,
+      pending: true
+    };
+    this.transcriptItems.push(tempEntry);
     this.renderTranscriptList();
 
-    // Broadcast transcript snippet to student
-    this.sendRoomSignal({
-      type: 'transcript-item',
-      item: item
-    });
+    try {
+      const res = await API.addRoomTranscriptEntry(this.activeSessionId, {
+        text: cleanText,
+        spoken_at_display: timeStr
+      });
+      if (res && res.entry) {
+        const idx = this.transcriptItems.findIndex(t => t.id === localKey);
+        if (idx >= 0) {
+          this.transcriptItems[idx] = res.entry;
+        }
+        const numId = Number(res.entry.id);
+        if (numId > this.lastTranscriptId) this.lastTranscriptId = numId;
+        this.dedupeTranscriptItems();
+        this.renderTranscriptList();
+      }
+    } catch (err) {
+      this.pendingTranscriptQueue.push({ localKey, text: cleanText, timeStr });
+    }
+  },
+
+  dedupeTranscriptItems() {
+    const seenIds = new Set();
+    const deduped = [];
+    for (const item of this.transcriptItems) {
+      const idStr = String(item.id);
+      if (seenIds.has(idStr)) continue;
+      seenIds.add(idStr);
+      deduped.push(item);
+    }
+    this.transcriptItems = deduped;
+  },
+
+  mergeTranscriptEntries(entries = [], flashCaption = false) {
+    if (!Array.isArray(entries) || entries.length === 0) return;
+    let added = false;
+    let latestPeerEntry = null;
+    const myId = Auth?.currentUser?.id;
+
+    for (const e of entries) {
+      const numId = Number(e.id);
+      if (numId && numId > this.lastTranscriptId) this.lastTranscriptId = numId;
+      const alreadyIdx = this.transcriptItems.findIndex(x => String(x.id) === String(e.id));
+      if (alreadyIdx >= 0) continue;
+
+      // Replace optimistic temp entry if text & speaker match cleanly
+      const pendingIdx = this.transcriptItems.findIndex(x =>
+        x.pending && Number(x.speaker_id) === Number(e.speaker_id) && x.spoken_text === e.spoken_text
+      );
+      if (pendingIdx >= 0) {
+        this.transcriptItems[pendingIdx] = e;
+      } else {
+        this.transcriptItems.push(e);
+        added = true;
+        if (Number(e.speaker_id) !== Number(myId)) {
+          latestPeerEntry = e;
+        }
+      }
+    }
+
+    if (added || entries.length > 0) {
+      this.dedupeTranscriptItems();
+      this.renderTranscriptList();
+    }
+
+    if (flashCaption && latestPeerEntry) {
+      const captionBar = document.getElementById('vroom-live-caption-bar');
+      const captionSpeaker = document.getElementById('vroom-live-caption-speaker');
+      const captionText = document.getElementById('vroom-live-caption-text');
+      if (captionSpeaker) captionSpeaker.textContent = `🎙️ ${latestPeerEntry.speaker_name}`;
+      if (captionText) captionText.textContent = latestPeerEntry.spoken_text || latestPeerEntry.text || '';
+      if (captionBar) captionBar.style.display = 'flex';
+      clearTimeout(this._peerCaptionTimer);
+      this._peerCaptionTimer = setTimeout(() => {
+        if (captionBar) captionBar.style.display = 'none';
+        this._peerCaptionTimer = null;
+      }, 4000);
+    }
   },
 
   renderTranscriptList() {
@@ -1084,55 +1264,77 @@ const VirtualRoom = {
 
     if (this.transcriptItems.length === 0) {
       list.innerHTML = `
-        <div id="vroom-transcript-placeholder" style="color: #9CA3AF; font-size: 0.8rem; text-align: center; padding: 2rem 1rem;">
-          Listening to educator speech... The live transcript will generate automatically here as the tutor teaches.
+        <div id="vroom-transcript-placeholder" style="color: #6B7280; font-size: 0.8rem; text-align: center; padding: 2rem 1rem;">
+          Listening to conversation... Both tutor and student speech will appear automatically here with speaker names and timestamps.
         </div>
       `;
       return;
     }
 
-    list.innerHTML = this.transcriptItems.map(item => `
-      <div style="margin-bottom: 0.65rem; padding: 0.5rem 0.75rem; background: rgba(255, 255, 255, 0.04); border-left: 2px solid var(--gold-500); border-radius: 6px;">
-        <div style="font-size: 0.72rem; color: var(--gold-400); font-weight: 700; margin-bottom: 0.2rem; display: flex; justify-content: space-between;">
-          <span>🎙️ ${escapeHtmlStr(item.speaker)}</span>
-          <span style="color: #9CA3AF; font-size: 0.66rem;">${item.time}</span>
-        </div>
-        <div style="font-size: 0.84rem; color: #FFFFFF; line-height: 1.5; word-break: break-word;">
-          ${escapeHtmlStr(item.text)}
-        </div>
-      </div>
-    `).join('');
+    const wasNearBottom = (list.scrollHeight - list.scrollTop - list.clientHeight) < 80;
 
-    list.scrollTop = list.scrollHeight;
+    list.innerHTML = this.transcriptItems.map(item => {
+      const role = String(item.speaker_role || item.role || 'tutor').toLowerCase();
+      const isTutorSpeaker = role === 'tutor' || role === 'admin';
+      const roleBadge = isTutorSpeaker ? 'Tutor' : 'Student';
+      const speakerName = item.speaker_name || item.speaker || roleBadge;
+      const timeStr = item.spoken_at_display || item.time || '';
+      const spokenText = item.spoken_text || item.text || '';
+      const bgTint = isTutorSpeaker ? '#FAF6EE' : '#ECFDF5';
+      const borderCol = isTutorSpeaker ? '#C68A28' : '#10B981';
+      const badgeCol = isTutorSpeaker ? '#9A6412' : '#047857';
+
+      return `
+        <div style="margin-bottom: 0.65rem; padding: 0.55rem 0.78rem; background: ${bgTint}; border-left: 3px solid ${borderCol}; border-radius: 10px;">
+          <div style="font-size: 0.72rem; color: ${badgeCol}; font-weight: 800; margin-bottom: 0.2rem; display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span>🎙️ ${escapeHtmlStr(speakerName)} <span style="opacity: 0.8; font-weight: 600;">(${roleBadge})</span></span>
+            <span style="color: #6B7280; font-size: 0.68rem; font-weight: 600;">${escapeHtmlStr(timeStr)}${item.pending ? ' • syncing' : ''}</span>
+          </div>
+          <div style="font-size: 0.84rem; color: #14171E; line-height: 1.5; word-break: break-word;">
+            ${escapeHtmlStr(spokenText)}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (wasNearBottom || this.transcriptItems.length <= 3) {
+      list.scrollTop = list.scrollHeight;
+    }
   },
 
   toggleTranscriptDrawer() {
     this.isTranscriptDrawerOpen = !this.isTranscriptDrawerOpen;
+    if (this.isNotifMenuOpen) this.toggleNotificationsMenu(false);
+    if (this.isTranscriptDrawerOpen && this.isChatOpen) this.toggleChat();
+
     const drawer = document.getElementById('vroom-transcript-drawer');
     const btn = document.getElementById('vroom-btn-transcript');
-
-    // Close chat drawer if open so they don't overlap
-    if (this.isTranscriptDrawerOpen && this.isChatOpen) {
-      this.toggleChat();
-    }
-
-    if (drawer) {
-      drawer.style.display = this.isTranscriptDrawerOpen ? 'flex' : 'none';
-    }
-    if (btn) {
-      btn.style.background = this.isTranscriptDrawerOpen ? 'var(--gold-600)' : 'rgba(255, 255, 255, 0.12)';
-    }
+    if (drawer) drawer.style.display = this.isTranscriptDrawerOpen ? 'flex' : 'none';
+    if (btn) btn.classList.toggle('is-active', this.isTranscriptDrawerOpen);
   },
 
-  /**
-   * USER REQUIREMENT: Tutor can save transcript and send it to the student
-   */
+  formatCompiledTranscript() {
+    return this.transcriptItems.map(i => {
+      const name = i.speaker_name || i.speaker || 'Participant';
+      const role = i.speaker_role === 'student' ? 'Student' : (i.speaker_role === 'tutor' ? 'Tutor' : '');
+      const time = i.spoken_at_display || i.time || '';
+      const text = i.spoken_text || i.text || '';
+      return `${time ? `[${time}] ` : ''}${name}${role ? ` (${role})` : ''}: ${text}`;
+    }).join('\n\n');
+  },
+
+  async saveTranscriptSilently() {
+    if (!this.activeSessionId || this.isInterviewMode || !this.transcriptItems.length) return;
+    const fullText = this.formatCompiledTranscript();
+    if (!fullText.trim()) return;
+    await API.saveRoomTranscript(this.activeSessionId, { transcript: fullText }).catch(() => {});
+  },
+
   async saveTranscript(andSendToStudent = false) {
     if (!this.activeSessionId) return;
-
-    const fullText = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
+    const fullText = this.formatCompiledTranscript();
     if (!fullText.trim()) {
-      showToast('No transcript text generated yet. Speak into your microphone to record the session transcript.', 'info');
+      showToast('No conversation transcript recorded yet.', 'info');
       return;
     }
 
@@ -1141,16 +1343,16 @@ const VirtualRoom = {
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = andSendToStudent ? 'Sending to Student...' : 'Saving...';
+      btn.innerHTML = andSendToStudent ? 'Sending...' : 'Saving...';
     }
 
     try {
       if (andSendToStudent) {
         await API.sendRoomTranscriptToStudent(this.activeSessionId, { transcript: fullText });
-        showToast('Lesson transcript successfully saved and sent to the student!', 'success');
+        showToast('Transcript saved to records and sent to the student!', 'success');
       } else {
         await API.saveRoomTranscript(this.activeSessionId, { transcript: fullText });
-        showToast('Lesson transcript saved successfully.', 'success');
+        showToast('Transcript saved to lesson records!', 'success');
       }
     } catch (err) {
       showToast(err.message || 'Failed to save transcript.', 'error');
@@ -1163,132 +1365,209 @@ const VirtualRoom = {
   },
 
   copyTranscript() {
-    const fullText = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
+    const fullText = this.formatCompiledTranscript();
     if (!fullText.trim()) {
       showToast('No transcript to copy.', 'info');
       return;
     }
     navigator.clipboard.writeText(fullText).then(() => {
-      showToast('Lesson transcript copied to clipboard!', 'success');
+      showToast('Conversation transcript copied to clipboard!', 'success');
     }).catch(() => {
       showToast('Could not copy to clipboard.', 'error');
     });
   },
 
-  downloadTranscript() {
-    const fullText = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
+  async downloadTranscript(format = 'txt') {
+    const fmt = ['txt', 'pdf', 'docx'].includes(String(format).toLowerCase()) ? String(format).toLowerCase() : 'txt';
+    const subject = this.sessionData?.session?.subject || 'Lesson';
+
+    if (this.activeSessionId) {
+      try {
+        await API.downloadTranscriptFile(this.activeSessionId, fmt, subject);
+        showToast(`Downloaded transcript (${fmt.toUpperCase()}).`, 'success');
+        return;
+      } catch (err) {
+        if (fmt !== 'txt') {
+          showToast(err.message || `Failed to export ${fmt.toUpperCase()}.`, 'error');
+          return;
+        }
+      }
+    }
+
+    // Offline client fallback for .txt
+    const fullText = this.formatCompiledTranscript();
     if (!fullText.trim()) {
-      showToast('No transcript to download.', 'info');
+      showToast('No transcript available to download yet.', 'info');
       return;
     }
-    const subject = (this.sessionData?.session?.subject || 'Lesson').replace(/\s+/g, '_');
     const blob = new Blob([fullText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${subject}_Auto_Transcript.txt`;
+    a.download = `${subject.replace(/[^a-zA-Z0-9_-]+/g, '_')}_Transcript.txt`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Downloaded transcript file.', 'success');
+    showToast('Downloaded transcript (TXT).', 'success');
   },
 
-  /**
-   * Toggle Fullscreen Mode
-   */
   toggleFullscreen() {
     const modalWindow = document.querySelector('#virtual-room-modal .vroom-window');
     if (!modalWindow) return;
 
-    if (!document.fullscreenElement) {
-      modalWindow.requestFullscreen().catch(() => {});
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+      const req = modalWindow.requestFullscreen || modalWindow.webkitRequestFullscreen;
+      if (req) req.call(modalWindow).catch(() => {});
     } else {
-      document.exitFullscreen().catch(() => {});
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document).catch(() => {});
     }
   },
 
   /**
-   * In-Room Live Chat Drawer
+   * In-Room Live Chat Drawer (Instant SSE + Persistent Catch-Up Poll + Delivery State)
    */
   toggleChat() {
     this.isChatOpen = !this.isChatOpen;
+    if (this.isNotifMenuOpen) this.toggleNotificationsMenu(false);
+    if (this.isChatOpen && this.isTranscriptDrawerOpen) this.toggleTranscriptDrawer();
+
     const chatDrawer = document.getElementById('vroom-chat-drawer');
     const btn = document.getElementById('vroom-btn-chat');
     const dot = document.getElementById('vroom-chat-unread-dot');
 
-    // Close transcript drawer if open so they don't overlap
-    if (this.isChatOpen && this.isTranscriptDrawerOpen) {
-      this.toggleTranscriptDrawer();
-    }
-
-    if (chatDrawer) {
-      chatDrawer.style.display = this.isChatOpen ? 'flex' : 'none';
-    }
-    if (btn) {
-      btn.style.background = this.isChatOpen ? 'var(--gold-600)' : 'rgba(255, 255, 255, 0.12)';
-    }
-    if (this.isChatOpen && dot) {
-      dot.style.display = 'none';
+    if (chatDrawer) chatDrawer.style.display = this.isChatOpen ? 'flex' : 'none';
+    if (btn) btn.classList.toggle('is-active', this.isChatOpen);
+    if (this.isChatOpen) {
       this.unreadChatCount = 0;
+      if (dot) dot.style.display = 'none';
+      const list = document.getElementById('vroom-chat-list');
+      if (list) list.scrollTop = list.scrollHeight;
     }
   },
 
-  async loadMessages() {
+  async loadMessages(forceFull = false) {
     if (!this.activeSessionId) return;
     try {
-      const res = await this.getRoomApi().getMessages(this.activeSessionId);
-      this.renderMessages(res.messages || []);
+      const afterId = forceFull ? 0 : this.lastChatMessageId;
+      const res = await this.getRoomApi().getMessages(this.activeSessionId, afterId);
+      if (forceFull) {
+        this.chatMessages = [];
+        this.lastChatMessageId = 0;
+      }
+      this.mergeIncomingChatMessages(res.messages || [], !forceFull && afterId > 0);
     } catch (e) {
-      console.error('Failed to load room messages:', e);
+      // Quietly handle transient network blip without throwing away UI state
     }
   },
 
   startChatPolling() {
     if (this.chatPollInterval) clearInterval(this.chatPollInterval);
-    this.chatPollInterval = setInterval(() => this.loadMessages(), 1800);
+    this.chatPollInterval = setInterval(() => this.loadMessages(false), 2200);
   },
 
-  renderMessages(messages) {
+  mergeIncomingChatMessages(incoming = [], notifyPeerIfNew = true) {
+    if (!Array.isArray(incoming) || incoming.length === 0) {
+      if (this.chatMessages.length === 0) this.renderMessages();
+      return;
+    }
+
+    const myId = Auth?.currentUser?.id;
+    let changed = false;
+    let unreadAdded = 0;
+    let latestIncomingFromPeer = null;
+
+    for (const msg of incoming) {
+      const numId = Number(msg.id);
+      if (numId && numId > this.lastChatMessageId) this.lastChatMessageId = numId;
+
+      const byServerId = numId ? this.chatMessages.findIndex(m => Number(m.id) === numId) : -1;
+      if (byServerId >= 0) continue;
+
+      const byClientId = msg.client_msg_id
+        ? this.chatMessages.findIndex(m => m.client_msg_id && m.client_msg_id === msg.client_msg_id)
+        : -1;
+
+      if (byClientId >= 0) {
+        this.chatMessages[byClientId] = { ...msg, delivery_status: 'delivered' };
+        changed = true;
+      } else {
+        this.chatMessages.push({ ...msg, delivery_status: 'delivered' });
+        changed = true;
+        if (Number(msg.sender_id) !== Number(myId) && notifyPeerIfNew && !this.isChatOpen) {
+          unreadAdded++;
+          latestIncomingFromPeer = msg;
+        }
+      }
+    }
+
+    if (unreadAdded > 0) {
+      this.unreadChatCount += unreadAdded;
+      const dot = document.getElementById('vroom-chat-unread-dot');
+      if (dot) {
+        dot.style.display = 'inline-flex';
+        dot.textContent = this.unreadChatCount > 9 ? '9+' : String(this.unreadChatCount);
+      }
+      this.playNotificationChime();
+      if (latestIncomingFromPeer) {
+        showToast(`💬 ${latestIncomingFromPeer.sender_name}: ${String(latestIncomingFromPeer.message || '').slice(0, 60)}`, 'info');
+      }
+    }
+
+    if (changed || this.chatMessages.length === 0) {
+      this.renderMessages();
+    }
+  },
+
+  renderMessages() {
     const list = document.getElementById('vroom-chat-list');
     if (!list) return;
 
-    const currentCount = parseInt(list.dataset.msgCount || '0', 10);
-    if (messages.length > currentCount && !this.isChatOpen && currentCount > 0) {
-      const dot = document.getElementById('vroom-chat-unread-dot');
-      if (dot) dot.style.display = 'block';
-    }
-    list.dataset.msgCount = messages.length;
-
-    if (messages.length === 0) {
+    if (this.chatMessages.length === 0) {
       list.innerHTML = `
-        <div style="text-align: center; color: var(--charcoal-400); font-size: 0.8rem; padding: 2rem 1rem;">
-          No in-call messages yet. Exchange notes, formulas, or links here during the 50-minute class.
+        <div style="text-align: center; color: #6B7280; font-size: 0.8rem; padding: 2rem 1rem;">
+          No messages yet. Send notes, formulas, or questions anytime during class.
         </div>
       `;
       return;
     }
 
+    const wasNearBottom = (list.scrollHeight - list.scrollTop - list.clientHeight) < 80;
     const currentUserId = Auth.currentUser?.id;
 
-    list.innerHTML = messages.map(m => {
-      const isMe = (m.sender_id === currentUserId);
+    list.innerHTML = this.chatMessages.map(m => {
+      const isMe = (Number(m.sender_id) === Number(currentUserId));
       const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const roleLabel = m.sender_role === 'admin' ? 'Admin' : (this.isInterviewMode ? 'Applicant' : (m.sender_role === 'tutor' ? 'Tutor' : 'Student'));
+      const bubbleBg = isMe ? 'linear-gradient(135deg, #D49A35 0%, #B87B1B 100%)' : '#F0ECE3';
+      const bubbleTxt = isMe ? '#FFFFFF' : '#14171E';
+      const statusHtml = isMe
+        ? (m.delivery_status === 'failed'
+            ? `<span style="color: #DC2626; font-size: 0.68rem; font-weight: 700; margin-top: 3px;">Not sent • <a href="javascript:void(0)" onclick="VirtualRoom.retrySendMessage('${escapeQuotes(m.client_msg_id)}')" style="color: #B91C1C; text-decoration: underline;">Retry</a></span>`
+            : (m.delivery_status === 'sending'
+                ? `<span style="color: #9CA3AF; font-size: 0.66rem; margin-top: 2px;">Sending...</span>`
+                : `<span style="color: #059669; font-size: 0.66rem; margin-top: 2px;">✓ Saved</span>`))
+        : '';
+
       return `
         <div style="margin-bottom: 0.75rem; display: flex; flex-direction: column; align-items: ${isMe ? 'flex-end' : 'flex-start'};">
-          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; color: var(--gold-400); margin-bottom: 0.15rem;">
+          <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; color: #9A6412; margin-bottom: 0.18rem;">
             <strong>${escapeHtmlStr(m.sender_name)}</strong>
-            <span style="font-size: 0.65rem; color: var(--charcoal-400);">${m.sender_role === 'admin' ? '• Administrator' : (this.isInterviewMode ? '• Applicant' : (m.sender_role === 'tutor' ? '• Educator' : '• Student'))}</span>
-            <span style="font-size: 0.65rem; color: var(--charcoal-500);">${timeStr}</span>
+            <span style="font-size: 0.66rem; color: #6B7280;">• ${roleLabel} • ${timeStr}</span>
           </div>
-          <div style="max-width: 82%; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.82rem; line-height: 1.4; background: ${isMe ? 'var(--gold-600)' : '#1F2937'}; color: #FFFFFF; word-break: break-word;">
+          <div style="max-width: 84%; padding: 0.55rem 0.85rem; border-radius: ${isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px'}; font-size: 0.84rem; line-height: 1.45; background: ${bubbleBg}; color: ${bubbleTxt}; word-break: break-word; box-shadow: 0 2px 8px rgba(20, 23, 30, 0.05);">
             ${escapeHtmlStr(m.message)}
           </div>
+          ${statusHtml}
         </div>
       `;
     }).join('');
 
-    list.scrollTop = list.scrollHeight;
+    if (wasNearBottom || this.chatMessages.length <= 4) {
+      list.scrollTop = list.scrollHeight;
+    }
   },
 
   async handleSendMessage(e) {
@@ -1298,38 +1577,107 @@ const VirtualRoom = {
 
     const text = input.value.trim();
     input.value = '';
+    const clientMsgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+    const optimisticMsg = {
+      id: clientMsgId,
+      client_msg_id: clientMsgId,
+      sender_id: Auth?.currentUser?.id,
+      sender_name: Auth?.currentUser?.name || 'You',
+      sender_role: this.currentUserRole || 'student',
+      message: text,
+      created_at: new Date().toISOString(),
+      delivery_status: 'sending'
+    };
+
+    this.chatMessages.push(optimisticMsg);
+    this.renderMessages();
+
+    await this.transmitChatMessage(clientMsgId, text);
+  },
+
+  async transmitChatMessage(clientMsgId, text) {
+    if (!this.activeSessionId) return;
     try {
-      await this.getRoomApi().sendMessage(this.activeSessionId, { message: text });
-      await this.loadMessages();
+      const res = await this.getRoomApi().sendMessage(this.activeSessionId, {
+        message: text,
+        client_msg_id: clientMsgId
+      });
+      if (res && res.message) {
+        this.mergeIncomingChatMessages([{ ...res.message, client_msg_id: clientMsgId }], false);
+      } else {
+        await this.loadMessages(false);
+      }
     } catch (err) {
-      showToast('Could not send message.', 'error');
+      const idx = this.chatMessages.findIndex(m => m.client_msg_id === clientMsgId);
+      if (idx >= 0) {
+        this.chatMessages[idx].delivery_status = 'failed';
+        this.renderMessages();
+      }
+      if (!this.pendingChatQueue.some(q => q.clientMsgId === clientMsgId)) {
+        this.pendingChatQueue.push({ clientMsgId, text });
+      }
+      showToast(err.message || 'Message delivery failed — tap Retry or wait for reconnect.', 'error');
+    }
+  },
+
+  async retrySendMessage(clientMsgId) {
+    const item = this.chatMessages.find(m => m.client_msg_id === clientMsgId);
+    if (!item) return;
+    item.delivery_status = 'sending';
+    this.renderMessages();
+    this.pendingChatQueue = this.pendingChatQueue.filter(q => q.clientMsgId !== clientMsgId);
+    await this.transmitChatMessage(clientMsgId, item.message);
+  },
+
+  async flushOfflineQueues() {
+    if (!this.activeSessionId) return;
+    if (this.pendingChatQueue.length > 0) {
+      const items = [...this.pendingChatQueue];
+      this.pendingChatQueue = [];
+      for (const q of items) {
+        await this.transmitChatMessage(q.clientMsgId, q.text);
+      }
+    }
+    if (!this.isInterviewMode && this.pendingTranscriptQueue.length > 0) {
+      const tItems = [...this.pendingTranscriptQueue];
+      this.pendingTranscriptQueue = [];
+      for (const t of tItems) {
+        try {
+          const res = await API.addRoomTranscriptEntry(this.activeSessionId, {
+            text: t.text,
+            spoken_at_display: t.timeStr
+          });
+          if (res && res.entry) {
+            const idx = this.transcriptItems.findIndex(x => x.id === t.localKey);
+            if (idx >= 0) this.transcriptItems[idx] = res.entry;
+          }
+        } catch (e) {
+          this.pendingTranscriptQueue.push(t);
+        }
+      }
+      this.dedupeTranscriptItems();
+      this.renderTranscriptList();
     }
   },
 
   /**
-   * WebRTC Peer Connection & Signaling
+   * WebRTC Peer Connection & Signaling (with Reconnect / ICE Restart)
    */
   async initWebRTC() {
     try {
       if (typeof RTCPeerConnection === 'undefined') return;
-
       if (this.peerConnection) {
         try { this.peerConnection.close(); } catch (e) {}
       }
 
       this.peerConnection = new RTCPeerConnection(this.rtcConfig);
 
-      // Add local audio and video tracks
       if (this.localStream) {
-        this.localStream.getTracks().forEach(track => {
-          this.peerConnection.addTrack(track, this.localStream);
-        });
+        this.localStream.getTracks().forEach(track => this.peerConnection.addTrack(track, this.localStream));
       }
 
-      // Handle incoming remote media tracks (real-time video/audio feed)
       this.peerConnection.ontrack = (event) => {
-        console.log('WebRTC ontrack received:', event.track.kind);
         const remoteVideo = document.getElementById('vroom-peer-video');
         const remoteFallback = document.getElementById('vroom-peer-fallback');
         const waitingBox = document.getElementById('vroom-peer-waiting-box');
@@ -1343,7 +1691,6 @@ const VirtualRoom = {
               if (remoteFallback) remoteFallback.style.display = 'none';
             }
           }
-          // Setup active speaker visualizer for remote audio
           this.setupAudioVisualizer(event.streams[0], false);
         }
 
@@ -1352,26 +1699,32 @@ const VirtualRoom = {
         this.updatePeerPresenceUI(true);
       };
 
-      // Handle ICE candidates
       this.peerConnection.onicecandidate = (event) => {
         if (event.candidate && this.activeSessionId) {
-          this.sendRoomSignal({
-            type: 'candidate',
-            candidate: event.candidate
-          });
+          this.sendRoomSignal({ type: 'candidate', candidate: event.candidate });
         }
       };
 
-      // Start signaling poll
+      this.peerConnection.oniceconnectionstatechange = () => {
+        if (!this.peerConnection || !this.activeSessionId) return;
+        const st = this.peerConnection.iceConnectionState;
+        if (st === 'connected' || st === 'completed') {
+          this.setConnectionIndicator('connected', 'Connected');
+        } else if (st === 'disconnected' || st === 'failed') {
+          this.setConnectionIndicator('reconnecting', 'Reconnecting media...');
+          if (this.isHostRole()) {
+            setTimeout(() => {
+              if (this.activeSessionId && this.peerConnection && ['disconnected', 'failed'].includes(this.peerConnection.iceConnectionState)) {
+                this.renegotiateOffer({ iceRestart: true });
+              }
+            }, 1500);
+          }
+        }
+      };
+
       this.startSignalingPoll();
 
-      // Broadcast that we have entered the room
-      await this.sendRoomSignal({
-        type: 'peer-joined',
-        role: this.currentUserRole
-      });
-
-      // If host (tutor in class or admin in interview), initiate offer
+      await this.sendRoomSignal({ type: 'peer-joined', role: this.currentUserRole });
       if (this.isHostRole()) {
         await this.renegotiateOffer();
       }
@@ -1380,18 +1733,17 @@ const VirtualRoom = {
     }
   },
 
-  async renegotiateOffer() {
+  async renegotiateOffer(options = {}) {
     if (!this.peerConnection || !this.activeSessionId) return;
     try {
       const offer = await this.peerConnection.createOffer({
         offerToReceiveAudio: true,
-        offerToReceiveVideo: true
+        offerToReceiveVideo: true,
+        iceRestart: Boolean(options.iceRestart)
       });
       await this.peerConnection.setLocalDescription(offer);
       await this.sendRoomSignal({ type: 'offer', sdp: offer });
-    } catch (e) {
-      console.warn('Offer negotiation note:', e);
-    }
+    } catch (e) {}
   },
 
   async flushPendingIceCandidates() {
@@ -1424,9 +1776,7 @@ const VirtualRoom = {
           if (signal.type === 'peer-joined') {
             this.peerInRoom = true;
             this.updatePeerPresenceUI(true);
-            if (isHost) {
-              await this.renegotiateOffer();
-            }
+            if (isHost) await this.renegotiateOffer();
           } else if (signal.type === 'offer' && !isHost) {
             await this.peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
             await this.flushPendingIceCandidates();
@@ -1477,22 +1827,8 @@ const VirtualRoom = {
               if (pinCtrlBtn) pinCtrlBtn.style.display = 'none';
               this.togglePinPresentation(false);
             }
-          } else if (signal.type === 'transcript-item') {
-            // Student receives live transcript line from tutor
-            if (this.currentUserRole !== 'tutor') {
-              this.transcriptItems.push(signal.item);
-              this.renderTranscriptList();
-
-              const captionBar = document.getElementById('vroom-live-caption-bar');
-              const captionText = document.getElementById('vroom-live-caption-text');
-              if (captionBar && captionText) {
-                captionBar.style.display = 'flex';
-                captionText.textContent = signal.item.text;
-                setTimeout(() => {
-                  if (captionBar) captionBar.style.display = 'none';
-                }, 4000);
-              }
-            }
+          } else if (signal.type === 'transcript-item' && signal.item) {
+            this.mergeTranscriptEntries([signal.item], true);
           }
         }
       } catch (err) {}
@@ -1507,91 +1843,73 @@ const VirtualRoom = {
   },
 
   /**
-   * 50-Minute Countdown Clock synchronized to server started time
+   * Call Timer (00:01 / 50:00 format) — NEVER automatically terminates the call
    */
-  startTimer(initialRemainingSeconds) {
+  formatClockPair(elapsedSec, expectedSec) {
+    const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+    const elMins = Math.floor(elapsedSec / 60);
+    const elRem = elapsedSec % 60;
+    const expMins = Math.floor(expectedSec / 60);
+    const expRem = expectedSec % 60;
+    return `${pad(elMins)}:${pad(elRem)} / ${pad(expMins)}:${pad(expRem)}`;
+  },
+
+  startTimer(initialElapsedSeconds = 0, durationMinutes = 50) {
     if (this.timerInterval) clearInterval(this.timerInterval);
 
-    let remaining = Math.max(0, initialRemainingSeconds);
+    const startOffset = Math.max(0, Math.floor(Number(initialElapsedSeconds) || 0));
+    this.roomStartedClientMs = Date.now() - startOffset * 1000;
+    this.expectedDurationSeconds = Math.max(60, Math.floor(Number(durationMinutes) || 50) * 60);
+
     const timerDisplay = document.getElementById('vroom-timer-display');
     const timerBox = document.getElementById('vroom-timer-box');
+    const timerStatus = document.getElementById('vroom-timer-status');
 
     const updateDisplay = () => {
-      const minutes = Math.floor(remaining / 60);
-      const seconds = remaining % 60;
-      const formatted = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-
+      const elapsed = Math.max(0, Math.floor((Date.now() - this.roomStartedClientMs) / 1000));
       if (timerDisplay) {
-        timerDisplay.textContent = formatted;
+        timerDisplay.textContent = this.formatClockPair(elapsed, this.expectedDurationSeconds);
       }
 
+      const isOvertime = elapsed >= this.expectedDurationSeconds;
       if (timerBox) {
-        if (remaining <= 60) {
-          // Under 1 minute warning
-          timerBox.style.background = 'rgba(239, 68, 68, 0.25)';
-          timerBox.style.borderColor = '#EF4444';
-          timerBox.style.color = '#F87171';
-        } else if (remaining <= 300) {
-          // Under 5 minutes warning
-          timerBox.style.background = 'rgba(245, 158, 11, 0.2)';
-          timerBox.style.borderColor = '#F59E0B';
-          timerBox.style.color = '#FBBF24';
-        } else {
-          timerBox.style.background = 'rgba(198, 138, 40, 0.15)';
-          timerBox.style.borderColor = 'rgba(198, 138, 40, 0.4)';
-          timerBox.style.color = 'var(--gold-400)';
-        }
+        timerBox.classList.toggle('is-overtime', isOvertime);
+      }
+      if (timerStatus) {
+        timerStatus.textContent = isOvertime ? 'Overtime' : 'Live';
+      }
+
+      if (isOvertime && !this.durationNotifiedLocal) {
+        const mins = Math.round(this.expectedDurationSeconds / 60);
+        this.notifyScheduledDurationReached(mins);
       }
     };
 
     updateDisplay();
+    this.timerInterval = setInterval(updateDisplay, 1000);
+  },
 
-    this.timerInterval = setInterval(() => {
-      remaining--;
-      if (remaining <= 0) {
-        clearInterval(this.timerInterval);
-        this.timerInterval = null;
-        updateDisplay();
-        this.onTimerExpired();
-      } else {
-        updateDisplay();
-      }
-    }, 1000);
+  notifyScheduledDurationReached(durationMinutes = 50, customMsg = null) {
+    if (this.durationNotifiedLocal) return;
+    this.durationNotifiedLocal = true;
+
+    const msg = customMsg || `Your scheduled ${durationMinutes}-minute class duration has ended. You may continue the session if needed and click End Call when finished.`;
+    const banner = document.getElementById('vroom-duration-banner');
+    const bannerText = document.getElementById('vroom-duration-banner-text');
+    if (bannerText) bannerText.textContent = msg;
+    if (banner) banner.style.display = 'flex';
+
+    this.playNotificationChime();
+    showToast(msg, 'warning');
+  },
+
+  dismissDurationBanner() {
+    const banner = document.getElementById('vroom-duration-banner');
+    if (banner) banner.style.display = 'none';
   },
 
   /**
-   * Automatic call end when 50 minutes elapse or class is concluded
-   */
-  async onTimerExpired() {
-    console.log('50-minute class duration has elapsed. Concluding virtual room.');
-    
-    // Auto-save transcript for tutor if generated
-    if (this.transcriptItems && this.transcriptItems.length > 0 && this.currentUserRole === 'tutor' && this.activeSessionId) {
-      const fullText = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
-      API.saveRoomTranscript(this.activeSessionId, { transcript: fullText }).catch(() => {});
-    }
-
-    this.stopAllMediaTracks();
-
-    if (this.isInterviewMode) {
-      this.endInterviewCall();
-      return;
-    }
-
-    if (this.activeSessionId) {
-      try {
-        await API.endRoom(this.activeSessionId);
-      } catch (e) {
-        console.error('Failed to notify backend of room end:', e);
-      }
-    }
-
-    this.showPostClassOverlay();
-    showToast('The 50-minute class duration has concluded. The call has automatically ended.', 'info');
-  },
-
-  /**
-   * Post-Class Review Overlay
+   * Post-Class Overlay (Shown ONLY when user manually clicks End Call)
    */
   showPostClassOverlay() {
     const overlay = document.getElementById('vroom-ended-overlay');
@@ -1601,16 +1919,15 @@ const VirtualRoom = {
     const studentView = document.getElementById('vroom-ended-student-view');
     const tutorView = document.getElementById('vroom-ended-tutor-view');
     const successView = document.getElementById('vroom-ended-success-view');
-
     if (successView) successView.style.display = 'none';
 
     const isStudent = (this.currentUserRole === 'student');
+    const session = this.sessionData?.session || {};
 
     if (isStudent && studentView) {
       if (tutorView) tutorView.style.display = 'none';
       studentView.style.display = 'block';
 
-      const session = this.sessionData?.session || {};
       const tutorNameEl = document.getElementById('vroom-rate-tutor-name');
       const tutorNameEl2 = document.getElementById('vroom-rate-tutor-name-2');
       const tutorAvatarEl = document.getElementById('vroom-rate-tutor-avatar');
@@ -1621,21 +1938,19 @@ const VirtualRoom = {
       if (tutorNameEl2) tutorNameEl2.textContent = session.tutor_name || 'Educator';
       if (tutorAvatarEl) tutorAvatarEl.src = session.tutor_avatar || '/assets/favicon.png';
       if (tutorHeadlineEl) tutorHeadlineEl.textContent = session.tutor_headline || 'Aviora Faculty Specialist';
-      if (subjectBadge) subjectBadge.textContent = `${session.subject || 'Academic Mentorship'} • 50-Min Class`;
+      if (subjectBadge) subjectBadge.textContent = `${session.subject || 'Academic Mentorship'}`;
 
       const commentInput = document.getElementById('vroom-rating-comment');
       if (commentInput) {
         commentInput.value = '';
-        commentInput.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+        commentInput.style.borderColor = '#E5E7EB';
       }
-
       const ratingError = document.getElementById('vroom-student-rating-error');
       if (ratingError) ratingError.style.display = 'none';
-
       const submitBtn = document.getElementById('vroom-submit-review-btn');
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `Submit Rating &amp; Feedback →`;
+        submitBtn.innerHTML = 'Submit Rating &amp; Feedback →';
       }
 
       this.setPostClassRating(5);
@@ -1644,7 +1959,6 @@ const VirtualRoom = {
       if (studentView) studentView.style.display = 'none';
       tutorView.style.display = 'block';
 
-      const session = this.sessionData?.session || {};
       const studentNameEl = document.getElementById('vroom-tutor-ended-student-name');
       const studentAvatarEl = document.getElementById('vroom-tutor-ended-student-avatar');
       const subjectBadge = document.getElementById('vroom-tutor-ended-subject-badge');
@@ -1655,18 +1969,17 @@ const VirtualRoom = {
 
       if (studentNameEl) studentNameEl.textContent = session.student_name || 'Student Scholar';
       if (studentAvatarEl) studentAvatarEl.src = session.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80';
-      if (subjectBadge) subjectBadge.textContent = `${session.subject || 'Academic Lesson'} • 50-Min Class`;
+      if (subjectBadge) subjectBadge.textContent = `${session.subject || 'Academic Lesson'}`;
 
       if (commentsInput) {
         commentsInput.value = session.lesson_summary || '';
-        commentsInput.style.borderColor = 'rgba(255, 255, 255, 0.18)';
+        commentsInput.style.borderColor = '#E5E7EB';
         setTimeout(() => commentsInput.focus(), 120);
       }
       if (errorEl) errorEl.style.display = 'none';
-
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `Submit Comments &amp; Return to Dashboard →`;
+        submitBtn.innerHTML = 'Submit Comments &amp; Return to Dashboard →';
       }
 
       const hasTranscript = (this.transcriptItems && this.transcriptItems.length > 0) || (session.lesson_transcript && session.lesson_transcript.trim().length > 0);
@@ -1689,7 +2002,7 @@ const VirtualRoom = {
       const res = await API.generateAISummary(this.activeSessionId);
       if (res && res.summary && commentsInput) {
         commentsInput.value = res.summary;
-        commentsInput.style.borderColor = 'var(--gold-500)';
+        commentsInput.style.borderColor = '#C68A28';
         const errorEl = document.getElementById('vroom-tutor-comments-error');
         if (errorEl) errorEl.style.display = 'none';
         showToast('AI lesson comments generated! Review and submit to conclude.', 'success');
@@ -1724,7 +2037,7 @@ const VirtualRoom = {
       `#### 3. 🌟 Educator Feedback\n` +
       `Great engagement and focus today, ${studentName.split(' ')[0]}! Keep up the dedicated effort.`;
 
-    commentsInput.style.borderColor = 'var(--gold-500)';
+    commentsInput.style.borderColor = '#C68A28';
     const errorEl = document.getElementById('vroom-tutor-comments-error');
     if (errorEl) errorEl.style.display = 'none';
     showToast('Applied standard lesson comments template.', 'info');
@@ -1733,19 +2046,16 @@ const VirtualRoom = {
   useTranscriptInPostComments() {
     const commentsInput = document.getElementById('vroom-tutor-ended-comments');
     if (!commentsInput) return;
-    let transcriptText = '';
-    if (this.transcriptItems && this.transcriptItems.length > 0) {
-      transcriptText = this.transcriptItems.map(i => `• [${i.time}] ${i.text}`).join('\n');
-    } else if (this.sessionData?.session?.lesson_transcript) {
-      transcriptText = this.sessionData.session.lesson_transcript;
-    }
+    const transcriptText = (this.transcriptItems && this.transcriptItems.length > 0)
+      ? this.formatCompiledTranscript()
+      : (this.sessionData?.session?.lesson_transcript || '');
     if (!transcriptText) {
       showToast('No transcript remarks available.', 'info');
       return;
     }
-    const appendStr = `\n\n#### 🎙️ Session Spoken Remarks Excerpts:\n${transcriptText}`;
+    const appendStr = `\n\n#### 🎙️ Session Conversation Transcript:\n${transcriptText}`;
     commentsInput.value = (commentsInput.value ? commentsInput.value.trim() : '') + appendStr;
-    commentsInput.style.borderColor = 'var(--gold-500)';
+    commentsInput.style.borderColor = '#C68A28';
     const errorEl = document.getElementById('vroom-tutor-comments-error');
     if (errorEl) errorEl.style.display = 'none';
     showToast('Inserted transcript remarks into comments.', 'success');
@@ -1761,7 +2071,7 @@ const VirtualRoom = {
     if (!comments) {
       if (errorEl) errorEl.style.display = 'block';
       if (commentsInput) {
-        commentsInput.style.borderColor = '#F87171';
+        commentsInput.style.borderColor = '#DC2626';
         commentsInput.focus();
       }
       showToast('Please enter comments or choose "Later" to return to the dashboard.', 'warning');
@@ -1776,28 +2086,17 @@ const VirtualRoom = {
     }
 
     try {
-      // 1. Save and send lesson summary comments to student
       await API.saveAndSendLessonSummary(this.activeSessionId, { summary: comments });
+      await this.saveTranscriptSilently();
+      showToast('Comments & transcript saved! Concluding session...', 'success');
 
-      // 2. If transcript was generated and unsaved, save it
-      if (this.transcriptItems && this.transcriptItems.length > 0) {
-        const fullTranscript = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
-        await API.saveRoomTranscript(this.activeSessionId, { transcript: fullTranscript }).catch(() => {});
-      }
-
-      showToast('Comments submitted and sent to student! Concluding session...', 'success');
-
-      // 3. Leave the room and return to dashboard
       setTimeout(() => {
         this.leaveRoom();
         window.location.hash = '#teacher-classes';
-        if (typeof Teacher !== 'undefined' && Teacher.loadClasses) {
-          Teacher.loadClasses();
-        }
-      }, 700);
+        if (typeof Teacher !== 'undefined' && Teacher.loadClasses) Teacher.loadClasses();
+      }, 600);
     } catch (err) {
-      console.error('Failed to submit tutor comments:', err);
-      showToast(err.message || 'Failed to submit comments. Please try again.', 'error');
+      showToast(err.message || 'Failed to submit comments.', 'error');
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = origHtml;
@@ -1805,50 +2104,29 @@ const VirtualRoom = {
     }
   },
 
-  /**
-   * Tutor chooses "Later" on post-class comments dialog
-   * Allows returning to dashboard without blocking; saves draft if present
-   */
   skipTutorCommentsForLater() {
-    // 1. If any transcript was generated during the session, auto-save it
-    if (this.transcriptItems && this.transcriptItems.length > 0 && this.activeSessionId) {
-      const fullTranscript = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
-      API.saveRoomTranscript(this.activeSessionId, { transcript: fullTranscript }).catch(() => {});
-    }
-
-    // 2. If tutor entered comments, preserve as draft
+    this.saveTranscriptSilently();
     const commentsInput = document.getElementById('vroom-tutor-ended-comments');
     const draft = commentsInput ? commentsInput.value.trim() : '';
     if (draft && this.activeSessionId) {
       API.saveAndSendLessonSummary(this.activeSessionId, { summary: draft }).catch(() => {});
     }
-
     showToast('You can add or update lesson comments later from Class Record & Summary.', 'info');
-
-    // 3. Close room and return to classes list
     this.leaveRoom();
     window.location.hash = '#teacher-classes';
-    if (typeof Teacher !== 'undefined' && Teacher.loadClasses) {
-      Teacher.loadClasses();
-    }
+    if (typeof Teacher !== 'undefined' && Teacher.loadClasses) Teacher.loadClasses();
   },
 
-  /**
-   * Student chooses "Later" on post-class rating dialog
-   */
   skipStudentRatingForLater() {
     this.leaveRoom();
     window.location.hash = '#student-lessons';
-    if (typeof Student !== 'undefined' && Student.init) {
-      Student.init();
-    }
+    if (typeof Student !== 'undefined' && Student.init) Student.init();
     showToast('You can rate your tutor and leave feedback later from Lesson History.', 'info');
   },
 
   renderPostClassStars() {
     const row = document.getElementById('vroom-star-row');
     if (!row) return;
-
     row.innerHTML = [1, 2, 3, 4, 5].map(starNum => `
       <button type="button" 
         class="vroom-star-btn ${starNum <= this.postClassRating ? '' : 'inactive'}" 
@@ -1863,8 +2141,7 @@ const VirtualRoom = {
   },
 
   setPostClassRating(rating) {
-    this.postClassRating = Math.max(1, Math.min(5, parseInt(rating) || 5));
-
+    this.postClassRating = Math.max(1, Math.min(5, parseInt(rating, 10) || 5));
     const captions = {
       1: '1.0 — Needs Improvement',
       2: '2.0 — Fair Mentorship',
@@ -1872,32 +2149,17 @@ const VirtualRoom = {
       4: '4.0 — Very Good Session',
       5: '5.0 — Outstanding Mentorship'
     };
-
     const captionEl = document.getElementById('vroom-rating-caption');
-    if (captionEl) {
-      captionEl.textContent = captions[this.postClassRating] || `${this.postClassRating}.0 Stars`;
-    }
-
-    const starBtns = document.querySelectorAll('#vroom-star-row .vroom-star-btn');
-    starBtns.forEach((btn, idx) => {
-      if (idx < this.postClassRating) {
-        btn.classList.remove('inactive');
-      } else {
-        btn.classList.add('inactive');
-      }
+    if (captionEl) captionEl.textContent = captions[this.postClassRating] || `${this.postClassRating}.0 Stars`;
+    document.querySelectorAll('#vroom-star-row .vroom-star-btn').forEach((btn, idx) => {
+      btn.classList.toggle('inactive', idx >= this.postClassRating);
     });
   },
 
   previewPostClassRating(rating) {
-    const starBtns = document.querySelectorAll('#vroom-star-row .vroom-star-btn');
-    starBtns.forEach((btn, idx) => {
-      if (idx < rating) {
-        btn.classList.remove('inactive');
-      } else {
-        btn.classList.add('inactive');
-      }
+    document.querySelectorAll('#vroom-star-row .vroom-star-btn').forEach((btn, idx) => {
+      btn.classList.toggle('inactive', idx >= rating);
     });
-
     const captions = {
       1: '1.0 — Needs Improvement',
       2: '2.0 — Fair Mentorship',
@@ -1906,9 +2168,7 @@ const VirtualRoom = {
       5: '5.0 — Outstanding Mentorship'
     };
     const captionEl = document.getElementById('vroom-rating-caption');
-    if (captionEl) {
-      captionEl.textContent = captions[rating] || `${rating}.0 Stars`;
-    }
+    if (captionEl) captionEl.textContent = captions[rating] || `${rating}.0 Stars`;
   },
 
   restorePostClassRating() {
@@ -1917,7 +2177,6 @@ const VirtualRoom = {
 
   async submitPostClassRating() {
     if (!this.activeSessionId) return;
-
     const rating = this.postClassRating || 5;
     const commentEl = document.getElementById('vroom-rating-comment');
     const comment = commentEl ? commentEl.value.trim() : '';
@@ -1928,29 +2187,22 @@ const VirtualRoom = {
       if (ratingError) ratingError.style.display = 'block';
       if (commentEl) {
         commentEl.focus();
-        commentEl.style.borderColor = '#F87171';
+        commentEl.style.borderColor = '#DC2626';
       }
       showToast('Please provide feedback for your tutor before submitting.', 'warning');
       return;
     }
-
     if (ratingError) ratingError.style.display = 'none';
 
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.innerHTML = `Publishing Rating to Profile...`;
+        submitBtn.innerHTML = 'Publishing Rating...';
       }
-
       const res = await API.submitReview(this.activeSessionId, { rating, comment });
-
       if (this.sessionData && this.sessionData.session) {
         this.sessionData.session.has_reviewed = true;
-        this.sessionData.session.review_rating = rating;
-        this.sessionData.session.review_comment = comment;
-        if (res.tutor_profile_id) {
-          this.sessionData.session.tutor_profile_id = res.tutor_profile_id;
-        }
+        if (res.tutor_profile_id) this.sessionData.session.tutor_profile_id = res.tutor_profile_id;
       }
 
       const studentView = document.getElementById('vroom-ended-student-view');
@@ -1961,40 +2213,32 @@ const VirtualRoom = {
 
       if (studentView) studentView.style.display = 'none';
       if (successView) successView.style.display = 'block';
-
       if (successStarsText) {
-        const starIcons = Array.from({ length: rating }).map(() => Icons.star(16)).join('');
-        successStarsText.innerHTML = `${starIcons} ${rating}-Star Rating (${rating}.0)`;
+        successStarsText.innerHTML = `${Array.from({ length: rating }).map(() => Icons.star(16)).join('')} ${rating}-Star Rating (${rating}.0)`;
       }
-      if (successTutorName) {
-        successTutorName.textContent = this.sessionData?.session?.tutor_name || 'your educator';
-      }
+      if (successTutorName) successTutorName.textContent = this.sessionData?.session?.tutor_name || 'your educator';
       if (successCommentQuote) {
         successCommentQuote.style.display = 'block';
         successCommentQuote.textContent = `"${comment}"`;
       }
 
-      showToast(res.message || 'Rating & feedback submitted! Reflected on tutor\'s profile.', 'success');
-
-      if (typeof Student !== 'undefined' && Student.init) {
-        Student.init();
-      }
-      if (typeof Tutors !== 'undefined' && Tutors.fetchTutors) {
-        Tutors.fetchTutors();
-      }
+      showToast(res.message || 'Rating & feedback submitted!', 'success');
+      if (typeof Student !== 'undefined' && Student.init) Student.init();
+      if (typeof Tutors !== 'undefined' && Tutors.fetchTutors) Tutors.fetchTutors();
     } catch (err) {
-      console.error('Failed to submit post-class review:', err);
       showToast(err.message || 'Failed to submit review.', 'error');
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `Submit Rating &amp; Feedback →`;
+        submitBtn.innerHTML = 'Submit Rating &amp; Feedback →';
       }
     }
   },
 
   async goToTutorProfile() {
     const tutorProfileId = this.sessionData?.session?.tutor_profile_id || this.sessionData?.session?.tutor_id;
+    this.clearActiveSessionMarker();
     this.stopAllMediaTracks();
+    this.activeSessionId = null;
     this.closeModal('virtual-room-modal');
 
     if (tutorProfileId) {
@@ -2007,26 +2251,20 @@ const VirtualRoom = {
     }
   },
 
-  /**
-   * Leave classroom (Only triggered when session ends or educator concludes)
-   */
   async confirmEndInterviewCall() {
-    if (!confirm('Are you sure you want to end this virtual interview call?')) {
-      return;
-    }
+    if (!confirm('Are you sure you want to end this virtual interview call?')) return;
     await this.endInterviewCall();
   },
 
   async endInterviewCall() {
     const appId = this.activeSessionId;
-    if (appId) {
-      await API.endInterviewRoom(appId).catch(() => {});
-    }
+    this.clearActiveSessionMarker();
+    if (appId) await API.endInterviewRoom(appId).catch(() => {});
     this.stopAllMediaTracks();
     this.isInterviewMode = false;
     this.activeSessionId = null;
     this.closeModal('virtual-room-modal');
-    showToast('Interview call ended. You may now finalize approval or reject the application.', 'success');
+    showToast('Interview call ended.', 'success');
     if (typeof Admin !== 'undefined' && Admin.loadApplications) {
       Admin.loadApplications(Admin.currentAppFilter || 'all');
     }
@@ -2034,6 +2272,7 @@ const VirtualRoom = {
 
   leaveRoom() {
     const wasInterview = !!this.isInterviewMode;
+    this.clearActiveSessionMarker();
     if (this.activeSessionId) {
       this.getRoomApi().leave(this.activeSessionId).catch(() => {});
     }
@@ -2048,32 +2287,32 @@ const VirtualRoom = {
   },
 
   /**
-   * Tutor ending class for everyone
-   * USER REQUIREMENT: Only the teacher should have the ability to end the call.
+   * Manual End Call / End Class handler for Tutor
    */
   async confirmEndClass() {
     if (this.currentUserRole !== 'tutor') {
-      showToast('Only your educator has the ability to end this virtual lesson session.', 'info');
+      showToast('Only your educator can close the entire classroom.', 'info');
       return;
     }
 
-    if (!confirm('Are you sure you want to end this 50-minute class session for all participants?')) {
+    if (!confirm('End this virtual class for both participants? Transcripts and chat history will be preserved.')) {
       return;
     }
 
     try {
-      // Auto-save transcript before ending
-      if (this.transcriptItems && this.transcriptItems.length > 0 && this.activeSessionId) {
-        const fullText = this.transcriptItems.map(i => `[${i.time}] ${i.speaker}: ${i.text}`).join('\n\n');
-        await API.saveRoomTranscript(this.activeSessionId, { transcript: fullText }).catch(() => {});
-      }
+      this.clearActiveSessionMarker();
+      await this.flushOfflineQueues();
+      await this.saveTranscriptSilently();
 
       if (this.activeSessionId) {
         await API.endRoom(this.activeSessionId);
       }
-      this.onTimerExpired();
+
+      this.stopAllMediaTracks();
+      this.showPostClassOverlay();
+      showToast('Class ended cleanly. Transcripts saved to records.', 'success');
     } catch (err) {
-      showToast('Failed to end virtual room.', 'error');
+      showToast(err.message || 'Failed to end virtual room.', 'error');
     }
   },
 
@@ -2108,6 +2347,10 @@ const VirtualRoom = {
     if (this.chatPollInterval) {
       clearInterval(this.chatPollInterval);
       this.chatPollInterval = null;
+    }
+    if (this.transcriptPollInterval) {
+      clearInterval(this.transcriptPollInterval);
+      this.transcriptPollInterval = null;
     }
     if (this.signalingPollInterval) {
       clearInterval(this.signalingPollInterval);

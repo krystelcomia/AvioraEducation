@@ -1753,19 +1753,19 @@
 }
 
 /* =========================================
-   VIRTUAL CLASSROOM & CALL UI STYLES
+   VIRTUAL CLASSROOM & CALL UI STYLES (LIGHT MODE)
    ========================================= */
 
 .vroom-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(10, 14, 23, 0.92);
+  background: rgba(250, 248, 244, 0.88);
   backdrop-filter: blur(12px);
   z-index: 10000;
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: 0.9rem;
 }
 
 .vroom-overlay.active {
@@ -1774,44 +1774,83 @@
 
 .vroom-window {
   width: 100%;
-  max-width: 1240px;
-  height: 92vh;
-  max-height: 860px;
-  background: #0B0F19;
-  border: 1.5px solid rgba(198, 138, 40, 0.35);
-  border-radius: var(--radius-xl);
+  max-width: 1320px;
+  height: 94vh;
+  max-height: 900px;
+  background: #FFFFFF;
+  border-radius: 18px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7), 0 0 40px rgba(198, 138, 40, 0.15);
+  box-shadow: 0 24px 64px rgba(20, 23, 30, 0.14), 0 4px 16px rgba(198, 138, 40, 0.08);
   position: relative;
+  color: #14171E;
 }
 
 .vroom-header {
-  padding: 1rem 1.5rem;
-  background: #111827;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.85rem 1.4rem;
+  background: #FFFFFF;
+  border-bottom: 1px solid rgba(198, 138, 40, 0.14);
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: 0.85rem;
 }
 
 .vroom-timer-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  background: rgba(198, 138, 40, 0.15);
-  border: 1px solid rgba(198, 138, 40, 0.4);
-  color: var(--gold-400);
+  gap: 0.48rem;
+  background: #FAF6EE;
+  color: #9A6412;
   font-family: var(--font-heading);
   font-weight: 800;
-  font-size: 1.05rem;
-  padding: 0.45rem 1rem;
+  font-size: 0.96rem;
+  padding: 0.42rem 0.95rem;
   border-radius: 999px;
-  letter-spacing: 0.04em;
-  transition: all 0.3s ease;
+  letter-spacing: 0.03em;
+  transition: all 0.25s ease;
+}
+
+.vroom-timer-badge.is-overtime {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.vroom-conn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: #ECFDF5;
+  color: #047857;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.vroom-conn-pill.is-reconnecting {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.vroom-conn-pill.is-offline {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+.vroom-duration-banner {
+  background: linear-gradient(90deg, #FFFBEB 0%, #FAF6EE 100%);
+  border-bottom: 1px solid rgba(217, 119, 6, 0.2);
+  color: #92400E;
+  padding: 0.55rem 1.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .vroom-pulse-dot {
@@ -1819,14 +1858,14 @@
   height: 9px;
   background: #10B981;
   border-radius: 50%;
-  box-shadow: 0 0 10px #10B981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.45);
   animation: vroomPulse 2s infinite;
 }
 
 @keyframes vroomPulse {
-  0% { transform: scale(0.9); opacity: 0.8; }
-  50% { transform: scale(1.3); opacity: 1; }
-  100% { transform: scale(0.9); opacity: 0.8; }
+  0% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(0.92); opacity: 0.85; }
 }
 
 .vroom-stage {
@@ -1834,35 +1873,46 @@
   display: flex;
   overflow: hidden;
   position: relative;
-  background: #0B0F19;
+  background: #F7F5F0;
 }
 
 .vroom-video-grid {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1rem;
+  gap: 1.15rem;
   padding: 1.25rem;
   overflow-y: auto;
+  align-items: stretch;
 }
 
 @media (max-width: 860px) {
+  .vroom-overlay {
+    padding: 0;
+  }
+  .vroom-window {
+    height: 100vh;
+    max-height: none;
+    border-radius: 0;
+  }
   .vroom-video-grid {
     grid-template-columns: 1fr;
+    padding: 0.85rem;
+    gap: 0.85rem;
   }
 }
 
 .vroom-video-card {
   position: relative;
-  background: #131A2A;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-lg);
+  background: #FFFFFF;
+  border-radius: 16px;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 280px;
-  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.5);
+  min-height: 290px;
+  box-shadow: 0 8px 24px rgba(20, 23, 30, 0.06);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .vroom-video-card video {
@@ -1878,136 +1928,183 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.85rem;
+  gap: 0.8rem;
   z-index: 1;
+  padding: 1.25rem;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at top, #FFFDF8 0%, #FAF5EC 100%);
 }
 
 .vroom-avatar-fallback img {
-  width: 96px;
-  height: 96px;
+  width: 88px;
+  height: 88px;
   border-radius: 50%;
   object-fit: cover;
-  border: 3px solid var(--gold-500);
-  box-shadow: 0 0 25px rgba(198, 138, 40, 0.25);
+  box-shadow: 0 0 0 3px #C68A28, 0 8px 20px rgba(198, 138, 40, 0.2);
 }
 
 .vroom-card-label {
   position: absolute;
   bottom: 0.85rem;
   left: 0.85rem;
-  background: rgba(11, 15, 25, 0.75);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(8px);
-  padding: 0.35rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #FFFFFF;
-  font-size: 0.8rem;
-  font-weight: 600;
-  display: flex;
+  padding: 0.35rem 0.78rem;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px rgba(20, 23, 30, 0.1);
+  color: #14171E;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   z-index: 2;
 }
 
 .vroom-chat-drawer {
-  width: 320px;
-  background: #111827;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  width: 360px;
+  max-width: 100%;
+  background: #FFFFFF;
+  border-left: 1px solid rgba(198, 138, 40, 0.14);
   display: none;
   flex-direction: column;
 }
 
+@media (max-width: 768px) {
+  .vroom-chat-drawer {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    z-index: 30;
+  }
+}
+
 .vroom-chat-header {
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.95rem 1.15rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #FFFFFF;
-  font-weight: 700;
-  font-size: 0.88rem;
+  color: #14171E;
+  font-weight: 800;
+  font-size: 0.92rem;
+  background: #FFFFFF;
 }
 
 .vroom-chat-list {
   flex: 1;
-  padding: 1rem;
+  padding: 1rem 1.1rem;
   overflow-y: auto;
+  background: #FAF9F6;
 }
 
 .vroom-chat-form {
-  padding: 0.75rem 1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.8rem 1rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  background: #FFFFFF;
   display: flex;
   gap: 0.5rem;
+  align-items: center;
 }
 
 .vroom-chat-input {
   flex: 1;
-  background: #1F2937;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: var(--radius-sm);
-  color: #FFFFFF;
-  padding: 0.45rem 0.75rem;
-  font-size: 0.82rem;
+  background: #F4F1EA;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: #14171E;
+  padding: 0.55rem 0.95rem;
+  font-size: 0.84rem;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .vroom-chat-input:focus {
   outline: none;
-  border-color: var(--gold-500);
+  background: #FFFFFF;
+  border-color: #C68A28;
 }
 
 .vroom-controls-bar {
-  padding: 0.85rem 1.5rem;
-  background: #111827;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.8rem 1.4rem;
+  background: #FFFFFF;
+  border-top: 1px solid rgba(198, 138, 40, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1rem;
+  gap: 0.75rem;
   flex-wrap: wrap;
 }
 
 .vroom-ctrl-btn {
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.08);
-  color: #FFFFFF;
+  border: none;
+  background: #F3F0EA;
+  color: #1F2937;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.18s ease;
+  position: relative;
 }
 
 .vroom-ctrl-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  transform: translateY(-2px);
+  background: #EAE4D7;
+  color: #14171E;
+  transform: translateY(-1px);
+}
+
+.vroom-ctrl-btn.is-active {
+  background: linear-gradient(135deg, #D49A35 0%, #B87B1B 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(198, 138, 40, 0.3);
+}
+
+.vroom-ctrl-btn.is-muted {
+  background: #FEE2E2;
+  color: #DC2626;
+}
+
+.vroom-notif-popover {
+  position: absolute;
+  bottom: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 310px;
+  background: #FFFFFF;
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(20, 23, 30, 0.14);
+  padding: 0.9rem 1rem;
+  z-index: 45;
+  display: none;
+  color: #14171E;
 }
 
 .vroom-btn-danger {
-  background: #EF4444 !important;
-  border-color: #EF4444 !important;
+  background: #DC2626 !important;
   color: #FFFFFF !important;
   padding: 0 1.25rem !important;
   width: auto !important;
   border-radius: 999px !important;
   font-weight: 700 !important;
-  font-size: 0.85rem !important;
+  font-size: 0.84rem !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 0.4rem !important;
+  gap: 0.42rem !important;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
 }
 
 .vroom-btn-danger:hover {
-  background: #DC2626 !important;
+  background: #B91C1C !important;
 }
 
 .vroom-ended-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(11, 15, 25, 0.96);
+  background: rgba(250, 248, 244, 0.96);
   backdrop-filter: blur(12px);
   z-index: 100;
   display: none;
@@ -2020,15 +2117,15 @@
 }
 
 .vroom-rating-box {
-  background: rgba(17, 24, 39, 0.95);
-  border: 1px solid rgba(198, 138, 40, 0.35);
-  border-radius: 16px;
+  background: #FFFFFF;
+  border-radius: 18px;
   padding: 2rem;
-  max-width: 520px;
+  max-width: 560px;
   width: 100%;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 20px 50px rgba(20, 23, 30, 0.12);
   text-align: center;
-  animation: vroomFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #14171E;
+  animation: vroomFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes vroomFadeIn {
@@ -2054,21 +2151,20 @@
 }
 
 .vroom-star-btn.inactive {
-  color: #4B5563;
+  color: #D1D5DB;
 }
 
 .vroom-btn-later {
-  background: transparent !important;
-  border: 1px solid rgba(255, 255, 255, 0.22) !important;
-  color: #D1D5DB !important;
+  background: #F4F1EA !important;
+  border: none !important;
+  color: #4B5563 !important;
   transition: all 0.2s ease !important;
   cursor: pointer;
 }
 
 .vroom-btn-later:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.4) !important;
-  color: #FFFFFF !important;
+  background: #E7E2D8 !important;
+  color: #14171E !important;
 }
 
 
@@ -2756,20 +2852,19 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.85rem 1.2rem;
-  background: rgba(17, 24, 39, 0.85);
-  border: 1px dashed rgba(245, 158, 11, 0.4);
+  gap: 0.4rem;
+  padding: 0.85rem 1.15rem;
+  background: #FFFFFF;
   border-radius: 12px;
-  margin-top: 0.65rem;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
+  margin-top: 0.5rem;
+  box-shadow: 0 6px 20px rgba(20, 23, 30, 0.06);
 }
 
 .vroom-waiting-spinner {
   width: 20px;
   height: 20px;
-  border: 2px solid rgba(245, 158, 11, 0.2);
-  border-top-color: #F59E0B;
+  border: 2px solid rgba(198, 138, 40, 0.2);
+  border-top-color: #C68A28;
   border-radius: 50%;
   animation: vroomSpin 1s linear infinite;
 }
@@ -2779,33 +2874,39 @@
   100% { transform: rotate(360deg); }
 }
 
-/* Audio Visualizer & Speaking indicator (Google Meet style) */
+/* Audio Visualizer & Speaking indicator (Light Mode) */
 .vroom-video-card.vroom-speaking {
-  box-shadow: 0 0 0 3px #10B981, inset 0 0 25px rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 0 0 3px #10B981, 0 10px 28px rgba(16, 185, 129, 0.18) !important;
   transition: box-shadow 0.15s ease-in-out;
 }
 
 .vroom-avatar-fallback img.vroom-speaking-avatar {
-  border-color: #10B981 !important;
-  box-shadow: 0 0 25px rgba(16, 185, 129, 0.75) !important;
+  box-shadow: 0 0 0 3px #10B981, 0 0 22px rgba(16, 185, 129, 0.45) !important;
   animation: vroomPulseSpeaking 1s infinite alternate;
 }
 
 @keyframes vroomPulseSpeaking {
   from { transform: scale(1); }
-  to { transform: scale(1.05); }
+  to { transform: scale(1.04); }
 }
 
 /* Unread chat badge */
 .vroom-unread-dot {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
   background: #EF4444;
-  border-radius: 50%;
-  box-shadow: 0 0 8px #EF4444;
+  color: #FFFFFF;
+  font-size: 0.65rem;
+  font-weight: 800;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
 }
 
 /* Highlighted Spotlight Session when room is open */
@@ -2815,117 +2916,110 @@
 }
 
 /* ========================================================
-   PRESENTATION PINNING (LARGE SLIDE MODE)
+   PRESENTATION PINNING (LARGE SLIDE MODE - CLEAN LIGHT)
    ======================================================== */
 
 .vroom-camera-tiles-row {
   display: contents;
 }
 
-/* When presentation is pinned: screen presentation takes the large prominent slide */
 .vroom-video-grid.presentation-pinned {
   display: flex !important;
   flex-direction: column !important;
-  gap: 1rem !important;
+  gap: 0.85rem !important;
 }
 
 .vroom-video-grid.presentation-pinned #vroom-screen-share-container {
   order: 1 !important;
   flex: 1 1 auto !important;
-  min-height: 520px !important;
+  min-height: 440px !important;
   width: 100% !important;
-  border: 2px solid var(--gold-500) !important;
-  box-shadow: 0 0 35px rgba(198, 138, 40, 0.35) !important;
+  background: #F3F1EC !important;
+  box-shadow: 0 10px 30px rgba(20, 23, 30, 0.08) !important;
 }
 
 .vroom-video-grid.presentation-pinned .vroom-camera-tiles-row {
   order: 2 !important;
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;
-  gap: 1rem !important;
+  gap: 0.85rem !important;
   width: 100% !important;
 }
 
 .vroom-video-grid.presentation-pinned #vroom-peer-card,
 .vroom-video-grid.presentation-pinned #vroom-local-card {
-  min-height: 140px !important;
-  max-height: 160px !important;
+  min-height: 130px !important;
+  max-height: 150px !important;
 }
 
 .vroom-pin-pill-btn {
-  background: rgba(0, 0, 0, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #FFFFFF;
-  padding: 0.3rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.76rem;
+  background: #FFFFFF;
+  border: none;
+  color: #14171E;
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  transition: all 0.2s ease;
+  gap: 0.35rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  transition: all 0.18s ease;
 }
 
 .vroom-pin-pill-btn:hover {
-  background: #000000;
-  border-color: var(--gold-500);
-  color: var(--gold-400);
-  transform: scale(1.02);
+  background: #FAF6EE;
+  color: #9A6412;
 }
 
 .vroom-pin-pill-btn.pinned {
-  background: var(--gold-500);
-  color: #000000;
-  border-color: var(--gold-600);
-  box-shadow: 0 2px 8px rgba(198, 138, 40, 0.4);
+  background: #C68A28;
+  color: #FFFFFF;
 }
 
-/* Live Floating Caption Bar */
+/* Live Floating Caption Bar (Light Mode) */
 .vroom-live-caption-bar {
   position: absolute;
-  bottom: 5.5rem;
+  bottom: 1rem;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(11, 15, 25, 0.9);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(198, 138, 40, 0.4);
   border-radius: 999px;
-  padding: 0.45rem 1.35rem;
+  padding: 0.45rem 1.25rem;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  color: #FFFFFF;
-  font-size: 0.88rem;
+  gap: 0.6rem;
+  color: #14171E;
+  font-size: 0.85rem;
   font-weight: 600;
-  box-shadow: 0 6px 25px rgba(0, 0, 0, 0.6);
-  z-index: 10;
-  max-width: 85%;
+  box-shadow: 0 8px 28px rgba(20, 23, 30, 0.14);
+  z-index: 15;
+  max-width: 82%;
   pointer-events: none;
   animation: vroomSlideDownBanner 0.2s ease;
 }
 
 .vroom-caption-pill {
-  background: rgba(198, 138, 40, 0.25);
-  color: var(--gold-400);
+  background: #FAF3E6;
+  color: #9A6412;
   font-size: 0.72rem;
   font-weight: 800;
-  padding: 0.2rem 0.55rem;
+  padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   flex-shrink: 0;
 }
 
 .vroom-rec-dot {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
   background: #10B981;
+  border: 1.5px solid #FFFFFF;
   border-radius: 50%;
-  box-shadow: 0 0 8px #10B981;
   animation: vroomPulseRec 1.5s infinite;
 }
 

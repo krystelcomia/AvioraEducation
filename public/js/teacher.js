@@ -2764,6 +2764,18 @@ const Teacher = {
     }
   },
 
+  async downloadClassTranscript(format = 'txt') {
+    if (!this.activeRecordClassId) return;
+    const subjEl = document.getElementById('class-record-meta-box');
+    const subj = (subjEl && subjEl.querySelector('.badge-gold')?.textContent) || 'Lesson';
+    try {
+      await API.downloadTranscriptFile(this.activeRecordClassId, format, subj);
+      showToast(`Downloaded transcript (${format.toUpperCase()}).`, 'success');
+    } catch (err) {
+      showToast(err.message || `Failed to export ${format.toUpperCase()} transcript.`, 'error');
+    }
+  },
+
   async generateAISummary() {
     if (!this.activeRecordClassId) return;
     const btn = document.getElementById('btn-ai-generate-summary');

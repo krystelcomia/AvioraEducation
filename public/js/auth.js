@@ -285,6 +285,9 @@ const Auth = {
         if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeInterviewEvent === 'function') {
           Teacher.handleRealtimeInterviewEvent(ev);
         }
+        if (typeof VirtualRoom !== 'undefined' && typeof VirtualRoom.handleRealtimeEvent === 'function') {
+          VirtualRoom.handleRealtimeEvent(ev);
+        }
         if ((ev.type === 'message_new' || ev.type === 'interview_call_started') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
           NotificationsUI.fetchNotifications();
         }

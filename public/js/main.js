@@ -852,6 +852,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Initialize Router
   Router.init();
+
+  // Seamless Virtual Classroom session recovery on browser refresh / network reconnect
+  try {
+    const resumeId = sessionStorage.getItem('aviora_active_vroom_id');
+    const resumeRole = sessionStorage.getItem('aviora_active_vroom_role');
+    const resumeInterview = sessionStorage.getItem('aviora_active_vroom_interview') === '1';
+    if (resumeId && Auth.currentUser && typeof VirtualRoom !== 'undefined') {
+      if (resumeInterview && VirtualRoom.joinInterviewRoom) {
+        VirtualRoom.joinInterviewRoom(resumeId);
+      } else if (!resumeInterview && VirtualRoom.joinRoom) {
+        VirtualRoom.joinRoom(resumeId, resumeRole || null);
+      }
+    }
+  } catch (e) {}
 });
 
 // Subtle viewport-based section/card reveal animation (accessible & fallback-safe)

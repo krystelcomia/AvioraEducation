@@ -2156,6 +2156,11 @@ function parseSqlUtcMs(dateStr) {
   return Number.isNaN(ms) ? null : ms;
 }
 
+function toUtcIsoString(dateStr) {
+  const ms = parseSqlUtcMs(dateStr);
+  return ms ? new Date(ms).toISOString() : new Date().toISOString();
+}
+
 function formatWalletDateLabel(ms) {
   if (!ms) return '';
   return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -3652,7 +3657,7 @@ function getStudentSubscriptionOverview(studentId) {
         scheduled_time: row.current_request_time || row.scheduled_time
       });
     }
-  } catch (e) { }
+  } catch (e) {}
 
   const rows = db.prepare(`
     SELECT ss.*,
@@ -8193,7 +8198,7 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
         ORDER BY scl.created_at DESC, scl.id DESC
         LIMIT 25
       `).all(studentId);
-    } catch (e) { }
+    } catch (e) {}
 
     res.json({
       stats,
@@ -9685,7 +9690,7 @@ app.post('/api/student/requests/:id/reschedule', authenticateToken, requireRole(
         'calendar',
         '#admin-portal?section=requests'
       ));
-    } catch (e) { }
+    } catch (e) {}
 
     const updatedRow = db.prepare(`
       SELECT tr.*, u.name as tutor_name, ss.plan_name as subscription_plan_name
@@ -11056,8 +11061,10 @@ function checkAndAutoEndElapsedRooms() {
   }
 }
 
-// Background sweep every 15 seconds to send duration alerts without auto-ending calls
-setInterval(checkAndAutoEndElapsedRooms, 15000);
+// Background sweep every 15 seconds (non-serverless) to send duration alerts without auto-ending calls
+if (!isVercel) {
+  setInterval(checkAndAutoEndElapsedRooms, 15000);
+}
 
 // Intelligent pedagogical AI Lesson Summary generator
 async function generateEducationalLessonSummary({ studentName, subject, gradeLevel, notes, tutorName }) {
@@ -11970,30 +11977,545 @@ app.post('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, 
 app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireRole('teacher'), (req, res) => {
   try {
     const teacherId = req.user.id;
-    } else if (scheduleChanged && (finalStatus === 'accepted' || finalStatus === 'pending')) {
-    const conflictCheck = checkScheduleConflict({
-      studentId: request.student_id,
-      tutorUserId: teacherId,
-      requestedDate: finalDate,
-      requestedTime: finalTime,
-      excludeRequestId: requestId
-    });
-    if (conflictCheck.hasConflict) {
-      return res.status(400).json({ error: conflictCheck.error });
+    const appRecord = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(teacherId);
+    if (!appRecord || appRecord.status !== 'approved') {
+      return res.status(403).json({ error: 'Your account is currently under review. Task grading will unlock once approved by the administrator.' });
     }
-    defaultActionNote = `Action: Schedule updated to ${finalDate} at ${finalTime}`;
-  } else if (finalStatus === 'accepted') {
-    defaultActionNote = `Action: Accepted — Scheduled for ${finalDate} at ${finalTime}`;
-  } else if (finalStatus === 'declined') {
-    defaultActionNote = 'Scheduling conflict on this date.';
-  } else if (finalStatus === 'completed') {
-    defaultActionNote = 'Action: Marked as Done — Lesson Complete';
+    const taskId = req.params.id;
+    const { grade, feedback } = req.body;
+
+    if (!grade) {
+      return res.status(400).json({ error: 'Grade is required.' });
+    }
+
+    const task = db.prepare('SELECT * FROM tutor_tasks WHERE id = ? AND tutor_id = ?').get(taskId, teacherId);
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found.' });
+    }
+
+    db.prepare(`
+      UPDATE tutor_tasks 
+      SET grade = ?, feedback = ?, status = 'graded', graded_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(grade, feedback || null, taskId);
+
+    // Notify student
+    sendNotification(
+      task.student_id,
+      'Task Graded & Reviewed',
+      `${req.user.name} graded your task "${task.title}": ${grade}. Feedback provided.`,
+      'status',
+      '/#student-portal'
+    );
+
+    const updatedTask = db.prepare('SELECT * FROM tutor_tasks WHERE id = ?').get(taskId);
+    res.json({ message: 'Task successfully graded and feedback returned to student!', task: updatedTask });
+  } catch (error) {
+    console.error('Grade task error:', error);
+    res.status(500).json({ error: 'Failed to grade task: ' + error.message });
+  }
+});
+
+// Teacher Schedule & Occupied Slots
+app.get('/api/teacher/schedule', authenticateToken, requireRole('teacher'), (req, res) => {
+  try {
+    checkAndAutoEndElapsedRooms();
+    const teacherId = req.user.id;
+
+    // Get all calendar appointments (once accepted, the set schedule is added to the calendar)
+    const appointments = db.prepare(`
+      SELECT 
+        tr.*,
+        u.name as student_name,
+        u.email as student_email,
+        u.avatar_url as student_avatar,
+        sp.school as student_school,
+        sp.grade_level as student_grade
+      FROM tutoring_requests tr
+      JOIN users u ON tr.student_id = u.id
+      LEFT JOIN student_profiles sp ON sp.user_id = u.id
+      WHERE tr.tutor_id = ? 
+        AND tr.status IN ('pending', 'accepted') 
+        AND (tr.room_status IS NULL OR tr.room_status != 'ended')
+      ORDER BY tr.requested_date ASC, tr.requested_time ASC
+    `).all(teacherId);
+
+    // Get occupied slots
+    const occupiedSlots = db.prepare(`
+      SELECT * FROM tutor_occupied_slots
+      WHERE tutor_id = ?
+      ORDER BY day_of_week ASC, time_slot ASC
+    `).all(teacherId);
+
+    const schedule = getTutorEffectiveSchedule(teacherId);
+    const live = getTutorLiveAvailability(teacherId, schedule);
+
+    res.json({
+      appointments,
+      occupiedSlots: live.occupied_slots,
+      availabilitySchedule: live.availability_schedule,
+      unavailableDates: live.unavailable_dates
+    });
+  } catch (error) {
+    console.error('Teacher schedule error:', error);
+    res.status(500).json({ error: 'Failed to retrieve schedule.' });
+  }
+});
+
+// Helper to save tutor availability_schedule to both tutor_profiles, teacher_applications, and dedicated persistence tables
+function saveTutorAvailabilitySchedule(teacherId, scheduleObj) {
+  const jsonStr = JSON.stringify(scheduleObj);
+  db.prepare('UPDATE tutor_profiles SET availability_schedule = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(jsonStr, teacherId);
+  db.prepare('UPDATE teacher_applications SET availability_schedule = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(jsonStr, teacherId);
+
+  // Sync date notes to tutor_date_notes table for permanent preservation
+  if (scheduleObj.date_notes && typeof scheduleObj.date_notes === 'object') {
+    try {
+      const stmt = db.prepare(`
+        INSERT INTO tutor_date_notes (tutor_id, date, note, updated_at)
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(tutor_id, date) DO UPDATE SET note = excluded.note, updated_at = CURRENT_TIMESTAMP
+      `);
+      for (const [d, noteText] of Object.entries(scheduleObj.date_notes)) {
+        if (noteText && typeof noteText === 'string' && noteText.trim()) {
+          stmt.run(teacherId, d, noteText.trim());
+        } else {
+          db.prepare('DELETE FROM tutor_date_notes WHERE tutor_id = ? AND date = ?').run(teacherId, d);
+        }
+      }
+    } catch (e) { }
   }
 
-  const finalNote = (note !== undefined && String(note).trim() !== '') ? String(note).trim() : defaultActionNote;
+  // Sync date hours to tutor_date_hours table
+  if (scheduleObj.date_hours && typeof scheduleObj.date_hours === 'object') {
+    try {
+      const stmt = db.prepare(`
+        INSERT INTO tutor_date_hours (tutor_id, date, day_of_week, mode, hours_json, scope, updated_at)
+        VALUES (?, ?, NULL, ?, ?, 'date', CURRENT_TIMESTAMP)
+        ON CONFLICT(tutor_id, date, day_of_week) DO UPDATE SET
+          mode = excluded.mode, hours_json = excluded.hours_json, scope = excluded.scope, updated_at = CURRENT_TIMESTAMP
+      `);
+      for (const [d, blks] of Object.entries(scheduleObj.date_hours)) {
+        if (Array.isArray(blks) && blks.length > 0) {
+          const modeVal = scheduleObj.date_modes?.[d] || 'specific';
+          stmt.run(teacherId, d, modeVal, JSON.stringify(blks));
+        }
+      }
+    } catch (e) { }
+  }
 
-  if (rawAction === 'start_class') {
-    db.prepare(`
+  // Sync weekday hours to tutor_date_hours table
+  try {
+    const stmt = db.prepare(`
+      INSERT INTO tutor_date_hours (tutor_id, date, day_of_week, mode, hours_json, scope, updated_at)
+      VALUES (?, NULL, ?, ?, ?, 'weekday', CURRENT_TIMESTAMP)
+      ON CONFLICT(tutor_id, date, day_of_week) DO UPDATE SET
+        mode = excluded.mode, hours_json = excluded.hours_json, scope = excluded.scope, updated_at = CURRENT_TIMESTAMP
+    `);
+    for (const day of WEEKDAY_NAMES) {
+      if (Array.isArray(scheduleObj[day])) {
+        const modeVal = scheduleObj.day_modes?.[day] || (scheduleObj[day].length === 0 ? 'unavailable' : 'specific');
+        stmt.run(teacherId, day, modeVal, JSON.stringify(scheduleObj[day]));
+      }
+    }
+  } catch (e) { }
+}
+
+// Toggle Occupied Time Slot (Mark as Unavailable / Available)
+app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('teacher'), (req, res) => {
+  try {
+    const teacherId = req.user.id;
+    const appRecord = db.prepare('SELECT status, availability_schedule FROM teacher_applications WHERE user_id = ?').get(teacherId);
+    if (!appRecord || appRecord.status !== 'approved') {
+      return res.status(403).json({ error: 'Your account is currently under review. Schedule slot management will unlock once approved by the administrator.' });
+    }
+    const { day_of_week, time_slot, reason, date } = req.body;
+
+    if (!time_slot) {
+      return res.status(400).json({ error: 'Time slot is required.' });
+    }
+
+    const dayName = day_of_week || (date ? new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' }) : 'Monday');
+    const schedule = getTutorEffectiveSchedule(teacherId);
+
+    let existing;
+    if (date) {
+      existing = db.prepare(`
+        SELECT id FROM tutor_occupied_slots 
+        WHERE tutor_id = ? AND time_slot = ? AND (date = ? OR (date IS NULL AND day_of_week = ?))
+      `).get(teacherId, time_slot, date, dayName);
+    } else {
+      existing = db.prepare(`
+        SELECT id FROM tutor_occupied_slots 
+        WHERE tutor_id = ? AND day_of_week = ? AND time_slot = ? AND date IS NULL
+      `).get(teacherId, dayName, time_slot);
+    }
+
+    const allDayRow = date ? db.prepare(`
+      SELECT id FROM tutor_occupied_slots
+      WHERE tutor_id = ? AND date = ? AND time_slot = 'ALL_DAY'
+    `).get(teacherId, date) : null;
+
+    if (existing || allDayRow) {
+      if (existing) {
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE id = ?').run(existing.id);
+      }
+      if (allDayRow) {
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE id = ?').run(allDayRow.id);
+      }
+      if (date) {
+        schedule.unavailable_dates = (schedule.unavailable_dates || []).filter(d => d !== date);
+        if (schedule.date_modes && schedule.date_modes[date] === 'unavailable') {
+          schedule.date_modes[date] = 'specific';
+        }
+        // Ensure this slot's hour is included in active hours for this date
+        const slotHour = parseHour24(time_slot);
+        if (slotHour !== null) {
+          const baseBlocks = Array.isArray(schedule.date_hours?.[date]) ? schedule.date_hours[date] : (schedule[dayName] || []);
+          const currentHours = expandRangesToHours(baseBlocks);
+          if (!currentHours.includes(slotHour)) {
+            currentHours.push(slotHour);
+            if (!schedule.date_hours) schedule.date_hours = {};
+            schedule.date_hours[date] = convertHoursListToRanges(currentHours);
+          }
+        }
+        saveTutorAvailabilitySchedule(teacherId, schedule);
+      }
+      res.json({ message: `${time_slot} is now marked as Available for student bookings.`, isOccupied: false });
+    } else {
+      db.prepare(`
+        INSERT OR REPLACE INTO tutor_occupied_slots (tutor_id, day_of_week, time_slot, date, reason)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(teacherId, dayName, time_slot, date || null, reason || 'Occupied / Unavailable');
+      res.json({ message: `${time_slot} is now marked as Occupied (Unavailable).`, isOccupied: true });
+    }
+  } catch (error) {
+    console.error('Toggle occupied slot error:', error);
+    res.status(500).json({ error: 'Failed to toggle slot: ' + error.message });
+  }
+});
+
+// Bulk Set Day Availability (Mark Date Unavailable / Date Occupied, Set Available, or Save Available Hours)
+app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requireRole('teacher'), (req, res) => {
+  try {
+    const teacherId = req.user.id;
+    const appRecord = db.prepare('SELECT status, availability_schedule FROM teacher_applications WHERE user_id = ?').get(teacherId);
+    if (!appRecord || appRecord.status !== 'approved') {
+      return res.status(403).json({ error: 'Your account is currently under review. Schedule slot management will unlock once approved by the administrator.' });
+    }
+    const {
+      date,
+      day_of_week,
+      action,
+      mode,
+      start_time,
+      end_time,
+      second_start_time,
+      second_end_time,
+      time_ranges,
+      selected_slots,
+      apply_scope
+    } = req.body;
+
+    const dayName = day_of_week || (date ? new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' }) : 'Monday');
+    const schedule = getTutorEffectiveSchedule(teacherId);
+    if (!schedule.date_hours) schedule.date_hours = {};
+    if (!schedule.date_modes) schedule.date_modes = {};
+    if (!schedule.day_modes) schedule.day_modes = {};
+    if (!Array.isArray(schedule.unavailable_dates)) schedule.unavailable_dates = [];
+
+    if (action === 'free_all' || action === 'date_available') {
+      if (date) {
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND (date = ? OR (date IS NULL AND day_of_week = ?))').run(teacherId, date, dayName);
+        schedule.unavailable_dates = schedule.unavailable_dates.filter(d => d !== date);
+        if (schedule.date_modes[date] === 'unavailable') {
+          delete schedule.date_modes[date];
+        }
+        // If this date or weekday had 0 configured hours (e.g. weekend), open standard hours for this date
+        const currentBlocks = Array.isArray(schedule.date_hours[date]) ? schedule.date_hours[date] : (schedule[dayName] || []);
+        if (expandRangesToHours(currentBlocks).length === 0) {
+          schedule.date_hours[date] = ['08:00 - 20:00'];
+          schedule.date_modes[date] = 'all_day';
+        }
+      } else {
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND day_of_week = ?').run(teacherId, dayName);
+        if (expandRangesToHours(schedule[dayName] || []).length === 0) {
+          schedule[dayName] = ['09:00 - 17:00'];
+        }
+      }
+      saveTutorAvailabilitySchedule(teacherId, schedule);
+      const live = getTutorLiveAvailability(teacherId, schedule);
+      return res.json({
+        message: `${date || dayName} is now marked as Available for student bookings.`,
+        isDateOccupied: false,
+        availabilitySchedule: live.availability_schedule,
+        unavailableDates: live.unavailable_dates
+      });
+    } else if (action === 'block_all' || action === 'date_occupied') {
+      if (date) {
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND date = ?').run(teacherId, date);
+        if (!schedule.unavailable_dates.includes(date)) {
+          schedule.unavailable_dates.push(date);
+        }
+        schedule.date_modes[date] = 'unavailable';
+      } else {
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND day_of_week = ? AND date IS NULL').run(teacherId, dayName);
+      }
+
+      const insert = db.prepare('INSERT OR REPLACE INTO tutor_occupied_slots (tutor_id, day_of_week, time_slot, date, reason) VALUES (?, ?, ?, ?, ?)');
+      if (date) {
+        insert.run(teacherId, dayName, 'ALL_DAY', date, 'Not Available / Date Occupied');
+      }
+      for (const slot of STANDARD_DAY_TIME_SLOTS) {
+        insert.run(teacherId, dayName, slot, date || null, 'Not Available / Date Occupied');
+      }
+      saveTutorAvailabilitySchedule(teacherId, schedule);
+      const live = getTutorLiveAvailability(teacherId, schedule);
+      return res.json({
+        message: `${date || dayName} is now marked as Not Available / Date Occupied. Students will see that this date is unavailable.`,
+        isDateOccupied: true,
+        availabilitySchedule: live.availability_schedule,
+        unavailableDates: live.unavailable_dates
+      });
+    } else if (action === 'save_hours') {
+      const chosenMode = mode === 'all_day' ? 'all_day' : 'specific';
+      let blocks = [];
+
+      if (chosenMode === 'all_day') {
+        blocks = ['08:00 - 20:00'];
+      } else {
+        if (Array.isArray(selected_slots) && selected_slots.length > 0) {
+          const hrs = selected_slots.map(s => parseHour24(s)).filter(h => h !== null);
+          blocks = convertHoursListToRanges(hrs);
+        } else if (Array.isArray(time_ranges) && time_ranges.length > 0) {
+          blocks = time_ranges.map(r => String(r).trim()).filter(Boolean);
+        } else if (start_time && end_time) {
+          const sH = parseHour24(start_time);
+          const eH = parseHour24(end_time);
+          if (sH === null || eH === null || eH <= sH) {
+            return res.status(400).json({ error: 'End time must be after start time.' });
+          }
+          blocks.push(`${String(sH).padStart(2, '0')}:00 - ${String(eH).padStart(2, '0')}:00`);
+          if (second_start_time && second_end_time) {
+            const sH2 = parseHour24(second_start_time);
+            const eH2 = parseHour24(second_end_time);
+            if (sH2 !== null && eH2 !== null && eH2 > sH2) {
+              blocks.push(`${String(sH2).padStart(2, '0')}:00 - ${String(eH2).padStart(2, '0')}:00`);
+            }
+          }
+        }
+        // Consolidate overlapping ranges cleanly
+        const expandedHrs = expandRangesToHours(blocks);
+        if (expandedHrs.length === 0) {
+          return res.status(400).json({ error: 'Please select at least one available time slot or hour range, or mark the date as Not Available / Date Occupied.' });
+        }
+        blocks = convertHoursListToRanges(expandedHrs);
+      }
+
+      const scope = apply_scope || 'weekday';
+      if (date) {
+        schedule.unavailable_dates = schedule.unavailable_dates.filter(d => d !== date);
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND date = ?').run(teacherId, date);
+      }
+
+      if (scope === 'date' && date) {
+        schedule.date_hours[date] = blocks;
+        schedule.date_modes[date] = chosenMode;
+      } else if (scope === 'all_days') {
+        for (const d of WEEKDAY_NAMES) {
+          schedule[d] = blocks;
+          schedule.day_modes[d] = chosenMode;
+        }
+        if (date) {
+          schedule.date_hours[date] = blocks;
+          schedule.date_modes[date] = chosenMode;
+        }
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND date IS NULL').run(teacherId);
+      } else {
+        // Default: apply to this weekday (e.g., Every Wednesday) + selected date
+        schedule[dayName] = blocks;
+        schedule.day_modes[dayName] = chosenMode;
+        if (date) {
+          schedule.date_hours[date] = blocks;
+          schedule.date_modes[date] = chosenMode;
+        }
+        db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND day_of_week = ? AND date IS NULL').run(teacherId, dayName);
+      }
+
+      saveTutorAvailabilitySchedule(teacherId, schedule);
+      const live = getTutorLiveAvailability(teacherId, schedule);
+      const modeDesc = chosenMode === 'all_day' ? 'Available All Day (08:00 AM – 08:00 PM)' : `Specific Time Slots (${blocks.join(', ')})`;
+      const scopeDesc = scope === 'date' ? `${date}` : (scope === 'all_days' ? 'all days' : `every ${dayName}${date ? ` (including ${date})` : ''}`);
+
+      return res.json({
+        message: `Time Slot Availability updated: ${modeDesc} applied to ${scopeDesc}! Reflected live for students.`,
+        availabilitySchedule: live.availability_schedule,
+        unavailableDates: live.unavailable_dates
+      });
+    } else if (action === 'save_date_note') {
+      if (!schedule.date_notes || typeof schedule.date_notes !== 'object') {
+        schedule.date_notes = {};
+      }
+      const noteVal = typeof req.body.note === 'string' ? req.body.note.trim() : '';
+      if (date) {
+        if (noteVal) {
+          schedule.date_notes[date] = noteVal;
+        } else {
+          delete schedule.date_notes[date];
+        }
+      }
+      saveTutorAvailabilitySchedule(teacherId, schedule);
+      const live = getTutorLiveAvailability(teacherId, schedule);
+      return res.json({
+        message: noteVal ? `Note saved for ${date}.` : `Note removed for ${date}.`,
+        date_notes: schedule.date_notes,
+        availabilitySchedule: live.availability_schedule,
+        unavailableDates: live.unavailable_dates
+      });
+    } else if (action === 'save_weekly_schedule' || action === 'save_weekly') {
+      const { weekly_schedule, day_modes } = req.body;
+      if (weekly_schedule && typeof weekly_schedule === 'object') {
+        for (const d of WEEKDAY_NAMES) {
+          if (weekly_schedule[d] !== undefined) {
+            if (Array.isArray(weekly_schedule[d])) {
+              schedule[d] = weekly_schedule[d];
+            } else if (typeof weekly_schedule[d] === 'string') {
+              schedule[d] = weekly_schedule[d].trim() ? [weekly_schedule[d].trim()] : [];
+            }
+          }
+        }
+      }
+      if (day_modes && typeof day_modes === 'object') {
+        for (const d of WEEKDAY_NAMES) {
+          if (day_modes[d] !== undefined) {
+            schedule.day_modes[d] = day_modes[d];
+          }
+        }
+      }
+      for (const d of WEEKDAY_NAMES) {
+        if (schedule.day_modes[d] === 'unavailable' || (Array.isArray(schedule[d]) && schedule[d].length === 0)) {
+          schedule[d] = [];
+          schedule.day_modes[d] = 'unavailable';
+        }
+      }
+      saveTutorAvailabilitySchedule(teacherId, schedule);
+      const live = getTutorLiveAvailability(teacherId, schedule);
+      return res.json({
+        message: 'Weekly availability successfully updated! Operating hours are now live.',
+        availabilitySchedule: live.availability_schedule,
+        unavailableDates: live.unavailable_dates
+      });
+    } else {
+      return res.status(400).json({ error: 'Invalid action. Supported actions are "free_all", "date_available", "block_all", "date_occupied", "save_hours", "save_date_note", or "save_weekly_schedule".' });
+    }
+  } catch (error) {
+    console.error('Set day availability error:', error);
+    res.status(500).json({ error: 'Failed to update day availability: ' + error.message });
+  }
+});
+
+// Teacher Aviora Buddy Assigned Sessions
+app.get('/api/teacher/buddy-sessions', authenticateToken, requireRole('teacher'), (req, res) => {
+  try {
+    const teacherId = req.user.id;
+    const sessions = db.prepare(`
+      SELECT 
+        bs.*,
+        u1.name as student1_name,
+        u1.email as student1_email,
+        u1.avatar_url as student1_avatar,
+        u2.name as student2_name,
+        u2.email as student2_email,
+        u2.avatar_url as student2_avatar
+      FROM buddy_sessions bs
+      LEFT JOIN users u1 ON bs.student1_id = u1.id
+      LEFT JOIN users u2 ON bs.student2_id = u2.id
+      WHERE bs.tutor_id = ?
+      ORDER BY bs.scheduled_date DESC, bs.scheduled_time DESC
+    `).all(teacherId);
+
+    res.json({ sessions });
+  } catch (error) {
+    console.error('Teacher buddy sessions error:', error);
+    res.status(500).json({ error: 'Failed to retrieve buddy sessions.' });
+  }
+});
+
+// Teacher responds to or updates request (Accept, Start Virtual Class, Reschedule, Decline, Mark as Done)
+app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('teacher'), (req, res) => {
+  try {
+    const requestId = req.params.id;
+    const teacherId = req.user.id;
+    const { action, status, note, requested_date, requested_time } = req.body;
+
+    const appRecord = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(teacherId);
+    if (!appRecord || appRecord.status !== 'approved') {
+      return res.status(403).json({ error: 'Your account is currently under review. Responding to tutoring requests will unlock once approved by the administrator following your virtual interview.' });
+    }
+
+    const request = db.prepare('SELECT * FROM tutoring_requests WHERE id = ? AND tutor_id = ?').get(requestId, teacherId);
+    if (!request) {
+      return res.status(404).json({ error: 'Request not found.' });
+    }
+
+    // Once a lesson is marked as "done" (completed), no further actions are available
+    if (request.status === 'completed') {
+      return res.status(400).json({ error: 'This lesson is already marked as done and complete. No further actions are available.' });
+    }
+
+    const rawAction = action ? String(action).toLowerCase().trim() : '';
+    let finalStatus = request.status;
+
+    if (rawAction === 'decline' || rawAction === 'declined') {
+      finalStatus = 'declined';
+    } else if (rawAction === 'accept') {
+      finalStatus = 'accepted';
+    } else if (rawAction === 'start_class') {
+      finalStatus = 'accepted';
+    } else if (rawAction === 'done' || rawAction === 'completed') {
+      finalStatus = 'completed';
+    } else if (rawAction === 'update' || rawAction === 'reschedule') {
+      // Pure schedule or details edit: strictly preserve existing request status!
+      finalStatus = request.status;
+    } else if (status && ['accepted', 'declined', 'completed', 'pending'].includes(String(status).toLowerCase().trim())) {
+      finalStatus = String(status).toLowerCase().trim();
+    }
+
+    if (!['accepted', 'declined', 'completed', 'pending'].includes(finalStatus)) {
+      return res.status(400).json({ error: 'Invalid status update.' });
+    }
+
+    const finalDate = requested_date && String(requested_date).trim() ? String(requested_date).trim() : request.requested_date;
+    const finalTime = requested_time && String(requested_time).trim() ? String(requested_time).trim() : request.requested_time;
+    const scheduleChanged = (finalDate !== request.requested_date || finalTime !== request.requested_time) || rawAction === 'reschedule' || rawAction === 'update';
+
+    let defaultActionNote = request.tutor_response_note;
+    if (rawAction === 'start_class') {
+      defaultActionNote = `Action: Start Virtual Class (${finalDate} at ${finalTime})`;
+    } else if (scheduleChanged && (finalStatus === 'accepted' || finalStatus === 'pending')) {
+      const conflictCheck = checkScheduleConflict({
+        studentId: request.student_id,
+        tutorUserId: teacherId,
+        requestedDate: finalDate,
+        requestedTime: finalTime,
+        excludeRequestId: requestId
+      });
+      if (conflictCheck.hasConflict) {
+        return res.status(400).json({ error: conflictCheck.error });
+      }
+      defaultActionNote = `Action: Schedule updated to ${finalDate} at ${finalTime}`;
+    } else if (finalStatus === 'accepted') {
+      defaultActionNote = `Action: Accepted — Scheduled for ${finalDate} at ${finalTime}`;
+    } else if (finalStatus === 'declined') {
+      defaultActionNote = 'Scheduling conflict on this date.';
+    } else if (finalStatus === 'completed') {
+      defaultActionNote = 'Action: Marked as Done — Lesson Complete';
+    }
+
+    const finalNote = (note !== undefined && String(note).trim() !== '') ? String(note).trim() : defaultActionNote;
+
+    if (rawAction === 'start_class') {
+      db.prepare(`
         UPDATE tutoring_requests 
         SET status = 'accepted',
             requested_date = ?,
@@ -12004,8 +12526,8 @@ app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireRole('teacher
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(finalDate, finalTime, finalNote, requestId);
-  } else {
-    db.prepare(`
+    } else {
+      db.prepare(`
         UPDATE tutoring_requests 
         SET status = ?,
             requested_date = ?,
@@ -12015,70 +12537,70 @@ app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireRole('teacher
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(finalStatus, finalDate, finalTime, finalNote, finalStatus, requestId);
-  }
+    }
 
-  if (finalStatus === 'completed' && request.status !== 'completed') {
-    db.prepare(`
+    if (finalStatus === 'completed' && request.status !== 'completed') {
+      db.prepare(`
         UPDATE tutor_profiles 
         SET total_sessions = total_sessions + 1, updated_at = CURRENT_TIMESTAMP 
         WHERE user_id = ?
       `).run(teacherId);
-  }
+    }
 
-  // When accepted, ensure any conflicting manual "Unavailable" block on that exact date/time slot is cleared so the calendar shows the scheduled class
-  if (finalStatus === 'accepted' && finalDate && finalTime) {
-    const timeMatch = String(finalTime).match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
-    if (timeMatch) {
-      let hr = parseInt(timeMatch[1], 10);
-      const ampm = timeMatch[3] ? timeMatch[3].toUpperCase() : null;
-      if (ampm === 'PM' && hr < 12) hr += 12;
-      if (ampm === 'AM' && hr === 12) hr = 0;
-      const suffix = hr >= 12 ? 'PM' : 'AM';
-      const hr12 = hr % 12 === 0 ? 12 : hr % 12;
-      const normalizedSlot = `${String(hr12).padStart(2, '0')}:00 ${suffix}`;
-      db.prepare(`
+    // When accepted, ensure any conflicting manual "Unavailable" block on that exact date/time slot is cleared so the calendar shows the scheduled class
+    if (finalStatus === 'accepted' && finalDate && finalTime) {
+      const timeMatch = String(finalTime).match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+      if (timeMatch) {
+        let hr = parseInt(timeMatch[1], 10);
+        const ampm = timeMatch[3] ? timeMatch[3].toUpperCase() : null;
+        if (ampm === 'PM' && hr < 12) hr += 12;
+        if (ampm === 'AM' && hr === 12) hr = 0;
+        const suffix = hr >= 12 ? 'PM' : 'AM';
+        const hr12 = hr % 12 === 0 ? 12 : hr % 12;
+        const normalizedSlot = `${String(hr12).padStart(2, '0')}:00 ${suffix}`;
+        db.prepare(`
           DELETE FROM tutor_occupied_slots
           WHERE tutor_id = ? AND date = ? AND time_slot = ?
         `).run(teacherId, finalDate, normalizedSlot);
+      }
     }
-  }
 
-  // Notify student based on the exact update action taken
-  let notifTitle = 'Tutoring Request Updated';
-  let notifMessage = `${req.user.name} updated your ${request.subject} lesson (${finalDate} at ${finalTime}).`;
-  let notifLink = '/#student-lessons';
+    // Notify student based on the exact update action taken
+    let notifTitle = 'Tutoring Request Updated';
+    let notifMessage = `${req.user.name} updated your ${request.subject} lesson (${finalDate} at ${finalTime}).`;
+    let notifLink = '/#student-lessons';
 
-  if (rawAction === 'start_class') {
-    notifTitle = 'Virtual Class Started — Join Now!';
-    notifMessage = `${req.user.name} has started your virtual class for ${request.subject}! Click to enter the live virtual classroom now.`;
-    notifLink = `/#virtual-room?session=${requestId}`;
-  } else if (finalStatus === 'accepted' && scheduleChanged) {
-    notifTitle = 'Virtual Class Rescheduled & Confirmed!';
-    notifMessage = `${req.user.name} rescheduled and confirmed your ${request.subject} lesson for ${finalDate} at ${finalTime}. Simply wait for the schedule of your virtual class.`;
-    notifLink = '/#student-lessons';
-  } else if (finalStatus === 'accepted') {
-    notifTitle = 'Tutoring Request Accepted — Scheduled on Calendar!';
-    notifMessage = `Great news! ${req.user.name} accepted your ${request.subject} request for ${finalDate} at ${finalTime}. Simply wait for the schedule of your virtual class—your tutor will launch the room at class time.`;
-    notifLink = '/#student-lessons';
-  } else if (finalStatus === 'declined') {
-    notifTitle = 'Tutoring Request Declined';
-    notifMessage = `${req.user.name} was unable to accept your request for ${request.subject}. Note: ${finalNote || 'Scheduling conflict.'}`;
-    notifLink = '/#student-lessons';
-  } else if (finalStatus === 'completed') {
-    notifTitle = 'Tutoring Session Completed';
-    notifMessage = `Your ${request.subject} lesson on ${finalDate} at ${finalTime} has been marked as done and complete. You can now leave a review for your tutor!`;
-    notifLink = '/#student-history';
-  }
+    if (rawAction === 'start_class') {
+      notifTitle = 'Virtual Class Started — Join Now!';
+      notifMessage = `${req.user.name} has started your virtual class for ${request.subject}! Click to enter the live virtual classroom now.`;
+      notifLink = `/#virtual-room?session=${requestId}`;
+    } else if (finalStatus === 'accepted' && scheduleChanged) {
+      notifTitle = 'Virtual Class Rescheduled & Confirmed!';
+      notifMessage = `${req.user.name} rescheduled and confirmed your ${request.subject} lesson for ${finalDate} at ${finalTime}. Simply wait for the schedule of your virtual class.`;
+      notifLink = '/#student-lessons';
+    } else if (finalStatus === 'accepted') {
+      notifTitle = 'Tutoring Request Accepted — Scheduled on Calendar!';
+      notifMessage = `Great news! ${req.user.name} accepted your ${request.subject} request for ${finalDate} at ${finalTime}. Simply wait for the schedule of your virtual class—your tutor will launch the room at class time.`;
+      notifLink = '/#student-lessons';
+    } else if (finalStatus === 'declined') {
+      notifTitle = 'Tutoring Request Declined';
+      notifMessage = `${req.user.name} was unable to accept your request for ${request.subject}. Note: ${finalNote || 'Scheduling conflict.'}`;
+      notifLink = '/#student-lessons';
+    } else if (finalStatus === 'completed') {
+      notifTitle = 'Tutoring Session Completed';
+      notifMessage = `Your ${request.subject} lesson on ${finalDate} at ${finalTime} has been marked as done and complete. You can now leave a review for your tutor!`;
+      notifLink = '/#student-history';
+    }
 
-  sendNotification(
-    request.student_id,
-    notifTitle,
-    notifMessage,
-    'status',
-    notifLink
-  );
+    sendNotification(
+      request.student_id,
+      notifTitle,
+      notifMessage,
+      'status',
+      notifLink
+    );
 
-  const updatedRequest = db.prepare(`
+    const updatedRequest = db.prepare(`
       SELECT 
         tr.*,
         u.name as student_name,
@@ -12092,27 +12614,27 @@ app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireRole('teacher
       WHERE tr.id = ?
     `).get(requestId);
 
-  const responseMsg = rawAction === 'start_class'
-    ? `Virtual class started for ${updatedRequest.student_name}! Student has been notified.`
-    : (finalStatus === 'accepted' && scheduleChanged)
-      ? `Lesson rescheduled to ${finalDate} at ${finalTime}, added to calendar, and student notified!`
-      : finalStatus === 'accepted'
-        ? `Request accepted! Schedule (${finalDate} at ${finalTime}) added to calendar and student notified to wait for their virtual class.`
-        : finalStatus === 'completed'
-          ? `Lesson marked as done and complete. No further actions are available.`
-          : `Request marked as ${finalStatus.toUpperCase()} and saved.`;
+    const responseMsg = rawAction === 'start_class'
+      ? `Virtual class started for ${updatedRequest.student_name}! Student has been notified.`
+      : (finalStatus === 'accepted' && scheduleChanged)
+        ? `Lesson rescheduled to ${finalDate} at ${finalTime}, added to calendar, and student notified!`
+        : finalStatus === 'accepted'
+          ? `Request accepted! Schedule (${finalDate} at ${finalTime}) added to calendar and student notified to wait for their virtual class.`
+          : finalStatus === 'completed'
+            ? `Lesson marked as done and complete. No further actions are available.`
+            : `Request marked as ${finalStatus.toUpperCase()} and saved.`;
 
-  res.json({
-    success: true,
-    actionTaken: rawAction || finalStatus,
-    message: responseMsg,
-    calendarSynced: finalStatus === 'accepted',
-    request: updatedRequest
-  });
-} catch (error) {
-  console.error('Update request status error:', error);
-  res.status(500).json({ error: 'Failed to update request status.' });
-}
+    res.json({
+      success: true,
+      actionTaken: rawAction || finalStatus,
+      message: responseMsg,
+      calendarSynced: finalStatus === 'accepted',
+      request: updatedRequest
+    });
+  } catch (error) {
+    console.error('Update request status error:', error);
+    res.status(500).json({ error: 'Failed to update request status.' });
+  }
 });
 
 // ==========================================
@@ -12165,23 +12687,28 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
     const durationMinutes = (request.duration_hours === 0.5 || request.payment_method === 'free_trial') ? 30 : 50;
     const totalDurationSeconds = durationMinutes * 60;
 
-    let roomStatus = request.room_status || 'closed';
+    const roomStatus = request.room_status || 'closed';
     let elapsedSeconds = 0;
     let remainingSeconds = totalDurationSeconds;
 
     if (request.room_started_at) {
-      const startedAtMs = new Date(request.room_started_at).getTime();
-      elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000));
-      remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
-
-      // Auto-end call and mark session completed if time has elapsed
-      if (remainingSeconds <= 0 && roomStatus === 'open') {
-        roomStatus = 'ended';
-        db.prepare("UPDATE tutoring_requests SET room_status = 'ended', status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(requestId);
+      const startedAtMs = parseSqlUtcMs(request.room_started_at) || new Date(request.room_started_at).getTime();
+      if (startedAtMs && !Number.isNaN(startedAtMs)) {
+        elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000));
+        remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
       }
     }
 
-    const isOpen = (roomStatus === 'open' && remainingSeconds > 0);
+    const durationReached = elapsedSeconds >= totalDurationSeconds;
+    const isOpen = (roomStatus === 'open');
+    const transcriptEntries = db.prepare(`
+      SELECT * FROM virtual_room_transcripts
+      WHERE request_id = ?
+      ORDER BY id ASC
+    `).all(requestId);
+    const activeParts = roomParticipants.has(String(requestId))
+      ? Array.from(roomParticipants.get(String(requestId)).values()).filter(p => Date.now() - p.lastSeen <= 12000)
+      : [];
 
     res.json({
       session: {
@@ -12208,16 +12735,18 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
         lesson_transcript: request.lesson_transcript || '',
         transcript_sent_at: request.transcript_sent_at || null
       },
+      transcript_entries: transcriptEntries,
       room_status: roomStatus,
       room_started_at: request.room_started_at,
       duration_minutes: durationMinutes,
       total_duration_seconds: totalDurationSeconds,
       elapsed_seconds: elapsedSeconds,
       remaining_seconds: remainingSeconds,
+      duration_reached: durationReached,
       is_open: isOpen,
       current_user_role: (userId === request.tutor_id) ? 'tutor' : (userId === request.student_id ? 'student' : userRole),
-      peer_online: !!(roomParticipants.has(String(requestId)) && Array.from(roomParticipants.get(String(requestId)).values()).some(p => p.userId !== userId && (Date.now() - p.lastSeen <= 8000))),
-      participants: roomParticipants.has(String(requestId)) ? Array.from(roomParticipants.get(String(requestId)).values()).filter(p => Date.now() - p.lastSeen <= 8000) : []
+      peer_online: activeParts.some(p => Number(p.userId) !== Number(userId)),
+      participants: activeParts
     });
   } catch (error) {
     console.error('Get virtual room error:', error);
@@ -12264,13 +12793,13 @@ app.post('/api/sessions/:id/room/open', authenticateToken, (req, res) => {
       startedAt = new Date().toISOString();
       db.prepare(`
         UPDATE tutoring_requests 
-        SET status = 'accepted', room_status = 'open', room_started_at = ?, updated_at = CURRENT_TIMESTAMP
+        SET status = 'accepted', room_status = 'open', room_started_at = ?, duration_limit_notified_at = NULL, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(startedAt, requestId);
     } else {
       db.prepare(`
         UPDATE tutoring_requests 
-        SET status = 'accepted', room_status = 'open', updated_at = CURRENT_TIMESTAMP
+        SET status = 'accepted', room_status = 'open', duration_limit_notified_at = NULL, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(requestId);
     }
@@ -12316,16 +12845,45 @@ app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'Unauthorized to end this room.' });
     }
 
+    const entries = db.prepare(`
+      SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC
+    `).all(requestId);
+    const compiledTranscript = entries.length > 0
+      ? formatEntriesAsText(entries)
+      : (request.lesson_transcript || '');
+
     db.prepare(`
       UPDATE tutoring_requests
-      SET room_status = 'ended', status = 'completed', updated_at = CURRENT_TIMESTAMP
+      SET room_status = 'ended',
+          status = 'completed',
+          lesson_transcript = CASE WHEN ? != '' THEN ? ELSE lesson_transcript END,
+          transcript_sent_at = CASE WHEN ? != '' AND transcript_sent_at IS NULL THEN CURRENT_TIMESTAMP ELSE transcript_sent_at END,
+          updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(requestId);
+    `).run(compiledTranscript, compiledTranscript, compiledTranscript, requestId);
+
+    if (request.status !== 'completed' && request.tutor_id) {
+      try {
+        db.prepare(`
+          UPDATE tutor_profiles
+          SET total_sessions = total_sessions + 1, updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ?
+        `).run(request.tutor_id);
+      } catch (tErr) { }
+    }
 
     roomSignals.delete(String(requestId));
     roomParticipants.delete(String(requestId));
 
-    res.json({ success: true, message: 'Virtual room session ended.' });
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, request.tutor_id], {
+        type: 'room_call_ended',
+        request_id: Number(requestId),
+        ended_by: userId
+      });
+    }
+
+    res.json({ success: true, message: 'Virtual room session ended.', lesson_transcript: compiledTranscript });
   } catch (error) {
     console.error('End virtual room error:', error);
     res.status(500).json({ error: 'Failed to end virtual room.' });
@@ -12338,17 +12896,29 @@ app.get('/api/sessions/:id/room/messages', authenticateToken, (req, res) => {
     const requestId = req.params.id;
     const userId = req.user.id;
     const userRole = req.user.role;
+    const afterId = parseInt(req.query.after_id || '0', 10) || 0;
 
     const request = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
     if (!request || (userId !== request.student_id && userId !== request.tutor_id && userRole !== 'admin')) {
       return res.status(403).json({ error: 'Unauthorized.' });
     }
 
-    const messages = db.prepare(`
-      SELECT * FROM virtual_room_messages
-      WHERE request_id = ?
-      ORDER BY id ASC
-    `).all(requestId);
+    const rawMessages = afterId > 0
+      ? db.prepare(`
+          SELECT * FROM virtual_room_messages
+          WHERE request_id = ? AND id > ?
+          ORDER BY id ASC
+        `).all(requestId, afterId)
+      : db.prepare(`
+          SELECT * FROM virtual_room_messages
+          WHERE request_id = ?
+          ORDER BY id ASC
+        `).all(requestId);
+
+    const messages = rawMessages.map(m => ({
+      ...m,
+      created_at: toUtcIsoString(m.created_at)
+    }));
 
     res.json({ messages });
   } catch (error) {
@@ -12362,9 +12932,9 @@ app.post('/api/sessions/:id/room/messages', authenticateToken, (req, res) => {
     const requestId = req.params.id;
     const userId = req.user.id;
     const userRole = req.user.role;
-    const { message } = req.body;
+    const { message, client_msg_id } = req.body || {};
 
-    if (!message || !message.trim()) {
+    if (!message || !String(message).trim()) {
       return res.status(400).json({ error: 'Message cannot be empty.' });
     }
 
@@ -12374,23 +12944,36 @@ app.post('/api/sessions/:id/room/messages', authenticateToken, (req, res) => {
     }
 
     const senderRole = (userId === request.tutor_id) ? 'tutor' : 'student';
+    const cleanMsg = String(message).trim();
 
     const insert = db.prepare(`
       INSERT INTO virtual_room_messages (request_id, sender_id, sender_name, sender_role, message)
       VALUES (?, ?, ?, ?, ?)
-    `).run(requestId, userId, req.user.name, senderRole, message.trim());
+    `).run(requestId, userId, req.user.name, senderRole, cleanMsg);
+
+    const savedMsg = {
+      id: Number(insert.lastInsertRowid),
+      request_id: Number(requestId),
+      sender_id: Number(userId),
+      sender_name: req.user.name,
+      sender_role: senderRole,
+      message: cleanMsg,
+      client_msg_id: client_msg_id || null,
+      created_at: new Date().toISOString()
+    };
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, request.tutor_id], {
+        type: 'room_chat_message',
+        is_interview: false,
+        request_id: Number(requestId),
+        message: savedMsg
+      });
+    }
 
     res.status(201).json({
       success: true,
-      message: {
-        id: insert.lastInsertRowid,
-        request_id: requestId,
-        sender_id: userId,
-        sender_name: req.user.name,
-        sender_role: senderRole,
-        message: message.trim(),
-        created_at: new Date().toISOString()
-      }
+      message: savedMsg
     });
   } catch (error) {
     console.error('Post room message error:', error);
@@ -12442,16 +13025,16 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
       lastSeen: Date.now()
     });
 
-    // Prune stale participants (inactive for > 7s)
+    // Prune stale participants (inactive for > 12s)
     const now = Date.now();
     for (const [pId, p] of room.entries()) {
-      if (now - p.lastSeen > 7000) {
+      if (now - p.lastSeen > 12000) {
         room.delete(pId);
       }
     }
 
     const participants = Array.from(room.values());
-    const peer = participants.find(p => p.userId !== userId);
+    const peer = participants.find(p => Number(p.userId) !== Number(userId));
 
     res.json({
       success: true,
@@ -12469,6 +13052,7 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
 app.post('/api/sessions/:id/room/leave', authenticateToken, (req, res) => {
   try {
     const requestId = String(req.params.id);
+    const userId = req.user.id;
     if (roomParticipants.has(requestId)) {
       roomParticipants.get(requestId).delete(userId);
     }
@@ -12478,32 +13062,51 @@ app.post('/api/sessions/:id/room/leave', authenticateToken, (req, res) => {
   }
 });
 
-// Re-notify Student to Join Room
+// Ping Peer / Notify to Join or Respond in Virtual Room
 app.post('/api/sessions/:id/room/notify-join', authenticateToken, (req, res) => {
   try {
     const requestId = req.params.id;
     const userId = req.user.id;
 
     const request = db.prepare(`
-      SELECT tr.*, tu.name as tutor_name
+      SELECT tr.*, tu.name as tutor_name, su.name as student_name
       FROM tutoring_requests tr
       JOIN users tu ON tr.tutor_id = tu.id
+      JOIN users su ON tr.student_id = su.id
       WHERE tr.id = ?
     `).get(requestId);
 
     if (!request) return res.status(404).json({ error: 'Session not found.' });
+    if (userId !== request.student_id && userId !== request.tutor_id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Unauthorized.' });
+    }
+
+    const isTutorSender = Number(userId) === Number(request.tutor_id);
+    const targetUserId = isTutorSender ? request.student_id : request.tutor_id;
+    const targetLabel = isTutorSender ? 'student' : 'tutor';
 
     sendNotification(
-      request.student_id,
-      'Class is Live — Join Class Now!',
-      `${request.tutor_name} is in the virtual classroom waiting for you for ${request.subject}. Click to join the call now!`,
+      targetUserId,
+      isTutorSender ? 'Class is Live — Join Class Now!' : 'Student Waiting in Classroom',
+      isTutorSender
+        ? `${request.tutor_name} is in the virtual classroom waiting for you for ${request.subject}. Click to join the call now!`
+        : `${request.student_name} is in the virtual classroom waiting for ${request.subject}.`,
       'booking',
-      `#student-portal?session=${requestId}`
+      isTutorSender ? `/#virtual-room?session=${requestId}` : `/#teacher-requests`
     );
 
-    res.json({ success: true, message: 'Notification sent to student.' });
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([targetUserId], {
+        type: 'room_peer_alert',
+        request_id: Number(requestId),
+        sender_id: Number(userId),
+        sender_name: req.user.name
+      });
+    }
+
+    res.json({ success: true, message: `Notification sent to ${targetLabel}.` });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to notify student.' });
+    res.status(500).json({ error: 'Failed to notify participant.' });
   }
 });
 
@@ -12698,11 +13301,17 @@ app.post('/api/interviews/:appId/room/end', authenticateToken, (req, res) => {
 app.get('/api/interviews/:appId/room/messages', authenticateToken, (req, res) => {
   try {
     const appId = Number(req.params.appId);
+    const afterId = parseInt(req.query.after_id || '0', 10) || 0;
     const auth = loadAuthorizedInterviewApp(appId, req);
     if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
-    const msgs = db.prepare(`
-      SELECT * FROM interview_room_messages WHERE application_id = ? ORDER BY created_at ASC, id ASC
-    `).all(appId);
+    const rawMsgs = afterId > 0
+      ? db.prepare(`
+          SELECT * FROM interview_room_messages WHERE application_id = ? AND id > ? ORDER BY id ASC
+        `).all(appId, afterId)
+      : db.prepare(`
+          SELECT * FROM interview_room_messages WHERE application_id = ? ORDER BY created_at ASC, id ASC
+        `).all(appId);
+    const msgs = rawMsgs.map(m => ({ ...m, created_at: toUtcIsoString(m.created_at) }));
     res.json({ messages: msgs });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load interview messages.' });
@@ -12721,17 +13330,27 @@ app.post('/api/interviews/:appId/room/messages', authenticateToken, (req, res) =
       INSERT INTO interview_room_messages (application_id, sender_id, sender_name, sender_role, message)
       VALUES (?, ?, ?, ?, ?)
     `).run(appId, req.user.id, req.user.name, senderRole, text);
+    const savedMsg = {
+      id: Number(ins.lastInsertRowid),
+      application_id: appId,
+      sender_id: Number(req.user.id),
+      sender_name: req.user.name,
+      sender_role: senderRole,
+      message: text,
+      client_msg_id: req.body?.client_msg_id || null,
+      created_at: new Date().toISOString()
+    };
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([auth.appRow.user_id, req.user.id], {
+        type: 'room_chat_message',
+        is_interview: true,
+        application_id: appId,
+        message: savedMsg
+      }, { includeAdminStaff: true });
+    }
     res.status(201).json({
       success: true,
-      message: {
-        id: ins.lastInsertRowid,
-        application_id: appId,
-        sender_id: req.user.id,
-        sender_name: req.user.name,
-        sender_role: senderRole,
-        message: text,
-        created_at: new Date().toISOString()
-      }
+      message: savedMsg
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to post interview message.' });
@@ -12829,7 +13448,57 @@ app.post('/api/interviews/:appId/room/notify-join', authenticateToken, requireRo
   }
 });
 
-// Save Auto-Generated Lesson Transcript (Tutor voice transcript)
+// Add Live Spoken Transcript Utterance (Both Tutor & Student Voices)
+app.post('/api/sessions/:id/transcript/entries', authenticateToken, (req, res) => {
+  try {
+    const requestId = req.params.id;
+    const userId = req.user.id;
+    const { text, spoken_at_display } = req.body || {};
+    const cleanText = String(text || '').trim();
+    if (!cleanText) {
+      return res.status(400).json({ error: 'Spoken transcript text cannot be empty.' });
+    }
+
+    const request = db.prepare('SELECT id, student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
+    if (!request) return res.status(404).json({ error: 'Session not found.' });
+    if (userId !== request.tutor_id && userId !== request.student_id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Unauthorized to contribute to this transcript.' });
+    }
+
+    const speakerRole = (Number(userId) === Number(request.tutor_id)) ? 'tutor' : ((Number(userId) === Number(request.student_id)) ? 'student' : req.user.role);
+    const timeLabel = String(spoken_at_display || '').trim() || new Date().toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    const ins = db.prepare(`
+      INSERT INTO virtual_room_transcripts (request_id, speaker_id, speaker_name, speaker_role, spoken_text, spoken_at_display)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(requestId, userId, req.user.name, speakerRole, cleanText, timeLabel);
+
+    const entry = db.prepare('SELECT * FROM virtual_room_transcripts WHERE id = ?').get(ins.lastInsertRowid);
+    const allEntries = db.prepare('SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC').all(requestId);
+    const compiled = formatEntriesAsText(allEntries);
+
+    db.prepare(`
+      UPDATE tutoring_requests
+      SET lesson_transcript = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(compiled, requestId);
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, request.tutor_id], {
+        type: 'room_transcript_entry',
+        request_id: Number(requestId),
+        entry
+      });
+    }
+
+    res.status(201).json({ success: true, entry });
+  } catch (error) {
+    console.error('Add transcript entry error:', error);
+    res.status(500).json({ error: 'Failed to save spoken transcript entry.' });
+  }
+});
+
+// Save Auto-Generated Lesson Transcript (Tutor or Student saves record)
 app.post('/api/sessions/:id/transcript', authenticateToken, (req, res) => {
   try {
     const requestId = req.params.id;
@@ -12839,11 +13508,12 @@ app.post('/api/sessions/:id/transcript', authenticateToken, (req, res) => {
     const request = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
     if (!request) return res.status(404).json({ error: 'Session not found.' });
 
-    if (userId !== request.tutor_id && req.user.role !== 'admin') {
-      return res.status(403).json({ error: 'Only the tutor can save the lesson transcript.' });
+    if (userId !== request.tutor_id && userId !== request.student_id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Unauthorized to save this lesson transcript.' });
     }
 
-    const cleanTranscript = String(transcript || '').trim();
+    const entries = db.prepare('SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC').all(requestId);
+    const cleanTranscript = String(transcript || '').trim() || formatEntriesAsText(entries);
     db.prepare(`
       UPDATE tutoring_requests 
       SET lesson_transcript = ?, updated_at = CURRENT_TIMESTAMP
@@ -12877,7 +13547,8 @@ app.post('/api/sessions/:id/transcript/send-to-student', authenticateToken, (req
       return res.status(403).json({ error: 'Only the tutor can send the lesson transcript.' });
     }
 
-    const cleanTranscript = String(transcript || '').trim();
+    const entries = db.prepare('SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC').all(requestId);
+    const cleanTranscript = String(transcript || '').trim() || formatEntriesAsText(entries);
     db.prepare(`
       UPDATE tutoring_requests 
       SET lesson_transcript = ?, transcript_sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -12904,11 +13575,59 @@ app.post('/api/sessions/:id/transcript/send-to-student', authenticateToken, (req
   }
 });
 
+// Export Lesson Transcript (TXT, PDF, DOCX)
+app.get('/api/sessions/:id/transcript/export', authenticateToken, (req, res) => {
+  try {
+    const requestId = req.params.id;
+    const userId = req.user.id;
+    const fmt = String(req.query.format || 'txt').trim().toLowerCase();
+
+    const request = db.prepare(`
+      SELECT tr.id, tr.subject, tr.requested_date, tr.requested_time, tr.lesson_transcript,
+             tr.student_id, tr.tutor_id, tu.name as tutor_name, su.name as student_name
+      FROM tutoring_requests tr
+      JOIN users tu ON tr.tutor_id = tu.id
+      JOIN users su ON tr.student_id = su.id
+      WHERE tr.id = ?
+    `).get(requestId);
+
+    if (!request) return res.status(404).json({ error: 'Session not found.' });
+    if (userId !== request.student_id && userId !== request.tutor_id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Unauthorized to export this transcript.' });
+    }
+
+    const entries = db.prepare('SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC').all(requestId);
+    const safeSubj = String(request.subject || 'Lesson').replace(/[^a-zA-Z0-9_-]+/g, '_');
+
+    if (fmt === 'pdf') {
+      const pdfBuf = buildTranscriptPdfBuffer({ session: request, entries, fallbackText: request.lesson_transcript || '' });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeSubj}_Transcript.pdf"`);
+      return res.send(pdfBuf);
+    }
+    if (fmt === 'docx') {
+      const docxBuf = buildTranscriptDocxBuffer({ session: request, entries, fallbackText: request.lesson_transcript || '' });
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeSubj}_Transcript.docx"`);
+      return res.send(docxBuf);
+    }
+
+    const txtBuf = buildTranscriptTxtBuffer({ session: request, entries, fallbackText: request.lesson_transcript || '' });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeSubj}_Transcript.txt"`);
+    return res.send(txtBuf);
+  } catch (error) {
+    console.error('Export transcript error:', error);
+    res.status(500).json({ error: 'Failed to export lesson transcript.' });
+  }
+});
+
 // Get Lesson Transcript
 app.get('/api/sessions/:id/transcript', authenticateToken, (req, res) => {
   try {
     const requestId = req.params.id;
     const userId = req.user.id;
+    const afterId = parseInt(req.query.after_id || '0', 10) || 0;
 
     const request = db.prepare(`
       SELECT tr.id, tr.subject, tr.lesson_transcript, tr.transcript_sent_at, tr.student_id, tr.tutor_id,
@@ -12925,8 +13644,15 @@ app.get('/api/sessions/:id/transcript', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'Unauthorized to view this transcript.' });
     }
 
+    const entries = db.prepare(`
+      SELECT * FROM virtual_room_transcripts
+      WHERE request_id = ? AND id > ?
+      ORDER BY id ASC
+    `).all(requestId, afterId);
+
     res.json({
       transcript: request.lesson_transcript || '',
+      entries,
       transcript_sent_at: request.transcript_sent_at || null,
       subject: request.subject,
       tutor_name: request.tutor_name,
@@ -14180,6 +14906,11 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
                (CASE WHEN cr.entity_type = 'buddy_session' THEN 'Cancelled Aviora Buddy (' ELSE 'Cancelled Lesson (' END || COALESCE(cr.scheduled_date, 'TBD') || ' ' || COALESCE(cr.scheduled_time, '') || ')') as info
         FROM cancellation_records cr
         JOIN users u ON cr.student_id = u.id
+        UNION ALL
+        SELECT 'reschedule' as type, scl.id, u.name as user_name, 'rescheduled' as status, scl.created_at,
+               ('Rescheduled Lesson (' || COALESCE(scl.old_date, '') || ' ' || COALESCE(scl.old_time, '') || ' -> ' || COALESCE(scl.new_date, '') || ' ' || COALESCE(scl.new_time, '') || ')') as info
+        FROM schedule_change_logs scl
+        JOIN users u ON scl.student_id = u.id
       ) ORDER BY created_at DESC LIMIT 15
     `).all();
 
@@ -14812,20 +15543,26 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
         t.name as tutor_name,
         t.email as tutor_email,
         cby.name as cancelled_by_name,
+        rby.name as rescheduled_by_name,
+        ss.plan_name as subscription_plan_name,
+        ss.plan_key as subscription_plan_key,
         cr.id as cancellation_record_id,
         cr.refund_amount as cancellation_refund_amount,
         cr.refund_type as cancellation_refund_type,
         cr.cancellation_deadline_utc as cancellation_deadline_utc,
-        cr.hours_remaining_at_cancel as hours_remaining_at_cancel
+        cr.hours_remaining_at_cancel as hours_remaining_at_cancel,
+        (SELECT scl.old_date FROM schedule_change_logs scl WHERE scl.request_id = tr.id ORDER BY scl.id DESC LIMIT 1) as last_old_date,
+        (SELECT scl.old_time FROM schedule_change_logs scl WHERE scl.request_id = tr.id ORDER BY scl.id DESC LIMIT 1) as last_old_time
       FROM tutoring_requests tr
       JOIN users s ON tr.student_id = s.id
       JOIN users t ON tr.tutor_id = t.id
       LEFT JOIN users cby ON tr.cancelled_by = cby.id
+      LEFT JOIN users rby ON tr.rescheduled_by = rby.id
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
       LEFT JOIN cancellation_records cr ON cr.entity_type = 'lesson' AND cr.entity_id = tr.id
       ORDER BY tr.created_at DESC
-    `).all().map(r => ({
-      ...r,
-      cancellation_policy: computeSessionCancellationPolicy({
+    `).all().map(r => {
+      const cPolicy = computeSessionCancellationPolicy({
         entityType: 'lesson',
         status: r.status,
         scheduledDate: r.requested_date,
@@ -14835,8 +15572,20 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
         cancelledAt: r.cancelled_at,
         cancelledBy: r.cancelled_by,
         cancellationReason: r.cancellation_reason
-      })
-    }));
+      });
+      const rStatus = String(r.status || '').toLowerCase();
+      const rRoom = String(r.room_status || 'closed').toLowerCase();
+      return {
+        ...r,
+        cancellation_policy: cPolicy,
+        reschedule_policy: {
+          ...cPolicy,
+          can_reschedule: Boolean(cPolicy.can_cancel && !['completed', 'cancelled', 'declined'].includes(rStatus) && rRoom !== 'open' && rRoom !== 'ended'),
+          reschedule_count: Number(r.reschedule_count) || 0,
+          rescheduled_at: r.rescheduled_at || null
+        }
+      };
+    });
 
     res.json({ requests });
   } catch (error) {
@@ -16582,6 +17331,7 @@ function computeInvoiceDetails(studentId, body = {}) {
         days: selectedPkg.days,
         is_trial: selectedPkg.is_trial,
         duration_minutes: selectedPkg.duration_minutes,
+        student_timezone: resolveEffectiveTimezone(body?.student_timezone || body?.timezone || null, studentId),
         notes: String(notes || '').trim(),
         lessons: validatedLessons
       }
@@ -16667,29 +17417,8 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
     const durationDays = Number(meta.days) || ((!isTrial && (lessonsCount === 4 || lessonsCount === 8)) ? 30 : 60);
     const durationHours = isTrial ? ((meta.duration_minutes || 25) / 60) : (50 / 60);
     const payMethod = isTrial ? 'trial' : 'paypal';
-    const insertSess = db.prepare(`
-      INSERT INTO tutoring_requests (
-        student_id, tutor_id, subject, grade_level, requested_date,
-        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method
-      ) VALUES (?, ?, ?, 'High School', ?, ?, ?, ?, ?, 'accepted', ?, ?)
-    `);
-
     const discountFactor = invoice.discount_percent > 0 ? (1 - invoice.discount_percent / 100) : 1;
-    for (const l of lessonsList) {
-      const rateUsd = Number(l.rate_usd) || 0;
-      const netUsd = Math.round(rateUsd * discountFactor * 100) / 100;
-      const sessionNotes = meta.notes
-        ? `${meta.notes} (${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} • Approved ${invoice.invoice_number})`
-        : `${meta.plan_name}: Lesson ${l.index} of ${meta.lessons_count} (${l.subject}) • Approved ${invoice.invoice_number}`;
-      insertSess.run(invoice.student_id, l.tutor_id, l.subject, l.scheduled_date, l.scheduled_time, durationHours, rateUsd, netUsd, sessionNotes, payMethod);
-      sendNotification(
-        l.tutor_id,
-        'New PayPal-Verified Session Scheduled',
-        `${student?.name || 'A student'} scheduled Lesson ${l.index} of ${meta.lessons_count} (${l.subject}) on ${l.scheduled_date} (${l.scheduled_time}).`,
-        'booking',
-        '/#teacher-requests'
-      );
-    }
+    const studentTz = resolveEffectiveTimezone(meta.student_timezone || null, invoice.student_id);
 
     const existingSub = db.prepare(`
       SELECT id FROM student_subscriptions
@@ -16755,6 +17484,64 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
       );
       subId = subIns.lastInsertRowid;
     }
+
+    const insertSess = db.prepare(`
+      INSERT INTO tutoring_requests (
+        student_id, tutor_id, subject, grade_level, requested_date,
+        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method,
+        student_timezone, subscription_id
+      ) VALUES (?, ?, ?, 'High School', ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)
+    `);
+
+    const scheduleSlotsToSave = [];
+    for (let i = 0; i < lessonsList.length; i++) {
+      const l = lessonsList[i];
+      const rateUsd = Number(l.rate_usd) || 0;
+      const netUsd = Math.round(rateUsd * discountFactor * 100) / 100;
+      const lessonIdx = Number(l.index) || (i + 1);
+      const sessionNotes = meta.notes
+        ? `${meta.notes} (${meta.plan_name}: Lesson ${lessonIdx} of ${meta.lessons_count} • Approved ${invoice.invoice_number})`
+        : `${meta.plan_name}: Lesson ${lessonIdx} of ${meta.lessons_count} (${l.subject}) • Approved ${invoice.invoice_number}`;
+      const insRes = insertSess.run(
+        invoice.student_id,
+        l.tutor_id,
+        l.subject,
+        l.scheduled_date,
+        l.scheduled_time,
+        durationHours,
+        rateUsd,
+        netUsd,
+        sessionNotes,
+        payMethod,
+        studentTz,
+        subId
+      );
+      scheduleSlotsToSave.push({
+        index: lessonIdx,
+        tutor_id: l.tutor_id,
+        request_id: insRes.lastInsertRowid,
+        subject: l.subject,
+        scheduled_date: l.scheduled_date,
+        scheduled_time: l.scheduled_time
+      });
+      sendNotification(
+        l.tutor_id,
+        'New PayPal-Verified Session Scheduled',
+        `${student?.name || 'A student'} scheduled Lesson ${lessonIdx} of ${meta.lessons_count} (${l.subject}) on ${l.scheduled_date} (${l.scheduled_time}).`,
+        'booking',
+        '/#teacher-requests'
+      );
+    }
+
+    saveSubscriptionScheduleSlots({
+      subscriptionId: subId,
+      studentId: invoice.student_id,
+      lessons: scheduleSlotsToSave,
+      isTrial: isTrial ? 1 : 0,
+      durationMinutes: meta.duration_minutes || (isTrial ? 25 : 50),
+      notes: meta.notes || '',
+      studentTimezone: studentTz
+    });
 
     if (isTrial) {
       markStudentTrialUsed(invoice.student_id);
@@ -17356,7 +18143,7 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
           } else {
             const discountFactor = invoice.discount_percent > 0 ? (1 - invoice.discount_percent / 100) : 1;
             const origPrice = Math.round(((invoice.base_amount_usd || 0) / (discountFactor || 1)) * 100) / 100;
-            db.prepare(`
+            const subRes = db.prepare(`
               INSERT INTO student_subscriptions (
                 user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
                 voucher_code, discount_percent, discount_amount, original_price, invoice_id, payment_id,
@@ -17381,6 +18168,28 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
               durationDays,
               isTrialFlag
             );
+            if (Array.isArray(invoiceMeta.lessons) && invoiceMeta.lessons.length > 0) {
+              saveSubscriptionScheduleSlots({
+                subscriptionId: subRes.lastInsertRowid,
+                studentId: req.user.id,
+                lessons: invoiceMeta.lessons,
+                isTrial: isTrialFlag,
+                durationMinutes: invoiceMeta.duration_minutes || (isTrialFlag ? 25 : 50),
+                notes: invoiceMeta.notes || '',
+                studentTimezone: invoiceMeta.student_timezone || null
+              });
+            }
+          }
+          if (existingSubRow && Array.isArray(invoiceMeta.lessons) && invoiceMeta.lessons.length > 0) {
+            saveSubscriptionScheduleSlots({
+              subscriptionId: existingSubRow.id,
+              studentId: req.user.id,
+              lessons: invoiceMeta.lessons,
+              isTrial: isTrialFlag,
+              durationMinutes: invoiceMeta.duration_minutes || (isTrialFlag ? 25 : 50),
+              notes: invoiceMeta.notes || '',
+              studentTimezone: invoiceMeta.student_timezone || null
+            });
           }
         }
 

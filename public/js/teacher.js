@@ -637,8 +637,12 @@ const Teacher = {
         : (stage === 'not_submitted' ? 'Onboarding Required' : 'Application Under Review');
     }
     if (heroAvatar) {
-      heroAvatar.src = resolvedAvatar;
-      heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
+      if (typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('teacher')) {
+        heroAvatar.src = Profile.pendingAvatar.dataUrl;
+      } else {
+        heroAvatar.src = resolvedAvatar;
+        heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
+      }
     }
     const navAvatar = document.getElementById('nav-user-profile-avatar');
     if (navAvatar) {
@@ -5808,8 +5812,16 @@ const Teacher = {
         const avatarSrc = (!isDefaultAv(u.avatar_url) ? u.avatar_url : null)
           || (!isDefaultAv(tp.avatar_url) ? tp.avatar_url : null)
           || tp.avatar_url || u.avatar_url || user?.avatar_url || user?.avatar || tp.avatar || defaultEducatorAvatar;
-        heroAvatar.src = avatarSrc;
-        heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
+        if (typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('teacher')) {
+          heroAvatar.src = Profile.pendingAvatar.dataUrl;
+          if (Profile.showPendingAvatarBar) Profile.showPendingAvatarBar('teacher');
+        } else {
+          heroAvatar.src = avatarSrc;
+          heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
+          if (typeof Profile !== 'undefined' && Profile.updateAllAvatars) {
+            Profile.updateAllAvatars(avatarSrc);
+          }
+        }
         const navAvatar = document.getElementById('nav-user-profile-avatar');
         if (navAvatar) {
           navAvatar.src = avatarSrc;
@@ -5920,7 +5932,29 @@ const Teacher = {
 
   async handleProfileSettingsSubmit(e) {
     e.preventDefault();
+    const hasPendingPhoto = typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('teacher');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+
     if (!this.isApproved()) {
+      if (hasPendingPhoto) {
+        try {
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Uploading & Saving Changes...';
+          }
+          await Profile.commitPendingAvatar('teacher');
+          showToast('Profile picture permanently saved! (Hourly rate & public bio remain locked until administrator approval.)', 'success');
+          if (window.location.hash === '#teacher-profile') await this.loadProfilePage();
+        } catch (err) {
+          showToast(err.message || 'Failed to save profile picture.', 'error');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Save Changes';
+          }
+        }
+        return;
+      }
       showToast('Operational Lock: Updating public profile rates unlocks once your account has been approved by the Administrator following your virtual interview.', 'warning');
       return;
     }
@@ -5936,28 +5970,23 @@ const Teacher = {
     const timezone = document.getElementById('teacher-profile-timezone')?.value || document.getElementById('teacher-timezone-select')?.value || 'America/New_York';
     const institution = document.getElementById('teacher-profile-institution')?.value.trim();
     const subjects = document.getElementById('teacher-profile-subjects')?.value.trim();
-    const submitBtn = e.target.querySelector('button[type="submit"]');
 
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Updating...';
+        submitBtn.textContent = hasPendingPhoto ? 'Uploading & Saving Changes...' : 'Saving Changes...';
       }
 
-      const isDef = (u) => typeof Auth !== 'undefined' && Auth.isDefaultAvatarUrl ? Auth.isDefaultAvatarUrl(u) : (!u);
-      const savedTeacherBackup = (Auth.currentUser?.email && typeof Auth.getSavedProfileBackup === 'function')
-        ? Auth.getSavedProfileBackup(Auth.currentUser.email)
-        : {};
-      const liveAvatar = (!isDef(Auth.currentUser?.avatar_url) ? Auth.currentUser.avatar_url : null)
-        || (!isDef(this.tutorProfile?.avatar_url) ? this.tutorProfile.avatar_url : null)
-        || (!isDef(savedTeacherBackup.avatar_url) ? savedTeacherBackup.avatar_url : null);
+      if (hasPendingPhoto) {
+        await Profile.commitPendingAvatar('teacher');
+      }
+
       const phoneEl = document.getElementById('teacher-profile-phone');
       const allowEmptyPhone = Boolean(phoneEl && !phoneEl.disabled && !phone);
       const res = await API.updateProfile({
         name,
         ...(phoneEl && !phoneEl.disabled ? { phone, ...(allowEmptyPhone ? { allow_empty_phone: true } : {}) } : {}),
         country,
-        ...(liveAvatar ? { avatar_url: liveAvatar } : {}),
         tutorData: { headline, hourly_rate, rate_currency, bio, country, timezone, institution, subjects }
       });
 
@@ -5970,13 +5999,12 @@ const Teacher = {
         if (typeof Storage !== 'undefined') Storage.setUser(res.user);
         if (typeof Auth.saveProfileBackup === 'function' && res.user.email) {
           Auth.saveProfileBackup(res.user.email, {
-            ...(phoneEl && !phoneEl.disabled ? { phone: res.user.phone || phone, explicitPhoneClear: allowEmptyPhone } : {}),
-            ...(res.user.avatar_url || liveAvatar ? { avatar_url: res.user.avatar_url || liveAvatar } : {})
+            ...(phoneEl && !phoneEl.disabled ? { phone: res.user.phone || phone, explicitPhoneClear: allowEmptyPhone } : {})
           });
         }
       }
 
-      showToast('Tutor public profile updated successfully!', 'success');
+      showToast(hasPendingPhoto ? 'Profile picture & tutor changes permanently saved!' : 'Tutor public profile updated successfully!', 'success');
       if (typeof Profile !== 'undefined') {
         if (typeof Profile.applyCountry === 'function') Profile.applyCountry(country, false, true);
         if (typeof Profile.applyTimezone === 'function') Profile.applyTimezone(timezone, false, true);
@@ -5995,7 +6023,7 @@ const Teacher = {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Save Profile Changes';
+        submitBtn.textContent = 'Save Changes';
       }
     }
   },

@@ -6,6 +6,12 @@ const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const fs = require('fs');
 const crypto = require('crypto');
+let vercelBlob = null;
+try {
+  vercelBlob = require('@vercel/blob');
+} catch (e) {
+  vercelBlob = null;
+}
 let nodemailer = null;
 try {
   nodemailer = require('nodemailer');
@@ -21,6 +27,7 @@ const {
   ensurePaymentSettings,
   getUserPreferences,
   saveUserPreferences,
+  isBlobStorageConfigured,
   isRemoteDbSyncConfigured,
   ensureRemoteDbHydrated,
   flushRemoteDbSnapshot
@@ -3761,6 +3768,7 @@ function isDefaultProfileAvatar(url) {
     || s.startsWith('https://images.unsplash.com/photo-1500648767791-00dcc994a43e')
     || s.startsWith('https://images.unsplash.com/photo-1494790108377-be9c29b29330')
     || s.startsWith('https://images.unsplash.com/photo-1534528741775-53994a69daeb')
+    || s.startsWith('https://images.unsplash.com/photo-1573496359142-b8d87734a5a2')
     || s === '/assets/favicon.png';
 }
 
@@ -3782,7 +3790,7 @@ function extractAvatarVersionNum(url) {
   return m ? Number(m[1]) || 0 : 0;
 }
 
-function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, dataUri = null } = {}) {
+function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, dataUri = null, blobUrl = null, versionTag = null } = {}) {
   const uid = Number(userId);
   if (!uid) throw new Error('Valid user ID is required to save profile picture.');
 
@@ -3805,20 +3813,22 @@ function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, data
     throw new Error('No profile picture data provided.');
   }
 
-  const versionTag = String(Date.now());
-  const canonicalUrl = `/api/auth/avatar/${uid}?v=${versionTag}`;
+  const resolvedVersion = String(versionTag || Date.now());
+  const cleanBlobUrl = blobUrl && String(blobUrl).trim() ? String(blobUrl).trim() : null;
+  const canonicalUrl = cleanBlobUrl || `/api/auth/avatar/${uid}?v=${resolvedVersion}`;
 
   db.transaction(() => {
     db.prepare(`
-      INSERT INTO user_avatars (user_id, mime_type, image_data, file_size, version_tag, updated_at)
-      VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      INSERT INTO user_avatars (user_id, mime_type, image_data, file_size, version_tag, blob_url, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(user_id) DO UPDATE SET
         mime_type = excluded.mime_type,
         image_data = excluded.image_data,
         file_size = excluded.file_size,
         version_tag = excluded.version_tag,
+        blob_url = COALESCE(excluded.blob_url, user_avatars.blob_url),
         updated_at = CURRENT_TIMESTAMP
-    `).run(uid, finalMime, finalB64, finalSize, versionTag);
+    `).run(uid, finalMime, finalB64, finalSize, resolvedVersion, cleanBlobUrl);
 
     db.prepare('UPDATE users SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(canonicalUrl, uid);
     try {
@@ -3829,15 +3839,79 @@ function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, data
     } catch (e) { }
   })();
 
-  return { avatarUrl: canonicalUrl, versionTag, mimeType: finalMime, fileSize: finalSize };
+  return { avatarUrl: canonicalUrl, blobUrl: cleanBlobUrl, versionTag: resolvedVersion, mimeType: finalMime, fileSize: finalSize };
+}
+
+async function saveUserAvatarPermanently(userId, { buffer = null, mimeType = null, dataUri = null } = {}) {
+  const uid = Number(userId);
+  if (!uid) throw new Error('Valid user ID is required to save profile picture.');
+
+  let finalMime = mimeType ? String(mimeType).toLowerCase() : 'image/jpeg';
+  if (finalMime === 'image/jpg') finalMime = 'image/jpeg';
+  let imageBuf = null;
+
+  if (buffer && Buffer.isBuffer(buffer) && buffer.length > 0) {
+    if (!finalMime.startsWith('image/')) finalMime = 'image/jpeg';
+    imageBuf = buffer;
+  } else if (dataUri) {
+    const parsed = parseImageDataUri(dataUri);
+    if (!parsed) throw new Error('Invalid image payload. Please upload a valid JPG, PNG, WebP, or GIF image.');
+    finalMime = parsed.mimeType;
+    imageBuf = parsed.buffer;
+  } else {
+    throw new Error('No profile picture data provided.');
+  }
+
+  const versionTag = String(Date.now());
+  let uploadedBlobUrl = null;
+  let uploadedPathname = null;
+
+  if (isBlobStorageConfigured() && vercelBlob && typeof vercelBlob.put === 'function') {
+    const token = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+    const ext = finalMime === 'image/png' ? 'png' : (finalMime === 'image/webp' ? 'webp' : (finalMime === 'image/gif' ? 'gif' : 'jpg'));
+    uploadedPathname = `avatars/user-${uid}-${versionTag}.${ext}`;
+    const putRes = await vercelBlob.put(uploadedPathname, imageBuf, {
+      access: 'public',
+      token,
+      contentType: finalMime,
+      addRandomSuffix: false
+    });
+    if (!putRes || !putRes.url) {
+      throw new Error('Permanent image storage upload did not return a URL.');
+    }
+    uploadedBlobUrl = putRes.url;
+
+    // Clean up older Blob files belonging solely to this user after replacement succeeds
+    try {
+      if (typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
+        const listed = await vercelBlob.list({ prefix: `avatars/user-${uid}-`, token, limit: 25 });
+        const staleUrls = (Array.isArray(listed?.blobs) ? listed.blobs : [])
+          .filter(b => b.pathname && b.pathname !== uploadedPathname && b.url !== uploadedBlobUrl)
+          .map(b => b.url)
+          .filter(Boolean);
+        if (staleUrls.length > 0) {
+          await vercelBlob.del(staleUrls, { token }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  return saveUserAvatarToDatabase(uid, {
+    buffer: imageBuf,
+    mimeType: finalMime,
+    blobUrl: uploadedBlobUrl,
+    versionTag
+  });
 }
 
 function resolveEffectiveUserAvatarUrl(userRow) {
   if (!userRow) return null;
   try {
-    const avRow = db.prepare('SELECT version_tag FROM user_avatars WHERE user_id = ?').get(userRow.id);
-    if (avRow && avRow.version_tag) {
-      const expectedUrl = `/api/auth/avatar/${userRow.id}?v=${avRow.version_tag}`;
+    const avRow = db.prepare('SELECT version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(userRow.id);
+    if (avRow && (avRow.blob_url || avRow.version_tag)) {
+      const expectedUrl = avRow.blob_url
+        ? String(avRow.blob_url).trim()
+        : `/api/auth/avatar/${userRow.id}?v=${avRow.version_tag}`;
       if (userRow.avatar_url !== expectedUrl) {
         try {
           db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(expectedUrl, userRow.id);
@@ -3848,6 +3922,48 @@ function resolveEffectiveUserAvatarUrl(userRow) {
     }
   } catch (e) { }
   return userRow.avatar_url;
+}
+
+async function resolveEffectiveUserAvatarPermanent(userRow) {
+  if (!userRow) return null;
+  const localResolved = resolveEffectiveUserAvatarUrl(userRow);
+  const token = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+  if (!isBlobStorageConfigured() || !token || !vercelBlob || typeof vercelBlob.list !== 'function') {
+    return localResolved;
+  }
+
+  try {
+    const avRow = db.prepare('SELECT version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(userRow.id);
+    const hasBlobBackedLocal = Boolean((avRow && avRow.blob_url) || (localResolved && localResolved.includes('.blob.vercel-storage.com/')));
+    if (hasBlobBackedLocal) return localResolved;
+
+    const listed = await vercelBlob.list({ prefix: `avatars/user-${userRow.id}-`, token, limit: 25 }).catch(() => null);
+    const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
+    if (blobs.length === 0) return localResolved;
+
+    blobs.sort((a, b) => String(b.pathname || '').localeCompare(String(a.pathname || '')));
+    const latest = blobs[0];
+    if (!latest || !latest.url) return localResolved;
+
+    const verMatch = /avatars\/user-\d+-(\d+)/.exec(String(latest.pathname || ''));
+    const versionTag = (verMatch && verMatch[1]) ? verMatch[1] : String(Date.now());
+
+    db.prepare(`
+      INSERT INTO user_avatars (user_id, mime_type, image_data, file_size, version_tag, blob_url, updated_at)
+      VALUES (?, 'image/jpeg', '', 0, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(user_id) DO UPDATE SET
+        blob_url = excluded.blob_url,
+        version_tag = CASE WHEN excluded.version_tag > COALESCE(user_avatars.version_tag, '0') THEN excluded.version_tag ELSE user_avatars.version_tag END,
+        updated_at = CURRENT_TIMESTAMP
+    `).run(userRow.id, versionTag, latest.url);
+
+    db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(latest.url, userRow.id);
+    try { db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(latest.url, userRow.id); } catch (e) { }
+    try { db.prepare('UPDATE oauth_linked_accounts SET avatar_url = ? WHERE user_id = ?').run(latest.url, userRow.id); } catch (e) { }
+    return latest.url;
+  } catch (e) {
+    return localResolved;
+  }
 }
 
 function signUserToken(user, prefs = null) {
@@ -4468,7 +4584,7 @@ app.post('/api/auth/check-availability', (req, res) => {
 });
 
 // Login (Strict Database Credential Verification Only)
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body || {};
 
@@ -4531,13 +4647,14 @@ app.post('/api/auth/login', (req, res) => {
     const empMeta = (user.role === 'employee' || user.role === 'admin') && adminModulesHooks?.getEmployeeRecordForUser
       ? adminModulesHooks.getEmployeeRecordForUser(user.id)
       : null;
+    const resolvedLoginAvatar = await resolveEffectiveUserAvatarPermanent(user);
     const sanitizedUser = {
       id: user.id,
       name: user.name,
       email: user.email,
       role: user.role,
       phone: user.phone,
-      avatar_url: resolveEffectiveUserAvatarUrl(user),
+      avatar_url: resolvedLoginAvatar,
       country: user.country || userPrefs?.country || 'United States',
       timezone: userPrefs?.timezone || getCountryDefaults(user.country).timezone || 'America/New_York',
       language: userPrefs?.language || getCountryDefaults(user.country).language || 'en-US',
@@ -4590,11 +4707,13 @@ app.post('/api/auth/logout', (req, res) => {
 app.get('/api/auth/persistence-status', (req, res) => {
   const customDb = Boolean((process.env.DB_PATH || process.env.AVIORA_DB_PATH || process.env.DATA_DIR || process.env.AVIORA_DATA_DIR || '').trim());
   const remoteSync = isRemoteDbSyncConfigured();
+  const blobStorage = isBlobStorageConfigured();
   return res.json({
     ok: true,
     database: 'sqlite',
-    persistent: !isVercel || remoteSync || customDb,
+    persistent: !isVercel || remoteSync || blobStorage || customDb,
     remoteSyncConfigured: remoteSync,
+    blobStorageConfigured: blobStorage,
     isVercel
   });
 });
@@ -6161,7 +6280,7 @@ app.post('/api/auth/link-account', authenticateToken, (req, res) => {
 });
 
 // Get current user details & role data
-app.get('/api/auth/me', authenticateToken, (req, res) => {
+app.get('/api/auth/me', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
     let extra = {};
@@ -6229,7 +6348,10 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       ? adminModulesHooks.getEmployeeRecordForUser(userId)
       : null;
 
-    const resolvedMeAvatar = resolveEffectiveUserAvatarUrl(req.user);
+    const resolvedMeAvatar = await resolveEffectiveUserAvatarPermanent(req.user);
+    if (extra.tutorProfile && resolvedMeAvatar && !isDefaultProfileAvatar(resolvedMeAvatar)) {
+      extra.tutorProfile.avatar_url = resolvedMeAvatar;
+    }
     const meUserPayload = {
       ...req.user,
       avatar_url: resolvedMeAvatar,
@@ -6271,7 +6393,7 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
 });
 
 // Update Profile
-app.put('/api/auth/profile', authenticateToken, (req, res) => {
+app.put('/api/auth/profile', authenticateToken, async (req, res) => {
   try {
     const { name, email, phone, avatar_url, studentData, tutorData } = req.body;
     const userId = req.user.id;
@@ -6331,22 +6453,27 @@ app.put('/api/auth/profile', authenticateToken, (req, res) => {
     let acceptedAvatarUrl = null;
     if (avatar_url !== undefined && avatar_url !== null && String(avatar_url).trim()) {
       const cleanAvatar = String(avatar_url).trim();
+      const currentResolved = await resolveEffectiveUserAvatarPermanent(existingUser);
+      const hasCustomExisting = Boolean(currentResolved && !isDefaultProfileAvatar(currentResolved));
+
       if (cleanAvatar.startsWith('data:image/')) {
-        const saved = saveUserAvatarToDatabase(userId, { dataUri: cleanAvatar });
+        const saved = await saveUserAvatarPermanently(userId, { dataUri: cleanAvatar });
         acceptedAvatarUrl = saved.avatarUrl;
       } else {
-        const currentResolved = resolveEffectiveUserAvatarUrl(existingUser);
-        const hasCustomExisting = Boolean(currentResolved && !isDefaultProfileAvatar(currentResolved));
         const incomingIsApiAvatar = cleanAvatar.startsWith(`/api/auth/avatar/${userId}`);
         const currentIsApiAvatar = Boolean(currentResolved && currentResolved.startsWith(`/api/auth/avatar/${userId}`));
         const versionDowngrade = incomingIsApiAvatar && currentIsApiAvatar
           && extractAvatarVersionNum(cleanAvatar) > 0
           && extractAvatarVersionNum(currentResolved) > extractAvatarVersionNum(cleanAvatar);
+        const allowExplicitChange = req.body.confirm_avatar_change === true;
+        const alreadyMatches = cleanAvatar === currentResolved;
 
-        if (!versionDowngrade && (!isDefaultProfileAvatar(cleanAvatar) || !hasCustomExisting || req.body.allow_default_avatar === true)) {
-          updates.push('avatar_url = ?');
-          params.push(cleanAvatar);
-          acceptedAvatarUrl = cleanAvatar;
+        if (!versionDowngrade && !alreadyMatches && (!isDefaultProfileAvatar(cleanAvatar) || (!hasCustomExisting && req.body.allow_default_avatar === true))) {
+          if (!hasCustomExisting || allowExplicitChange) {
+            updates.push('avatar_url = ?');
+            params.push(cleanAvatar);
+            acceptedAvatarUrl = cleanAvatar;
+          }
         }
       }
     }
@@ -6472,20 +6599,24 @@ app.put('/api/auth/profile', authenticateToken, (req, res) => {
   }
 });
 
-// Serve User Profile Picture directly from permanent SQLite DB storage across all sessions & devices
+// Serve User Profile Picture directly from permanent DB / Blob storage across all sessions & devices
 app.get('/api/auth/avatar/:userId', async (req, res) => {
   try {
     const uid = parseInt(req.params.userId, 10);
     if (!uid) return res.status(404).end();
 
-    let avRow = db.prepare('SELECT mime_type, image_data, version_tag FROM user_avatars WHERE user_id = ?').get(uid);
+    let avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
     const reqVersion = req.query && req.query.v ? String(req.query.v).trim() : '';
 
     if (isRemoteDbSyncConfigured() && (!avRow || (reqVersion && avRow.version_tag !== reqVersion))) {
       try {
         await ensureRemoteDbHydrated({ forceCheck: true });
-        avRow = db.prepare('SELECT mime_type, image_data, version_tag FROM user_avatars WHERE user_id = ?').get(uid);
+        avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
       } catch (e) { }
+    }
+
+    if (avRow && avRow.blob_url && String(avRow.blob_url).startsWith('http')) {
+      return res.redirect(avRow.blob_url);
     }
 
     if (avRow && avRow.image_data) {
@@ -6499,7 +6630,13 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
       return res.send(buf);
     }
 
-    const uRow = db.prepare('SELECT avatar_url FROM users WHERE id = ?').get(uid);
+    const uRow = db.prepare('SELECT id, avatar_url FROM users WHERE id = ?').get(uid);
+    if (uRow) {
+      const healed = await resolveEffectiveUserAvatarPermanent(uRow);
+      if (healed && !healed.startsWith(`/api/auth/avatar/${uid}`)) {
+        return res.redirect(healed);
+      }
+    }
     if (uRow && uRow.avatar_url) {
       const parsed = parseImageDataUri(uRow.avatar_url);
       if (parsed) {
@@ -6519,27 +6656,27 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
   }
 });
 
-// Upload Avatar (supports file uploads via memoryStorage and base64 payloads, persisted permanently in SQLite)
+// Upload Avatar (uploads to permanent storage & saves URL permanently in database)
 app.post('/api/auth/upload-avatar', authenticateToken, (req, res) => {
-  avatarUpload.single('avatar')(req, res, (err) => {
+  avatarUpload.single('avatar')(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ error: err.message || 'File upload error.' });
     }
     try {
       let savedMeta = null;
       if (req.file && req.file.buffer) {
-        savedMeta = saveUserAvatarToDatabase(req.user.id, {
+        savedMeta = await saveUserAvatarPermanently(req.user.id, {
           buffer: req.file.buffer,
           mimeType: req.file.mimetype || 'image/jpeg'
         });
       } else if (req.body && req.body.avatar_data) {
-        savedMeta = saveUserAvatarToDatabase(req.user.id, {
+        savedMeta = await saveUserAvatarPermanently(req.user.id, {
           dataUri: req.body.avatar_data
         });
       } else if (req.body && req.body.avatar_url) {
         const cleanUrl = String(req.body.avatar_url).trim();
         if (cleanUrl.startsWith('data:image/')) {
-          savedMeta = saveUserAvatarToDatabase(req.user.id, { dataUri: cleanUrl });
+          savedMeta = await saveUserAvatarPermanently(req.user.id, { dataUri: cleanUrl });
         } else {
           db.prepare('UPDATE users SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(cleanUrl, req.user.id);
           try { db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(cleanUrl, req.user.id); } catch (e) { }
@@ -6564,7 +6701,8 @@ app.post('/api/auth/upload-avatar', authenticateToken, (req, res) => {
       const tutorProfile = db.prepare('SELECT * FROM tutor_profiles WHERE user_id = ?').get(req.user.id);
       if (tutorProfile && sanitizedUser?.avatar_url) tutorProfile.avatar_url = sanitizedUser.avatar_url;
       return res.json({
-        message: 'Profile avatar permanently saved to database.',
+        success: true,
+        message: 'Profile picture permanently saved to your account.',
         ...(refreshedToken ? { token: refreshedToken } : {}),
         avatar_url: sanitizedUser?.avatar_url || avatarUrl,
         user: sanitizedUser,

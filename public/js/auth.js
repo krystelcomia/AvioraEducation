@@ -488,7 +488,7 @@ const Auth = {
     try {
       localStorage.removeItem('aviora_created_accounts');
       Object.keys(localStorage).forEach(key => {
-        if (key && key.startsWith('aviora_pw_reset_')) {
+        if (key && (key.startsWith('aviora_pw_reset_') || key.startsWith('aviora_avatar_email_'))) {
           localStorage.removeItem(key);
         }
       });
@@ -523,6 +523,7 @@ const Auth = {
       || s.startsWith('https://images.unsplash.com/photo-1500648767791-00dcc994a43e')
       || s.startsWith('https://images.unsplash.com/photo-1494790108377-be9c29b29330')
       || s.startsWith('https://images.unsplash.com/photo-1534528741775-53994a69daeb')
+      || s.startsWith('https://images.unsplash.com/photo-1573496359142-b8d87734a5a2')
       || s === '/assets/favicon.png';
   },
 
@@ -533,17 +534,14 @@ const Auth = {
     const cleanEmail = String(email).toLowerCase().trim();
     let phone = null;
     let phoneCleared = false;
-    let avatar_url = null;
     let extra = {};
     try {
       phoneCleared = localStorage.getItem(`aviora_phone_cleared_${cleanEmail}`) === '1';
       const rawPhone = localStorage.getItem(`aviora_phone_email_${cleanEmail}`);
       if (rawPhone && rawPhone.trim()) phone = rawPhone.trim();
 
-      const rawAvatar = localStorage.getItem(`aviora_avatar_email_${cleanEmail}`);
-      if (rawAvatar && rawAvatar.trim() && !this.isDefaultAvatarUrl(rawAvatar)) {
-        avatar_url = rawAvatar.trim();
-      }
+      // Never treat localStorage as persistent avatar storage; always read avatar_url from the DB.
+      localStorage.removeItem(`aviora_avatar_email_${cleanEmail}`);
 
       const rawExtra = localStorage.getItem(`aviora_profile_email_${cleanEmail}`);
       if (rawExtra) extra = JSON.parse(rawExtra) || {};
@@ -552,7 +550,7 @@ const Auth = {
     return {
       phone,
       phoneCleared,
-      avatar_url,
+      avatar_url: null,
       school: extra.school,
       learning_goals: extra.learning_goals,
       target_subjects: extra.target_subjects
@@ -573,11 +571,6 @@ const Auth = {
           localStorage.setItem(`aviora_phone_cleared_${cleanEmail}`, '1');
         }
       }
-      if (patch.avatar_url && !this.isDefaultAvatarUrl(patch.avatar_url)) {
-        try {
-          localStorage.setItem(`aviora_avatar_email_${cleanEmail}`, String(patch.avatar_url).trim());
-        } catch (e) {}
-      }
       if (patch.school !== undefined || patch.learning_goals !== undefined || patch.target_subjects !== undefined) {
         let cur = {};
         try {
@@ -591,7 +584,7 @@ const Auth = {
     } catch (e) {}
   },
 
-  /** Merge server user/student data with local per-email backups so reloads never lose saved phone/avatar. */
+  /** Merge server user/student text fields while keeping database avatar_url strictly authoritative. */
   mergeSavedProfileState(user, studentProfile = null) {
     if (!user) return { user, studentProfile, needsServerHeal: false, healPayload: {} };
     const cleanEmail = user.email ? String(user.email).toLowerCase().trim() : '';
@@ -611,18 +604,7 @@ const Auth = {
       needsServerHeal = true;
     }
 
-    const serverAvatar = mergedUser.avatar_url ? String(mergedUser.avatar_url).trim() : '';
-    const backupAvatar = backup.avatar_url ? String(backup.avatar_url).trim() : '';
-    const backupMatchesUser = !backupAvatar.startsWith('/api/auth/avatar/')
-      || (mergedUser.id && backupAvatar.startsWith(`/api/auth/avatar/${mergedUser.id}`));
-
-    if (serverAvatar && !this.isDefaultAvatarUrl(serverAvatar)) {
-      this.saveProfileBackup(cleanEmail, { avatar_url: serverAvatar });
-    } else if (backupAvatar && backupMatchesUser && !this.isDefaultAvatarUrl(backupAvatar)) {
-      mergedUser.avatar_url = backupAvatar;
-      healPayload.avatar_url = backupAvatar;
-      needsServerHeal = true;
-    }
+    // Never overwrite DB avatar_url from client cache; never send cached avatar_url in healPayload.
 
     let mergedSp = studentProfile ? { ...studentProfile } : null;
     if (mergedSp) {
@@ -3123,7 +3105,13 @@ const Auth = {
 
     if (typeof Profile !== 'undefined' && Profile.resetToDefaults) {
       Profile.resetToDefaults();
+      Profile.currentUser = null;
     }
+    try {
+      Object.keys(localStorage).forEach(key => {
+        if (key && key.startsWith('aviora_avatar_email_')) localStorage.removeItem(key);
+      });
+    } catch (e) {}
 
     if (typeof StudentSub !== 'undefined' && StudentSub.resetState) {
       StudentSub.resetState();
@@ -3978,8 +3966,12 @@ const Auth = {
         if (isStudent) {
           this.renderCategorizedWalletUI();
         }
-        if (typeof Profile !== 'undefined' && typeof Profile.updateAllAvatars === 'function') {
-          Profile.updateAllAvatars(userAvatarUrl);
+        if (typeof Profile !== 'undefined') {
+          if (!Profile.hasPendingAvatar || !Profile.hasPendingAvatar()) {
+            if (typeof Profile.updateAllAvatars === 'function') {
+              Profile.updateAllAvatars(userAvatarUrl);
+            }
+          }
         }
       }
 

@@ -28,6 +28,7 @@ const Profile = {
   studentProfile: null,
   activeSubscription: null,
   userPreferences: null,
+  pendingAvatar: null,
   saveStatusTimeout: null,
 
   init() {
@@ -486,6 +487,8 @@ const Profile = {
   },
 
   resetToDefaults() {
+    this.pendingAvatar = null;
+    this.hidePendingAvatarBars();
     // Reset DOM styling to clean default state upon logout
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('data-font-size');
@@ -514,7 +517,7 @@ const Profile = {
   },
 
   setupEventListeners() {
-    // Top Hero Avatar Click & File Upload
+    // Top Hero Avatar Click & File Upload (stages preview; waits for Save Changes)
     const avatarWrap = document.getElementById('profile-hero-avatar-wrap');
     const fileInput = document.getElementById('profile-hero-file-input');
     if (avatarWrap && fileInput) {
@@ -525,7 +528,7 @@ const Profile = {
       fileInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
-          this.handleAvatarUpload(file);
+          this.stageAvatarPreview(file, 'student');
         }
         e.target.value = '';
       });
@@ -600,12 +603,12 @@ const Profile = {
       }
     });
 
-    // Profile Form - Auto-save on entry & handle Enter key
+    // Profile Form - Auto-save on entry & explicit Save Changes submit
     const profileForm = document.getElementById('profile-page-form');
     if (profileForm) {
       profileForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        this.autoSaveProfile(true);
+        this.handleStudentSaveChanges();
       });
     }
 
@@ -668,7 +671,7 @@ const Profile = {
       passForm.addEventListener('submit', (e) => this.handlePasswordSubmit(e, false));
     }
 
-    // --- Teacher Profile Settings Listeners ---
+    // --- Teacher Profile Settings Listeners (stages preview; waits for Save Changes) ---
     const tAvatarWrap = document.getElementById('teacher-profile-hero-avatar-wrap');
     const tFileInput = document.getElementById('teacher-profile-file-input');
     if (tAvatarWrap && tFileInput) {
@@ -679,7 +682,7 @@ const Profile = {
       tFileInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
-          this.handleAvatarUpload(file);
+          this.stageAvatarPreview(file, 'teacher');
         }
         e.target.value = '';
       });
@@ -735,7 +738,7 @@ const Profile = {
       tPassForm.addEventListener('submit', (e) => this.handlePasswordSubmit(e, 'teacher'));
     }
 
-    // --- Admin Profile Settings Listeners ---
+    // --- Admin Profile Settings Listeners (stages preview; waits for Save Changes) ---
     const aAvatarWrap = document.getElementById('admin-profile-hero-avatar-wrap');
     const aFileInput = document.getElementById('admin-profile-file-input');
     if (aAvatarWrap && aFileInput) {
@@ -746,7 +749,7 @@ const Profile = {
       aFileInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (file) {
-          this.handleAvatarUpload(file);
+          this.stageAvatarPreview(file, 'admin');
         }
         e.target.value = '';
       });
@@ -832,7 +835,68 @@ const Profile = {
     }
   },
 
-  async handleAvatarUpload(file) {
+  getDefaultAvatarForRole(role = null) {
+    const r = String(role || this.currentUser?.role || (typeof Auth !== 'undefined' && Auth.currentUser?.role) || '').toLowerCase();
+    if (r === 'teacher' || r === 'tutor') {
+      return 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80';
+    }
+    if (r === 'admin') {
+      return 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80';
+    }
+    return '/assets/favicon.png';
+  },
+
+  getSavedAvatarUrl() {
+    const u = (typeof Auth !== 'undefined' && Auth.currentUser) || this.currentUser || {};
+    return u.avatar_url || this.getDefaultAvatarForRole(u.role);
+  },
+
+  hidePendingAvatarBars() {
+    ['profile-avatar-pending-bar', 'teacher-avatar-pending-bar', 'admin-avatar-pending-bar'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+  },
+
+  showPendingAvatarBar(roleContext = 'student') {
+    this.hidePendingAvatarBars();
+    const map = {
+      student: 'profile-avatar-pending-bar',
+      teacher: 'teacher-avatar-pending-bar',
+      admin: 'admin-avatar-pending-bar'
+    };
+    const barId = map[roleContext] || 'profile-avatar-pending-bar';
+    const bar = document.getElementById(barId);
+    if (bar) bar.style.display = 'inline-flex';
+  },
+
+  hasPendingAvatar(roleContext = null) {
+    if (!this.pendingAvatar || !this.pendingAvatar.dataUrl) return false;
+    const activeUid = Auth?.currentUser?.id || this.currentUser?.id || null;
+    if (this.pendingAvatar.userId && activeUid && Number(this.pendingAvatar.userId) !== Number(activeUid)) {
+      this.pendingAvatar = null;
+      this.hidePendingAvatarBars();
+      return false;
+    }
+    if (roleContext && this.pendingAvatar.roleContext && this.pendingAvatar.roleContext !== roleContext) {
+      return false;
+    }
+    return true;
+  },
+
+  discardPendingAvatar(silent = false) {
+    this.pendingAvatar = null;
+    this.hidePendingAvatarBars();
+    const savedUrl = this.getSavedAvatarUrl();
+    if (savedUrl) {
+      this.updateAllAvatars(savedUrl);
+    }
+    if (!silent) {
+      showToast('Cancelled pending profile picture change. Your saved picture was kept.', 'info');
+    }
+  },
+
+  async stageAvatarPreview(file, roleContext = 'student') {
     if (!file) return;
     const okMime = file.type && file.type.startsWith('image/');
     const okExt = /\.(jpe?g|png|webp|gif)$/i.test(file.name || '');
@@ -845,12 +909,7 @@ const Profile = {
       return;
     }
 
-    const prevAvatar = this.currentUser?.avatar_url
-      || (typeof Auth !== 'undefined' && Auth.currentUser?.avatar_url)
-      || '/assets/favicon.png';
-
     try {
-      showToast('Saving profile picture to database...', 'info');
       const compressedData = await this.compressImage(file, 512, 0.86);
       const dataUrl = compressedData || await new Promise((resolve) => {
         const fr = new FileReader();
@@ -859,131 +918,166 @@ const Profile = {
       });
       if (!dataUrl) throw new Error('Could not read selected image file.');
 
-      // Instant visual preview while persisting permanently in SQLite
-      this.updateAllAvatars(dataUrl);
+      const blob = await this.dataUrlToBlob(dataUrl);
+      const activeUser = (typeof Auth !== 'undefined' && Auth.currentUser) || this.currentUser || {};
+      this.pendingAvatar = {
+        file,
+        blob,
+        dataUrl,
+        roleContext,
+        userId: activeUser.id || null,
+        filename: (file.name || 'avatar').replace(/\.[^.]+$/, '') + '.jpg'
+      };
 
-      let finalUrl = null;
-      let savedUser = null;
-      let savedToken = null;
-      let uploadSucceeded = false;
+      // Preview ONLY inside the active Edit Profile avatar widget; never overwrite DB/nav/dashboard until Save Changes!
+      const heroMap = {
+        student: 'profile-hero-avatar',
+        teacher: 'teacher-profile-hero-avatar',
+        admin: 'admin-profile-hero-avatar'
+      };
+      const previewEl = document.getElementById(heroMap[roleContext] || 'profile-hero-avatar');
+      if (previewEl) previewEl.src = dataUrl;
 
-      // Primary path: Multipart binary upload -> saved permanently in user_avatars table in DB
-      try {
-        const formData = new FormData();
-        const blob = await this.dataUrlToBlob(dataUrl);
-        if (blob) {
-          formData.append('avatar', blob, (file.name || 'avatar').replace(/\.[^.]+$/, '') + '.jpg');
-        } else {
-          formData.append('avatar', file);
-        }
-        const res = await API.uploadAvatar(formData);
-        if (res && (res.avatar_url || res.user?.avatar_url)) {
-          finalUrl = res.avatar_url || res.user.avatar_url;
-          if (res.token) savedToken = res.token;
-          if (res.user) savedUser = res.user;
-          uploadSucceeded = true;
-        }
-      } catch (uploadErr) {
-        console.warn('Multipart uploadAvatar fallback to updateProfile:', uploadErr);
-      }
-
-      // Secondary fallback: JSON updateProfile -> also saves into user_avatars table on server
-      if (!uploadSucceeded) {
-        const res = await API.updateProfile({ avatar_url: dataUrl });
-        if (res && res.user && res.user.avatar_url) {
-          finalUrl = res.user.avatar_url;
-          if (res.token) savedToken = res.token;
-          savedUser = res.user;
-          uploadSucceeded = true;
-        }
-      }
-
-      if (!uploadSucceeded || !finalUrl) {
-        throw new Error('Could not save profile picture to database.');
-      }
-
-      if (savedToken && typeof Storage !== 'undefined' && Storage.setToken) {
-        Storage.setToken(savedToken);
-      }
-
-      const activeEmail = (this.currentUser?.email || (typeof Auth !== 'undefined' && Auth.currentUser?.email) || savedUser?.email || '').toLowerCase().trim();
-      const backup = (activeEmail && typeof Auth !== 'undefined' && Auth.getSavedProfileBackup)
-        ? Auth.getSavedProfileBackup(activeEmail)
-        : {};
-      const preservedPhone = (savedUser && savedUser.phone)
-        || this.currentUser?.phone
-        || (typeof Auth !== 'undefined' && Auth.currentUser?.phone)
-        || backup.phone
-        || null;
-
-      if (this.currentUser) {
-        this.currentUser = {
-          ...this.currentUser,
-          ...(savedUser || {}),
-          ...(preservedPhone ? { phone: preservedPhone } : {}),
-          avatar_url: finalUrl
-        };
-      }
-      if (typeof Auth !== 'undefined' && Auth.currentUser) {
-        Auth.currentUser = {
-          ...Auth.currentUser,
-          ...(savedUser || {}),
-          ...(preservedPhone ? { phone: preservedPhone } : {}),
-          avatar_url: finalUrl
-        };
-        if (typeof Storage !== 'undefined') Storage.setUser(Auth.currentUser);
-        if (Auth.currentUser.email) {
-          if (typeof Auth.saveProfileBackup === 'function') {
-            Auth.saveProfileBackup(Auth.currentUser.email, {
-              avatar_url: finalUrl,
-              ...(preservedPhone ? { phone: preservedPhone } : {})
-            });
-          } else {
-            try {
-              localStorage.setItem('aviora_avatar_email_' + Auth.currentUser.email.toLowerCase().trim(), finalUrl);
-            } catch (e) {}
-          }
-        }
-        if (typeof Auth.saveCreatedAccount === 'function') {
-          Auth.saveCreatedAccount({
-            name: Auth.currentUser.name,
-            email: Auth.currentUser.email,
-            ...(preservedPhone ? { phone: preservedPhone } : {}),
-            avatar_url: finalUrl
-          });
-        }
-      }
-      if (typeof Teacher !== 'undefined' && Teacher.tutorProfile) {
-        Teacher.tutorProfile.avatar_url = finalUrl;
-      }
-
-      this.updateAllAvatars(finalUrl);
-      if (typeof Student !== 'undefined' && document.getElementById('student-display-avatar')) {
-        document.getElementById('student-display-avatar').src = finalUrl;
-      }
-      if (typeof StudentSub !== 'undefined' && document.getElementById('student-sub-avatar')) {
-        document.getElementById('student-sub-avatar').src = finalUrl;
-      }
-      if (typeof AvioraBuddy !== 'undefined' && AvioraBuddy.activeSession && Auth?.currentUser) {
-        AvioraBuddy.activeSession.student1_avatar = finalUrl;
-      }
-
-      showToast('Profile picture permanently saved to database and synchronized across all pages!', 'success');
+      this.showPendingAvatarBar(roleContext);
+      showToast('Photo ready! Click "Save Changes" to confirm and save it permanently.', 'info');
     } catch (err) {
-      console.error('Error saving avatar:', err);
-      this.updateAllAvatars(prevAvatar);
-      showToast(err.message || 'Failed to save profile picture.', 'error');
+      console.error('Error staging avatar preview:', err);
+      showToast(err.message || 'Could not load selected image.', 'error');
     }
+  },
+
+  async commitPendingAvatar(roleContext = null) {
+    if (!this.hasPendingAvatar(roleContext)) return null;
+    const staged = this.pendingAvatar;
+    let finalUrl = null;
+    let savedUser = null;
+    let savedToken = null;
+    let uploadSucceeded = false;
+
+    try {
+      const formData = new FormData();
+      if (staged.blob) {
+        formData.append('avatar', staged.blob, staged.filename || 'avatar.jpg');
+      } else {
+        formData.append('avatar', staged.file);
+      }
+      formData.append('confirm_avatar_change', '1');
+      const res = await API.uploadAvatar(formData);
+      if (res && (res.avatar_url || res.user?.avatar_url)) {
+        finalUrl = res.avatar_url || res.user.avatar_url;
+        if (res.token) savedToken = res.token;
+        if (res.user) savedUser = res.user;
+        uploadSucceeded = true;
+      }
+    } catch (uploadErr) {
+      console.warn('Multipart uploadAvatar fallback to updateProfile:', uploadErr);
+    }
+
+    if (!uploadSucceeded) {
+      const res = await API.updateProfile({
+        avatar_url: staged.dataUrl,
+        confirm_avatar_change: true
+      });
+      if (res && res.user && res.user.avatar_url && !String(res.user.avatar_url).startsWith('data:')) {
+        finalUrl = res.user.avatar_url;
+        if (res.token) savedToken = res.token;
+        savedUser = res.user;
+        uploadSucceeded = true;
+      }
+    }
+
+    if (!uploadSucceeded || !finalUrl) {
+      throw new Error('Could not upload and save profile picture to permanent storage.');
+    }
+
+    if (savedToken && typeof Storage !== 'undefined' && Storage.setToken) {
+      Storage.setToken(savedToken);
+    }
+
+    const activeEmail = (this.currentUser?.email || (typeof Auth !== 'undefined' && Auth.currentUser?.email) || savedUser?.email || '').toLowerCase().trim();
+    if (activeEmail) {
+      try { localStorage.removeItem(`aviora_avatar_email_${activeEmail}`); } catch (e) {}
+    }
+
+    if (this.currentUser) {
+      this.currentUser = {
+        ...this.currentUser,
+        ...(savedUser || {}),
+        avatar_url: finalUrl
+      };
+    }
+    if (typeof Auth !== 'undefined' && Auth.currentUser) {
+      Auth.currentUser = {
+        ...Auth.currentUser,
+        ...(savedUser || {}),
+        avatar_url: finalUrl
+      };
+      if (typeof Storage !== 'undefined') Storage.setUser(Auth.currentUser);
+    }
+    if (typeof Teacher !== 'undefined' && Teacher.tutorProfile) {
+      Teacher.tutorProfile.avatar_url = finalUrl;
+    }
+    if (typeof AvioraBuddy !== 'undefined' && AvioraBuddy.activeSession && Auth?.currentUser) {
+      AvioraBuddy.activeSession.student1_avatar = finalUrl;
+    }
+
+    this.pendingAvatar = null;
+    this.hidePendingAvatarBars();
+    this.updateAllAvatars(finalUrl);
+    return { avatar_url: finalUrl, user: savedUser || Auth?.currentUser };
+  },
+
+  async handleStudentSaveChanges() {
+    const submitBtn = document.getElementById('btn-save-student-profile');
+    const origText = submitBtn ? submitBtn.textContent : 'Save Changes';
+    const hadAvatarChange = this.hasPendingAvatar('student');
+
+    try {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = hadAvatarChange ? 'Uploading & Saving Changes...' : 'Saving Changes...';
+      }
+
+      let avatarResult = null;
+      if (hadAvatarChange) {
+        avatarResult = await this.commitPendingAvatar('student');
+      }
+
+      const fieldsResult = await this.performAutoSaveProfile(true, this._userEditedPhone);
+      if (!fieldsResult && !hadAvatarChange) {
+        // Ensure UI reflects saved DB state even if no editable text fields changed
+        this.setSaveStatus('saved', 'Saved to Account');
+      }
+
+      const finalUrl = avatarResult?.avatar_url || this.getSavedAvatarUrl();
+      if (finalUrl) {
+        this.updateAllAvatars(finalUrl);
+      }
+
+      showToast(
+        hadAvatarChange
+          ? 'Profile picture and changes permanently saved to your account!'
+          : 'Profile changes saved permanently to your account!',
+        'success'
+      );
+    } catch (err) {
+      showToast(err.message || 'Failed to save changes. Your existing saved profile picture was preserved.', 'error');
+      this.setSaveStatus('error', 'Save Failed');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+      }
+    }
+  },
+
+  async handleAvatarUpload(file) {
+    return this.stageAvatarPreview(file, 'student');
   },
 
   updateAllAvatars(url) {
     if (!url) return;
-    const role = (this.currentUser?.role || (typeof Auth !== 'undefined' && Auth.currentUser?.role) || '').toLowerCase();
-    const defaultAvatar = (role === 'teacher' || role === 'tutor')
-      ? 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
-      : (role === 'admin'
-        ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80'
-        : '/assets/favicon.png');
+    const defaultAvatar = this.getDefaultAvatarForRole();
 
     const ids = [
       'profile-hero-avatar',
@@ -1004,7 +1098,7 @@ const Profile = {
       el.src = url;
     });
 
-    document.querySelectorAll('.portal-avatar-lg, .user-avatar, .nav-user-avatar, .teacher-hero-avatar').forEach(img => {
+    document.querySelectorAll('.portal-avatar-lg, .nav-user-avatar, .teacher-hero-avatar').forEach(img => {
       img.onerror = () => {
         img.onerror = null;
         img.src = defaultAvatar;
@@ -1185,7 +1279,10 @@ const Profile = {
     if (heroEmail) heroEmail.textContent = u.email || '';
     if (heroGradeBadge) heroGradeBadge.textContent = sp.grade_level || 'Grade 11 - High School';
 
-    if (u.avatar_url) {
+    if (this.hasPendingAvatar('student') && heroAvatar) {
+      heroAvatar.src = this.pendingAvatar.dataUrl;
+      this.showPendingAvatarBar('student');
+    } else if (u.avatar_url) {
       this.updateAllAvatars(u.avatar_url);
     } else if (heroAvatar) {
       heroAvatar.src = '/assets/favicon.png';
@@ -1406,9 +1503,11 @@ const Profile = {
       if (heroGrade && grade_level) heroGrade.textContent = grade_level;
 
       this.setSaveStatus('saved', typeof I18n !== 'undefined' ? I18n.t('common.saved', 'Saved to Account') : 'Saved to Account');
+      return true;
     } catch (err) {
       console.warn('Auto-save profile error:', err);
       this.setSaveStatus('error', 'Sync Failed');
+      return false;
     }
   },
 

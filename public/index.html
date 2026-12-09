@@ -4266,6 +4266,10 @@
                     style="font-weight: 600; color: var(--charcoal-900);">student@aviora.edu</span> • Verified Student
                   Account
                 </p>
+                <div id="profile-avatar-pending-bar" style="display: none; margin-top: 0.65rem; padding: 0.5rem 0.85rem; background: rgba(198, 138, 40, 0.12); border: 1px solid rgba(198, 138, 40, 0.38); border-radius: 8px; font-size: 0.8rem; color: var(--charcoal-900); align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                  <span id="profile-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> below to apply permanently.</span>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Profile.discardPendingAvatar()" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;">Cancel</button>
+                </div>
               </div>
             </div>
             <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
@@ -4332,11 +4336,18 @@
                   placeholder="e.g. Master AP Calculus BC integral test, prepare for SAT/ACT math section, build data structures portfolio..."></textarea>
               </div>
 
-              <div class="form-group" style="margin-bottom: 1.5rem;">
+              <div class="form-group" style="margin-bottom: 1.25rem;">
                 <label class="form-label" style="font-weight: 700; font-size: 0.82rem;">Target Subjects of
                   Interest</label>
                 <input type="text" id="profile-subjects" class="form-control"
                   placeholder="e.g. Calculus BC, Physics Mechanics, Python, Organic Chemistry" />
+              </div>
+
+              <div style="margin-bottom: 1.5rem;">
+                <button type="submit" id="btn-save-student-profile" class="btn btn-primary btn-lg"
+                  style="width: 100%; justify-content: center; font-weight: 700;">
+                  Save Changes
+                </button>
               </div>
 
               <!-- Daily Lucky Spin Game Section (Balanced Two-Column Layout) -->
@@ -6746,6 +6757,10 @@
                     style="font-weight: 600; color: var(--charcoal-900);">joshuagarcia@gmail.com</span> • Verified
                   Educator Account
                 </p>
+                <div id="teacher-avatar-pending-bar" style="display: none; margin-top: 0.55rem; padding: 0.5rem 0.85rem; background: rgba(198, 138, 40, 0.12); border: 1px solid rgba(198, 138, 40, 0.38); border-radius: 8px; font-size: 0.8rem; color: var(--charcoal-900); align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                  <span id="teacher-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> below to apply permanently.</span>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Profile.discardPendingAvatar()" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;">Cancel</button>
+                </div>
               </div>
             </div>
           </div>
@@ -6886,7 +6901,7 @@
 
               <button type="submit" id="btn-save-teacher-profile" class="btn btn-primary btn-lg"
                 style="width: 100%; justify-content: center; font-weight: 700; margin-top: 0;">
-                Save Profile Changes
+                Save Changes
               </button>
 
               <!-- Backup and Recovery Feature -->
@@ -7309,6 +7324,10 @@
                     style="font-weight: 600; color: var(--charcoal-900);">adminaviorastephanie@gmail.com</span> •
                   Verified Primary Administrator
                 </p>
+                <div id="admin-avatar-pending-bar" style="display: none; margin-top: 0.65rem; padding: 0.5rem 0.85rem; background: rgba(198, 138, 40, 0.12); border: 1px solid rgba(198, 138, 40, 0.38); border-radius: 8px; font-size: 0.8rem; color: var(--charcoal-900); align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                  <span id="admin-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> below to apply permanently.</span>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="Profile.discardPendingAvatar()" style="font-size: 0.75rem; padding: 0.25rem 0.65rem;">Cancel</button>
+                </div>
               </div>
             </div>
             <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
@@ -7391,7 +7410,7 @@
 
               <button type="submit" id="btn-save-admin-profile" class="btn btn-primary btn-lg"
                 style="margin-top: auto; width: 100%; justify-content: center; font-weight: 700;">
-                Save Profile Changes
+                Save Changes
               </button>
             </form>
           </div>
@@ -8319,40 +8338,6 @@
             </div>
 
             <!-- Platform Announcements Broadcast & Email Delivery Monitor -->
-            <div class="admin-card admin-broadcast-card"
-              style="border: 1px solid var(--border-gold); border-radius: var(--radius-lg); padding: 1.5rem; margin-top: 1.5rem;">
-              <div
-                style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.15rem;">
-                <div>
-                  <h3 style="margin: 0; color: var(--text-primary); font-size: 1.08rem;">Announcements &amp; System
-                    Updates Broadcast</h3>
-                  <p style="margin: 0.25rem 0 0; font-size: 0.84rem; color: var(--text-secondary);">Send official
-                    announcements and updates to website notifications and registered Gmail addresses (respecting user
-                    preferences).</p>
-                </div>
-                <div style="text-align: right;">
-                  <span id="admin-email-status-pill" class="badge-gold" style="font-size: 0.72rem;">Checking Mail
-                    Server...</span>
-                  <div id="admin-email-status-detail"
-                    style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.28rem;"></div>
-                </div>
-              </div>
-              <form id="admin-announcement-form" style="display: grid; gap: 0.85rem;">
-                <div class="admin-broadcast-row" style="display: grid; grid-template-columns: 2fr 1fr; gap: 0.75rem;">
-                  <input type="text" id="admin-announcement-title" class="form-control"
-                    placeholder="Announcement title (e.g. Scheduled Maintenance or New Feature)" required />
-                  <select id="admin-announcement-target" class="form-control">
-                    <option value="all">All Active Accounts</option>
-                    <option value="student">Students Only</option>
-                    <option value="tutor">Tutors Only</option>
-                  </select>
-                </div>
-                <textarea id="admin-announcement-message" class="form-control" rows="2"
-                  placeholder="Write the announcement or system update message..." required></textarea>
-                <button type="submit" id="btn-send-admin-announcement" class="btn btn-primary btn-sm"
-                  style="justify-self: start; font-weight: 700;">Broadcast Announcement (Website + Gmail)</button>
-              </form>
-
                   <button class="btn btn-secondary btn-sm app-filter-btn" data-status="all">All</button>
                 </div>
               </div>
@@ -11978,16 +11963,16 @@
       <script src="/js/api.js?v=3.9"></script>
       <script src="/js/timezone-helper.js?v=2.5"></script>
       <script src="/js/i18n.js?v=2.5"></script>
-      <script src="/js/auth.js?v=4.5"></script>
+      <script src="/js/auth.js?v=4.6"></script>
       <script src="/js/notifications.js?v=2.6"></script>
       <script src="/js/tutors.js?v=2.7"></script>
-      <script src="/js/student.js?v=2.9"></script>
+      <script src="/js/student.js?v=3.0"></script>
       <script src="/js/book-lesson.js?v=2.5"></script>
       <script src="/js/subscription.js?v=3.0"></script>
-      <script src="/js/profile.js?v=3.0"></script>
+      <script src="/js/profile.js?v=3.1"></script>
       <script src="/js/spin-wheel.js?v=2.4"></script>
-      <script src="/js/teacher.js?v=3.1"></script>
-      <script src="/js/admin.js?v=3.2"></script>
+      <script src="/js/teacher.js?v=3.2"></script>
+      <script src="/js/admin.js?v=3.3"></script>
       <script src="/js/admin-modules.js?v=1.2"></script>
       <script src="/js/buddy.js?v=2.7"></script>
       <script src="/js/virtual-room.js?v=2.5"></script>

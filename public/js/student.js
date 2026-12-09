@@ -2214,10 +2214,15 @@ const Student = {
     const target_subjects = (document.getElementById('sp-subjects') || document.getElementById('profile-subjects'))?.value.trim() || '';
     const submitBtn = e.target.querySelector('button[type="submit"]') || document.getElementById('btn-save-profile');
 
+    const hasPendingPhoto = typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('student');
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Saving Changes...';
+        submitBtn.textContent = hasPendingPhoto ? 'Uploading & Saving Changes...' : 'Saving Changes...';
+      }
+
+      if (hasPendingPhoto) {
+        await Profile.commitPendingAvatar('student');
       }
 
       const phoneEl = document.getElementById('sp-phone') || document.getElementById('profile-phone');
@@ -2235,24 +2240,14 @@ const Student = {
       if (res && res.user && typeof Auth !== 'undefined' && Auth.currentUser) {
         Auth.currentUser = { ...Auth.currentUser, ...res.user };
         Storage.setUser(Auth.currentUser);
-        if (typeof Auth.saveCreatedAccount === 'function' && Auth.currentUser.email) {
-          Auth.saveCreatedAccount({
-            name: Auth.currentUser.name,
-            email: Auth.currentUser.email,
-            ...(phoneEl && !phoneEl.disabled ? { phone: Auth.currentUser.phone, explicitPhoneClear: allowEmptyPhone } : {}),
-            avatar_url: Auth.currentUser.avatar_url,
-            school,
-            learning_goals,
-            target_subjects
-          });
-        }
       }
       if (typeof Profile !== 'undefined') {
         if (res && res.user) Profile.currentUser = { ...(Profile.currentUser || {}), ...res.user };
         if (res && res.studentProfile) Profile.studentProfile = res.studentProfile;
+        if (res?.user?.avatar_url && Profile.updateAllAvatars) Profile.updateAllAvatars(res.user.avatar_url);
       }
 
-      showToast('Student profile updated successfully!', 'success');
+      showToast(hasPendingPhoto ? 'Profile picture and changes permanently saved!' : 'Student profile updated successfully!', 'success');
       await Auth.restoreSession();
       await this.loadDashboard();
     } catch (err) {
@@ -2260,7 +2255,7 @@ const Student = {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Save Profile Changes';
+        submitBtn.textContent = 'Save Changes';
       }
     }
   },

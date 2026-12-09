@@ -5,6 +5,12 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { BUDDY_CONVERSATIONAL_QUESTIONS } = require('../utils/buddyQuestions');
+let vercelBlob = null;
+try {
+  vercelBlob = require('@vercel/blob');
+} catch (e) {
+  vercelBlob = null;
+}
 
 function normalizeCanonicalEmail(rawEmail) {
   const clean = String(rawEmail || '').toLowerCase().trim();
@@ -1928,6 +1934,13 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_vroom_messages_req ON virtual_room_messages(request_id, id);
   `);
 
+  try {
+    const avCols = db.prepare("PRAGMA table_info(user_avatars)").all();
+    if (avCols && avCols.length > 0 && !avCols.some(c => c.name === 'blob_url')) {
+      db.prepare("ALTER TABLE user_avatars ADD COLUMN blob_url TEXT").run();
+    }
+  } catch (e) {}
+
   // Safe idempotent backfill of existing subscriptions into subscription_schedules
   try {
     const missingSubs = db.prepare(`
@@ -2769,8 +2782,9 @@ function ensureJoshuaAccount(customPassword) {
         db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(nextHash, user.id);
         user.password_hash = nextHash;
       }
-      // If user still has the old default woman avatar or no avatar, update to the proper Joshua Garcia avatar
-      if (!user.avatar_url || user.avatar_url === 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80') {
+      // If user still has the old default woman avatar or no avatar AND no custom uploaded avatar exists, update to Joshua default
+      const hasCustomAvatar = db.prepare('SELECT user_id FROM user_avatars WHERE user_id = ?').get(user.id);
+      if (!hasCustomAvatar && (!user.avatar_url || user.avatar_url === 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80')) {
         db.prepare("UPDATE users SET avatar_url = ? WHERE id = ?").run(defaultJoshuaAvatar, user.id);
         user.avatar_url = defaultJoshuaAvatar;
       }
@@ -3654,7 +3668,15 @@ function getRemoteSyncProvider() {
   if (syncUrl) {
     return { type: 'http', url: syncUrl, token: (process.env.AVIORA_DB_SYNC_TOKEN || '').trim() };
   }
+  const blobToken = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+  if (blobToken && vercelBlob && typeof vercelBlob.put === 'function' && typeof vercelBlob.list === 'function') {
+    return { type: 'blob', token: blobToken };
+  }
   return null;
+}
+
+function isBlobStorageConfigured() {
+  return Boolean((process.env.BLOB_READ_WRITE_TOKEN || '').trim() && vercelBlob && typeof vercelBlob.put === 'function');
 }
 
 function isRemoteDbSyncConfigured() {
@@ -3675,6 +3697,13 @@ async function fetchRemoteSnapshotRevision(provider) {
     if (!res.ok) return null;
     const data = await res.json().catch(() => null);
     return (data && data.result && typeof data.result === 'string') ? data.result : null;
+  }
+  if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
+    const listed = await vercelBlob.list({ prefix: 'db/aviora-snapshot-', token: provider.token, limit: 25 }).catch(() => null);
+    const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
+    if (blobs.length === 0) return null;
+    blobs.sort((a, b) => String(b.pathname || '').localeCompare(String(a.pathname || '')));
+    return blobs[0].pathname || null;
   }
   return null;
 }
@@ -3763,6 +3792,24 @@ async function fetchRemoteSnapshotBuffer(provider) {
       revision: res.headers.get('etag') || res.headers.get('x-snapshot-revision') || null
     };
   }
+  if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
+    const listed = await vercelBlob.list({ prefix: 'db/aviora-snapshot-', token: provider.token, limit: 25 }).catch(() => null);
+    const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
+    if (blobs.length === 0) return null;
+    blobs.sort((a, b) => String(b.pathname || '').localeCompare(String(a.pathname || '')));
+    const latest = blobs[0];
+    if (!latest || !latest.url) return null;
+    const res = await fetch(latest.url, { method: 'GET' });
+    if (!res.ok) return null;
+    const raw = Buffer.from(await res.arrayBuffer());
+    const buf = (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b)
+      ? zlib.gunzipSync(raw)
+      : raw;
+    return {
+      buffer: buf,
+      revision: latest.pathname || (latest.uploadedAt ? String(latest.uploadedAt) : null)
+    };
+  }
   return null;
 }
 
@@ -3835,6 +3882,29 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer, revision) {
     });
     return res.ok;
   }
+  if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.put === 'function') {
+    const stamp = `${String(Date.now()).padStart(15, '0')}-${crypto.randomBytes(3).toString('hex')}`;
+    const snapPathname = `db/aviora-snapshot-${stamp}.gz`;
+    const putRes = await vercelBlob.put(snapPathname, gzBuffer, {
+      access: 'public',
+      token: provider.token,
+      contentType: 'application/gzip',
+      addRandomSuffix: false
+    });
+    if (!putRes || !putRes.url) return false;
+    try {
+      if (typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
+        const listed = await vercelBlob.list({ prefix: 'db/aviora-snapshot-', token: provider.token, limit: 50 });
+        const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
+        if (blobs.length > 3) {
+          blobs.sort((a, b) => String(b.pathname || '').localeCompare(String(a.pathname || '')));
+          const oldUrls = blobs.slice(3).map(b => b.url).filter(Boolean);
+          if (oldUrls.length > 0) await vercelBlob.del(oldUrls, { token: provider.token }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+    return true;
+  }
   return false;
 }
 
@@ -3873,7 +3943,7 @@ async function ensureRemoteDbHydrated(options = {}) {
   _remoteHydratePromise = (async () => {
     try {
       const provider = getRemoteSyncProvider();
-      if (_remoteHydrateCompleted && provider && provider.type === 'upstash' && _localSyncedRevision) {
+      if (_remoteHydrateCompleted && provider && (provider.type === 'upstash' || provider.type === 'blob') && _localSyncedRevision) {
         const remoteRev = await fetchRemoteSnapshotRevision(provider).catch(() => null);
         if (remoteRev && remoteRev === _localSyncedRevision) {
           _lastHydrateCheckAt = Date.now();
@@ -3978,6 +4048,7 @@ module.exports = {
   ensureAdminModulesSeedData,
   getUserPreferences,
   saveUserPreferences,
+  isBlobStorageConfigured,
   isRemoteDbSyncConfigured,
   ensureRemoteDbHydrated,
   flushRemoteDbSnapshot

@@ -2076,7 +2076,10 @@ const Admin = {
       if (heroName) heroName.textContent = u.name || 'Stephanie';
       if (heroEmail) heroEmail.textContent = u.email || 'adminaviorastephanie@gmail.com';
 
-      if (u.avatar_url) {
+      if (typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('admin')) {
+        if (heroAvatar) heroAvatar.src = Profile.pendingAvatar.dataUrl;
+        if (Profile.showPendingAvatarBar) Profile.showPendingAvatarBar('admin');
+      } else if (u.avatar_url) {
         if (heroAvatar) heroAvatar.src = u.avatar_url;
         if (typeof Profile !== 'undefined' && Profile.updateAllAvatars) {
           Profile.updateAllAvatars(u.avatar_url);
@@ -2424,10 +2427,16 @@ const Admin = {
     const bio = document.getElementById('admin-profile-bio')?.value.trim();
     const submitBtn = document.getElementById('btn-save-admin-profile');
 
+    const hasPendingPhoto = typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('admin');
+
     try {
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Saving Changes...';
+        submitBtn.textContent = hasPendingPhoto ? 'Uploading & Saving Changes...' : 'Saving Changes...';
+      }
+
+      if (hasPendingPhoto) {
+        await Profile.commitPendingAvatar('admin');
       }
 
       if (title) localStorage.setItem('aviora_admin_title', title);
@@ -2449,20 +2458,19 @@ const Admin = {
         if (typeof Auth.saveProfileBackup === 'function' && res.user.email) {
           Auth.saveProfileBackup(res.user.email, {
             phone: res.user.phone,
-            explicitPhoneClear: allowEmptyPhone,
-            avatar_url: res.user.avatar_url
+            explicitPhoneClear: allowEmptyPhone
           });
         }
       }
 
-      showToast('Administrator profile updated successfully!', 'success');
+      showToast(hasPendingPhoto ? 'Profile picture & administrator changes permanently saved!' : 'Administrator profile updated successfully!', 'success');
       await this.loadProfilePage();
     } catch (err) {
       showToast(err.message || 'Failed to update administrator profile.', 'error');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Save Profile Changes';
+        submitBtn.textContent = 'Save Changes';
       }
     }
   },

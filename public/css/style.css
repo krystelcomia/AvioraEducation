@@ -347,10 +347,11 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   line-height: 1;
 }
 
-/* Header items compactly anchored on one horizontal baseline */
+/* Header navigation links centered cleanly on one horizontal baseline */
 .nav-menu {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex: 1 1 auto;
   min-width: 0;
   margin-right: 0;

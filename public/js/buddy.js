@@ -46,6 +46,8 @@ const AvioraBuddy = {
   classSecondsLeft: 30 * 60, // 30-Minute Aviora Buddy Call
   _promptedRateSessions: new Set(),
   _pendingRateModalSessionId: null,
+  _cancelInFlightIds: new Set(),
+  _policyTicker: null,
 
   // Question Banks
   quizBank: [
@@ -307,12 +309,14 @@ const AvioraBuddy = {
     listContainer.innerHTML = data.sessions.map(s => {
       const isCancelled = s.status === 'cancelled';
       const isCompleted = s.status === 'completed';
-      const isPending = s.status === 'pending';
+      const isPending = s.status === 'pending' || !s.scheduled_date || /pending/i.test(String(s.scheduled_date || ''));
+      const cancelState = this.getSessionCancellationState(s);
       const hasSlot2 = !!s.student2_name;
       const isSelected = this.activeSession && this.activeSession.id === s.id;
       const currentUserId = Auth.currentUser ? Auth.currentUser.id : null;
       const isEnrolled = currentUserId && (s.student1_id === currentUserId || s.student2_id === currentUserId);
       const canRateNow = isCompleted && isEnrolled && s.student2_id && !s.my_rating;
+      const isInFlight = this._cancelInFlightIds && this._cancelInFlightIds.has(String(s.id));
 
       return `
         <div class="buddy-card ${isSelected ? 'active' : ''}">
@@ -343,10 +347,14 @@ const AvioraBuddy = {
           ${isCancelled ? `
             <div style="background: rgba(239, 68, 68, 0.06); border-left: 3px solid #EF4444; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.78rem; color: #991B1B; margin-bottom: 0.85rem; line-height: 1.5;">
               <strong>Session Cancelled:</strong> ${this.escapeHtml(s.cancellation_reason || 'This session has been cancelled.')}
+              ${s.cancelled_at ? `<div style="margin-top: 0.25rem; font-size: 0.73rem; color: #7F1D1D;">Cancelled at: ${new Date(String(s.cancelled_at).includes('T') ? s.cancelled_at : `${s.cancelled_at}Z`).toLocaleString()}</div>` : ''}
             </div>
           ` : (isPending ? `
             <div style="background: rgba(198, 138, 40, 0.08); border-left: 3px solid var(--gold-600); border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.78rem; color: var(--charcoal-800); margin-bottom: 0.85rem; line-height: 1.5;">
               <strong>Awaiting Admin Setup:</strong> Once the admin has set up the students in Aviora Buddy, a date and time for the 30-minute session will be provided, along with a code to be used for accessing the Aviora Buddy class.
+              <div class="buddy-deadline-note" data-buddy-deadline-id="${s.id}" style="margin-top: 0.4rem; padding-top: 0.35rem; border-top: 1px dashed rgba(198, 138, 40, 0.3); font-size: 0.74rem; font-weight: 700; color: #92400E;">
+                ⏰ Cancellation Policy: Cancel anytime before Admin schedules date &amp; time (3h+ cutoff applies once scheduled).
+              </div>
             </div>
           ` : `
             <div style="background: rgba(16, 185, 129, 0.06); border-left: 3px solid #10B981; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.78rem; color: #065F46; margin-bottom: 0.85rem; line-height: 1.5;">
@@ -355,6 +363,11 @@ const AvioraBuddy = {
               <div style="font-family: monospace; font-size: 0.85rem; font-weight: 800; color: var(--gold-800); margin-top: 0.3rem;">
                 Class Access Code: ${this.escapeHtml(s.session_code)}
               </div>
+              ${!isCompleted ? `
+                <div class="buddy-deadline-note ${cancelState.canCancel ? 'is-open' : 'is-closed'}" data-buddy-deadline-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" style="margin-top: 0.45rem; padding: 0.35rem 0.55rem; border-radius: 6px; font-size: 0.74rem; font-weight: 700; ${cancelState.canCancel ? 'background: rgba(16, 185, 129, 0.12); color: #065F46; border: 1px solid rgba(16, 185, 129, 0.3);' : 'background: rgba(239, 68, 68, 0.09); color: #991B1B; border: 1px solid rgba(239, 68, 68, 0.25);'}">
+                  ${this.escapeHtml(cancelState.deadlineNotice)}
+                </div>
+              ` : ''}
               ${(s.my_rating || s.partner_rating) ? `
                 <div style="margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed rgba(16, 185, 129, 0.35); display: flex; flex-direction: column; gap: 0.2rem;">
                   ${s.my_rating ? `<div style="color: #065F46;"><strong>Your Rating Given:</strong> ${'★'.repeat(s.my_rating.rating)}${'☆'.repeat(5 - s.my_rating.rating)} (${s.my_rating.rating}/5)</div>` : ''}
@@ -399,16 +412,22 @@ const AvioraBuddy = {
               <button class="btn btn-secondary btn-sm" disabled style="flex: 1; opacity: 0.75; cursor: not-allowed; font-size: 0.8rem; justify-content: center;">
                 ⏳ Awaiting Admin Setup
               </button>
-              <button type="button" class="btn btn-outline-danger btn-sm" onclick="AvioraBuddy.promptCancelSession(${s.id}, '${this.escapeHtml(s.scheduled_date)}', '${this.escapeHtml(s.scheduled_time)}')" title="Cancel Session" style="padding: 0.35rem 0.65rem; font-size: 0.78rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
-                Cancel
+              <button type="button" class="btn btn-outline-danger btn-sm buddy-cancel-btn" data-buddy-cancel-id="${s.id}" onclick="AvioraBuddy.promptCancelSession(${s.id})" ${isInFlight ? 'disabled aria-disabled="true"' : ''} title="Cancel Session (Full $6.00 refund before schedule lock)" style="padding: 0.35rem 0.65rem; font-size: 0.78rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
+                ${isInFlight ? 'Cancelling...' : 'Cancel'}
               </button>
             ` : `
               <button class="btn btn-primary btn-sm" onclick="AvioraBuddy.selectSession(${s.id})" style="flex: 1; font-weight: 700; font-size: 0.8rem; justify-content: center;">
                 🎮 Access 30-Min Class
               </button>
-              <button type="button" class="btn btn-outline-danger btn-sm" onclick="AvioraBuddy.promptCancelSession(${s.id}, '${this.escapeHtml(s.scheduled_date)}', '${this.escapeHtml(s.scheduled_time)}')" title="Cancel Session" style="padding: 0.35rem 0.65rem; font-size: 0.78rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
-                Cancel
-              </button>
+              ${(cancelState.canCancel && !isInFlight) ? `
+                <button type="button" class="btn btn-outline-danger btn-sm buddy-cancel-btn" data-buddy-cancel-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" onclick="AvioraBuddy.promptCancelSession(${s.id})" title="Allowed until ${this.escapeHtml(cancelState.deadlineDisplay)}" style="padding: 0.35rem 0.65rem; font-size: 0.78rem; border-color: rgba(239, 68, 68, 0.4); color: #EF4444; font-weight: 700;">
+                  Cancel
+                </button>
+              ` : `
+                <button type="button" class="btn btn-secondary btn-sm buddy-cancel-btn" disabled aria-disabled="true" data-buddy-cancel-id="${s.id}" title="${this.escapeHtml(cancelState.deadlineNotice)}" style="padding: 0.35rem 0.65rem; font-size: 0.78rem; border-color: rgba(148, 163, 184, 0.45); color: #64748B; background: rgba(148, 163, 184, 0.1); font-weight: 700; opacity: 0.65; cursor: not-allowed; pointer-events: none;">
+                  ${isInFlight ? 'Cancelling...' : 'Cancel Closed'}
+                </button>
+              `}
             `))}
             <button class="btn btn-outline-gold btn-sm" onclick="navigator.clipboard.writeText('${this.escapeHtml(s.session_code)}'); showToast('Buddy code ${this.escapeHtml(s.session_code)} copied to clipboard!', 'success');" title="Copy Specific Admin Code" style="padding: 0.35rem 0.6rem;">
               📋 Copy Code
@@ -417,6 +436,123 @@ const AvioraBuddy = {
         </div>
       `;
     }).join('');
+    this.ensureCancellationTicker();
+  },
+
+  getSessionCancellationState(session) {
+    if (!session) {
+      return { canCancel: false, isPending: false, cutoffMs: null, hoursUntil: -Infinity, deadlineDisplay: '', deadlineNotice: 'Cancellation Closed' };
+    }
+    const status = String(session.status || '').toLowerCase();
+    const isCancelled = status === 'cancelled';
+    const isCompleted = status === 'completed';
+    const isPending = status === 'pending' || !session.scheduled_date || /pending|tbd/i.test(String(session.scheduled_date));
+    const policy = session.cancellation_policy || null;
+
+    let cutoffMs = (policy && typeof policy.cutoff_deadline_ms === 'number') ? policy.cutoff_deadline_ms : null;
+    let hoursUntil = (policy && typeof policy.start_at_ms === 'number')
+      ? ((policy.start_at_ms - Date.now()) / (1000 * 60 * 60))
+      : Infinity;
+
+    if (!isPending && cutoffMs === null && session.scheduled_date && !/pending|tbd/i.test(String(session.scheduled_date))) {
+      const firstSeg = String(session.scheduled_time || '00:00').split(/\s*[-–—]\s*/)[0].trim();
+      const ampmMatch = firstSeg.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+      let h = null;
+      let m = null;
+      if (ampmMatch) {
+        h = parseInt(ampmMatch[1], 10);
+        m = parseInt(ampmMatch[2], 10);
+        const mer = ampmMatch[3].toUpperCase();
+        if (mer === 'PM' && h < 12) h += 12;
+        if (mer === 'AM' && h === 12) h = 0;
+      } else {
+        const tm = firstSeg.match(/(\d{1,2}):(\d{2})/);
+        if (tm) {
+          h = parseInt(tm[1], 10);
+          m = parseInt(tm[2], 10);
+        }
+      }
+      const dp = String(session.scheduled_date).split('-');
+      if (h !== null && m !== null && dp.length === 3) {
+        const dt = new Date(parseInt(dp[0], 10), parseInt(dp[1], 10) - 1, parseInt(dp[2], 10), h, m, 0);
+        if (!isNaN(dt.getTime())) {
+          cutoffMs = dt.getTime() - (3 * 60 * 60 * 1000);
+          hoursUntil = (dt.getTime() - Date.now()) / (1000 * 60 * 60);
+        }
+      }
+    }
+
+    let deadlineDisplay = (policy && policy.deadline_display) ? policy.deadline_display : '';
+    if (!deadlineDisplay && cutoffMs) {
+      try {
+        deadlineDisplay = new Date(cutoffMs).toLocaleString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        });
+      } catch (e) {}
+    }
+
+    const canCancel = !isCancelled && !isCompleted && (
+      isPending || (cutoffMs !== null ? Date.now() <= cutoffMs : hoursUntil >= 3)
+    );
+
+    let deadlineNotice = '';
+    if (isPending) {
+      deadlineNotice = '⏰ Cancellation Policy: Cancel anytime before Admin confirms date & time (3h+ cutoff applies once scheduled).';
+    } else if (canCancel) {
+      deadlineNotice = `⏰ Cancel by: ${deadlineDisplay || 'at least 3 hours before start time'}`;
+    } else if (hoursUntil <= 0) {
+      deadlineNotice = `🔒 Cancellation Closed: Session date/time has passed${deadlineDisplay ? ` (Cutoff was ${deadlineDisplay})` : ''}`;
+    } else {
+      deadlineNotice = `🔒 Cancellation Closed: 3h cutoff passed${deadlineDisplay ? ` (${deadlineDisplay})` : ''}`;
+    }
+
+    return {
+      canCancel,
+      isPending,
+      cutoffMs,
+      hoursUntil,
+      deadlineDisplay,
+      deadlineNotice
+    };
+  },
+
+  ensureCancellationTicker() {
+    if (this._policyTicker) return;
+    this._policyTicker = setInterval(() => {
+      const now = Date.now();
+      document.querySelectorAll('.buddy-cancel-btn[data-cutoff-ms]').forEach(btn => {
+        const cutoff = Number(btn.dataset.cutoffMs);
+        if (cutoff && !isNaN(cutoff) && now > cutoff && !btn.disabled) {
+          btn.disabled = true;
+          btn.setAttribute('aria-disabled', 'true');
+          btn.removeAttribute('onclick');
+          btn.style.opacity = '0.65';
+          btn.style.cursor = 'not-allowed';
+          btn.style.pointerEvents = 'none';
+          btn.style.color = '#64748B';
+          btn.style.borderColor = 'rgba(148, 163, 184, 0.45)';
+          btn.style.background = 'rgba(148, 163, 184, 0.1)';
+          btn.textContent = 'Cancel Closed';
+          btn.title = 'Cancellation Closed — 3h cutoff passed';
+        }
+      });
+      document.querySelectorAll('.buddy-deadline-note.is-open[data-cutoff-ms]').forEach(el => {
+        const cutoff = Number(el.dataset.cutoffMs);
+        if (cutoff && !isNaN(cutoff) && now > cutoff) {
+          el.classList.remove('is-open');
+          el.classList.add('is-closed');
+          el.style.background = 'rgba(239, 68, 68, 0.09)';
+          el.style.color = '#991B1B';
+          el.style.borderColor = 'rgba(239, 68, 68, 0.25)';
+          el.textContent = '🔒 Cancellation Closed: 3h cutoff passed';
+        }
+      });
+    }, 15000);
   },
 
   async selectSession(sessionId) {
@@ -696,63 +832,100 @@ const AvioraBuddy = {
   },
 
   async promptCancelSession(sessionId, scheduledDate, scheduledTime) {
-    try {
-      // Calculate hours remaining until scheduled session
-      let hoursUntil = Infinity;
-      if (scheduledDate && !scheduledDate.includes('Pending')) {
-        const timePart = scheduledTime ? scheduledTime.split('-')[0].trim() : '00:00';
-        const timeMatch = timePart.match(/(\d{1,2}):(\d{2})/);
-        if (timeMatch) {
-          const hours = parseInt(timeMatch[1], 10);
-          const minutes = parseInt(timeMatch[2], 10);
-          const dateParts = scheduledDate.split('-');
-          if (dateParts.length === 3) {
-            const sessionDateTime = new Date(
-              parseInt(dateParts[0], 10),
-              parseInt(dateParts[1], 10) - 1,
-              parseInt(dateParts[2], 10),
-              hours,
-              minutes,
-              0
-            );
-            const now = new Date();
-            hoursUntil = (sessionDateTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+    const idKey = String(sessionId);
+    if (this._cancelInFlightIds && this._cancelInFlightIds.has(idKey)) {
+      return;
+    }
+
+    const session = (this.allSessions || []).find(x => String(x.id) === idKey) || {
+      id: sessionId,
+      scheduled_date: scheduledDate,
+      scheduled_time: scheduledTime,
+      status: scheduledDate && !/pending/i.test(String(scheduledDate)) ? 'active' : 'pending'
+    };
+
+    if (String(session.status || '').toLowerCase() === 'cancelled') {
+      if (typeof showToast === 'function') showToast('This Aviora Buddy session has already been cancelled.', 'info');
+      await this.loadBuddyHub();
+      return;
+    }
+
+    const state = this.getSessionCancellationState(session);
+    if (!state.canCancel) {
+      if (typeof showToast === 'function') {
+        showToast(state.deadlineNotice.replace(/^🔒\s*/, '') || 'Cancellation is only allowed at least 3 hours before scheduled start time.', 'warning');
+      }
+      await this.loadBuddyHub();
+      return;
+    }
+
+    const confirmMsg = state.isPending
+      ? 'This Aviora Buddy booking is still awaiting Admin scheduling. Cancelling now issues a full $6.00 credit to your non-withdrawable in-app wallet. Proceed with cancellation?'
+      : `You are within the allowed cancellation window (at least 3 hours before scheduled start time${state.deadlineDisplay ? `; deadline: ${state.deadlineDisplay}` : ''}). Cancelling issues a full $6.00 credit to your non-withdrawable in-app wallet. Proceed with cancellation?`;
+
+    const performCancel = async () => {
+      if (!this._cancelInFlightIds) this._cancelInFlightIds = new Set();
+      if (this._cancelInFlightIds.has(idKey)) return;
+      this._cancelInFlightIds.add(idKey);
+      document.querySelectorAll(`.buddy-cancel-btn[data-buddy-cancel-id="${sessionId}"]`).forEach(btn => {
+        btn.disabled = true;
+        btn.textContent = 'Cancelling...';
+      });
+
+      try {
+        const data = (typeof API !== 'undefined' && API.cancelBuddySession)
+          ? await API.cancelBuddySession(sessionId)
+          : await (async () => {
+              const token = Storage.getToken();
+              const res = await fetch(`/api/buddy/session/${sessionId}/cancel`, {
+                method: 'POST',
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({})
+              });
+              const parsed = await res.json();
+              if (!res.ok) throw new Error(parsed.error || 'Failed to cancel session.');
+              return parsed;
+            })();
+
+        if (data.refund_credited && typeof Auth !== 'undefined' && data.wallet_balance !== undefined) {
+          Auth.updateWalletBalance(data.wallet_balance, data.wallet_details?.tutorInfo || null, data.wallet_details || null);
+          if (Auth.selectWalletEntity) {
+            Auth.selectWalletEntity(`buddy_${sessionId}`);
           }
         }
-      }
 
-      let confirmPrompt = '';
-      if (hoursUntil >= 3 || !scheduledDate || scheduledDate.includes('Pending')) {
-        confirmPrompt = 'Cancellation Notice:\n\nYou are providing at least 3 hours notice before the scheduled Aviora Buddy session.\n\nUpon cancellation, a full $6.00 refund will be credited to your in-app wallet (non-withdrawable).\n\nDo you wish to proceed?';
-      } else {
-        confirmPrompt = '⚠️ Attendance & Refund Policy Warning:\n\nYou are cancelling with LESS than 3 hours notice before the scheduled session (or start time has passed).\n\nUnder Aviora Buddy policy, you are NOT eligible for a refund, and the fee already paid will be retained by the company.\n\nDo you still wish to cancel this session?';
-      }
-
-      if (!confirm(confirmPrompt)) return;
-
-      const token = Storage.getToken();
-      const res = await fetch(`/api/buddy/session/${sessionId}/cancel`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
+        if (typeof showToast === 'function') {
+          showToast(data.message || 'Aviora Buddy session cancelled successfully.', 'success');
         }
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to cancel session.');
-
-      if (data.refund_credited && typeof Auth !== 'undefined' && data.wallet_balance !== undefined) {
-        Auth.updateWalletBalance(data.wallet_balance, data.wallet_details?.tutorInfo || null, data.wallet_details || null);
-        if (Auth.selectWalletEntity) {
-          Auth.selectWalletEntity(`buddy_${sessionId}`);
+        await this.loadBuddyHub();
+        if (typeof Student !== 'undefined' && Student.loadDashboard) {
+          Student.loadDashboard().catch(() => {});
         }
+        if (typeof Auth !== 'undefined' && Auth.loadNotifications) {
+          Auth.loadNotifications();
+        }
+        if (typeof Admin !== 'undefined' && Auth?.currentUser?.role === 'admin') {
+          Admin.loadDashboardMetrics?.();
+          Admin.loadBuddySessions?.(Admin.currentBuddyFilter || 'all');
+        }
+      } catch (err) {
+        console.error('Cancel session error:', err);
+        if (typeof showToast === 'function') {
+          showToast(err.message || 'Failed to cancel Aviora Buddy session.', 'error');
+        }
+        await this.loadBuddyHub();
+      } finally {
+        this._cancelInFlightIds.delete(idKey);
       }
+    };
 
-      showToast(data.message, data.refund_credited ? 'success' : 'warning');
-      await this.loadBuddyHub();
-    } catch (err) {
-      console.error('Cancel session error:', err);
-      showToast(err.message || 'Failed to cancel buddy session.', 'error');
+    if (typeof showConfirm === 'function') {
+      showConfirm('Cancel Aviora Buddy Session', confirmMsg, performCancel);
+    } else if (confirm(confirmMsg)) {
+      await performCancel();
     }
   },
 

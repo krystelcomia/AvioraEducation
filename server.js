@@ -252,6 +252,238 @@ function getTimezoneOffsetMinutes(tz, date = new Date()) {
   }
 }
 
+const CANCELLATION_CUTOFF_HOURS = 3;
+const CANCELLATION_CUTOFF_MS = CANCELLATION_CUTOFF_HOURS * 60 * 60 * 1000;
+
+function parseSessionStartTime(timeStr) {
+  const raw = String(timeStr || '').trim();
+  if (!raw || /pending|tbd/i.test(raw)) return null;
+  const firstSeg = raw.split(/\s*[-–—]\s*/)[0].trim();
+  const ampmMatch = firstSeg.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (ampmMatch) {
+    let h = parseInt(ampmMatch[1], 10);
+    const m = parseInt(ampmMatch[2], 10);
+    const meridiem = ampmMatch[3].toUpperCase();
+    if (meridiem === 'PM' && h < 12) h += 12;
+    if (meridiem === 'AM' && h === 12) h = 0;
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) return { hour: h, minute: m };
+  }
+  const match24 = firstSeg.match(/(\d{1,2}):(\d{2})/) || raw.match(/(\d{1,2}):(\d{2})/);
+  if (!match24) return null;
+  const h = parseInt(match24[1], 10);
+  const m = parseInt(match24[2], 10);
+  if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return { hour: h, minute: m };
+}
+
+function resolveEffectiveTimezone(explicitTz, userId) {
+  const candidate = String(explicitTz || '').trim();
+  if (candidate) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: candidate });
+      return candidate;
+    } catch (e) {}
+  }
+  if (userId) {
+    try {
+      const row = db.prepare('SELECT timezone FROM user_preferences WHERE user_id = ?').get(userId);
+      const prefTz = String(row?.timezone || '').trim();
+      if (prefTz) {
+        new Intl.DateTimeFormat('en-US', { timeZone: prefTz });
+        return prefTz;
+      }
+    } catch (e) {}
+  }
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch (e) {
+    return 'UTC';
+  }
+}
+
+function computeUtcTimestampFromZone(dateStr, hour, minute, timeZone) {
+  const dateParts = String(dateStr || '').trim().split('-').map(Number);
+  if (dateParts.length !== 3 || dateParts.some(n => isNaN(n))) return null;
+  const [y, m, d] = dateParts;
+  if (!timeZone) {
+    return new Date(y, m - 1, d, hour, minute, 0, 0).getTime();
+  }
+  try {
+    const approxUtcMs = Date.UTC(y, m - 1, d, hour, minute, 0, 0);
+    const offset1 = getTimezoneOffsetMinutes(timeZone, new Date(approxUtcMs));
+    const guess1Ms = approxUtcMs - (offset1 * 60000);
+    const offset2 = getTimezoneOffsetMinutes(timeZone, new Date(guess1Ms));
+    return approxUtcMs - (offset2 * 60000);
+  } catch (e) {
+    return new Date(y, m - 1, d, hour, minute, 0, 0).getTime();
+  }
+}
+
+function formatDeadlineDisplay(utcMs, timeZone) {
+  if (!utcMs || isNaN(utcMs)) return null;
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || 'UTC',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZoneName: 'short'
+    }).format(new Date(utcMs));
+  } catch (e) {
+    return new Date(utcMs).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    });
+  }
+}
+
+function computeSessionCancellationPolicy({
+  entityType = 'lesson',
+  status = 'pending',
+  scheduledDate = '',
+  scheduledTime = '',
+  timezone = null,
+  userId = null,
+  cancelledAt = null,
+  cancelledBy = null,
+  cancellationReason = null
+}) {
+  const normalizedStatus = String(status || 'pending').toLowerCase();
+  const resolvedTz = resolveEffectiveTimezone(timezone, userId);
+  const dateStr = String(scheduledDate || '').trim();
+  const timeStr = String(scheduledTime || '').trim();
+  const isPendingBuddy = entityType === 'buddy_session'
+    && (normalizedStatus === 'pending' || !dateStr || /pending|tbd/i.test(dateStr));
+
+  let startAtMs = null;
+  let cutoffDeadlineMs = null;
+  let hoursRemaining = null;
+  if (!isPendingBuddy && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const parsedTime = parseSessionStartTime(timeStr);
+    if (parsedTime) {
+      startAtMs = computeUtcTimestampFromZone(dateStr, parsedTime.hour, parsedTime.minute, resolvedTz);
+      if (startAtMs !== null && !isNaN(startAtMs)) {
+        cutoffDeadlineMs = startAtMs - CANCELLATION_CUTOFF_MS;
+        hoursRemaining = Math.round(((startAtMs - Date.now()) / (60 * 60 * 1000)) * 100) / 100;
+      }
+    }
+  }
+
+  const startAtUtc = startAtMs ? new Date(startAtMs).toISOString() : null;
+  const cutoffDeadlineUtc = cutoffDeadlineMs ? new Date(cutoffDeadlineMs).toISOString() : null;
+  const deadlineDisplay = cutoffDeadlineMs
+    ? formatDeadlineDisplay(cutoffDeadlineMs, resolvedTz)
+    : (isPendingBuddy ? 'Anytime before Admin schedules date & time (then 3h+ cutoff applies)' : null);
+
+  let canCancel = false;
+  let cutoffPassed = false;
+  let reasonCode = 'ALLOWED';
+
+  if (normalizedStatus === 'cancelled') {
+    reasonCode = 'ALREADY_CANCELLED';
+  } else if (normalizedStatus === 'completed') {
+    reasonCode = 'COMPLETED';
+  } else if (normalizedStatus === 'declined') {
+    reasonCode = 'DECLINED';
+  } else if (isPendingBuddy) {
+    canCancel = true;
+    reasonCode = 'PENDING_ADMIN_SCHEDULE';
+  } else if (cutoffDeadlineMs !== null) {
+    cutoffPassed = Date.now() > cutoffDeadlineMs;
+    canCancel = !cutoffPassed;
+    if (hoursRemaining !== null && hoursRemaining <= 0) {
+      reasonCode = 'ALREADY_STARTED';
+    } else if (cutoffPassed) {
+      reasonCode = 'CUTOFF_PASSED';
+    } else {
+      reasonCode = 'ALLOWED';
+    }
+  } else {
+    canCancel = false;
+    reasonCode = 'UNSCHEDULED';
+  }
+
+  return {
+    entity_type: entityType,
+    cutoff_hours: CANCELLATION_CUTOFF_HOURS,
+    can_cancel: canCancel,
+    cutoff_passed: cutoffPassed,
+    is_pending_schedule: isPendingBuddy,
+    reason_code: reasonCode,
+    scheduled_date: dateStr,
+    scheduled_time: timeStr,
+    timezone: resolvedTz,
+    start_at_ms: startAtMs,
+    cutoff_deadline_ms: cutoffDeadlineMs,
+    start_at_utc: startAtUtc,
+    cutoff_deadline_utc: cutoffDeadlineUtc,
+    hours_remaining: hoursRemaining,
+    deadline_display: deadlineDisplay,
+    cancelled_at: cancelledAt || null,
+    cancelled_by: cancelledBy || null,
+    cancellation_reason: cancellationReason || null
+  };
+}
+
+function recordCancellationInDb({
+  entityType,
+  entityId,
+  studentId,
+  cancelledBy,
+  actorRole = 'student',
+  policy,
+  refundAmount = 0,
+  refundType = 'none',
+  reason = ''
+}) {
+  const info = db.prepare(`
+    INSERT INTO cancellation_records (
+      entity_type, entity_id, student_id, cancelled_by, actor_role,
+      scheduled_date, scheduled_time, timezone, scheduled_start_utc,
+      cancellation_deadline_utc, hours_remaining_at_cancel,
+      refund_amount, refund_type, reason, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed')
+  `).run(
+    entityType,
+    entityId,
+    studentId,
+    cancelledBy,
+    actorRole,
+    policy?.scheduled_date || null,
+    policy?.scheduled_time || null,
+    policy?.timezone || null,
+    policy?.start_at_utc || null,
+    policy?.cutoff_deadline_utc || null,
+    policy?.hours_remaining !== null && policy?.hours_remaining !== undefined ? policy.hours_remaining : null,
+    Math.round((parseFloat(refundAmount) || 0) * 100) / 100,
+    refundType || 'none',
+    reason || null
+  );
+  return db.prepare('SELECT * FROM cancellation_records WHERE id = ?').get(info.lastInsertRowid);
+}
+
+function notifyAdminsOfCancellation({ studentName, entityType, subject, scheduledDate, scheduledTime, refundText, reason }) {
+  try {
+    const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
+    const isBuddy = entityType === 'buddy_session';
+    const title = isBuddy ? 'Aviora Buddy Session Cancelled' : 'Tutoring Lesson Cancelled by Student';
+    const link = isBuddy ? '#admin-portal?section=buddy' : '#admin-portal?section=requests';
+    const typeLabel = isBuddy ? 'Aviora Buddy session' : '1-on-1 lesson';
+    const reasonSuffix = reason ? ` Reason: ${reason}` : '';
+    const msg = `${studentName || 'A student'} cancelled their ${typeLabel} (${subject || 'Session'}) scheduled for ${scheduledDate || 'TBD'} (${scheduledTime || 'TBD'}). ${refundText || ''}${reasonSuffix}`.trim();
+    admins.forEach(a => sendNotification(a.id, title, msg, 'booking', link));
+  } catch (e) {
+    console.warn('Admin cancellation notification warning:', e.message);
+  }
+}
+
 function convertDateAndTimeToZone(dateStr, timeStr, fromTz, toTz) {
   if (!fromTz || !toTz || fromTz === toTz) {
     const [h, m] = (timeStr || '09:00').split(':').map(Number);
@@ -1982,7 +2214,7 @@ function reconcileStudentWallet(studentId) {
       LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
       WHERE tr.student_id = ?
         AND tr.status = 'cancelled'
-        AND (tr.payment_method != 'subscription' OR (tr.total_amount IS NOT NULL AND tr.total_amount > 0))
+        AND (tr.payment_method != 'subscription' OR tr.wallet_refunded_at IS NOT NULL)
       ORDER BY COALESCE(tr.wallet_refunded_at, tr.updated_at, tr.created_at) ASC, tr.id ASC
     `).all(studentId);
 
@@ -7601,13 +7833,27 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
       LEFT JOIN reviews rev ON rev.request_id = tr.id
       WHERE tr.student_id = ?
       ORDER BY tr.created_at DESC
-    `).all(studentId);
+    `).all(studentId).map(r => ({
+      ...r,
+      cancellation_policy: computeSessionCancellationPolicy({
+        entityType: 'lesson',
+        status: r.status,
+        scheduledDate: r.requested_date,
+        scheduledTime: r.requested_time,
+        timezone: r.student_timezone,
+        userId: studentId,
+        cancelledAt: r.cancelled_at,
+        cancelledBy: r.cancelled_by,
+        cancellationReason: r.cancellation_reason
+      })
+    }));
 
     const stats = {
       total_requests: requests.length,
       pending: requests.filter(r => r.status === 'pending').length,
       upcoming: requests.filter(r => r.status === 'accepted').length,
       completed: requests.filter(r => r.status === 'completed').length,
+      cancelled: requests.filter(r => r.status === 'cancelled').length,
       total_hours: requests.filter(r => r.status === 'completed').reduce((acc, r) => acc + (r.duration_hours || 0), 0)
     };
 
@@ -7615,9 +7861,21 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
     const activeSub = subOverview.activeSubscription;
 
     const walletData = reconcileStudentWallet(studentId);
+    let cancellations = [];
+    try {
+      cancellations = db.prepare(`
+        SELECT * FROM cancellation_records
+        WHERE student_id = ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT 25
+      `).all(studentId);
+    } catch (e) {}
+
     res.json({
       stats,
       requests,
+      cancellations,
+      cancellation_policy_hours: CANCELLATION_CUTOFF_HOURS,
       subscription: activeSub || null,
       latestSubscription: subOverview.latestSubscription,
       pendingSubscriptions: subOverview.pendingSubscriptions,
@@ -8511,14 +8769,18 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
       return res.status(400).json({ error: slotCheck.error });
     }
 
-    // Minimum 3 hours notice requirement
-    const timeStart = (requested_time.split(' - ')[0] || requested_time).trim();
-    const requestedDateTime = new Date(`${requested_date}T${timeStart.length === 5 ? timeStart : timeStart.padStart(5, '0')}:00`);
-    if (!isNaN(requestedDateTime.getTime())) {
-      const diffHours = (requestedDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
-      if (diffHours < 3) {
-        return res.status(400).json({ error: 'Bookings require at least 3 hours advance notice before class start time.' });
-      }
+    // Minimum 3 hours notice requirement (evaluated in student's resolved timezone)
+    const studentTimezone = resolveEffectiveTimezone(req.body.student_timezone || req.body.timezone, studentId);
+    const bookingPolicy = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: 'pending',
+      scheduledDate: requested_date,
+      scheduledTime: requested_time,
+      timezone: studentTimezone,
+      userId: studentId
+    });
+    if (bookingPolicy.hours_remaining !== null && bookingPolicy.hours_remaining < CANCELLATION_CUTOFF_HOURS) {
+      return res.status(400).json({ error: 'Bookings require at least 3 hours advance notice before class start time.' });
     }
 
     const requestedDuration = parseFloat(duration_hours) || 1.0;
@@ -8605,8 +8867,8 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
     const insert = db.prepare(`
       INSERT INTO tutoring_requests (
         student_id, tutor_id, subject, grade_level, requested_date,
-        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method, student_timezone
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
     `);
 
     const result = insert.run(
@@ -8618,9 +8880,10 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
       requested_time,
       duration,
       subjectRate,
-      finalPaymentMethod === 'free_trial' ? 0.00 : calculatedAmount,
+      (finalPaymentMethod === 'subscription' || finalPaymentMethod === 'free_trial') ? 0.00 : calculatedAmount,
       notes || '',
-      finalPaymentMethod
+      finalPaymentMethod,
+      studentTimezone
     );
 
     // Notify tutor
@@ -8680,83 +8943,143 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
 // Student cancels their booking/request
 app.post('/api/student/requests/:id/cancel', authenticateToken, requireRole('student'), (req, res) => {
   try {
-    const requestId = req.params.id;
+    const requestId = parseInt(req.params.id, 10);
     const studentId = req.user.id;
+    const cancelReason = String(req.body?.reason || '').trim().slice(0, 500) || 'Cancelled by student at least 3 hours before scheduled start time.';
 
-    const request = db.prepare('SELECT * FROM tutoring_requests WHERE id = ? AND student_id = ?').get(requestId, studentId);
+    const request = db.prepare('SELECT * FROM tutoring_requests WHERE id = ?').get(requestId);
     if (!request) {
       return res.status(404).json({ error: 'Tutoring request not found.' });
+    }
+
+    if (Number(request.student_id) !== Number(studentId)) {
+      return res.status(403).json({ error: 'You are not authorized to cancel another student\'s booking.' });
+    }
+
+    if (request.status === 'cancelled') {
+      return res.status(409).json({
+        error: 'This booking has already been cancelled.',
+        code: 'ALREADY_CANCELLED'
+      });
     }
 
     if (request.status === 'completed') {
       return res.status(400).json({ error: 'Cannot cancel a completed session.' });
     }
 
-    if (request.status === 'cancelled') {
-      return res.status(400).json({ error: 'This booking has already been cancelled.' });
+    if (request.status === 'declined') {
+      return res.status(400).json({ error: 'Cannot cancel a declined booking.' });
     }
 
-    // Cancellation is strictly only applicable at least 3 hours before the class
-    const timeMatch = String(request.requested_time).match(/(\d{1,2}):(\d{2})/);
-    if (timeMatch && request.requested_date) {
-      const hours = timeMatch[1].padStart(2, '0');
-      const minutes = timeMatch[2];
-      const sessionDateTime = new Date(`${request.requested_date}T${hours}:${minutes}:00`);
-      if (!isNaN(sessionDateTime.getTime())) {
-        const diffHours = (sessionDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
-        if (diffHours < 3) {
-          return res.status(400).json({
-            error: 'Cancel booking is only applicable at least 3 hours before the class.'
-          });
+    // Strict 3-hour cancellation cutoff checked against the actual DB date/time & resolved timezone
+    const policy = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: request.status,
+      scheduledDate: request.requested_date,
+      scheduledTime: request.requested_time,
+      timezone: request.student_timezone,
+      userId: studentId
+    });
+
+    if (!policy.can_cancel) {
+      return res.status(400).json({
+        error: policy.hours_remaining !== null && policy.hours_remaining <= 0
+          ? 'Cancellation closed: this lesson has already started or passed.'
+          : `Cancel booking is only applicable at least 3 hours before the scheduled start time.${policy.deadline_display ? ` Cancellation deadline passed (${policy.deadline_display}).` : ''}`,
+        code: 'CANCELLATION_CUTOFF_PASSED',
+        cancellation_policy: policy
+      });
+    }
+
+    let refundAmount = 0;
+    let refundType = 'none';
+    let cancellationRecord = null;
+
+    const executeLessonCancellation = db.transaction(() => {
+      const upd = db.prepare(`
+        UPDATE tutoring_requests
+        SET status = 'cancelled',
+            room_status = 'ended',
+            cancelled_by = ?,
+            cancellation_reason = ?,
+            cancelled_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND student_id = ? AND status IN ('pending', 'accepted')
+      `).run(studentId, cancelReason, requestId, studentId);
+
+      if (upd.changes !== 1) {
+        const err = new Error('This booking has already been cancelled.');
+        err.code = 'ALREADY_CANCELLED';
+        throw err;
+      }
+
+      if (request.payment_method === 'subscription') {
+        refundType = 'subscription_credit';
+        reconcileStudentSubscriptions(studentId);
+        db.prepare(`
+          UPDATE student_subscriptions
+          SET lessons_remaining = lessons_remaining + 1, status = 'active', updated_at = CURRENT_TIMESTAMP
+          WHERE id = (
+            SELECT id FROM student_subscriptions
+            WHERE user_id = ? AND status IN ('active', 'exhausted') AND expires_at > CURRENT_TIMESTAMP
+            ORDER BY id DESC LIMIT 1
+          )
+        `).run(studentId);
+      } else {
+        refundAmount = parseFloat(request.total_amount) || 0;
+        if (refundAmount <= 0 && parseFloat(request.hourly_rate) > 0) {
+          refundAmount = Math.round(parseFloat(request.hourly_rate) * (parseFloat(request.duration_hours) || 1.0) * 100) / 100;
+        }
+        if (refundAmount > 0) {
+          refundType = 'wallet_credit';
+          db.prepare(`
+            UPDATE tutoring_requests
+            SET wallet_refunded_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(requestId);
+          db.prepare(`
+            UPDATE users
+            SET wallet_balance = ROUND(COALESCE(wallet_balance, 0) + ?, 2),
+                wallet_tutor_id = ?
+            WHERE id = ?
+          `).run(refundAmount, request.tutor_id, studentId);
         }
       }
-    }
 
-    db.prepare("UPDATE tutoring_requests SET status = 'cancelled', room_status = 'ended', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(requestId);
+      cancellationRecord = recordCancellationInDb({
+        entityType: 'lesson',
+        entityId: requestId,
+        studentId,
+        cancelledBy: studentId,
+        actorRole: req.user.role || 'student',
+        policy,
+        refundAmount,
+        refundType,
+        reason: cancelReason
+      });
+    });
+
+    try {
+      executeLessonCancellation();
+    } catch (txErr) {
+      if (txErr.code === 'ALREADY_CANCELLED' || String(txErr.message || '').includes('UNIQUE constraint failed')) {
+        return res.status(409).json({
+          error: 'This booking has already been cancelled.',
+          code: 'ALREADY_CANCELLED'
+        });
+      }
+      throw txErr;
+    }
 
     // Resolve any class reminder notifications for this cancelled session
     try {
       db.prepare(`
-        UPDATE notifications 
-        SET is_read = 1 
-        WHERE user_id = ? 
+        UPDATE notifications
+        SET is_read = 1
+        WHERE user_id = ?
           AND link LIKE ?
       `).run(studentId, `%session=${requestId}%`);
     } catch (e) { }
-
-    // Refund handling:
-    let refundAmount = 0;
-    if (request.payment_method === 'subscription' && (!request.total_amount || parseFloat(request.total_amount) === 0)) {
-      reconcileStudentSubscriptions(studentId);
-      db.prepare(`
-        UPDATE student_subscriptions 
-        SET lessons_remaining = lessons_remaining + 1, status = 'active', updated_at = CURRENT_TIMESTAMP
-        WHERE id = (
-          SELECT id FROM student_subscriptions
-          WHERE user_id = ? AND status IN ('active', 'exhausted') AND expires_at > CURRENT_TIMESTAMP
-          ORDER BY id DESC LIMIT 1
-        )
-      `).run(studentId);
-    } else {
-      // Non-subscription (card, wallet, direct) or paid session: refund full lesson cost to wallet
-      refundAmount = parseFloat(request.total_amount) || 0;
-      if (refundAmount <= 0 && parseFloat(request.hourly_rate) > 0) {
-        refundAmount = Math.round(parseFloat(request.hourly_rate) * (parseFloat(request.duration_hours) || 1.0) * 100) / 100;
-      }
-      if (refundAmount > 0) {
-        db.prepare(`
-          UPDATE tutoring_requests
-          SET wallet_refunded_at = CURRENT_TIMESTAMP
-          WHERE id = ?
-        `).run(requestId);
-        db.prepare(`
-          UPDATE users 
-          SET wallet_balance = ROUND(COALESCE(wallet_balance, 0) + ?, 2),
-              wallet_tutor_id = ?
-          WHERE id = ?
-        `).run(refundAmount, request.tutor_id, studentId);
-      }
-    }
 
     const updatedUser = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(studentId);
     const newBalance = updatedUser ? (parseFloat(updatedUser.wallet_balance) || 0) : 0;
@@ -8771,15 +9094,18 @@ app.post('/api/student/requests/:id/cancel', authenticateToken, requireRole('stu
     );
 
     // Notify student of refund (including 60-day validity policy)
+    let refundSummaryForAdmin = 'No charge applied.';
     if (refundAmount > 0) {
+      refundSummaryForAdmin = `$${refundAmount.toFixed(2)} refunded to in-app wallet.`;
       sendNotification(
         studentId,
         'Lesson Cancelled & Credit Refunded',
-        `Your ${request.subject} session was cancelled. ${refundAmount.toFixed(2)} was credited to your Aviora wallet as lesson credit (non-withdrawable). Any remaining refunded balance unused for 60 days will be forfeited to the company. New balance: ${newBalance.toFixed(2)}.`,
+        `Your ${request.subject} session was cancelled. $${refundAmount.toFixed(2)} was credited to your Aviora wallet as lesson credit (non-withdrawable). Any remaining refunded balance unused for 60 days will be forfeited to the company. New balance: $${newBalance.toFixed(2)}.`,
         'booking',
         '#student-portal?action=wallet'
       );
     } else if (request.payment_method === 'subscription') {
+      refundSummaryForAdmin = '1 subscription lesson credit restored.';
       sendNotification(
         studentId,
         'Lesson Cancelled & Credit Restored',
@@ -8789,19 +9115,39 @@ app.post('/api/student/requests/:id/cancel', authenticateToken, requireRole('stu
       );
     }
 
-    let tutorInfo = null;
-    const tUser = db.prepare('SELECT id, name, avatar_url FROM users WHERE id = ?').get(request.tutor_id);
-    if (tUser) {
-      tutorInfo = { id: tUser.id, name: tUser.name, avatar_url: tUser.avatar_url };
-    }
+    notifyAdminsOfCancellation({
+      studentName: req.user.name,
+      entityType: 'lesson',
+      entityId: requestId,
+      subject: request.subject,
+      scheduledDate: request.requested_date,
+      scheduledTime: request.requested_time,
+      refundText: refundSummaryForAdmin,
+      reason: cancelReason
+    });
 
     const updatedWalletState = reconcileStudentWallet(studentId);
+    const updatedPolicy = computeSessionCancellationPolicy({
+      entityType: 'lesson',
+      status: 'cancelled',
+      scheduledDate: request.requested_date,
+      scheduledTime: request.requested_time,
+      timezone: request.student_timezone,
+      userId: studentId,
+      cancelledAt: cancellationRecord?.created_at || new Date().toISOString(),
+      cancelledBy: studentId,
+      cancellationReason: cancelReason
+    });
 
     res.json({
+      success: true,
       message: refundAmount > 0
-        ? `Booking cancelled successfully. ${refundAmount.toFixed(2)} has been credited back to your Aviora wallet (non-withdrawable lesson credit).`
+        ? `Booking cancelled successfully. $${refundAmount.toFixed(2)} has been credited back to your Aviora wallet (non-withdrawable lesson credit).`
         : 'Booking cancelled successfully and your lesson credit has been restored.',
       refunded_amount: refundAmount,
+      refund_type: refundType,
+      cancellation_record: cancellationRecord,
+      cancellation_policy: updatedPolicy,
       new_wallet_balance: updatedWalletState.balance,
       wallet_tutor: updatedWalletState.tutorInfo,
       wallet_details: updatedWalletState
@@ -12598,7 +12944,20 @@ app.get('/api/buddy/sessions', authenticateToken, (req, res) => {
       ORDER BY bs.id DESC
     `).all(userId, userId);
 
-    const enrichedSessions = enrichBuddySessionsWithRatings(sessions, userId);
+    const enrichedSessions = enrichBuddySessionsWithRatings(sessions, userId).map(s => ({
+      ...s,
+      cancellation_policy: computeSessionCancellationPolicy({
+        entityType: 'buddy_session',
+        status: s.status,
+        scheduledDate: s.scheduled_date,
+        scheduledTime: s.scheduled_time,
+        timezone: s.scheduled_timezone,
+        userId: s.student1_id === userId || s.student2_id === userId ? userId : (s.student1_id || userId),
+        cancelledAt: s.cancelled_at,
+        cancelledBy: s.cancelled_by,
+        cancellationReason: s.cancellation_reason
+      })
+    }));
 
     // List of student peers for buddy matchmaking
     const peers = db.prepare(`
@@ -12614,6 +12973,7 @@ app.get('/api/buddy/sessions', authenticateToken, (req, res) => {
       success: true,
       sessions: enrichedSessions,
       peers,
+      cancellation_policy_hours: CANCELLATION_CUTOFF_HOURS,
       buddy_fee_per_student: 6.00
     });
   } catch (error) {
@@ -12889,10 +13249,22 @@ app.get('/api/buddy/session/:id', authenticateToken, (req, res) => {
 
     const isPending = (session.status === 'pending' || !session.scheduled_date || session.scheduled_date === 'Pending Admin Scheduling');
     const [enrichedSession] = enrichBuddySessionsWithRatings([session], req.user.id);
+    const targetSession = enrichedSession || session;
+    targetSession.cancellation_policy = computeSessionCancellationPolicy({
+      entityType: 'buddy_session',
+      status: targetSession.status,
+      scheduledDate: targetSession.scheduled_date,
+      scheduledTime: targetSession.scheduled_time,
+      timezone: targetSession.scheduled_timezone,
+      userId: targetSession.student1_id === req.user.id || targetSession.student2_id === req.user.id ? req.user.id : (targetSession.student1_id || req.user.id),
+      cancelledAt: targetSession.cancelled_at,
+      cancelledBy: targetSession.cancelled_by,
+      cancellationReason: targetSession.cancellation_reason
+    });
 
     res.json({
       success: true,
-      session: enrichedSession || session,
+      session: targetSession,
       is_pending_setup: isPending,
       messages
     });
@@ -12969,27 +13341,18 @@ app.post('/api/buddy/session/:id/game-score', authenticateToken, (req, res) => {
 });
 
 // Helper: Calculate hours remaining until scheduled Aviora Buddy session
-function getHoursUntilBuddySession(scheduledDate, scheduledTime) {
+function getHoursUntilBuddySession(scheduledDate, scheduledTime, timezone = null, userId = null) {
   try {
     if (!scheduledDate || scheduledDate.includes('Pending')) return Infinity;
-    const timePart = scheduledTime ? scheduledTime.split('-')[0].trim() : '00:00';
-    const timeMatch = timePart.match(/(\d{1,2}):(\d{2})/);
-    if (!timeMatch) return Infinity;
-    const hours = parseInt(timeMatch[1], 10);
-    const minutes = parseInt(timeMatch[2], 10);
-    const dateParts = scheduledDate.split('-');
-    if (dateParts.length !== 3) return Infinity;
-    const sessionDateTime = new Date(
-      parseInt(dateParts[0], 10),
-      parseInt(dateParts[1], 10) - 1,
-      parseInt(dateParts[2], 10),
-      hours,
-      minutes,
-      0
-    );
-    const now = new Date();
-    const diffMs = sessionDateTime.getTime() - now.getTime();
-    return diffMs / (1000 * 60 * 60);
+    const policy = computeSessionCancellationPolicy({
+      entityType: 'buddy_session',
+      status: 'active',
+      scheduledDate,
+      scheduledTime,
+      timezone,
+      userId
+    });
+    return policy.hours_remaining === null ? Infinity : policy.hours_remaining;
   } catch (e) {
     return Infinity;
   }
@@ -13076,114 +13439,184 @@ app.post('/api/buddy/session/:id/partner-noshow-refund', authenticateToken, (req
   }
 });
 
-// Cancel Aviora Buddy Session with 3-Hour Notice Refund Policy Check
+// Cancel Aviora Buddy Session — Strictly Enforces >= 3-Hour Cutoff Before Scheduled Start Time
 app.post('/api/buddy/session/:id/cancel', authenticateToken, (req, res) => {
   try {
-    const sessionId = req.params.id;
+    const sessionId = parseInt(req.params.id, 10);
     const userId = req.user.id;
+    const cancelReason = String(req.body?.reason || '').trim().slice(0, 500) || 'Cancelled by student at least 3 hours before scheduled start time.';
+
     const session = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(sessionId);
     if (!session) {
       return res.status(404).json({ error: 'Aviora Buddy session not found.' });
     }
 
-    const isStudent1 = session.student1_id === userId;
-    const isStudent2 = session.student2_id === userId;
+    const isStudent1 = Number(session.student1_id) === Number(userId);
+    const isStudent2 = session.student2_id !== null && Number(session.student2_id) === Number(userId);
     const isAdmin = req.user.role === 'admin';
 
     if (!isStudent1 && !isStudent2 && !isAdmin) {
-      return res.status(403).json({ error: 'You are not authorized to cancel this session.' });
+      return res.status(403).json({ error: 'You are not authorized to cancel this Aviora Buddy session.' });
     }
 
     if (session.status === 'cancelled') {
-      return res.status(400).json({ error: 'This session has already been cancelled.' });
+      return res.status(409).json({
+        error: 'This Aviora Buddy session has already been cancelled.',
+        code: 'ALREADY_CANCELLED'
+      });
     }
 
-    const userRefunded = isStudent1 ? session.student1_refunded : session.student2_refunded;
-    const hoursUntil = getHoursUntilBuddySession(session.scheduled_date, session.scheduled_time);
+    if (session.status === 'completed') {
+      return res.status(400).json({ error: 'Cannot cancel a completed Aviora Buddy session.' });
+    }
 
-    // Eligible for wallet refund if notice is given at least 3 hours before start time, OR session is still pending setup
-    const isTimelyNotice = (hoursUntil >= 3 || session.status === 'pending' || !session.scheduled_date || session.scheduled_date === 'Pending Admin Scheduling');
-    const isEligibleForRefund = !userRefunded && isTimelyNotice;
-    const refundAmount = parseFloat(session.fee_per_student) || 6.00;
+    const policyOwnerId = (isStudent1 || isStudent2) ? userId : (session.student1_id || userId);
+    const policy = computeSessionCancellationPolicy({
+      entityType: 'buddy_session',
+      status: session.status,
+      scheduledDate: session.scheduled_date,
+      scheduledTime: session.scheduled_time,
+      timezone: session.scheduled_timezone,
+      userId: policyOwnerId
+    });
 
-    let newBalance = null;
-    let message = '';
+    // Reject late cancellations (< 3 hours before scheduled start time or already passed)
+    if (!policy.can_cancel) {
+      return res.status(400).json({
+        error: policy.hours_remaining !== null && policy.hours_remaining <= 0
+          ? 'Cancellation closed: this Aviora Buddy session has already started or passed.'
+          : `Cancellation is only allowed at least 3 hours before the scheduled start time.${policy.deadline_display ? ` The cancellation deadline (${policy.deadline_display}) has passed.` : ''}`,
+        code: 'CANCELLATION_CUTOFF_PASSED',
+        cancellation_policy: policy
+      });
+    }
 
-    if (isEligibleForRefund) {
-      // Eligible: Credit to non-withdrawable in-app wallet (60-day validity)
-      db.prepare('UPDATE users SET wallet_balance = ROUND(COALESCE(wallet_balance, 0) + ?, 2) WHERE id = ?').run(refundAmount, userId);
-      const refundCol = isStudent1 ? 'student1_refunded = 1, student1_refunded_at = CURRENT_TIMESTAMP' : 'student2_refunded = 1, student2_refunded_at = CURRENT_TIMESTAMP';
-      db.prepare(`
+    const userRefunded = isStudent1 ? session.student1_refunded : (isStudent2 ? session.student2_refunded : 1);
+    const shouldCreditWallet = (isStudent1 || isStudent2) && !userRefunded;
+    const feePerStudent = parseFloat(session.fee_per_student) || 6.00;
+    const refundAmount = shouldCreditWallet ? feePerStudent : 0;
+    const refundType = shouldCreditWallet ? 'wallet_credit' : 'none';
+    const refundColClause = isStudent1
+      ? ', student1_refunded = 1, student1_refunded_at = CURRENT_TIMESTAMP'
+      : (isStudent2 ? ', student2_refunded = 1, student2_refunded_at = CURRENT_TIMESTAMP' : '');
+    let cancellationRecord = null;
+
+    const executeBuddyCancel = db.transaction(() => {
+      const upd = db.prepare(`
         UPDATE buddy_sessions
-        SET 
-          status = 'cancelled',
-          room_status = 'closed',
-          cancelled_by = ?,
-          cancellation_reason = 'Cancelled with >= 3h notice. Full wallet refund issued.',
-          cancelled_at = CURRENT_TIMESTAMP,
-          ${refundCol},
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(userId, sessionId);
+        SET status = 'cancelled',
+            room_status = 'closed',
+            cancelled_by = ?,
+            cancellation_reason = ?,
+            cancelled_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+            ${shouldCreditWallet ? refundColClause : ''}
+        WHERE id = ? AND status IN ('pending', 'active')
+      `).run(userId, cancelReason, sessionId);
 
-      const userRow = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(userId);
-      newBalance = userRow ? (parseFloat(userRow.wallet_balance) || 0) : 0;
-      message = `Session cancelled with at least 3 hours notice. Full refund of $${refundAmount.toFixed(2)} has been credited to your in-app wallet (non-withdrawable, valid for 60 days).`;
+      if (upd.changes !== 1) {
+        const err = new Error('This Aviora Buddy session has already been cancelled.');
+        err.code = 'ALREADY_CANCELLED';
+        throw err;
+      }
 
+      if (shouldCreditWallet && refundAmount > 0) {
+        db.prepare('UPDATE users SET wallet_balance = ROUND(COALESCE(wallet_balance, 0) + ?, 2) WHERE id = ?').run(refundAmount, userId);
+      }
+
+      cancellationRecord = recordCancellationInDb({
+        entityType: 'buddy_session',
+        entityId: sessionId,
+        studentId: policyOwnerId,
+        cancelledBy: userId,
+        actorRole: req.user.role || 'student',
+        policy,
+        refundAmount,
+        refundType,
+        reason: cancelReason
+      });
+    });
+
+    try {
+      executeBuddyCancel();
+    } catch (txErr) {
+      if (txErr.code === 'ALREADY_CANCELLED' || String(txErr.message || '').includes('UNIQUE constraint failed')) {
+        return res.status(409).json({
+          error: 'This Aviora Buddy session has already been cancelled.',
+          code: 'ALREADY_CANCELLED'
+        });
+      }
+      throw txErr;
+    }
+
+    // Broadcast cancellation inside buddy session chat
+    try {
+      db.prepare(`
+        INSERT INTO buddy_messages (session_id, sender_id, sender_name, sender_role, message)
+        VALUES (?, ?, 'Aviora System', 'system', ?)
+      `).run(sessionId, userId, `${req.user.name} cancelled session ${session.session_code} within the >= 3h policy window.`);
+    } catch (e) {}
+
+    const message = shouldCreditWallet
+      ? `Aviora Buddy session cancelled successfully. Full refund of $${refundAmount.toFixed(2)} has been credited to your in-app wallet (non-withdrawable, valid for 60 days).`
+      : 'Aviora Buddy session cancelled successfully.';
+
+    if (shouldCreditWallet) {
       sendNotification(
         userId,
         'Aviora Buddy Session Cancelled (Refunded)',
-        `You provided notice at least 3 hours before scheduled time for session ${session.session_code}. $${refundAmount.toFixed(2)} has been credited to your in-app wallet (non-withdrawable). Any remaining balance unused for 60 days will be forfeited to the company.`,
+        `Your Aviora Buddy session (${session.session_code}) was cancelled at least 3 hours before the scheduled start time. $${refundAmount.toFixed(2)} has been credited to your in-app wallet (non-withdrawable). Any remaining balance unused for 60 days will be forfeited to the company.`,
         'wallet',
         '#student-portal?action=wallet'
       );
-    } else {
-      // Ineligible: Cancellation with < 3 hours notice or absent without notice. Fee retained by company!
-      db.prepare(`
-        UPDATE buddy_sessions
-        SET 
-          status = 'cancelled',
-          room_status = 'closed',
-          cancelled_by = ?,
-          cancellation_reason = 'Cancelled with < 3 hours notice or absent. Fee retained by company.',
-          cancelled_at = CURRENT_TIMESTAMP,
-          updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(userId, sessionId);
-
-      const userRow = db.prepare('SELECT wallet_balance FROM users WHERE id = ?').get(userId);
-      newBalance = userRow ? (parseFloat(userRow.wallet_balance) || 0) : 0;
-      message = `Notice was provided with less than 3 hours remaining before the scheduled time. Under Aviora Buddy policy, you are not eligible for a refund, and the fee already paid has been retained by the company.`;
-
-      sendNotification(
-        userId,
-        'Aviora Buddy Cancellation Notice (No Refund)',
-        `Your cancellation for session ${session.session_code} occurred with less than 3 hours notice. Under Aviora policy, this session is not eligible for a refund, and the fee has been retained by the company.`,
-        'alert',
-        '#aviora-buddy'
-      );
     }
 
-    // Notify the other student if present
-    const partnerId = isStudent1 ? session.student2_id : session.student1_id;
-    if (partnerId) {
+    // Notify partner student if paired
+    const partnerId = isStudent1 ? session.student2_id : (isStudent2 ? session.student1_id : session.student2_id);
+    if (partnerId && Number(partnerId) !== Number(userId)) {
       sendNotification(
         partnerId,
         'Aviora Buddy Session Cancelled',
-        `Your partner cancelled the scheduled Aviora Buddy session (${session.session_code}). You may rebook or contact administration for re-pairing.`,
+        `${req.user.name} cancelled the Aviora Buddy session (${session.session_code}). You may book another session anytime.`,
         'booking',
         '#aviora-buddy'
       );
     }
 
-    const updatedWalletState = reconcileStudentWallet(userId);
+    notifyAdminsOfCancellation({
+      studentName: req.user.name,
+      entityType: 'buddy_session',
+      entityId: sessionId,
+      subject: `${session.subject} (${session.session_code})`,
+      scheduledDate: session.scheduled_date,
+      scheduledTime: session.scheduled_time,
+      refundText: shouldCreditWallet ? `$${refundAmount.toFixed(2)} credited to student in-app wallet.` : 'Pending/Admin cancellation.',
+      reason: cancelReason
+    });
+
+    const walletUserId = (isStudent1 || isStudent2) ? userId : policyOwnerId;
+    const updatedWalletState = reconcileStudentWallet(walletUserId);
+    const updatedPolicy = computeSessionCancellationPolicy({
+      entityType: 'buddy_session',
+      status: 'cancelled',
+      scheduledDate: session.scheduled_date,
+      scheduledTime: session.scheduled_time,
+      timezone: session.scheduled_timezone,
+      userId: policyOwnerId,
+      cancelledAt: cancellationRecord?.created_at || new Date().toISOString(),
+      cancelledBy: userId,
+      cancellationReason: cancelReason
+    });
 
     return res.json({
       success: true,
-      eligible_for_refund: isEligibleForRefund,
-      refund_credited: isEligibleForRefund,
-      refund_amount: isEligibleForRefund ? refundAmount : 0,
-      retained_by_company: !isEligibleForRefund,
+      eligible_for_refund: shouldCreditWallet,
+      refund_credited: shouldCreditWallet,
+      refund_amount: refundAmount,
+      refund_type: refundType,
+      retained_by_company: false,
+      cancellation_record: cancellationRecord,
+      cancellation_policy: updatedPolicy,
       wallet_balance: updatedWalletState.balance,
       wallet_details: updatedWalletState,
       withdrawable: false,
@@ -13669,7 +14102,7 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
       }
     } catch (e) {}
 
-    // Recent platform activity (Accounts, Applications, Requests, Inquiries)
+    // Recent platform activity (Accounts, Applications, Requests, Inquiries, Cancellations)
     const recentActivity = db.prepare(`
       SELECT * FROM (
         SELECT 'registration' as type, u.id, u.name as user_name, u.status, u.created_at, ('Account created (' || u.role || ')') as info
@@ -13685,8 +14118,20 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
         UNION ALL
         SELECT 'inquiry' as type, inq.id, inq.name as user_name, inq.status, inq.created_at, ('Inquiry: ' || inq.subject) as info
         FROM inquiries inq
-      ) ORDER BY created_at DESC LIMIT 12
+        UNION ALL
+        SELECT 'cancellation' as type, cr.id, u.name as user_name, 'cancelled' as status, cr.created_at,
+               (CASE WHEN cr.entity_type = 'buddy_session' THEN 'Cancelled Aviora Buddy (' ELSE 'Cancelled Lesson (' END || COALESCE(cr.scheduled_date, 'TBD') || ' ' || COALESCE(cr.scheduled_time, '') || ')') as info
+        FROM cancellation_records cr
+        JOIN users u ON cr.student_id = u.id
+      ) ORDER BY created_at DESC LIMIT 15
     `).all();
+
+    let cancelledLessons = 0;
+    let cancelledBuddySessions = 0;
+    try {
+      cancelledLessons = db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE status = 'cancelled'").get().count;
+      cancelledBuddySessions = db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE status = 'cancelled'").get().count;
+    } catch (e) {}
 
     res.json({
       metrics: {
@@ -13698,6 +14143,9 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
         pendingApps,
         totalRequests,
         completedSessions,
+        cancelledLessons,
+        cancelledBuddySessions,
+        totalCancellations: cancelledLessons + cancelledBuddySessions,
         platformVolume,
         totalInquiries,
         pendingInquiries,
@@ -14296,7 +14744,7 @@ app.post('/api/admin/users/:id/status', authenticateToken, requireRole('admin'),
   }
 });
 
-// Admin: Platform Tutoring Requests Audit
+// Admin: Platform Tutoring Requests & Cancellations Audit
 app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     const requests = db.prepare(`
@@ -14305,17 +14753,72 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
         s.name as student_name,
         s.email as student_email,
         t.name as tutor_name,
-        t.email as tutor_email
+        t.email as tutor_email,
+        cby.name as cancelled_by_name,
+        cr.id as cancellation_record_id,
+        cr.refund_amount as cancellation_refund_amount,
+        cr.refund_type as cancellation_refund_type,
+        cr.cancellation_deadline_utc as cancellation_deadline_utc,
+        cr.hours_remaining_at_cancel as hours_remaining_at_cancel
       FROM tutoring_requests tr
       JOIN users s ON tr.student_id = s.id
       JOIN users t ON tr.tutor_id = t.id
+      LEFT JOIN users cby ON tr.cancelled_by = cby.id
+      LEFT JOIN cancellation_records cr ON cr.entity_type = 'lesson' AND cr.entity_id = tr.id
       ORDER BY tr.created_at DESC
-    `).all();
+    `).all().map(r => ({
+      ...r,
+      cancellation_policy: computeSessionCancellationPolicy({
+        entityType: 'lesson',
+        status: r.status,
+        scheduledDate: r.requested_date,
+        scheduledTime: r.requested_time,
+        timezone: r.student_timezone,
+        userId: r.student_id,
+        cancelledAt: r.cancelled_at,
+        cancelledBy: r.cancelled_by,
+        cancellationReason: r.cancellation_reason
+      })
+    }));
 
     res.json({ requests });
   } catch (error) {
     console.error('Admin get requests error:', error);
     res.status(500).json({ error: 'Failed to fetch tutoring requests.' });
+  }
+});
+
+// Admin: Complete Cancellation Audit Log
+app.get('/api/admin/cancellations', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const { entity_type } = req.query;
+    let query = `
+      SELECT 
+        cr.*,
+        s.name as student_name,
+        s.email as student_email,
+        actor.name as cancelled_by_name,
+        actor.role as cancelled_by_role,
+        tr.subject as lesson_subject,
+        bs.subject as buddy_subject,
+        bs.session_code as buddy_code
+      FROM cancellation_records cr
+      JOIN users s ON cr.student_id = s.id
+      JOIN users actor ON cr.cancelled_by = actor.id
+      LEFT JOIN tutoring_requests tr ON cr.entity_type = 'lesson' AND cr.entity_id = tr.id
+      LEFT JOIN buddy_sessions bs ON cr.entity_type = 'buddy_session' AND cr.entity_id = bs.id
+    `;
+    const params = [];
+    if (entity_type && ['lesson', 'buddy_session'].includes(entity_type)) {
+      query += ' WHERE cr.entity_type = ?';
+      params.push(entity_type);
+    }
+    query += ' ORDER BY cr.created_at DESC, cr.id DESC';
+    const cancellations = db.prepare(query).all(...params);
+    res.json({ success: true, cancellations });
+  } catch (error) {
+    console.error('Admin get cancellations error:', error);
+    res.status(500).json({ error: 'Failed to retrieve cancellation records.' });
   }
 });
 
@@ -14659,19 +15162,39 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireRole('admin'), (r
       SELECT 
         bs.*,
         s1.name as student1_name, s1.email as student1_email, s1.avatar_url as student1_avatar,
-        s2.name as student2_name, s2.email as student2_email, s2.avatar_url as student2_avatar
+        s2.name as student2_name, s2.email as student2_email, s2.avatar_url as student2_avatar,
+        cby.name as cancelled_by_name,
+        cr.id as cancellation_record_id,
+        cr.refund_amount as cancellation_refund_amount,
+        cr.cancellation_deadline_utc as cancellation_deadline_utc,
+        cr.hours_remaining_at_cancel as hours_remaining_at_cancel
       FROM buddy_sessions bs
       LEFT JOIN users s1 ON bs.student1_id = s1.id
       LEFT JOIN users s2 ON bs.student2_id = s2.id
+      LEFT JOIN users cby ON bs.cancelled_by = cby.id
+      LEFT JOIN cancellation_records cr ON cr.entity_type = 'buddy_session' AND cr.entity_id = bs.id
     `;
     const params = [];
     if (status && status !== 'all') {
       query += ` WHERE bs.status = ?`;
       params.push(status);
     }
-    query += ` ORDER BY CASE WHEN bs.status = 'pending' THEN 0 ELSE 1 END, bs.id DESC`;
+    query += ` ORDER BY CASE WHEN bs.status = 'pending' THEN 0 WHEN bs.status = 'active' THEN 1 ELSE 2 END, bs.id DESC`;
 
-    const sessions = db.prepare(query).all(...params);
+    const sessions = db.prepare(query).all(...params).map(s => ({
+      ...s,
+      cancellation_policy: computeSessionCancellationPolicy({
+        entityType: 'buddy_session',
+        status: s.status,
+        scheduledDate: s.scheduled_date,
+        scheduledTime: s.scheduled_time,
+        timezone: s.scheduled_timezone,
+        userId: s.student1_id || req.user.id,
+        cancelledAt: s.cancelled_at,
+        cancelledBy: s.cancelled_by,
+        cancellationReason: s.cancellation_reason
+      })
+    }));
 
     // Active students for assignment
     const students = db.prepare(`
@@ -14683,13 +15206,16 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireRole('admin'), (r
     `).all();
 
     const pendingRow = db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE status = 'pending'").get();
+    const cancelledRow = db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE status = 'cancelled'").get();
     const pendingCount = pendingRow ? pendingRow.count : 0;
+    const cancelledCount = cancelledRow ? cancelledRow.count : 0;
 
     res.json({
       success: true,
       sessions,
       students,
-      pendingCount
+      pendingCount,
+      cancelledCount
     });
   } catch (error) {
     console.error('Admin get buddy sessions error:', error);
@@ -14701,7 +15227,7 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireRole('admin'), (r
 app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     const sessionId = req.params.id;
-    const { student2_id, scheduled_date, scheduled_time, session_code, notes } = req.body;
+    const { student2_id, scheduled_date, scheduled_time, session_code, notes, scheduled_timezone } = req.body;
 
     if (!scheduled_date || !scheduled_time || !scheduled_date.trim() || !scheduled_time.trim()) {
       return res.status(400).json({ error: 'Both scheduled date and scheduled time are required.' });
@@ -14710,6 +15236,10 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireRol
     const session = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(sessionId);
     if (!session) {
       return res.status(404).json({ error: 'Aviora Buddy session not found.' });
+    }
+
+    if (session.status === 'cancelled') {
+      return res.status(400).json({ error: 'Cannot schedule a cancelled Aviora Buddy session.' });
     }
 
     const s2Id = student2_id ? parseInt(student2_id, 10) : session.student2_id;
@@ -14728,19 +15258,22 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireRol
       finalTopic = finalTopic ? `${finalTopic} • Note: ${notes.trim()}` : notes.trim();
     }
 
+    const resolvedBuddyTz = resolveEffectiveTimezone(scheduled_timezone || session.scheduled_timezone, session.student1_id);
+
     db.prepare(`
       UPDATE buddy_sessions
       SET 
         student2_id = ?,
         scheduled_date = ?,
         scheduled_time = ?,
+        scheduled_timezone = ?,
         session_code = ?,
         topic = ?,
         status = 'active',
         room_status = 'open',
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(s2Id, scheduled_date.trim(), scheduled_time.trim(), finalCode, finalTopic, sessionId);
+    `).run(s2Id, scheduled_date.trim(), scheduled_time.trim(), resolvedBuddyTz, finalCode, finalTopic, sessionId);
 
     // Retrieve students for notification
     const s1 = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(session.student1_id);
@@ -14790,7 +15323,7 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireRol
 // Admin Direct Creation of Aviora Buddy Session for 2 Students
 app.post('/api/admin/buddy-sessions/create', authenticateToken, requireRole('admin'), (req, res) => {
   try {
-    const { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code } = req.body;
+    const { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code, scheduled_timezone } = req.body;
     if (!student1_id || !scheduled_date || !scheduled_time) {
       return res.status(400).json({ error: 'Student 1, scheduled date, and scheduled time are required.' });
     }
@@ -14802,15 +15335,16 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireRole('adm
 
     const finalSubject = (subject && subject.trim()) || 'Peer Co-Learning Studio';
     const finalTopic = (topic && topic.trim()) || 'Quiz Bee, Math Duel & Collaborative Whiteboard';
+    const resolvedBuddyTz = resolveEffectiveTimezone(scheduled_timezone, student1_id);
 
     const insert = db.prepare(`
       INSERT INTO buddy_sessions (
         session_code, session_type, tutor_id, student1_id, student2_id,
-        subject, topic, scheduled_date, scheduled_time, fee_per_student, total_fee,
+        subject, topic, scheduled_date, scheduled_time, scheduled_timezone, fee_per_student, total_fee,
         status, room_status, room_started_at
       ) VALUES (
         ?, 'peer_study', NULL, ?, ?,
-        ?, ?, ?, ?, 6.00, 12.00,
+        ?, ?, ?, ?, ?, 6.00, 12.00,
         'active', 'open', CURRENT_TIMESTAMP
       )
     `).run(
@@ -14820,7 +15354,8 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireRole('adm
       finalSubject,
       finalTopic,
       scheduled_date.trim(),
-      scheduled_time.trim()
+      scheduled_time.trim(),
+      resolvedBuddyTz
     );
 
     const s1 = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(student1_id);
@@ -15450,7 +15985,7 @@ function processAllStudentWalletValidities() {
       UNION
       SELECT DISTINCT student_id FROM tutoring_requests
       WHERE status = 'cancelled' AND wallet_forfeited_at IS NULL
-        AND (payment_method != 'subscription' OR (total_amount IS NOT NULL AND total_amount > 0))
+        AND (payment_method != 'subscription' OR wallet_refunded_at IS NOT NULL)
       UNION
       SELECT DISTINCT student1_id as student_id FROM buddy_sessions WHERE student1_refunded = 1 AND student1_wallet_forfeited_at IS NULL AND student1_id IS NOT NULL
       UNION

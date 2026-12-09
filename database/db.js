@@ -197,6 +197,9 @@ function initSchema() {
       tutor_time TEXT,
       tutor_timezone TEXT,
       student_timezone TEXT,
+      cancelled_by INTEGER REFERENCES users(id),
+      cancellation_reason TEXT,
+      cancelled_at DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -362,6 +365,7 @@ function initSchema() {
       topic TEXT,
       scheduled_date TEXT NOT NULL,
       scheduled_time TEXT NOT NULL,
+      scheduled_timezone TEXT,
       duration_minutes INTEGER DEFAULT 30,
       fee_per_student REAL DEFAULT 6.00,
       total_fee REAL DEFAULT 12.00,
@@ -1102,6 +1106,15 @@ function initSchema() {
       if (!reqCols.some(c => c.name === 'transcript_sent_at')) {
         db.prepare("ALTER TABLE tutoring_requests ADD COLUMN transcript_sent_at DATETIME").run();
       }
+      if (!reqCols.some(c => c.name === 'cancelled_by')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_by INTEGER REFERENCES users(id)").run();
+      }
+      if (!reqCols.some(c => c.name === 'cancellation_reason')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancellation_reason TEXT").run();
+      }
+      if (!reqCols.some(c => c.name === 'cancelled_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_at DATETIME").run();
+      }
     }
   } catch (e) {}
 
@@ -1131,6 +1144,9 @@ function initSchema() {
       }
       if (!buddyCols.some(c => c.name === 'cancelled_at')) {
         db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancelled_at DATETIME").run();
+      }
+      if (!buddyCols.some(c => c.name === 'scheduled_timezone')) {
+        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN scheduled_timezone TEXT").run();
       }
     }
     // Update legacy seeded buddy sessions only (never overwrite user-created/edited sessions)
@@ -1812,6 +1828,29 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS cancellation_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL CHECK(entity_type IN ('lesson', 'buddy_session')),
+      entity_id INTEGER NOT NULL,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      cancelled_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      actor_role TEXT DEFAULT 'student',
+      scheduled_date TEXT,
+      scheduled_time TEXT,
+      timezone TEXT,
+      scheduled_start_utc DATETIME,
+      cancellation_deadline_utc DATETIME,
+      hours_remaining_at_cancel REAL,
+      refund_amount REAL DEFAULT 0,
+      refund_type TEXT,
+      reason TEXT,
+      status TEXT DEFAULT 'confirmed' CHECK(status IN ('confirmed', 'rejected')),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(entity_type, entity_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_cancellation_records_student ON cancellation_records(student_id);
+    CREATE INDEX IF NOT EXISTS idx_cancellation_records_entity ON cancellation_records(entity_type, entity_id);
   `);
 }
 

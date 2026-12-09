@@ -967,6 +967,9 @@ const Admin = {
       } else if (a.type === 'inquiry') {
         icon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>`;
         desc = `New user inquiry (${a.info})`;
+      } else if (a.type === 'cancellation') {
+        icon = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>`;
+        desc = `${a.info}`;
       } else {
         icon = Icons.calendar(18);
         desc = `Tutoring Session booked for ${a.info}`;
@@ -1786,7 +1789,19 @@ const Admin = {
     const tbody = document.getElementById('admin-requests-table-body');
     if (!tbody) return;
 
-    tbody.innerHTML = this.requests.map(r => `
+    tbody.innerHTML = this.requests.map(r => {
+      const policy = r.cancellation_policy || {};
+      const isCancelled = r.status === 'cancelled';
+      const cancelMetaLine = isCancelled
+        ? `<div style="font-size: 0.71rem; color: #B91C1C; margin-top: 3px;">
+            ${r.cancelled_by_name ? `By ${r.cancelled_by_name}` : 'Cancelled by student'}
+            ${r.cancelled_at ? ` • ${new Date(String(r.cancelled_at).includes('T') ? r.cancelled_at : `${r.cancelled_at}Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
+            ${r.cancellation_refund_type === 'subscription_credit' ? ' • Credit restored' : (Number(r.cancellation_refund_amount) > 0 ? ` • $${Number(r.cancellation_refund_amount).toFixed(2)} refunded` : '')}
+           </div>`
+        : (policy.deadline_display && (r.status === 'pending' || r.status === 'accepted')
+            ? `<div style="font-size: 0.71rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
+            : '');
+      return `
       <tr>
         <td>
           <strong style="color: var(--charcoal-900);">${r.student_name}</strong>
@@ -1802,15 +1817,18 @@ const Admin = {
         <td>
           <div style="display: flex; align-items: center; gap: 0.35rem;">${Icons.calendar(13)} ${r.requested_date}</div>
           <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px;">${Icons.clock(13)} ${r.requested_time} (${r.duration_hours}h)</div>
+          ${!isCancelled && policy.deadline_display && (r.status === 'pending' || r.status === 'accepted') ? `<div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 2px;">Cutoff (3h): ${policy.deadline_display}</div>` : ''}
         </td>
         <td>
-          <span style="font-weight: 700; color: var(--charcoal-900);">$${r.total_amount.toFixed(2)}</span>
+          <span style="font-weight: 700; color: var(--charcoal-900);">$${Number(r.total_amount || 0).toFixed(2)}</span>
         </td>
         <td>
           <span class="status-pill ${r.status}">${r.status}</span>
+          ${cancelMetaLine}
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
   },
 
   /* ========================================================
@@ -2105,6 +2123,9 @@ const Admin = {
       const pCountSpan = document.getElementById('admin-buddy-pending-count');
       if (pCountSpan) pCountSpan.textContent = data.pendingCount || 0;
 
+      const cCountSpan = document.getElementById('admin-buddy-cancelled-count');
+      if (cCountSpan) cCountSpan.textContent = data.cancelledCount || 0;
+
       const bBadge = document.getElementById('admin-buddy-badge');
       if (bBadge) {
         if (data.pendingCount > 0) {
@@ -2154,13 +2175,20 @@ const Admin = {
       <div style="display: flex; flex-direction: column; gap: 1rem;">
         ${this.buddySessions.map(s => {
           const isPending = s.status === 'pending';
+          const isCancelled = s.status === 'cancelled';
+          const isCompleted = s.status === 'completed';
+          const policy = s.cancellation_policy || {};
           const hasStudent2 = !!s.student2_name;
-          const statusBadge = isPending 
-            ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-            : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>';
+          const statusBadge = isCancelled
+            ? '<span class="badge" style="background: rgba(239, 68, 68, 0.14); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✕ Cancelled</span>'
+            : (isCompleted
+                ? '<span class="badge" style="background: rgba(59, 130, 246, 0.14); color: #1D4ED8; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Completed</span>'
+                : (isPending 
+                    ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
+                    : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>'));
 
           return `
-            <div style="background: #FFFFFF; border: 1px solid var(--border-light); border-radius: 14px; padding: 1.35rem 1.6rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 0.85rem;">
+            <div style="background: #FFFFFF; border: 1px solid ${isCancelled ? 'rgba(239, 68, 68, 0.28)' : 'var(--border-light)'}; border-radius: 14px; padding: 1.35rem 1.6rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 0.85rem;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.65rem;">
                   ${statusBadge}
@@ -2182,11 +2210,18 @@ const Admin = {
                   <div style="font-size: 0.84rem; color: var(--text-secondary);">
                     ${s.topic || 'Quiz Bee, Math Duel & Discussion Questions'}
                   </div>
+                  ${isCancelled ? `
+                    <div style="margin-top: 0.55rem; background: rgba(239, 68, 68, 0.06); border-left: 3px solid #EF4444; border-radius: 6px; padding: 0.45rem 0.65rem; font-size: 0.76rem; color: #991B1B;">
+                      <strong>Cancelled${s.cancelled_by_name ? ` by ${s.cancelled_by_name}` : ''}:</strong> ${s.cancellation_reason || 'Cancelled under 3h policy.'}
+                      ${s.cancelled_at ? ` (${new Date(String(s.cancelled_at).includes('T') ? s.cancelled_at : `${s.cancelled_at}Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}
+                      ${Number(s.cancellation_refund_amount) > 0 ? ` • Refund: $${Number(s.cancellation_refund_amount).toFixed(2)} wallet credit` : ''}
+                    </div>
+                  ` : ''}
                 </div>
 
                 <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.06); border-radius: 10px; padding: 0.75rem 1rem;">
                   <div style="font-size: 0.72rem; text-transform: uppercase; font-weight: 800; color: var(--text-secondary); margin-bottom: 0.35rem;">
-                    Confirmed Schedule
+                    ${isCancelled ? 'Original Schedule' : 'Confirmed Schedule'}
                   </div>
                   <div style="font-size: 0.88rem; font-weight: 700; color: ${isPending ? 'var(--gold-700)' : 'var(--charcoal-900)'};">
                     📅 ${s.scheduled_date || 'Pending Schedule'}
@@ -2194,6 +2229,11 @@ const Admin = {
                   <div style="font-size: 0.82rem; color: var(--charcoal-700); margin-top: 0.15rem;">
                     ⏰ ${s.scheduled_time || 'Pending Time Window'}
                   </div>
+                  ${!isCancelled && !isCompleted && policy.deadline_display ? `
+                    <div style="font-size: 0.72rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 0.3rem; font-weight: 600;">
+                      ${policy.can_cancel ? `3h Cutoff: ${policy.deadline_display}` : `3h Cutoff Passed (${policy.deadline_display})`}
+                    </div>
+                  ` : ''}
                 </div>
               </div>
 
@@ -2227,10 +2267,12 @@ const Admin = {
 
                 <!-- Admin Action Button -->
                 <div>
-                  <button type="button" class="btn btn-primary btn-sm" onclick="Admin.openBuddyScheduleModal(${s.id})" style="font-weight: 700; padding: 0.45rem 1rem; display: inline-flex; align-items: center; gap: 0.4rem;">
-                    <span>${isPending ? '⚙️ Set Up Students &amp; Schedule' : '✏️ Edit Setup &amp; Code'}</span>
-                    <span>→</span>
-                  </button>
+                  ${!isCancelled && !isCompleted ? `
+                    <button type="button" class="btn btn-primary btn-sm" onclick="Admin.openBuddyScheduleModal(${s.id})" style="font-weight: 700; padding: 0.45rem 1rem; display: inline-flex; align-items: center; gap: 0.4rem;">
+                      <span>${isPending ? '⚙️ Set Up Students &amp; Schedule' : '✏️ Edit Setup &amp; Code'}</span>
+                      <span>→</span>
+                    </button>
+                  ` : `<span style="font-size: 0.76rem; color: var(--text-secondary); font-weight: 600;">${isCancelled ? 'Session Locked (Cancelled)' : 'Session Concluded'}</span>`}
                 </div>
               </div>
             </div>
@@ -2338,7 +2380,10 @@ const Admin = {
         scheduled_date,
         scheduled_time,
         session_code,
-        notes
+        notes,
+        scheduled_timezone: (typeof AvioraGeo !== 'undefined' && AvioraGeo.getViewerTimezone)
+          ? AvioraGeo.getViewerTimezone()
+          : Intl.DateTimeFormat().resolvedOptions().timeZone
       });
 
       showToast(res.message || 'Aviora Buddy session set up! Confirmed date, time, and 2-person code provided to both students.', 'success');

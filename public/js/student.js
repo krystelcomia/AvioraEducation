@@ -16,9 +16,12 @@ function escapeHtmlStr(str) {
 
 const Student = {
   requests: [],
+  cancellations: [],
   subscription: null,
   activeTab: 'all',
   currentReviewRequestId: null,
+  _cancelInFlightIds: new Set(),
+  _policyTicker: null,
   scheduleData: { appointments: [], occupiedSlots: [], availabilitySchedule: {}, unavailableDates: [] },
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth(),
@@ -177,6 +180,7 @@ const Student = {
     try {
       const data = await API.getStudentDashboard();
       this.requests = data.requests || [];
+      this.cancellations = data.cancellations || [];
       const cancelledSet = user ? this.getStoredCancelledRequests(user.id) : new Set();
       this.requests.forEach(r => {
         if (cancelledSet.has(Number(r.id))) {
@@ -578,6 +582,7 @@ const Student = {
               <span>&nbsp;•&nbsp;</span>
               <span style="display: inline-flex; align-items: center; gap: 0.3rem;">${Icons.clock(15)} ${nextSession.requested_time}${window.getTimezoneAbbr ? ' ' + window.getTimezoneAbbr() : ''} (${is30Min ? '30 mins' : '50 mins focused'})</span>
             </div>
+            ${this.renderCancellationDeadlineBadge(nextSession)}
 
             ${nextSession.notes ? `
               <div class="mission-topic-cardlet" style="color: #14171E;">
@@ -616,15 +621,12 @@ const Student = {
             <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${nextSession.tutor_id})">
               ${Icons.message(14)} Message Tutor
             </button>
-            ${this.canCancelSession(nextSession) ? `
-              <button class="btn btn-secondary btn-sm" style="font-size: 0.78rem;" onclick="Student.cancelRequest(${nextSession.id})" title="Cancel booking (Allowed up to 3 hours before class)">Cancel Booking</button>
-            ` : `
-              <button class="btn btn-secondary btn-sm" style="font-size: 0.78rem; opacity: 0.55; cursor: not-allowed;" onclick="showToast('Cancel booking is only applicable at least 3 hours before the class.', 'warning')" title="Cancel booking is only applicable at least 3 hours before class">Cancel Booking (&lt;3h)</button>
-            `}
+            ${this.renderCancelActionButton(nextSession, true)}
           </div>
         </div>
       </div>
     `;
+    this.ensureCancellationTicker();
   },
 
   renderWeeklyRhythm() {
@@ -1376,9 +1378,10 @@ const Student = {
             ${r.notes ? `<p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0;">Topic: ${escapeHtmlStr(r.notes)}</p>` : ''}
           </div>
 
-          <div style="font-size: 0.88rem; color: var(--charcoal-900); width: 180px; min-width: 180px;">
+          <div style="font-size: 0.88rem; color: var(--charcoal-900); width: 215px; min-width: 195px;">
             <div style="font-weight: 700; display: flex; align-items: center; gap: 0.3rem;">${Icons.clock(14)} ${r.requested_time}${(window.getTimezoneAbbr && !r.requested_time.includes('EST') && !r.requested_time.includes('CST') && !r.requested_time.includes('PST') && !r.requested_time.includes('MST')) ? ' ' + window.getTimezoneAbbr() : ''}</div>
             <div style="font-size: 0.78rem; color: var(--gold-800); font-weight: 600;">${(r.duration_hours === 0.5 || r.payment_method === 'free_trial') ? '30-Minute Trial Class' : '50-Minute Class'}</div>
+            ${this.renderCancellationDeadlineBadge(r)}
           </div>
 
           <div class="schedule-actions-col">
@@ -1388,17 +1391,12 @@ const Student = {
               <button class="btn btn-secondary btn-sm" style="opacity: 0.7; cursor: not-allowed;" onclick="showToast('Class is currently closed. Your tutor will open the virtual classroom from their account when the session begins.', 'info')">${Icons.lock(14)} Closed</button>
             `) : ''}
             <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${r.tutor_id})">${Icons.message(14)} Message</button>
-            ${r.status === 'pending' || r.status === 'accepted' ? `
-              ${this.canCancelSession(r) ? `
-                <button class="btn btn-secondary btn-sm" onclick="Student.cancelRequest(${r.id})" title="Cancel booking (Allowed up to 3 hours before class)">Cancel</button>
-              ` : `
-                <button class="btn btn-secondary btn-sm" style="opacity: 0.55; cursor: not-allowed;" onclick="showToast('Cancel booking is only applicable at least 3 hours before the class.', 'warning')" title="Cancel booking is only applicable at least 3 hours before class">Cancel (&lt;3h)</button>
-              `}
-            ` : ''}
+            ${r.status === 'pending' || r.status === 'accepted' ? this.renderCancelActionButton(r, false) : ''}
           </div>
         </div>
       `;
     }).join('');
+    this.ensureCancellationTicker();
   },
 
   renderRequestsList() {
@@ -1445,6 +1443,7 @@ const Student = {
           <div class="request-datetime-info">
             <strong style="display: flex; align-items: center; gap: 0.3rem;">${Icons.calendar(14)} ${r.requested_date}</strong>
             <span style="display: flex; align-items: center; gap: 0.3rem;">${Icons.clock(14)} ${r.requested_time}${(window.getTimezoneAbbr && !r.requested_time.includes('EST') && !r.requested_time.includes('CST') && !r.requested_time.includes('PST') && !r.requested_time.includes('MST')) ? ' ' + window.getTimezoneAbbr() : ''} (${isFreeTrial ? '30 mins' : '50 mins'})</span>
+            ${this.renderCancellationDeadlineBadge(r)}
           </div>
 
           <div class="request-pricing-info">
@@ -1465,11 +1464,7 @@ const Student = {
             `) : ''}
             ${(r.status === 'pending' || (r.status === 'accepted' && r.room_status !== 'ended')) ? `
               <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${r.tutor_id})">${Icons.message(14)} Message</button>
-              ${this.canCancelSession(r) ? `
-                <button class="btn btn-secondary btn-sm" onclick="Student.cancelRequest(${r.id})" title="Cancel booking (Allowed up to 3 hours before class)">Cancel</button>
-              ` : `
-                <button class="btn btn-secondary btn-sm" style="opacity: 0.55; cursor: not-allowed;" onclick="showToast('Cancel booking is only applicable at least 3 hours before the class.', 'warning')" title="Cancel booking is only applicable at least 3 hours before class">Cancel (&lt;3h)</button>
-              `}
+              ${this.renderCancelActionButton(r, false)}
             ` : ''}
             ${(r.status === 'completed' || r.room_status === 'ended') ? `
               ${(r.lesson_summary || r.lesson_transcript) ? `
@@ -1487,6 +1482,7 @@ const Student = {
         </div>
       `;
     }).join('');
+    this.ensureCancellationTicker();
   },
 
   renderHistory() {
@@ -1652,39 +1648,200 @@ const Student = {
     }
   },
 
-  getHoursUntilSession(requestedDate, requestedTime) {
+  getHoursUntilSession(sessionOrDate, requestedTime) {
+    if (sessionOrDate && typeof sessionOrDate === 'object') {
+      const p = sessionOrDate.cancellation_policy;
+      if (p && typeof p.start_at_ms === 'number' && !isNaN(p.start_at_ms)) {
+        return (p.start_at_ms - Date.now()) / (1000 * 60 * 60);
+      }
+      return this.getHoursUntilSession(sessionOrDate.requested_date, sessionOrDate.requested_time);
+    }
+    const requestedDate = sessionOrDate;
     if (!requestedDate || !requestedTime) return Infinity;
-    const match = String(requestedTime).match(/(\d{1,2}):(\d{2})/);
-    if (!match) return Infinity;
-    const hours = match[1].padStart(2, '0');
-    const minutes = match[2];
+    const firstPart = String(requestedTime).split(/\s*[-–—]\s*/)[0].trim();
+    const ampmMatch = firstPart.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    let hNum = null;
+    let mNum = null;
+    if (ampmMatch) {
+      hNum = parseInt(ampmMatch[1], 10);
+      mNum = parseInt(ampmMatch[2], 10);
+      const meridiem = ampmMatch[3].toUpperCase();
+      if (meridiem === 'PM' && hNum < 12) hNum += 12;
+      if (meridiem === 'AM' && hNum === 12) hNum = 0;
+    } else {
+      const match = firstPart.match(/(\d{1,2}):(\d{2})/) || String(requestedTime).match(/(\d{1,2}):(\d{2})/);
+      if (match) {
+        hNum = parseInt(match[1], 10);
+        mNum = parseInt(match[2], 10);
+      }
+    }
+    if (hNum === null || mNum === null) return Infinity;
+    const hours = String(hNum).padStart(2, '0');
+    const minutes = String(mNum).padStart(2, '0');
     const sessionDateTime = new Date(`${requestedDate}T${hours}:${minutes}:00`);
     if (isNaN(sessionDateTime.getTime())) return Infinity;
     return (sessionDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
   },
 
   canCancelSession(session) {
-    if (!session || session.status === 'completed' || session.status === 'cancelled') return false;
-    return this.getHoursUntilSession(session.requested_date, session.requested_time) >= 3;
+    if (!session) return false;
+    const status = String(session.status || '').toLowerCase();
+    if (['completed', 'cancelled', 'declined'].includes(status)) return false;
+    if (session.cancellation_policy && typeof session.cancellation_policy.cutoff_deadline_ms === 'number') {
+      return Date.now() <= session.cancellation_policy.cutoff_deadline_ms;
+    }
+    return this.getHoursUntilSession(session) >= 3;
+  },
+
+  getCancellationDeadlineInfo(session) {
+    if (!session) return { canCancel: false, cutoffMs: null, deadlineText: '', label: '', closed: true };
+    const status = String(session.status || '').toLowerCase();
+    const p = session.cancellation_policy || null;
+    let cutoffMs = (p && typeof p.cutoff_deadline_ms === 'number') ? p.cutoff_deadline_ms : null;
+    if (cutoffMs === null && session.requested_date && session.requested_time) {
+      const hrs = this.getHoursUntilSession(session.requested_date, session.requested_time);
+      if (isFinite(hrs)) {
+        cutoffMs = Date.now() + (hrs - 3) * 60 * 60 * 1000;
+      }
+    }
+    let deadlineText = (p && p.deadline_display) ? p.deadline_display : '';
+    if (!deadlineText && cutoffMs) {
+      try {
+        deadlineText = new Date(cutoffMs).toLocaleString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        });
+      } catch (e) {}
+    }
+
+    if (status === 'cancelled') {
+      const cancelDate = session.cancelled_at
+        ? new Date(String(session.cancelled_at).includes('T') ? session.cancelled_at : `${session.cancelled_at}Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+        : '';
+      return {
+        canCancel: false,
+        cutoffMs: null,
+        deadlineText,
+        label: cancelDate ? `Cancelled (${cancelDate})` : 'Cancelled by student',
+        closed: true,
+        cancelled: true
+      };
+    }
+
+    if (status === 'completed' || status === 'declined') {
+      return { canCancel: false, cutoffMs, deadlineText, label: '', closed: true };
+    }
+
+    const canCancel = this.canCancelSession(session);
+    const hrsLeft = this.getHoursUntilSession(session);
+    const label = canCancel
+      ? `Cancel by: ${deadlineText || '3h prior to class'}`
+      : (hrsLeft <= 0
+          ? 'Cancellation Closed — Lesson started/passed'
+          : `Cancellation Closed — 3h cutoff passed${deadlineText ? ` (${deadlineText})` : ''}`);
+
+    return { canCancel, cutoffMs, deadlineText, label, closed: !canCancel, cancelled: false };
+  },
+
+  renderCancellationDeadlineBadge(session) {
+    const info = this.getCancellationDeadlineInfo(session);
+    if (!info.label) return '';
+    if (info.cancelled) {
+      return `<div class="cancellation-deadline-note is-cancelled" data-student-deadline-id="${session.id}" style="font-size: 0.72rem; color: #B91C1C; margin-top: 0.28rem; font-weight: 600;">✕ ${escapeHtmlStr(info.label)}</div>`;
+    }
+    if (info.canCancel) {
+      return `<div class="cancellation-deadline-note is-open" data-student-deadline-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" style="font-size: 0.72rem; color: #047857; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.22); border-radius: 6px; padding: 0.16rem 0.45rem; margin-top: 0.3rem; display: inline-block; font-weight: 600;">⏰ ${escapeHtmlStr(info.label)}</div>`;
+    }
+    return `<div class="cancellation-deadline-note is-closed" data-student-deadline-id="${session.id}" style="font-size: 0.72rem; color: #B91C1C; background: rgba(239, 68, 68, 0.07); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 6px; padding: 0.16rem 0.45rem; margin-top: 0.3rem; display: inline-block; font-weight: 600;">🔒 ${escapeHtmlStr(info.label)}</div>`;
+  },
+
+  renderCancelActionButton(session, fullLabel = false) {
+    const info = this.getCancellationDeadlineInfo(session);
+    const openText = fullLabel ? 'Cancel Booking' : 'Cancel';
+    const closedText = fullLabel ? 'Cancellation Closed (&lt;3h)' : 'Cancel Closed';
+    const isInFlight = this._cancelInFlightIds && this._cancelInFlightIds.has(String(session.id));
+    if (info.canCancel && !isInFlight) {
+      return `<button type="button" class="btn btn-secondary btn-sm student-cancel-btn" data-request-id="${session.id}" data-cutoff-ms="${info.cutoffMs || ''}" data-closed-label="${closedText}" onclick="Student.cancelRequest(${session.id})" style="font-size: 0.78rem;" title="Cancel allowed up to 3 hours before class (${escapeHtmlStr(info.deadlineText)})">${openText}</button>`;
+    }
+    return `<button type="button" class="btn btn-secondary btn-sm student-cancel-btn" disabled aria-disabled="true" data-request-id="${session.id}" style="font-size: 0.78rem; opacity: 0.5; cursor: not-allowed; pointer-events: none;" title="${escapeHtmlStr(info.label || 'Cancellation cutoff (3 hours prior) has passed')}">${isInFlight ? 'Cancelling...' : closedText}</button>`;
+  },
+
+  ensureCancellationTicker() {
+    if (this._policyTicker) return;
+    this._policyTicker = setInterval(() => {
+      const now = Date.now();
+      document.querySelectorAll('.student-cancel-btn[data-cutoff-ms]').forEach(btn => {
+        const cutoff = Number(btn.dataset.cutoffMs);
+        if (cutoff && !isNaN(cutoff) && now > cutoff && !btn.disabled) {
+          btn.disabled = true;
+          btn.setAttribute('aria-disabled', 'true');
+          btn.removeAttribute('onclick');
+          btn.style.opacity = '0.5';
+          btn.style.cursor = 'not-allowed';
+          btn.style.pointerEvents = 'none';
+          btn.innerHTML = btn.dataset.closedLabel || 'Cancel Closed';
+          btn.title = 'Cancellation Closed — 3h cutoff passed';
+        }
+      });
+      document.querySelectorAll('.cancellation-deadline-note.is-open[data-cutoff-ms]').forEach(el => {
+        const cutoff = Number(el.dataset.cutoffMs);
+        if (cutoff && !isNaN(cutoff) && now > cutoff) {
+          el.classList.remove('is-open');
+          el.classList.add('is-closed');
+          el.style.color = '#B91C1C';
+          el.style.background = 'rgba(239, 68, 68, 0.07)';
+          el.style.borderColor = 'rgba(239, 68, 68, 0.2)';
+          el.textContent = '🔒 Cancellation Closed — 3h cutoff passed';
+        }
+      });
+    }, 15000);
   },
 
   async cancelRequest(requestId) {
-    const session = this.requests.find(r => r.id == requestId);
-    if (session && !this.canCancelSession(session)) {
-      showToast('Cancel booking is only applicable at least 3 hours before the class.', 'warning');
+    const idKey = String(requestId);
+    if (this._cancelInFlightIds && this._cancelInFlightIds.has(idKey)) {
       return;
     }
 
+    const session = this.requests.find(r => String(r.id) === idKey);
+    if (session && String(session.status || '').toLowerCase() === 'cancelled') {
+      showToast('This booking has already been cancelled.', 'info');
+      await this.loadDashboard();
+      return;
+    }
+    if (session && !this.canCancelSession(session)) {
+      const info = this.getCancellationDeadlineInfo(session);
+      showToast(info.label || 'Cancel booking is only applicable at least 3 hours before the class.', 'warning');
+      return;
+    }
+
+    const info = session ? this.getCancellationDeadlineInfo(session) : null;
     const sessionCost = session ? (parseFloat(session.total_amount) || (parseFloat(session.hourly_rate) * (parseFloat(session.duration_hours) || 1.0))) : 0;
     const tutorName = session ? (session.tutor_name || 'this tutor') : 'this tutor';
-    const refundNote = sessionCost > 0
-      ? ` The session fee of ${sessionCost.toFixed(2)} will be credited back to your Aviora wallet to rebook a new lesson with ${tutorName}.`
-      : '';
+    const isSubLesson = session && session.payment_method === 'subscription' && (!session.total_amount || parseFloat(session.total_amount) === 0);
+    const refundNote = isSubLesson
+      ? ' 1 subscription lesson credit will be restored to your active plan.'
+      : (sessionCost > 0
+          ? ` The session fee of $${sessionCost.toFixed(2)} will be credited back to your Aviora wallet to rebook a new lesson with ${tutorName}.`
+          : '');
+    const deadlineReminder = info && info.deadlineText ? ` Cancellation deadline: ${info.deadlineText}.` : '';
 
     showConfirm(
       'Cancel Tutoring Booking',
-      `Are you sure you want to cancel this booking?${refundNote} Notice: Cancel booking is only applicable at least 3 hours before the class.`,
+      `Are you sure you want to cancel this booking?${refundNote} Notice: Cancel booking is only allowed at least 3 hours before the scheduled start time.${deadlineReminder}`,
       async () => {
+        if (!this._cancelInFlightIds) this._cancelInFlightIds = new Set();
+        if (this._cancelInFlightIds.has(idKey)) return;
+        this._cancelInFlightIds.add(idKey);
+        document.querySelectorAll(`.student-cancel-btn[data-request-id="${requestId}"]`).forEach(btn => {
+          btn.disabled = true;
+          btn.textContent = 'Cancelling...';
+        });
+
         try {
           const res = await API.cancelRequest(requestId);
           showToast(res.message, 'success');
@@ -1699,8 +1856,18 @@ const Student = {
             await Auth.refreshWallet();
           }
           await this.loadDashboard();
+          if (typeof StudentSub !== 'undefined' && typeof StudentSub.loadSubscriptionHub === 'function') {
+            StudentSub.loadSubscriptionHub().catch(() => {});
+          }
+          if (typeof Admin !== 'undefined' && Auth?.currentUser?.role === 'admin') {
+            Admin.loadDashboardMetrics?.();
+            Admin.loadRequests?.();
+          }
         } catch (err) {
-          showToast(err.message, 'error');
+          showToast(err.message || 'Cancellation request could not be completed.', 'error');
+          await this.loadDashboard();
+        } finally {
+          this._cancelInFlightIds.delete(idKey);
         }
       }
     );

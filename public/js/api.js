@@ -177,7 +177,7 @@ const API = {
   validateVoucher: (code) => apiRequest('/student/vouchers/validate', { method: 'POST', body: { code } }),
   purchaseSubscription: (payload) => apiRequest('/student/subscription/purchase', { method: 'POST', body: typeof payload === 'string' ? { package_key: payload } : payload }),
   createRequest: (body) => apiRequest('/student/requests', { method: 'POST', body }),
-  cancelRequest: (id) => apiRequest(`/student/requests/${id}/cancel`, { method: 'POST' }),
+  cancelRequest: (id, body = {}) => apiRequest(`/student/requests/${id}/cancel`, { method: 'POST', body }),
   submitReview: (id, body) => apiRequest(`/student/requests/${id}/review`, { method: 'POST', body }),
   getStudentScheduleCalendar: () => apiRequest('/student/schedule/calendar'),
   setStudentDayAvailability: (body) => apiRequest('/student/schedule/set-day-availability', { method: 'POST', body }),
@@ -240,6 +240,7 @@ const API = {
   getAdminStudents: () => apiRequest('/admin/students'),
   updateUserStatus: (id, body) => apiRequest(`/admin/users/${id}/status`, { method: 'POST', body }),
   getAdminRequests: () => apiRequest('/admin/requests'),
+  getAdminCancellations: (entityType = '') => apiRequest(`/admin/cancellations${entityType ? '?entity_type=' + encodeURIComponent(entityType) : ''}`),
   getAdminInquiries: (status = 'all', search = '') => apiRequest(`/admin/inquiries?status=${status}&search=${encodeURIComponent(search)}`),
   respondToInquiry: (id, body) => apiRequest(`/admin/inquiries/${id}/respond`, { method: 'POST', body }),
   getAdminBuddySessions: (status = 'all') => apiRequest(`/admin/buddy-sessions?status=${status}`),
@@ -315,7 +316,8 @@ const API = {
   reviewAdminAchievement: (id, body) => apiRequest(`/admin/achievements/${id}/review`, { method: 'POST', body }),
   deleteAdminAchievement: (id) => apiRequest(`/admin/achievements/${id}`, { method: 'DELETE' }),
 
-  // Aviora Buddy Completion & Post-Session Peer Ratings
+  // Aviora Buddy Completion, Cancellation & Post-Session Peer Ratings
+  cancelBuddySession: (id, body = {}) => apiRequest(`/buddy/session/${id}/cancel`, { method: 'POST', body }),
   completeBuddySession: (id) => apiRequest(`/buddy/session/${id}/complete`, { method: 'POST' }),
   rateBuddyPartner: (id, body) => apiRequest(`/buddy/session/${id}/rate`, { method: 'POST', body }),
 

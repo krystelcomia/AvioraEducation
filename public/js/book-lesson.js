@@ -810,7 +810,10 @@ const BookLesson = {
         requested_time: this.selectedTime,
         duration_hours: 1.0,
         notes,
-        payment_method: this.paymentMethod
+        payment_method: this.paymentMethod,
+        student_timezone: (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.getViewerTimezone === 'function')
+          ? AvioraGeo.getViewerTimezone()
+          : Intl.DateTimeFormat().resolvedOptions().timeZone
       };
 
       const res = await API.createRequest(payload);

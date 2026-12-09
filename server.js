@@ -15540,11 +15540,21 @@ function validateUploadedImageBuffer(file) {
 function getSafePaymentSettings() {
   ensurePaymentSettings();
   const row = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get() || {};
-  const hasCustomQr = Boolean(row.paypal_qr_image && String(row.paypal_qr_image).trim());
+  const hasCustomPayPalQr = Boolean(row.paypal_qr_image && String(row.paypal_qr_image).trim());
+  const hasCustomGcashQr = Boolean(row.gcash_qr_image && String(row.gcash_qr_image).trim());
+  const hasBankQr = Boolean(row.bank_qr_image && String(row.bank_qr_image).trim());
   const paypalCheckoutSupported = Boolean(PAYPAL_CLIENT_ID && PAYPAL_CLIENT_SECRET);
-  const resolvedPayPalEmail = row.paypal_email || row.paypal_business_email || 'snmanalo26@gmail.com';
-  const paypalQr = hasCustomQr ? row.paypal_qr_image : '/assets/paypal-qr.jpg';
-  const gcashQr = '/assets/gcash-qr.jpg';
+  const resolvedPayPalEmail = String(row.paypal_email || row.paypal_business_email || 'snmanalo26@gmail.com').trim();
+  const paypalQr = hasCustomPayPalQr ? row.paypal_qr_image : '/assets/paypal-qr.jpg';
+  const gcashQr = hasCustomGcashQr ? row.gcash_qr_image : '/assets/gcash-qr.jpg';
+  const bankQr = hasBankQr ? row.bank_qr_image : null;
+  const bankName = String(row.bank_name || '').trim();
+  const bankAccountName = String(row.bank_account_name || '').trim();
+  const bankAccountNumber = String(row.bank_account_number || '').trim();
+  const bankRoutingInfo = String(row.bank_routing_info || '').trim();
+  const bankInstructions = String(row.bank_instructions || '').trim();
+  const hasBankDetails = Boolean(bankName && bankAccountName && bankAccountNumber);
+
   return {
     paypal_holder_name: row.paypal_holder_name || 'Stephanie Nicole Debo Manalo',
     paypal_email: resolvedPayPalEmail,
@@ -15552,15 +15562,40 @@ function getSafePaymentSettings() {
     paypal_business_email: resolvedPayPalEmail,
     gcash_holder_name: row.gcash_holder_name || 'ST******E N****E M.',
     gcash_number: row.gcash_number || '09945586658',
+    bank_name: bankName,
+    bank_account_name: bankAccountName,
+    bank_account_number: bankAccountNumber,
+    bank_routing_info: bankRoutingInfo,
+    bank_instructions: bankInstructions,
+    has_bank_details: hasBankDetails,
+    has_bank_qr_image: hasBankQr,
+    has_bank_payment: Boolean(hasBankDetails || hasBankQr),
+    bank_qr_url: bankQr,
+    bank_qr_filename: row.bank_qr_filename || null,
+    bank_qr_updated_at: row.bank_qr_updated_at || null,
     has_qr_image: true,
     qr_image_data: paypalQr,
     paypal_qr_url: paypalQr,
+    has_custom_paypal_qr: hasCustomPayPalQr,
     gcash_qr_url: gcashQr,
+    has_gcash_qr_image: true,
+    has_custom_gcash_qr: hasCustomGcashQr,
+    gcash_qr_filename: row.gcash_qr_filename || 'gcash-qr.jpg',
+    gcash_qr_updated_at: row.gcash_qr_updated_at || null,
     qr_filename: row.paypal_qr_filename || 'paypal-qr.jpg',
     qr_updated_at: row.paypal_qr_updated_at || null,
     paypal_checkout_supported: paypalCheckoutSupported,
     qr_supports_dynamic_amount: false
   };
+}
+
+function getPaymentChannelDisplay(channel = '', recipientContact = '') {
+  const c = String(channel || '').toLowerCase();
+  if (c.startsWith('bank')) {
+    return recipientContact ? `Bank Transfer (${recipientContact})` : 'Bank Transfer';
+  }
+  if (c.startsWith('gcash')) return 'GCash';
+  return 'PayPal';
 }
 
 function logPaymentAudit({ paymentId = null, invoiceId, actor = null, action, previousStatus = null, newStatus = null, amount = null, currencyCode = null, notes = null }) {
@@ -15826,6 +15861,8 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
   if (!invoice || invoice.fulfilled) return null;
   const meta = safeParseObject(invoice.metadata_json) || {};
   const student = db.prepare('SELECT id, name FROM users WHERE id = ?').get(invoice.student_id);
+  const approvalDateStr = new Date().toISOString().slice(0, 10);
+  const payLabel = adminActor?.appLabel || getPaymentChannelDisplay(adminActor?.channel || 'paypal');
 
   if (invoice.item_type === 'single_lesson') {
     const ins = db.prepare(`
@@ -15843,14 +15880,14 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
       meta.duration_hours || 1.0,
       meta.hourly_rate || invoice.base_amount_usd,
       invoice.base_amount_usd,
-      `${meta.notes ? meta.notes + ' • ' : ''}Paid via PayPal (${invoice.invoice_number})`
+      `${meta.notes ? meta.notes + ' • ' : ''}Paid via ${payLabel} (${invoice.invoice_number}) • Approved ${approvalDateStr}`
     );
     db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(ins.lastInsertRowid, invoice.id);
     if (meta.tutor_user_id) {
       sendNotification(
         meta.tutor_user_id,
         'New Verified Tutoring Request Received',
-        `${student?.name || 'A student'} booked a ${meta.subject} session on ${meta.requested_date} (${meta.requested_time}). PayPal payment verified (${invoice.invoice_number}).`,
+        `${student?.name || 'A student'} booked a ${meta.subject} session on ${meta.requested_date} (${meta.requested_time}). Payment verified on ${approvalDateStr} (${invoice.invoice_number}).`,
         'request',
         '/#teacher-requests'
       );
@@ -16466,10 +16503,19 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
         });
       }
 
-      const channelRaw = String(req.body.payment_channel || 'paypal_qr').trim();
-      const allowedChannels = ['paypal_qr', 'paypal_direct', 'paypal_details', 'paypal_checkout', 'paypal_manual', 'gcash_qr', 'gcash_direct', 'gcash_details'];
+      const channelRaw = String(req.body.payment_channel || 'paypal_qr').trim().toLowerCase();
+      const allowedChannels = [
+        'paypal_qr', 'paypal_direct', 'paypal_details', 'paypal_checkout', 'paypal_manual',
+        'gcash_qr', 'gcash_direct', 'gcash_details',
+        'bank_qr', 'bank_details', 'bank_transfer'
+      ];
       const paymentChannel = allowedChannels.includes(channelRaw) ? channelRaw : 'paypal_qr';
       const isGcash = paymentChannel.startsWith('gcash');
+      const isBank = paymentChannel.startsWith('bank');
+      const settings = getSafePaymentSettings();
+      if (isBank && !settings.has_bank_payment) {
+        return res.status(400).json({ error: 'Bank transfer is not currently configured in Administrator payment settings.' });
+      }
       const refNum = req.body.paypal_reference_number ? String(req.body.paypal_reference_number).trim().slice(0, 100) : null;
       const paypalOrderId = req.body.paypal_order_id ? String(req.body.paypal_order_id).trim().slice(0, 100) : null;
       const paypalCaptureId = req.body.paypal_capture_id ? String(req.body.paypal_capture_id).trim().slice(0, 100) : null;
@@ -16477,10 +16523,15 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
 
       const proofSha256 = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
       const dataUrl = `data:${imgCheck.mimeType};base64,${req.file.buffer.toString('base64')}`;
-      const settings = getSafePaymentSettings();
-      const recipientName = isGcash ? (settings.gcash_holder_name || 'ST******E N****E M.') : (settings.paypal_holder_name || 'Stephanie Nicole Debo Manalo');
-      const recipientContact = isGcash ? (settings.gcash_number || '09945586658') : (settings.paypal_email || 'snmanalo26@gmail.com');
-      const appDisplay = isGcash ? 'GCash' : 'PayPal';
+      const recipientName = isBank
+        ? (settings.bank_account_name || settings.bank_name || settings.paypal_holder_name)
+        : (isGcash ? (settings.gcash_holder_name || 'ST******E N****E M.') : (settings.paypal_holder_name || 'Stephanie Nicole Debo Manalo'));
+      const recipientContact = isBank
+        ? ([settings.bank_name, settings.bank_account_number].filter(Boolean).join(' • ') || 'Bank QR Code')
+        : (isGcash ? (settings.gcash_number || '09945586658') : (settings.paypal_email || settings.paypal_contact || 'snmanalo26@gmail.com'));
+      const appDisplay = isBank
+        ? (settings.bank_name ? `Bank Transfer (${settings.bank_name})` : 'Bank Transfer')
+        : (isGcash ? 'GCash' : 'PayPal');
       const txCode = generateUniquePaymentCode('PAY', 'paypal_payments', 'transaction_code');
       const isRetry = invoice.status === 'not_received';
 
@@ -16622,7 +16673,7 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
 
       const latestOverview = getStudentSubscriptionOverview(req.user.id);
       return res.status(201).json({
-        message: `Proof of payment submitted! Status is Pending Approval (${txCode}). Subscription will activate only after Administrator approval.`,
+        message: `Proof of payment submitted! Payment is now Pending Verification (${txCode}). Your subscription or lesson activates only after Administrator approval.`,
         payment: savedPayment,
         invoice: db.prepare('SELECT * FROM invoices WHERE id = ?').get(invoice.id),
         subscription_status: isSubOrTrial ? 'pending_approval' : null,
@@ -16719,9 +16770,9 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
     throw Object.assign(new Error('Payment amount mismatch against exact invoice total. Approval blocked.'), { statusCode: 400 });
   }
 
-  const appLabel = String(payment.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal';
+  const appLabel = getPaymentChannelDisplay(payment.payment_channel, payment.recipient_contact);
   const noteStr = (adminNotes && String(adminNotes).trim())
-    || `Funds verified in Admin ${appLabel} account (${payment.recipient_name || 'Admin'}).`;
+    || `Funds verified in Admin ${appLabel} (${payment.recipient_name || 'Admin'}).`;
 
   const refId = db.transaction(() => {
     db.prepare(`
@@ -16745,7 +16796,9 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
       id: adminUser.id,
       name: adminUser.name,
       notes: noteStr,
-      paymentId: payment.id
+      paymentId: payment.id,
+      channel: payment.payment_channel,
+      appLabel
     });
 
     logPaymentAudit({
@@ -16770,16 +16823,18 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
     );
   }
 
+  const verifiedRow = db.prepare('SELECT verified_at FROM paypal_payments WHERE id = ?').get(payment.id);
+  const approvalDateIso = String(verifiedRow?.verified_at || new Date().toISOString()).slice(0, 10);
   const dateDetail = activatedSub && activatedSub.formatted_start_date && activatedSub.formatted_expires_at
-    ? ` Start date: ${activatedSub.formatted_start_date} • Expires: ${activatedSub.formatted_expires_at} (${activatedSub.duration_days}-day window).`
-    : '';
+    ? ` Activated Date: ${activatedSub.formatted_start_date} • Expires: ${activatedSub.formatted_expires_at} (${activatedSub.duration_days}-day window).`
+    : ` Activation Date: ${approvalDateIso}.`;
 
   sendNotification(
     payment.student_id,
-    activatedSub ? 'Subscription Approved & Activated' : `${appLabel} Payment Accepted`,
+    activatedSub ? 'Payment Approved & Subscription Activated' : `${appLabel} Payment Approved`,
     activatedSub
       ? `Great news! Your ${activatedSub.plan_name} payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was verified and APPROVED by Administrator.${dateDetail}`
-      : `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and ACCEPTED by the Administrator. Your lessons are now active!`,
+      : `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and APPROVED by the Administrator.${dateDetail} Your lesson is now active!`,
     activatedSub ? 'subscription' : 'payment',
     activatedSub ? '#student-subscriptions' : '#student-payments'
   );
@@ -16788,6 +16843,7 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
     payment,
     invoice,
     fulfilled_ref_id: refId,
+    activation_date: approvalDateIso,
     subscription: activatedSub
   };
 }
@@ -16808,7 +16864,7 @@ function rejectPaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
     throw Object.assign(new Error('Already fulfilled invoices cannot be rejected.'), { statusCode: 409 });
   }
 
-  const appLabel = String(payment.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal';
+  const appLabel = getPaymentChannelDisplay(payment.payment_channel, payment.recipient_contact);
   const noteText = (adminNotes && String(adminNotes).trim())
     || `Payment not received or screenshot verification insufficient. Please check your ${appLabel} transfer and upload a clearer confirmation screenshot.`;
   const isSubOrTrial = invoice.item_type === 'subscription_package' || invoice.item_type === 'trial_lesson';
@@ -17100,33 +17156,76 @@ app.post('/api/admin/payments/:paymentId/request-verification', authenticateToke
   }
 });
 
-// Admin: Update PayPal Recipient Settings (Official Name & Phone Number)
+// Admin: Update Registered Recipient Settings (PayPal, GCash, and Bank Account Details)
 app.put('/api/admin/payment-settings', authenticateToken, requireRole('admin'), (req, res) => {
   try {
     ensurePaymentSettings();
-    const { paypal_holder_name, paypal_contact } = req.body || {};
-    const holder = (paypal_holder_name && String(paypal_holder_name).trim()) || 'Stephanie Nicole Debo Manalo';
-    const contact = (paypal_contact && String(paypal_contact).trim()) || '09945586658';
+    const existing = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get() || {};
+    const body = req.body || {};
+
+    const holder = body.paypal_holder_name !== undefined
+      ? (String(body.paypal_holder_name).trim() || existing.paypal_holder_name || 'Stephanie Nicole Debo Manalo')
+      : (existing.paypal_holder_name || 'Stephanie Nicole Debo Manalo');
+    const paypalEmail = body.paypal_email !== undefined
+      ? (String(body.paypal_email).trim() || existing.paypal_email || 'snmanalo26@gmail.com')
+      : (existing.paypal_email || existing.paypal_business_email || 'snmanalo26@gmail.com');
+    const contact = body.paypal_contact !== undefined
+      ? (String(body.paypal_contact).trim() || existing.paypal_contact || '09945586658')
+      : (existing.paypal_contact || '09945586658');
+
+    const gcashHolder = body.gcash_holder_name !== undefined
+      ? (String(body.gcash_holder_name).trim() || existing.gcash_holder_name || 'ST******E N****E M.')
+      : (existing.gcash_holder_name || 'ST******E N****E M.');
+    const gcashNumber = body.gcash_number !== undefined
+      ? (String(body.gcash_number).trim() || existing.gcash_number || '09945586658')
+      : (existing.gcash_number || '09945586658');
+
+    const bankName = body.bank_name !== undefined ? String(body.bank_name).trim().slice(0, 120) : String(existing.bank_name || '').trim();
+    const bankAccountName = body.bank_account_name !== undefined ? String(body.bank_account_name).trim().slice(0, 150) : String(existing.bank_account_name || '').trim();
+    const bankAccountNumber = body.bank_account_number !== undefined ? String(body.bank_account_number).trim().slice(0, 80) : String(existing.bank_account_number || '').trim();
+    const bankRoutingInfo = body.bank_routing_info !== undefined ? String(body.bank_routing_info).trim().slice(0, 160) : String(existing.bank_routing_info || '').trim();
+    const bankInstructions = body.bank_instructions !== undefined ? String(body.bank_instructions).trim().slice(0, 600) : String(existing.bank_instructions || '').trim();
 
     db.prepare(`
       UPDATE payment_settings
       SET paypal_holder_name = ?,
+          paypal_email = ?,
+          paypal_business_email = ?,
           paypal_contact = ?,
+          gcash_holder_name = ?,
+          gcash_number = ?,
+          bank_name = ?,
+          bank_account_name = ?,
+          bank_account_number = ?,
+          bank_routing_info = ?,
+          bank_instructions = ?,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = 1
-    `).run(holder, contact);
+    `).run(
+      holder,
+      paypalEmail,
+      paypalEmail,
+      contact,
+      gcashHolder,
+      gcashNumber,
+      bankName,
+      bankAccountName,
+      bankAccountNumber,
+      bankRoutingInfo,
+      bankInstructions
+    );
 
     return res.json({
-      message: 'Admin PayPal recipient details updated.',
+      message: 'Admin payment recipient & bank details saved successfully.',
       settings: getSafePaymentSettings()
     });
   } catch (err) {
     console.error('Update payment settings error:', err);
-    return res.status(500).json({ error: 'Failed to update PayPal payment settings.' });
+    return res.status(500).json({ error: 'Failed to update payment settings.' });
   }
 });
 
-// Admin: Upload or update real PayPal QR Code image (JPG/JPEG/PNG validated by magic bytes)
+// Admin: Upload or update real QR Code image (PayPal, GCash, or Bank QR) validated by magic bytes
 app.post('/api/admin/payment-settings/qr', authenticateToken, requireRole('admin'), (req, res) => {
   paypalImageUpload.single('qr_image')(req, res, (uploadErr) => {
     if (uploadErr) {
@@ -17138,29 +17237,96 @@ app.post('/api/admin/payment-settings/qr', authenticateToken, requireRole('admin
       if (!check.valid) {
         return res.status(400).json({ error: check.error });
       }
+      const rawChannel = String(req.body?.channel || req.query?.channel || 'paypal').trim().toLowerCase();
+      const channel = ['paypal', 'gcash', 'bank'].includes(rawChannel) ? rawChannel : 'paypal';
       const dataUrl = `data:${check.mimeType};base64,${req.file.buffer.toString('base64')}`;
-      const filename = String(req.file.originalname || 'admin-paypal-qr.png').slice(0, 180);
+      const filename = String(req.file.originalname || `admin-${channel}-qr.png`).slice(0, 180);
 
-      db.prepare(`
-        UPDATE payment_settings
-        SET paypal_qr_image = ?,
-            paypal_qr_filename = ?,
-            paypal_qr_mime_type = ?,
-            paypal_qr_updated_at = CURRENT_TIMESTAMP,
-            paypal_qr_updated_by = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = 1
-      `).run(dataUrl, filename, check.mimeType, req.user.id);
+      if (channel === 'gcash') {
+        db.prepare(`
+          UPDATE payment_settings
+          SET gcash_qr_image = ?,
+              gcash_qr_filename = ?,
+              gcash_qr_mime_type = ?,
+              gcash_qr_updated_at = CURRENT_TIMESTAMP,
+              gcash_qr_updated_by = ?,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = 1
+        `).run(dataUrl, filename, check.mimeType, req.user.id);
+      } else if (channel === 'bank') {
+        db.prepare(`
+          UPDATE payment_settings
+          SET bank_qr_image = ?,
+              bank_qr_filename = ?,
+              bank_qr_mime_type = ?,
+              bank_qr_updated_at = CURRENT_TIMESTAMP,
+              bank_qr_updated_by = ?,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = 1
+        `).run(dataUrl, filename, check.mimeType, req.user.id);
+      } else {
+        db.prepare(`
+          UPDATE payment_settings
+          SET paypal_qr_image = ?,
+              paypal_qr_filename = ?,
+              paypal_qr_mime_type = ?,
+              paypal_qr_updated_at = CURRENT_TIMESTAMP,
+              paypal_qr_updated_by = ?,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = 1
+        `).run(dataUrl, filename, check.mimeType, req.user.id);
+      }
 
+      const channelTitle = channel === 'bank' ? 'Bank Transfer' : (channel === 'gcash' ? 'GCash' : 'PayPal');
       return res.json({
-        message: 'Official Admin PayPal QR code uploaded and saved.',
+        message: `Official Admin ${channelTitle} QR code uploaded and saved to database.`,
+        channel,
         settings: getSafePaymentSettings()
       });
     } catch (err) {
-      console.error('Upload Admin PayPal QR error:', err);
-      return res.status(500).json({ error: 'Failed to save PayPal QR code.' });
+      console.error('Upload Admin QR error:', err);
+      return res.status(500).json({ error: 'Failed to save QR code.' });
     }
   });
+});
+
+// Admin: Remove custom uploaded QR code (clears Bank QR or reverts PayPal/GCash custom QR)
+app.delete('/api/admin/payment-settings/qr/:channel', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    ensurePaymentSettings();
+    const channel = String(req.params.channel || '').trim().toLowerCase();
+    if (!['paypal', 'gcash', 'bank'].includes(channel)) {
+      return res.status(400).json({ error: 'Unsupported QR channel.' });
+    }
+    if (channel === 'bank') {
+      db.prepare(`
+        UPDATE payment_settings
+        SET bank_qr_image = NULL, bank_qr_filename = NULL, bank_qr_mime_type = NULL,
+            bank_qr_updated_at = NULL, bank_qr_updated_by = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE id = 1
+      `).run();
+    } else if (channel === 'gcash') {
+      db.prepare(`
+        UPDATE payment_settings
+        SET gcash_qr_image = NULL, gcash_qr_filename = NULL, gcash_qr_mime_type = NULL,
+            gcash_qr_updated_at = NULL, gcash_qr_updated_by = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE id = 1
+      `).run();
+    } else {
+      db.prepare(`
+        UPDATE payment_settings
+        SET paypal_qr_image = NULL, paypal_qr_filename = NULL, paypal_qr_mime_type = NULL,
+            paypal_qr_updated_at = NULL, paypal_qr_updated_by = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE id = 1
+      `).run();
+    }
+    return res.json({
+      message: channel === 'bank' ? 'Bank QR code removed.' : `Custom ${channel.toUpperCase()} QR removed (reverted to default).`,
+      settings: getSafePaymentSettings()
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to remove QR code.' });
+  }
 });
 
 // Admin: Get Tutor Requests for Homepage "Student's Achievement"

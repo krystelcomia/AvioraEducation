@@ -20,6 +20,7 @@ const AvioraPayments = {
   adminFilter: 'all',
   adminSearch: '',
   pendingAdminQrFile: null,
+  pendingAdminQrFiles: { paypal: null, gcash: null, bank: null },
 
   escapeHtml(str) {
     return String(str === null || str === undefined ? '' : str)
@@ -45,6 +46,20 @@ const AvioraPayments = {
         <path d="M12.2 15.8c-2.6 0-4.6-1.9-4.6-4.4 0-2.6 2-4.5 4.7-4.5 1.3 0 2.4.5 3.2 1.3l-1.5 1.5c-.4-.4-1-.7-1.7-.7-1.5 0-2.5 1-2.5 2.4s1 2.4 2.5 2.4c1.1 0 1.9-.5 2.2-1.4h-2.3v-1.9h4.6c.1.4.1.8.1 1.2 0 2.6-1.9 4.1-4.7 4.1z" fill="#FFFFFF"/>
         <path d="M16.9 6.6c1.2.9 1.9 2.2 2 3.7" stroke="#BAE6FD" stroke-width="1.6" stroke-linecap="round"/>
         <path d="M18.4 4.6c1.7 1.3 2.7 3.2 2.9 5.4" stroke="#E0F2FE" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+    `;
+  },
+
+  renderBankIcon(size = 24) {
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10h18"></path>
+        <path d="M5 10v8"></path>
+        <path d="M9 10v8"></path>
+        <path d="M15 10v8"></path>
+        <path d="M19 10v8"></path>
+        <path d="M2 18h20"></path>
+        <path d="M12 2L2 7v3h20V7L12 2z"></path>
       </svg>
     `;
   },
@@ -78,46 +93,95 @@ const AvioraPayments = {
   statusMeta(status) {
     const s = String(status || 'unpaid').toLowerCase();
     if (s === 'accepted' || s === 'active') return { label: 'Approved • Active', cls: 'paypal-status-accepted' };
-    if (s === 'pending' || s === 'pending_verification' || s === 'pending_approval') return { label: 'Pending Approval', cls: 'paypal-status-pending' };
+    if (s === 'pending' || s === 'pending_verification') return { label: 'Pending Verification', cls: 'paypal-status-pending' };
+    if (s === 'pending_approval') return { label: 'Pending Approval', cls: 'paypal-status-pending' };
     if (s === 'not_received' || s === 'rejected') return { label: 'Rejected / Not Received', cls: 'paypal-status-rejected' };
     if (s === 'expired') return { label: 'Expired', cls: 'paypal-status-unpaid' };
     return { label: 'Awaiting Payment', cls: 'paypal-status-unpaid' };
   },
 
-  channelLabel(channel) {
+  channelLabel(channel, recipientContact = '') {
     const c = String(channel || 'paypal_qr').toLowerCase();
-    if (c === 'gcash_qr') return 'GCash — QR Code';
-    if (c === 'gcash_details' || c === 'gcash_direct') return 'GCash — Payment Details (09945586658)';
-    if (c === 'paypal_direct' || c === 'paypal_details' || c === 'paypal_checkout' || c === 'paypal_manual') {
-      return 'PayPal App — Payment Details (snmanalo26@gmail.com)';
+    const s = this.paymentSettings || {};
+    if (c.startsWith('bank')) {
+      const bankDesc = recipientContact || [s.bank_name, s.bank_account_number].filter(Boolean).join(' • ');
+      const suffix = c === 'bank_qr' ? 'QR Code' : 'Account Transfer';
+      return bankDesc ? `Bank Transfer — ${bankDesc}` : `Bank Transfer (${suffix})`;
     }
-    return 'PayPal App — QR Code';
+    if (c === 'gcash_qr') return 'GCash — Official QR Code';
+    if (c === 'gcash_details' || c === 'gcash_direct') {
+      return `GCash — ${s.gcash_number || recipientContact || '09945586658'}`;
+    }
+    if (c === 'paypal_direct' || c === 'paypal_details' || c === 'paypal_checkout' || c === 'paypal_manual') {
+      return `PayPal — ${s.paypal_email || recipientContact || 'snmanalo26@gmail.com'}`;
+    }
+    return 'PayPal — Official QR Code';
+  },
+
+  resolveDefaultChannelSelection(settings = null) {
+    const s = settings || this.paymentSettings || {};
+    if (s.has_bank_payment) {
+      this.selectedApp = 'bank';
+      this.selectedMode = s.has_bank_qr_image ? 'qr' : 'details';
+      this.selectedChannel = s.has_bank_qr_image ? 'bank_qr' : 'bank_transfer';
+    } else {
+      this.selectedApp = 'gcash';
+      this.selectedMode = 'qr';
+      this.selectedChannel = 'gcash_qr';
+    }
   },
 
   async startInlinePaymentFlow({ containerId, invoicePayload, onSubmitted = null }) {
-    const res = await API.createStudentInvoice(invoicePayload);
-    if (!res || !res.invoice) {
-      throw new Error('Could not generate payment invoice.');
+    const containerEl = document.getElementById(containerId);
+    if (containerEl) {
+      containerEl.innerHTML = `
+        <div class="pay-details-card" style="text-align: center; padding: 2rem 1.25rem;">
+          <div style="font-weight: 700; color: var(--charcoal-900); font-size: 0.95rem;">Preparing your invoice &amp; registered payment details...</div>
+          <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.35rem;">Fetching live Administrator Bank, GCash &amp; PayPal settings.</div>
+        </div>
+      `;
     }
-    const createdInv = res.invoice;
-    this.paymentSettings = res.settings || this.paymentSettings || {};
-    const existingIdx = this.studentInvoices.findIndex(i => i.id === createdInv.id);
-    if (existingIdx >= 0) {
-      this.studentInvoices[existingIdx] = createdInv;
-    } else {
-      this.studentInvoices.unshift(createdInv);
+
+    try {
+      const res = await API.createStudentInvoice(invoicePayload);
+      if (!res || !res.invoice) {
+        throw new Error('Could not generate payment invoice.');
+      }
+      const createdInv = res.invoice;
+      if (res.settings) {
+        this.paymentSettings = res.settings;
+      } else {
+        try {
+          const ps = await API.getPaymentSettings();
+          this.paymentSettings = ps.settings || this.paymentSettings || {};
+        } catch (e) {}
+      }
+      const existingIdx = this.studentInvoices.findIndex(i => Number(i.id) === Number(createdInv.id));
+      if (existingIdx >= 0) {
+        this.studentInvoices[existingIdx] = createdInv;
+      } else {
+        this.studentInvoices.unshift(createdInv);
+      }
+      this.activeInvoiceId = Number(createdInv.id);
+      this.activeMountContainerId = containerId;
+      this.inlineOnSubmitted = typeof onSubmitted === 'function' ? onSubmitted : null;
+      this.confirmedSentInvoices[this.activeInvoiceId] = false;
+      this.resolveDefaultChannelSelection(this.paymentSettings);
+      this.clearProofSelection();
+      this.renderStudentCheckout(containerId);
+      showToast(`Invoice ${createdInv.invoice_number} generated — send the exact amount & upload proof.`, 'info');
+      return createdInv;
+    } catch (err) {
+      if (containerEl) {
+        containerEl.innerHTML = `
+          <div class="paypal-rejection-banner" style="margin-top: 0.5rem;">
+            <strong>Unable to Load Checkout Invoice</strong>
+            <div style="margin-top: 0.25rem;">${this.escapeHtml(err.message || 'Could not generate invoice. Please review your selections and try again.')}</div>
+          </div>
+        `;
+      }
+      throw err;
     }
-    this.activeInvoiceId = createdInv.id;
-    this.activeMountContainerId = containerId;
-    this.inlineOnSubmitted = typeof onSubmitted === 'function' ? onSubmitted : null;
-    this.confirmedSentInvoices[createdInv.id] = false;
-    this.selectedApp = null;
-    this.selectedMode = null;
-    this.selectedChannel = 'paypal_details';
-    this.clearProofSelection();
-    this.renderStudentCheckout(containerId);
-    showToast(`Invoice ${createdInv.invoice_number} created — choose PayPal or GCash to complete payment.`, 'info');
-    return createdInv;
   },
 
   async createInvoiceAndGoToPayments(invoicePayload) {
@@ -148,11 +212,9 @@ const AvioraPayments = {
     this.activeMountContainerId = 'student-modal-paypal-inline-container';
     this.inlineOnSubmitted = null;
     this.confirmedSentInvoices[this.activeInvoiceId] = false;
-    this.selectedApp = null;
-    this.selectedMode = null;
-    this.selectedChannel = 'paypal_details';
+    this.resolveDefaultChannelSelection(this.paymentSettings);
     this.clearProofSelection();
-    const inv = this.studentInvoices.find(i => i.id === this.activeInvoiceId);
+    const inv = this.studentInvoices.find(i => Number(i.id) === Number(this.activeInvoiceId));
     const titleEl = document.getElementById('student-invoice-modal-title');
     if (titleEl && inv) {
       titleEl.textContent = `Pay Invoice ${inv.invoice_number} (${this.formatMoney(inv.amount, inv.currency_code, inv.currency_symbol)})`;
@@ -188,33 +250,53 @@ const AvioraPayments = {
   },
 
   selectApp(app) {
-    if (app !== 'paypal' && app !== 'gcash') return;
-    if (this.selectedApp !== app) {
-      this.selectedApp = app;
-      this.selectedMode = null;
-      this.selectedChannel = `${app}_details`;
+    if (!['paypal', 'gcash', 'bank'].includes(app)) return;
+    const s = this.paymentSettings || {};
+    if (app === 'bank' && !s.has_bank_payment) {
+      showToast('Bank transfer is not currently configured by the Administrator.', 'warning');
+      return;
+    }
+    this.selectedApp = app;
+    if (app === 'bank') {
+      this.selectedMode = s.has_bank_qr_image ? 'qr' : 'details';
+      this.selectedChannel = s.has_bank_qr_image ? 'bank_qr' : 'bank_transfer';
+    } else if (app === 'gcash') {
+      this.selectedMode = 'qr';
+      this.selectedChannel = 'gcash_qr';
+    } else {
+      this.selectedMode = 'qr';
+      this.selectedChannel = 'paypal_qr';
     }
     this.renderStudentCheckout(this.activeMountContainerId);
   },
 
   selectPaymentMode(mode) {
     if (mode !== 'details' && mode !== 'qr') return;
-    if (!this.selectedApp) this.selectedApp = 'paypal';
+    if (!this.selectedApp) this.resolveDefaultChannelSelection();
     this.selectedMode = mode;
-    this.selectedChannel = `${this.selectedApp}_${mode}`;
+    if (this.selectedApp === 'bank') {
+      this.selectedChannel = mode === 'qr' ? 'bank_qr' : 'bank_transfer';
+    } else {
+      this.selectedChannel = `${this.selectedApp}_${mode}`;
+    }
     this.renderStudentCheckout(this.activeMountContainerId);
   },
 
   selectChannel(channel) {
     const c = String(channel || '').toLowerCase();
-    if (c.startsWith('gcash')) {
+    if (c.startsWith('bank')) {
+      this.selectedApp = 'bank';
+      this.selectedMode = c.includes('qr') ? 'qr' : 'details';
+      this.selectedChannel = this.selectedMode === 'qr' ? 'bank_qr' : 'bank_transfer';
+    } else if (c.startsWith('gcash')) {
       this.selectedApp = 'gcash';
       this.selectedMode = c.includes('qr') ? 'qr' : 'details';
+      this.selectedChannel = `${this.selectedApp}_${this.selectedMode}`;
     } else {
       this.selectedApp = 'paypal';
       this.selectedMode = c.includes('qr') ? 'qr' : 'details';
+      this.selectedChannel = `${this.selectedApp}_${this.selectedMode}`;
     }
-    this.selectedChannel = `${this.selectedApp}_${this.selectedMode}`;
     this.renderStudentCheckout(this.activeMountContainerId);
   },
 
@@ -291,17 +373,32 @@ const AvioraPayments = {
     this.activeMountContainerId = resolvedId;
 
     const isCompact = ['page-booking-paypal-inline-container', 'buddy-paypal-inline-container'].includes(resolvedId);
-    const inv = this.studentInvoices.find(i => i.id === this.activeInvoiceId) || null;
+    const inv = this.studentInvoices.find(i => Number(i.id) === Number(this.activeInvoiceId)) || null;
     const s = this.paymentSettings || {};
     const paypalHolderName = s.paypal_holder_name || 'Stephanie Nicole Debo Manalo';
     const paypalEmail = s.paypal_email || s.paypal_business_email || 'snmanalo26@gmail.com';
+    const paypalContact = s.paypal_contact || '09945586658';
     const paypalQrUrl = s.paypal_qr_url || s.qr_image_data || '/assets/paypal-qr.jpg';
     const gcashHolderName = s.gcash_holder_name || 'ST******E N****E M.';
     const gcashNumber = s.gcash_number || '09945586658';
     const gcashQrUrl = s.gcash_qr_url || '/assets/gcash-qr.jpg';
+    const hasBank = Boolean(s.has_bank_payment);
+    const hasBankDetails = Boolean(s.has_bank_details);
+    const hasBankQr = Boolean(s.has_bank_qr_image && s.bank_qr_url);
+    const bankName = s.bank_name || '';
+    const bankAccountName = s.bank_account_name || '';
+    const bankAccountNumber = s.bank_account_number || '';
+    const bankRoutingInfo = s.bank_routing_info || '';
+    const bankInstructions = s.bank_instructions || '';
+    const bankQrUrl = s.bank_qr_url || '';
 
     if (!inv) {
-      box.innerHTML = '';
+      box.innerHTML = `
+        <div class="pay-details-card" style="text-align: center; padding: 1.5rem;">
+          <div style="font-weight: 700; color: var(--charcoal-900);">No active payment invoice selected.</div>
+          <p style="font-size: 0.82rem; color: var(--text-secondary); margin: 0.35rem 0 0;">Please go back one step and submit your booking or subscription details to generate an invoice.</p>
+        </div>
+      `;
       return;
     }
 
@@ -314,26 +411,41 @@ const AvioraPayments = {
     const latestRejection = Array.isArray(inv.payments) ? inv.payments.find(p => p.status === 'not_received') : null;
     const todayIso = new Date().toISOString().slice(0, 10);
 
-    const hasApp = this.selectedApp === 'paypal' || this.selectedApp === 'gcash';
-    const hasMode = hasApp && (this.selectedMode === 'details' || this.selectedMode === 'qr');
-    const isPayPal = this.selectedApp === 'paypal';
+    if (!this.selectedApp || (this.selectedApp === 'bank' && !hasBank) || !['paypal', 'gcash', 'bank'].includes(this.selectedApp)) {
+      this.resolveDefaultChannelSelection(s);
+    }
+    const isBank = this.selectedApp === 'bank' && hasBank;
     const isGcash = this.selectedApp === 'gcash';
-    const chosenAppLabel = isGcash ? 'GCash' : 'PayPal';
+    const isPayPal = this.selectedApp === 'paypal' || (!isBank && !isGcash);
+    const chosenAppLabel = isBank ? (bankName ? `Bank Transfer (${bankName})` : 'Bank Transfer') : (isGcash ? 'GCash' : 'PayPal');
     const chosenChannelText = this.channelLabel(this.selectedChannel);
+
+    const activeQrUrl = isBank ? (hasBankQr ? bankQrUrl : '') : (isGcash ? gcashQrUrl : paypalQrUrl);
+    const activeQrTitle = isBank
+      ? `Official ${bankName || 'Bank'} QR Code${bankAccountName ? ' — ' + bankAccountName : ''}`
+      : (isGcash
+        ? `Official GCash QR Code — ${gcashHolderName} (${gcashNumber})`
+        : `Official PayPal QR Code — ${paypalEmail}`);
+    const activeQrFilename = isBank ? 'Aviora-Bank-QR.jpg' : (isGcash ? 'Aviora-GCash-QR.jpg' : 'Aviora-PayPal-QR.jpg');
+
+    const defaultRefInstruction = `Include Invoice Reference "${inv.invoice_number}" in the transfer remarks/message and send the exact amount (${exactAmountStr}) so the Administrator can verify payment quickly.`;
+    const refInstructionText = isBank && bankInstructions
+      ? `${bankInstructions} (Reference: ${inv.invoice_number})`
+      : defaultRefInstruction;
 
     box.innerHTML = `
       <div class="paypal-process-bar">
         <div class="paypal-process-step active">
           <span class="paypal-step-num">1</span>
-          <span>Choose PayPal or GCash</span>
+          <span>Review Amount &amp; Method</span>
         </div>
-        <div class="paypal-process-step ${hasApp || hasPendingPayment || isAccepted ? 'active' : ''}">
+        <div class="paypal-process-step active">
           <span class="paypal-step-num">2</span>
-          <span>Details or QR Code</span>
+          <span>Scan QR or Send Exact Amount</span>
         </div>
-        <div class="paypal-process-step ${hasMode || hasPendingPayment || isAccepted ? 'active' : ''}">
+        <div class="paypal-process-step ${hasPendingPayment || isAccepted || this.pendingProofFile ? 'active' : ''}">
           <span class="paypal-step-num">3</span>
-          <span>Upload Proof Screenshot</span>
+          <span>Upload Proof (Pending Verification)</span>
         </div>
       </div>
 
@@ -341,16 +453,16 @@ const AvioraPayments = {
         <div class="paypal-panel-card">
           <div class="paypal-panel-header">
             <div>
-              <div class="paypal-eyebrow">Exact Invoice Generated</div>
+              <div class="paypal-eyebrow">Official Invoice • Exact Amount Locked</div>
               <h2 class="paypal-inv-num">${this.escapeHtml(inv.invoice_number)}</h2>
               <div class="paypal-inv-title">${this.escapeHtml(inv.title)}</div>
               <div class="paypal-inv-sub">${this.escapeHtml(inv.description || '')}</div>
             </div>
             <div style="text-align: right;">
               <span class="paypal-status-badge ${stMeta.cls}">${stMeta.label}</span>
-              <div class="paypal-amount-label" style="margin-top: 0.45rem;">Exact Amount Due</div>
+              <div class="paypal-amount-label" style="margin-top: 0.45rem;">Exact Amount to Pay</div>
               <div class="paypal-exact-amount" id="paypal-locked-invoice-amount">${this.escapeHtml(exactAmountStr)}</div>
-              <div class="paypal-amount-lock-note">Locked to invoice • Do not alter</div>
+              <div class="paypal-amount-lock-note">Locked to invoice • Required exact total</div>
             </div>
           </div>
 
@@ -362,358 +474,247 @@ const AvioraPayments = {
 
           ${latestRejection && canSubmitProof ? `
             <div class="paypal-rejection-banner">
-              <strong>Previous Submission Marked as Not Received:</strong>
+              <strong>Previous Payment Rejected / Marked Not Received:</strong>
               <div>${this.escapeHtml(latestRejection.admin_notes || 'Please verify your transfer and submit a new proof screenshot.')}</div>
             </div>
           ` : ''}
 
-          <!-- Important Exact Amount Reminder Note -->
           <div class="pay-exact-note-banner">
-            <div style="display: flex; align-items: flex-start; gap: 0.55rem; flex: 1; min-width: 220px;">
+            <div style="display: flex; align-items: flex-start; gap: 0.55rem; flex: 1; min-width: 210px;">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 1px;">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
                 <line x1="12" y1="16" x2="12.01" y2="16"></line>
               </svg>
               <div>
-                <strong>Important Note:</strong> Please send the <strong>exact amount (${this.escapeHtml(exactAmountStr)})</strong> to facilitate easier confirmation and verification.
+                <strong>Important:</strong> Send the <strong>exact amount (${this.escapeHtml(exactAmountStr)})</strong> to the Administrator's registered account below and upload your receipt screenshot. Payments remain <strong>Pending Verification</strong> until approved by Admin.
               </div>
             </div>
-            <button type="button" class="btn btn-outline-gold btn-sm" style="padding: 0.25rem 0.65rem; font-size: 0.74rem; font-weight: 700; white-space: nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount (${this.escapeHtml(exactAmountStr)}) copied')">
+            <button type="button" class="btn btn-outline-gold btn-sm" style="padding: 0.28rem 0.7rem; font-size: 0.74rem; font-weight: 700; white-space: nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount (${this.escapeHtml(exactAmountStr)}) copied')">
               Copy Exact Amount (${this.escapeHtml(rawExactAmt)})
             </button>
           </div>
 
           ${isAccepted ? `
             <div class="paypal-accepted-banner" style="margin-top: 1rem;">
-              <strong>Payment Accepted &amp; Verified</strong>
-              <p>The Administrator verified funds receipt for ${this.escapeHtml(exactAmountStr)} and activated your lesson/package.</p>
+              <strong>Payment Approved &amp; Verified</strong>
+              <p>The Administrator verified funds receipt for ${this.escapeHtml(exactAmountStr)} and activated your lesson or subscription.</p>
             </div>
           ` : hasPendingPayment ? `
             <div class="paypal-pending-banner" style="margin-top: 1rem;">
-              <strong>Pending Admin Review</strong>
-              <p>Your proof of payment for <strong>${this.escapeHtml(inv.invoice_number)}</strong> (${this.escapeHtml(exactAmountStr)}) has been submitted! Status is <strong>Pending Admin Review</strong> until the Administrator verifies real funds arrived.</p>
+              <strong>Status: Pending Verification</strong>
+              <p>Your receipt proof for <strong>${this.escapeHtml(inv.invoice_number)}</strong> (${this.escapeHtml(exactAmountStr)}) has been saved securely in the database and is marked <strong>Pending Verification</strong>. Your subscription or lesson activates only after Administrator approval (with exact approval date recorded).</p>
               <a href="#student-portal" class="btn btn-primary btn-sm" style="margin-top: 0.6rem;" onclick="AvioraPayments.finishInlineFlowToDashboard()">View Live Status in Student Dashboard →</a>
             </div>
           ` : `
-            <!-- STEP 1: CHOOSE PAYMENT METHOD (PAYPAL APP OR GCASH) -->
+            <!-- STEP 1: CHOOSE REGISTERED PAYMENT METHOD -->
             <div class="pay-section-block" id="pay-step-app-section">
               <div class="pay-section-heading">
                 <span class="paypal-step-num" style="width:20px;height:20px;font-size:0.68rem;">1</span>
-                <span>Select Payment App (PayPal or GCash)</span>
+                <span>Choose Registered Payment Method</span>
               </div>
-              <div class="pay-app-grid">
-                <button type="button" id="pay-app-card-paypal" class="pay-app-card ${isPayPal ? 'active' : ''}" onclick="AvioraPayments.selectApp('paypal')">
-                  <div class="pay-app-card-left">
-                    <span class="pay-app-icon-wrap" aria-hidden="true">${this.renderPayPalIcon(26)}</span>
-                    <div>
-                      <div class="pay-app-title">PayPal</div>
-                      <div class="pay-app-sub">Pay via PayPal app details or PayPal QR code</div>
+              <div class="pay-app-grid ${hasBank ? 'cols-3' : ''}">
+                ${hasBank ? `
+                  <button type="button" id="pay-app-card-bank" class="pay-app-card ${isBank ? 'active' : ''}" onclick="AvioraPayments.selectApp('bank')">
+                    <div class="pay-app-card-left">
+                      <span class="pay-app-icon-wrap is-bank" aria-hidden="true">${this.renderBankIcon(22)}</span>
+                      <div style="min-width:0;">
+                        <div class="pay-app-title">${this.escapeHtml(bankName || 'Bank Transfer')}</div>
+                        <div class="pay-app-sub">${hasBankQr ? 'Scan Bank QR or transfer via registered details' : 'Direct bank transfer to Admin account'}</div>
+                      </div>
                     </div>
-                  </div>
-                  <span class="pay-card-radio">✓</span>
-                </button>
+                    <span class="pay-card-radio">✓</span>
+                  </button>
+                ` : ''}
 
                 <button type="button" id="pay-app-card-gcash" class="pay-app-card ${isGcash ? 'active' : ''}" onclick="AvioraPayments.selectApp('gcash')">
                   <div class="pay-app-card-left">
-                    <span class="pay-app-icon-wrap is-gcash" aria-hidden="true">${this.renderGCashIcon(26)}</span>
-                    <div>
-                      <div class="pay-app-title">GCash</div>
-                      <div class="pay-app-sub">Pay via GCash details or InstaPay QR code</div>
+                    <span class="pay-app-icon-wrap is-gcash" aria-hidden="true">${this.renderGCashIcon(24)}</span>
+                    <div style="min-width:0;">
+                      <div class="pay-app-title">GCash / InstaPay</div>
+                      <div class="pay-app-sub">Scan InstaPay QR or Express Send (${this.escapeHtml(gcashNumber)})</div>
+                    </div>
+                  </div>
+                  <span class="pay-card-radio">✓</span>
+                </button>
+
+                <button type="button" id="pay-app-card-paypal" class="pay-app-card ${isPayPal ? 'active' : ''}" onclick="AvioraPayments.selectApp('paypal')">
+                  <div class="pay-app-card-left">
+                    <span class="pay-app-icon-wrap" aria-hidden="true">${this.renderPayPalIcon(24)}</span>
+                    <div style="min-width:0;">
+                      <div class="pay-app-title">PayPal</div>
+                      <div class="pay-app-sub">Scan PayPal QR or send to ${this.escapeHtml(paypalEmail)}</div>
                     </div>
                   </div>
                   <span class="pay-card-radio">✓</span>
                 </button>
               </div>
-              ${!hasApp ? `
-                <div class="pay-hint-strip">
-                  Choose <strong>PayPal</strong> or <strong>GCash</strong> above to view payment details or QR code. A confirmation screenshot upload will be required at the end.
-                </div>
-              ` : ''}
             </div>
 
-            ${hasApp ? `
-              <!-- STEP 2: CHOOSE PAYMENT DETAILS OR QR CODE FOR SELECTED APP -->
-              <div class="pay-section-block" id="pay-step-mode-section">
-                <div class="pay-section-heading">
-                  <span class="paypal-step-num" style="width:20px;height:20px;font-size:0.68rem;">2</span>
-                  <span>Choose How to Pay with ${this.escapeHtml(chosenAppLabel)}</span>
+            <!-- STEP 2: UNIFIED REGISTERED QR CODE & ACCOUNT DETAILS -->
+            <div class="pay-details-card" id="${isBank ? 'bank-payment-panel' : (isGcash ? 'gcash-payment-panel' : 'paypal-payment-panel')}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;padding-bottom:0.65rem;border-bottom:1px dashed rgba(198,138,40,0.28);">
+                <div class="paypal-recipient-badge" style="margin-bottom:0;display:inline-flex;align-items:center;gap:0.35rem;">
+                  ${isBank ? this.renderBankIcon(14) : (isGcash ? `<span class="pay-app-icon-wrap is-gcash" style="width:18px;height:18px;border-radius:4px;">${this.renderGCashIcon(12)}</span>` : this.renderPayPalIcon(15))}
+                  <span>Official Registered ${this.escapeHtml(chosenAppLabel)} Details</span>
                 </div>
-                <div class="pay-mode-grid">
-                  <button type="button" id="pay-mode-card-details" class="pay-mode-card ${this.selectedMode === 'details' ? 'active' : ''}" onclick="AvioraPayments.selectPaymentMode('details')">
-                    <div class="pay-app-card-left">
-                      <span class="pay-app-icon-wrap" style="width:36px;height:36px;">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C68A28" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                      </span>
-                      <div>
-                        <div class="pay-app-title">Payment Details</div>
-                        <div class="pay-app-sub">Copy ${this.escapeHtml(chosenAppLabel)} recipient details to pay in app</div>
-                      </div>
-                    </div>
-                    <span class="pay-card-radio">✓</span>
-                  </button>
+                <span style="font-size:0.74rem;color:var(--text-secondary);font-weight:700;">Scan QR or tap Copy to send exact amount</span>
+              </div>
 
-                  <button type="button" id="pay-mode-card-qr" class="pay-mode-card ${this.selectedMode === 'qr' ? 'active' : ''}" onclick="AvioraPayments.selectPaymentMode('qr')">
-                    <div class="pay-app-card-left">
-                      <span class="pay-app-icon-wrap" style="width:36px;height:36px;">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C68A28" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3z"></path><path d="M17 17h4v4h-4z"></path></svg>
-                      </span>
-                      <div>
-                        <div class="pay-app-title">QR Code</div>
-                        <div class="pay-app-sub">Scan the official ${this.escapeHtml(chosenAppLabel)} QR code</div>
-                      </div>
+              <div class="pay-unified-split ${activeQrUrl ? '' : 'no-qr'}">
+                ${activeQrUrl ? `
+                  <div class="pay-qr-column">
+                    <div class="paypal-qr-frame">
+                      <img id="student-official-${this.escapeHtml(this.selectedApp)}-qr" src="${this.escapeHtml(activeQrUrl)}" alt="${this.escapeHtml(activeQrTitle)}" class="paypal-qr-img" onclick="AvioraPayments.openImageModal('${this.escapeHtml(activeQrUrl)}', '${this.escapeHtml(activeQrTitle)}')" />
                     </div>
-                    <span class="pay-card-radio">✓</span>
-                  </button>
-                </div>
-                ${!hasMode ? `
-                  <div class="pay-hint-strip">
-                    Select <strong>Payment Details</strong> or <strong>QR Code</strong> above for <strong>${this.escapeHtml(chosenAppLabel)}</strong>.
+                    <div style="display:flex;gap:0.45rem;margin-top:0.5rem;">
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="flex:1;justify-content:center;font-size:0.74rem;" onclick="AvioraPayments.openImageModal('${this.escapeHtml(activeQrUrl)}', '${this.escapeHtml(activeQrTitle)}')">Enlarge QR</button>
+                      <a href="${this.escapeHtml(activeQrUrl)}" download="${this.escapeHtml(activeQrFilename)}" class="btn btn-secondary btn-sm" style="flex:1;justify-content:center;font-size:0.74rem;text-decoration:none;">Save QR</a>
+                    </div>
+                    <div style="font-size:0.72rem;color:var(--text-secondary);margin-top:0.45rem;text-align:center;line-height:1.4;">
+                      Open your banking / e-wallet app, scan or upload this QR, &amp; send <strong>${this.escapeHtml(exactAmountStr)}</strong>.
+                    </div>
                   </div>
                 ` : ''}
+
+                <div class="pay-details-column">
+                  <div class="pay-copy-grid" style="margin-top: 0;">
+                    <div class="pay-copy-item">
+                      <div style="min-width:0;">
+                        <div class="paypal-field-label">Exact Amount Due</div>
+                        <div class="pay-copy-value text-gold">${this.escapeHtml(exactAmountStr)}</div>
+                      </div>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount copied: ${this.escapeHtml(exactAmountStr)}')">Copy</button>
+                    </div>
+
+                    <div class="pay-copy-item">
+                      <div style="min-width:0;">
+                        <div class="paypal-field-label">${isBank ? 'Bank / Channel Name' : 'E-Wallet / App Name'}</div>
+                        <div class="pay-copy-value">${this.escapeHtml(isBank ? (bankName || 'Registered Bank QR') : (isGcash ? 'GCash (InstaPay)' : 'PayPal'))}</div>
+                      </div>
+                      ${isBank && bankName ? `<button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankName)}', 'Bank name copied')">Copy</button>` : ''}
+                    </div>
+
+                    <div class="pay-copy-item">
+                      <div style="min-width:0;">
+                        <div class="paypal-field-label">Account Name</div>
+                        <div class="pay-copy-value">${this.escapeHtml(isBank ? (bankAccountName || paypalHolderName) : (isGcash ? gcashHolderName : paypalHolderName))}</div>
+                      </div>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(isBank ? (bankAccountName || paypalHolderName) : (isGcash ? gcashHolderName : paypalHolderName))}', 'Account name copied')">Copy</button>
+                    </div>
+
+                    ${isBank ? (hasBankDetails ? `
+                      <div class="pay-copy-item">
+                        <div style="min-width:0;">
+                          <div class="paypal-field-label">Bank Account Number</div>
+                          <div class="pay-copy-value">${this.escapeHtml(bankAccountNumber)}</div>
+                        </div>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankAccountNumber)}', 'Account number copied')">Copy</button>
+                      </div>
+                    ` : '') : (isGcash ? `
+                      <div class="pay-copy-item">
+                        <div style="min-width:0;">
+                          <div class="paypal-field-label">GCash Mobile Number</div>
+                          <div class="pay-copy-value">${this.escapeHtml(gcashNumber)}</div>
+                        </div>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(gcashNumber)}', 'GCash number copied')">Copy</button>
+                      </div>
+                    ` : `
+                      <div class="pay-copy-item">
+                        <div style="min-width:0;">
+                          <div class="paypal-field-label">PayPal Email</div>
+                          <div class="pay-copy-value">${this.escapeHtml(paypalEmail)}</div>
+                        </div>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(paypalEmail)}', 'PayPal email copied')">Copy</button>
+                      </div>
+                    `)}
+
+                    ${isBank && bankRoutingInfo ? `
+                      <div class="pay-copy-item">
+                        <div style="min-width:0;">
+                          <div class="paypal-field-label">Branch / Channel / SWIFT</div>
+                          <div class="pay-copy-value">${this.escapeHtml(bankRoutingInfo)}</div>
+                        </div>
+                        <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(bankRoutingInfo)}', 'Routing info copied')">Copy</button>
+                      </div>
+                    ` : ''}
+
+                    <div class="pay-copy-item">
+                      <div style="min-width:0;">
+                        <div class="paypal-field-label">Invoice Reference</div>
+                        <div class="pay-copy-value">${this.escapeHtml(inv.invoice_number)}</div>
+                      </div>
+                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.73rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(inv.invoice_number)}', 'Invoice reference copied')">Copy</button>
+                    </div>
+                  </div>
+
+                  <div class="pay-reference-instructions">
+                    <strong>Reference Instructions:</strong> ${this.escapeHtml(refInstructionText)}
+                  </div>
+
+                  ${isPayPal ? `
+                    <button type="button" id="btn-proceed-paypal-redirect" class="btn btn-outline-gold btn-sm" style="width:100%;justify-content:center;font-weight:700;margin-top:0.75rem;" onclick="AvioraPayments.proceedToPayPalAccount(${inv.id})">
+                      Open PayPal Website with Prefilled Amount (${this.escapeHtml(exactAmountStr)}) ↗
+                    </button>
+                  ` : ''}
+                </div>
               </div>
-            ` : ''}
+            </div>
 
-            ${hasMode && isPayPal && this.selectedMode === 'details' ? `
-              <!-- PAYPAL PAYMENT DETAILS -->
-              <div class="pay-details-card" id="paypal-details-panel">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-                  <div class="paypal-recipient-badge" style="margin-bottom:0;display:inline-flex;align-items:center;gap:0.35rem;">
-                    ${this.renderPayPalIcon(15)} Official PayPal Recipient Details
-                  </div>
-                  <span style="font-size:0.72rem;color:var(--text-secondary);font-weight:700;">Tap Copy to complete inside PayPal app</span>
+            <!-- STEP 3: REQUIRED PROOF OF PAYMENT RECEIPT UPLOAD -->
+            <div class="pay-proof-footer-card" id="paypal-proof-upload-section">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
+                <div>
+                  <div class="paypal-eyebrow" style="margin-bottom: 0.2rem;">Step 3 • Upload Proof of Payment Receipt</div>
+                  <h3 style="margin: 0; font-size: 1.05rem;">Upload Payment Confirmation Screenshot *</h3>
+                </div>
+                <span class="badge-gold" style="font-size: 0.7rem;">${this.escapeHtml(chosenChannelText)}</span>
+              </div>
+
+              <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0 0 0.85rem 0; line-height: 1.45;">
+                After completing your <strong>${this.escapeHtml(chosenAppLabel)}</strong> transfer for <strong>${this.escapeHtml(exactAmountStr)}</strong>, upload your receipt screenshot below. Submitted payments are saved as <strong>Pending Verification</strong> and require explicit Administrator approval before activation.
+              </p>
+
+              <form id="paypal-proof-submit-form" onsubmit="event.preventDefault(); AvioraPayments.submitProofForm(${inv.id});">
+                <div class="paypal-readonly-amount-pill">
+                  <span>Locked Exact Amount:</span>
+                  <strong>${this.escapeHtml(exactAmountStr)} (${this.escapeHtml(inv.invoice_number)})</strong>
                 </div>
 
-                <div class="pay-copy-grid">
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">PayPal Email Address</div>
-                      <div class="pay-copy-value">${this.escapeHtml(paypalEmail)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(paypalEmail)}', 'PayPal email copied: ${this.escapeHtml(paypalEmail)}')">Copy</button>
+                <div class="form-group" style="margin-bottom: 0.85rem;">
+                  <label class="form-label" for="proof-screenshot-input">Proof of Payment Screenshot / Receipt (JPG, JPEG, PNG — Max 5MB) *</label>
+                  <input type="file" id="proof-screenshot-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display: none;" onchange="AvioraPayments.onProofFileSelected(this)" />
+                  <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline-gold btn-sm" id="btn-trigger-proof-upload" onclick="document.getElementById('proof-screenshot-input').click()">
+                      Choose Screenshot / Receipt *
+                    </button>
+                    <span id="proof-selected-filename" style="font-size: 0.78rem; color: var(--text-secondary);">${this.pendingProofFile ? this.escapeHtml(this.pendingProofFile.name) : 'No receipt selected yet (required)'}</span>
                   </div>
-
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">Exact Amount to Send</div>
-                      <div class="pay-copy-value">${this.escapeHtml(exactAmountStr)}</div>
+                  <div id="proof-preview-wrap" class="paypal-proof-preview-wrap" style="display: ${this.pendingProofPreviewUrl ? 'block' : 'none'};">
+                    <img id="proof-preview-img" src="${this.pendingProofPreviewUrl || ''}" alt="Proof of Payment Preview" class="paypal-proof-preview-img" />
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.45rem;">
+                      <span id="proof-preview-meta" style="font-size: 0.74rem; color: var(--text-secondary);">${this.pendingProofFile ? `${this.escapeHtml(this.pendingProofFile.name)} • ${(this.pendingProofFile.size / 1024).toFixed(1)} KB` : ''}</span>
+                      <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.18rem 0.55rem; font-size: 0.72rem;" onclick="AvioraPayments.clearProofSelection()">Remove</button>
                     </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount copied: ${this.escapeHtml(exactAmountStr)}')">Copy</button>
-                  </div>
-
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">Account Holder</div>
-                      <div class="pay-copy-value">${this.escapeHtml(paypalHolderName)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(paypalHolderName)}', 'Account holder copied')">Copy</button>
-                  </div>
-
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">Invoice Reference</div>
-                      <div class="pay-copy-value">${this.escapeHtml(inv.invoice_number)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(inv.invoice_number)}', 'Invoice reference copied')">Copy</button>
                   </div>
                 </div>
 
-                <ol class="paypal-steps-list" style="margin-bottom:0.75rem;">
-                  <li>Open the <strong>PayPal</strong> app (or tap <strong>Open PayPal Website</strong> below) and choose <strong>Send Money</strong>.</li>
-                  <li>Copy and paste email <strong>${this.escapeHtml(paypalEmail)}</strong> as the recipient.</li>
-                  <li>Send the exact amount of <strong>${this.escapeHtml(exactAmountStr)}</strong> to facilitate easier confirmation and verification.</li>
-                  <li>Take a screenshot of your PayPal receipt and upload it below as proof of payment.</li>
-                </ol>
+                <div class="pay-proof-meta-grid">
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="paypal-ref-input">${isBank ? 'Bank Reference / Trace No.' : (isGcash ? 'GCash Reference No.' : 'PayPal Transaction ID')} (Optional)</label>
+                    <input type="text" id="paypal-ref-input" class="form-control" maxlength="100" placeholder="${isBank ? 'e.g. INSTAPAY123456' : (isGcash ? 'e.g. 0012345678901' : 'e.g. 8AB12345XYZ')}" value="${this.escapeHtml(this.pendingOrderIds[inv.id] || '')}" />
+                  </div>
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label class="form-label" for="paypal-date-input">Payment Date</label>
+                    <input type="date" id="paypal-date-input" class="form-control" value="${todayIso}" />
+                  </div>
+                </div>
 
-                <button type="button" id="btn-proceed-paypal-redirect" class="btn btn-outline-gold btn-sm" style="width:100%;justify-content:center;font-weight:700;" onclick="AvioraPayments.proceedToPayPalAccount(${inv.id})">
-                  Open PayPal Website with Prefilled Amount (${this.escapeHtml(exactAmountStr)}) ↗
+                <button type="submit" id="btn-submit-paypal-proof" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.88rem; font-weight: 700;">
+                  ${inv.status === 'not_received' ? 'Submit New Proof (Pending Verification) →' : 'Submit Payment Proof (Pending Verification) →'}
                 </button>
-              </div>
-            ` : ''}
-
-            ${hasMode && isPayPal && this.selectedMode === 'qr' ? `
-              <!-- PAYPAL QR CODE -->
-              <div class="pay-details-card" id="paypal-qr-panel">
-                <div class="paypal-recipient-badge" style="display:inline-flex;align-items:center;gap:0.35rem;">
-                  ${this.renderPayPalIcon(15)} Official PayPal QR Code
-                </div>
-                <div class="paypal-qr-section" style="margin-top:0.5rem;">
-                  <div class="paypal-qr-preview-col">
-                    <div class="paypal-qr-frame">
-                      <img id="student-official-paypal-qr" src="${this.escapeHtml(paypalQrUrl)}" alt="Official PayPal QR Code" class="paypal-qr-img" onclick="AvioraPayments.openImageModal('${this.escapeHtml(paypalQrUrl)}', 'Official PayPal QR Code — ${this.escapeHtml(paypalEmail)}')" />
-                    </div>
-                    <div style="display:flex;gap:0.4rem;margin-top:0.5rem;">
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="flex:1;justify-content:center;font-size:0.73rem;" onclick="AvioraPayments.openImageModal('${this.escapeHtml(paypalQrUrl)}', 'Official PayPal QR Code — ${this.escapeHtml(paypalEmail)}')">Enlarge</button>
-                      <a href="${this.escapeHtml(paypalQrUrl)}" download="Aviora-PayPal-QR.jpg" class="btn btn-secondary btn-sm" style="flex:1;justify-content:center;font-size:0.73rem;text-decoration:none;">Save QR</a>
-                    </div>
-                  </div>
-                  <div class="paypal-qr-instructions-col">
-                    <div class="pay-copy-item" style="margin-bottom:0.6rem;">
-                      <div>
-                        <div class="paypal-field-label">PayPal Email / Exact Amount</div>
-                        <div class="pay-copy-value" style="font-size:0.82rem;">${this.escapeHtml(paypalEmail)} • ${this.escapeHtml(exactAmountStr)}</div>
-                      </div>
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.2rem 0.55rem;font-size:0.72rem;" onclick="AvioraPayments.copyText('${this.escapeHtml(paypalEmail)}', 'PayPal email copied')">Copy Email</button>
-                    </div>
-                    <h4 style="margin:0 0 0.4rem 0;font-size:0.9rem;">Pay via PayPal QR Code</h4>
-                    <ol class="paypal-steps-list" style="margin-bottom:0;">
-                      <li>Open your <strong>PayPal</strong> app and tap the <strong>Scan / Pay</strong> button.</li>
-                      <li>Scan the QR code on the left and confirm recipient <strong>${this.escapeHtml(paypalEmail)}</strong>.</li>
-                      <li>Enter and send the <strong>exact amount (${this.escapeHtml(exactAmountStr)})</strong> to facilitate easier confirmation and verification.</li>
-                      <li>Save a screenshot of the confirmation screen and upload it below.</li>
-                    </ol>
-                  </div>
-                </div>
-              </div>
-            ` : ''}
-
-            ${hasMode && isGcash && this.selectedMode === 'details' ? `
-              <!-- GCASH PAYMENT DETAILS -->
-              <div class="pay-details-card" id="gcash-details-panel">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-                  <div class="paypal-recipient-badge" style="margin-bottom:0;display:inline-flex;align-items:center;gap:0.35rem;">
-                    <span class="pay-app-icon-wrap is-gcash" style="width:18px;height:18px;border-radius:4px;">${this.renderGCashIcon(13)}</span>
-                    Official GCash Recipient Details
-                  </div>
-                  <span style="font-size:0.72rem;color:var(--text-secondary);font-weight:700;">Tap Copy to send via Express Send</span>
-                </div>
-
-                <div class="pay-copy-grid">
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">GCash Mobile Number</div>
-                      <div class="pay-copy-value">${this.escapeHtml(gcashNumber)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(gcashNumber)}', 'GCash number copied: ${this.escapeHtml(gcashNumber)}')">Copy</button>
-                  </div>
-
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">GCash Account Name</div>
-                      <div class="pay-copy-value">${this.escapeHtml(gcashHolderName)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(gcashHolderName)}', 'GCash account name copied')">Copy</button>
-                  </div>
-
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">Exact Amount to Send</div>
-                      <div class="pay-copy-value">${this.escapeHtml(exactAmountStr)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(rawExactAmt)}', 'Exact amount copied: ${this.escapeHtml(exactAmountStr)}')">Copy</button>
-                  </div>
-
-                  <div class="pay-copy-item">
-                    <div>
-                      <div class="paypal-field-label">Invoice Reference</div>
-                      <div class="pay-copy-value">${this.escapeHtml(inv.invoice_number)}</div>
-                    </div>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.74rem;white-space:nowrap;" onclick="AvioraPayments.copyText('${this.escapeHtml(inv.invoice_number)}', 'Invoice reference copied')">Copy</button>
-                  </div>
-                </div>
-
-                <ol class="paypal-steps-list" style="margin-bottom:0;">
-                  <li>Open your <strong>GCash</strong> app and tap <strong>Send</strong> → <strong>Express Send</strong>.</li>
-                  <li>Copy and paste GCash number <strong>${this.escapeHtml(gcashNumber)}</strong> and verify the masked name reads <strong>${this.escapeHtml(gcashHolderName)}</strong>.</li>
-                  <li>Enter the exact amount of <strong>${this.escapeHtml(exactAmountStr)}</strong> to facilitate easier confirmation and verification.</li>
-                  <li>Complete the transfer, save a screenshot of your GCash receipt, and upload it below.</li>
-                </ol>
-              </div>
-            ` : ''}
-
-            ${hasMode && isGcash && this.selectedMode === 'qr' ? `
-              <!-- GCASH QR CODE -->
-              <div class="pay-details-card" id="gcash-qr-panel">
-                <div class="paypal-recipient-badge" style="display:inline-flex;align-items:center;gap:0.35rem;">
-                  <span class="pay-app-icon-wrap is-gcash" style="width:18px;height:18px;border-radius:4px;">${this.renderGCashIcon(13)}</span>
-                  Official GCash QR Code (InstaPay)
-                </div>
-                <div class="paypal-qr-section" style="margin-top:0.5rem;">
-                  <div class="paypal-qr-preview-col">
-                    <div class="paypal-qr-frame">
-                      <img id="student-official-gcash-qr" src="${this.escapeHtml(gcashQrUrl)}" alt="Official GCash QR Code" class="paypal-qr-img" onclick="AvioraPayments.openImageModal('${this.escapeHtml(gcashQrUrl)}', 'Official GCash QR Code — ${this.escapeHtml(gcashHolderName)} (${this.escapeHtml(gcashNumber)})')" />
-                    </div>
-                    <div style="display:flex;gap:0.4rem;margin-top:0.5rem;">
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="flex:1;justify-content:center;font-size:0.73rem;" onclick="AvioraPayments.openImageModal('${this.escapeHtml(gcashQrUrl)}', 'Official GCash QR Code — ${this.escapeHtml(gcashHolderName)} (${this.escapeHtml(gcashNumber)})')">Enlarge</button>
-                      <a href="${this.escapeHtml(gcashQrUrl)}" download="Aviora-GCash-QR.jpg" class="btn btn-secondary btn-sm" style="flex:1;justify-content:center;font-size:0.73rem;text-decoration:none;">Save QR</a>
-                    </div>
-                  </div>
-                  <div class="paypal-qr-instructions-col">
-                    <div class="pay-copy-item" style="margin-bottom:0.6rem;">
-                      <div>
-                        <div class="paypal-field-label">GCash Account</div>
-                        <div class="pay-copy-value" style="font-size:0.82rem;">${this.escapeHtml(gcashNumber)} • ${this.escapeHtml(gcashHolderName)}</div>
-                      </div>
-                      <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.2rem 0.55rem;font-size:0.72rem;" onclick="AvioraPayments.copyText('${this.escapeHtml(gcashNumber)}', 'GCash number copied')">Copy Number</button>
-                    </div>
-                    <h4 style="margin:0 0 0.4rem 0;font-size:0.9rem;">Pay via GCash QR Code</h4>
-                    <ol class="paypal-steps-list" style="margin-bottom:0;">
-                      <li>Open your <strong>GCash</strong> app and tap <strong>QR</strong> (or save this QR image and tap <strong>Upload QR</strong>).</li>
-                      <li>Scan the QR code and verify recipient name <strong>${this.escapeHtml(gcashHolderName)}</strong>.</li>
-                      <li>Send the <strong>exact amount (${this.escapeHtml(exactAmountStr)})</strong> to facilitate easier confirmation and verification.</li>
-                      <li>Take a screenshot of your GCash confirmation receipt and upload it below.</li>
-                    </ol>
-                  </div>
-                </div>
-              </div>
-            ` : ''}
-
-            ${hasMode ? `
-              <!-- STEP 3: REQUIRED PROOF OF PAYMENT UPLOAD AT THE END OF THE PAYMENT SECTION -->
-              <div class="pay-proof-footer-card" id="paypal-proof-upload-section">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
-                  <div>
-                    <div class="paypal-eyebrow" style="margin-bottom: 0.2rem;">Step 3 • Required Proof of Payment</div>
-                    <h3 style="margin: 0; font-size: 1.05rem;">Upload Payment Confirmation Screenshot *</h3>
-                  </div>
-                  <span class="badge-gold" style="font-size: 0.7rem;">${this.escapeHtml(chosenChannelText)}</span>
-                </div>
-
-                <p style="font-size: 0.8rem; color: var(--text-secondary); margin: 0 0 0.85rem 0; line-height: 1.45;">
-                  Upload a clear screenshot of your completed <strong>${this.escapeHtml(chosenAppLabel)}</strong> payment showing the <strong>exact amount (${this.escapeHtml(exactAmountStr)})</strong> to facilitate easier confirmation and verification. Bookings remain <strong>Pending Admin Review</strong> until verified.
-                </p>
-
-                <form id="paypal-proof-submit-form" onsubmit="event.preventDefault(); AvioraPayments.submitProofForm(${inv.id});">
-                  <div class="paypal-readonly-amount-pill">
-                    <span>Locked Exact Amount:</span>
-                    <strong>${this.escapeHtml(exactAmountStr)} (${this.escapeHtml(inv.invoice_number)})</strong>
-                  </div>
-
-                  <div class="form-group" style="margin-bottom: 0.85rem;">
-                    <label class="form-label" for="proof-screenshot-input">Proof of Payment Screenshot (JPG, JPEG, PNG — Max 5MB) *</label>
-                    <input type="file" id="proof-screenshot-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png" style="display: none;" onchange="AvioraPayments.onProofFileSelected(this)" />
-                    <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-                      <button type="button" class="btn btn-outline-gold btn-sm" id="btn-trigger-proof-upload" onclick="document.getElementById('proof-screenshot-input').click()">
-                        Upload Screenshot *
-                      </button>
-                      <span id="proof-selected-filename" style="font-size: 0.78rem; color: var(--text-secondary);">${this.pendingProofFile ? this.escapeHtml(this.pendingProofFile.name) : 'No screenshot selected yet (required)'}</span>
-                    </div>
-                    <div id="proof-preview-wrap" class="paypal-proof-preview-wrap" style="display: ${this.pendingProofPreviewUrl ? 'block' : 'none'};">
-                      <img id="proof-preview-img" src="${this.pendingProofPreviewUrl || ''}" alt="Proof of Payment Preview" class="paypal-proof-preview-img" />
-                      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.45rem;">
-                        <span id="proof-preview-meta" style="font-size: 0.74rem; color: var(--text-secondary);">${this.pendingProofFile ? `${this.escapeHtml(this.pendingProofFile.name)} • ${(this.pendingProofFile.size / 1024).toFixed(1)} KB` : ''}</span>
-                        <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.18rem 0.55rem; font-size: 0.72rem;" onclick="AvioraPayments.clearProofSelection()">Remove</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
-                    <div class="form-group" style="margin-bottom: 0;">
-                      <label class="form-label" for="paypal-ref-input">${isGcash ? 'GCash Reference No.' : 'PayPal Transaction ID'} (Optional)</label>
-                      <input type="text" id="paypal-ref-input" class="form-control" maxlength="100" placeholder="${isGcash ? 'e.g. 0012345678901' : 'e.g. 8AB12345XYZ'}" value="${this.escapeHtml(this.pendingOrderIds[inv.id] || '')}" />
-                    </div>
-                    <div class="form-group" style="margin-bottom: 0;">
-                      <label class="form-label" for="paypal-date-input">Payment Date</label>
-                      <input type="date" id="paypal-date-input" class="form-control" value="${todayIso}" />
-                    </div>
-                  </div>
-
-                  <button type="submit" id="btn-submit-paypal-proof" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.85rem; font-weight: 700;">
-                    ${inv.status === 'not_received' ? 'Submit New Proof &amp; Retry Verification →' : 'Submit Proof of Payment for Admin Review →'}
-                  </button>
-                </form>
-              </div>
-            ` : ''}
+              </form>
+            </div>
           `}
         </div>
       </div>
@@ -834,7 +835,7 @@ const AvioraPayments = {
           if (StudentSub.syncTrialVisibility) StudentSub.syncTrialVisibility(res.trial_used);
         }
       }
-      showToast(res.message || 'Proof of payment submitted! Status is Pending Approval until verified by Admin.', 'success');
+      showToast(res.message || 'Proof of payment submitted! Status is Pending Verification until approved by Admin.', 'success');
 
       try {
         const data = await API.getStudentPayments();
@@ -950,15 +951,21 @@ const AvioraPayments = {
 
       const pendingCount = invoices.filter(i => i.status === 'pending_verification').length;
       const unpaidOrRejected = invoices.filter(i => ['unpaid', 'not_received'].includes(i.status));
+      const s = this.paymentSettings || {};
+      const activeMethodsSummary = [
+        s.has_bank_payment ? `${s.bank_name || 'Bank'}: ${s.bank_account_number || 'QR Ready'}` : null,
+        `PayPal: ${s.paypal_email || 'snmanalo26@gmail.com'}`,
+        `GCash: ${s.gcash_number || '09945586658'}`
+      ].filter(Boolean).join(' • ');
 
       container.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <span class="badge-gold">Invoices: ${invoices.length}</span>
-            ${pendingCount > 0 ? `<span class="paypal-status-badge paypal-status-pending">${pendingCount} Pending Admin Review</span>` : ''}
+            ${pendingCount > 0 ? `<span class="paypal-status-badge paypal-status-pending">${pendingCount} Pending Verification</span>` : ''}
             ${unpaidOrRejected.length > 0 ? `<span class="paypal-status-badge paypal-status-rejected">${unpaidOrRejected.length} Action Needed</span>` : ''}
           </div>
-          <span style="font-size: 0.78rem; color: var(--text-secondary);">PayPal: <strong>snmanalo26@gmail.com</strong> • GCash: <strong>09945586658</strong></span>
+          <span style="font-size: 0.78rem; color: var(--text-secondary);">${this.escapeHtml(activeMethodsSummary)}</span>
         </div>
         ${invoices.length === 0 ? `
           <p style="font-size: 0.84rem; color: var(--text-secondary); margin: 0;">No PayPal invoices yet. When booking a paid lesson or lesson plan, payment continues seamlessly right inside the booking flow.</p>
@@ -1100,12 +1107,14 @@ const AvioraPayments = {
       const st = this.statusMeta(p.status);
       const amtStr = p.formatted_amount || this.formatMoney(p.amount, p.currency_code, p.currency_symbol);
       const logs = Array.isArray(p.audit_logs) ? p.audit_logs.slice(0, 4) : [];
-      const chanText = this.channelLabel(p.payment_channel);
+      const chanText = this.channelLabel(p.payment_channel, p.recipient_contact);
+      const chLower = String(p.payment_channel || '').toLowerCase();
+      const chLabelShort = chLower.startsWith('bank') ? (p.recipient_contact || 'Bank Transfer') : (chLower.startsWith('gcash') ? 'GCash' : 'PayPal');
       const verifySummary = p.status === 'accepted'
-        ? `Verified received by ${this.escapeHtml(p.verified_by_name || 'Admin')}`
+        ? `Approved & Activated by ${this.escapeHtml(p.verified_by_name || 'Admin')}`
         : (p.status === 'not_received'
-          ? 'Not Received / Discrepancy Reported'
-          : 'Awaiting Admin PayPal Funds Verification');
+          ? 'Rejected / Payment Not Received'
+          : 'Pending Verification — Review Receipt');
       return `
         <div class="paypal-admin-verify-card" id="admin-paypal-card-${p.id}">
           <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
@@ -1164,16 +1173,16 @@ const AvioraPayments = {
 
             ${p.status === 'pending' ? `
               <div style="padding-top: 0.85rem; border-top: 1px dashed rgba(255,255,255,0.12);">
-                <div style="font-size: 0.9rem; font-weight: 800; color: #FFFFFF; margin-bottom: 0.25rem;">Admin Verification</div>
+                <div style="font-size: 0.9rem; font-weight: 800; color: #FFFFFF; margin-bottom: 0.25rem;">Admin Receipt Verification</div>
                 <p style="font-size: 0.78rem; color: #CBD5E1; margin: 0 0 0.85rem 0; line-height: 1.45;">
-                  Verify that exact ${String(p.payment_channel || '').startsWith('gcash') ? 'GCash' : 'PayPal'} funds of <strong>${this.escapeHtml(amtStr)}</strong> actually arrived in <strong>${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</strong> and match the uploaded screenshot before accepting.
+                  Verify that exact <strong>${this.escapeHtml(chLabelShort)}</strong> funds of <strong>${this.escapeHtml(amtStr)}</strong> actually arrived in <strong>${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</strong> before approving. Approval records today's exact date as the activation date.
                 </p>
                 <div style="display: flex; flex-direction: column; gap: 0.55rem;">
                   <button type="button" class="btn" style="width: 100%; justify-content: center; background: #16A34A; color: #FFFFFF; border: none; font-weight: 700; padding: 0.7rem 1rem;" onclick="AvioraPayments.acceptAdminPaymentFlow(${p.id}, '${this.escapeHtml(amtStr)}', '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
-                    Accept Payment
+                    Approve Payment &amp; Activate
                   </button>
-                  <button type="button" class="btn" style="width: 100%; justify-content: center; background: transparent; color: #F8FAFC; border: 1px solid rgba(255,255,255,0.22); font-weight: 600; padding: 0.65rem 1rem;" onclick="AvioraPayments.rejectAdminPaymentFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
-                    Mark as Not Received / Report Discrepancy
+                  <button type="button" class="btn" style="width: 100%; justify-content: center; background: rgba(239, 68, 68, 0.14); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 600; padding: 0.65rem 1rem;" onclick="AvioraPayments.rejectAdminPaymentFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
+                    Reject Payment / Mark Not Received
                   </button>
                   <button type="button" class="btn btn-secondary btn-sm" style="width: 100%; justify-content: center;" onclick="AvioraPayments.requestMoreInfoFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}')">
                     Request Additional Verification Info
@@ -1195,22 +1204,25 @@ const AvioraPayments = {
   },
 
   acceptAdminPaymentFlow(paymentId, amtStr, invoiceNum, channel = 'paypal', recipientContact = '') {
-    const isGcash = String(channel || '').startsWith('gcash');
-    const appName = isGcash ? 'GCash' : 'PayPal';
-    const dest = recipientContact || (isGcash ? '09945586658 (ST******E N****E M.)' : 'snmanalo26@gmail.com');
+    const ch = String(channel || '').toLowerCase();
+    const isBank = ch.startsWith('bank');
+    const isGcash = ch.startsWith('gcash');
+    const appName = isBank ? 'Bank Transfer' : (isGcash ? 'GCash' : 'PayPal');
+    const s = this.paymentSettings || {};
+    const dest = recipientContact || (isBank ? `${s.bank_name || 'Bank'} • ${s.bank_account_number || ''}` : (isGcash ? `${s.gcash_number || '09945586658'} (${s.gcash_holder_name || 'Admin'})` : (s.paypal_email || 'snmanalo26@gmail.com')));
     showConfirm(
-      `Confirm that actual ${appName} funds of ${amtStr} for ${invoiceNum} have been received in ${dest}? Approving will activate the student's subscription/booking starting today (Admin approval date).`,
+      `Confirm that actual ${appName} funds of ${amtStr} for ${invoiceNum} have been received in ${dest}? Approving will activate the student's subscription or lesson starting today (exact Admin approval date).`,
       async () => {
         try {
           const res = await API.acceptAdminPayment(paymentId, {
-            admin_notes: `Funds (${amtStr}) verified received in Admin ${appName} (${dest}).`
+            admin_notes: `Funds (${amtStr}) verified received via ${appName} (${dest}).`
           });
           showToast(res.message || 'Payment approved & activated!', 'success');
           await this.loadAdminPayments(this.adminFilter || 'all');
           if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
           if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
         } catch (err) {
-          showToast(err.message || 'Failed to accept payment.', 'error');
+          showToast(err.message || 'Failed to approve payment.', 'error');
         }
       },
       { title: `Approve ${appName} Payment`, confirmText: 'Approve & Activate', cancelText: 'Cancel' }
@@ -1218,29 +1230,32 @@ const AvioraPayments = {
   },
 
   async rejectAdminPaymentFlow(paymentId, invoiceNum, channel = 'paypal', recipientContact = '') {
-    const isGcash = String(channel || '').startsWith('gcash');
-    const appName = isGcash ? 'GCash' : 'PayPal';
-    const dest = recipientContact || (isGcash ? '09945586658' : 'snmanalo26@gmail.com');
+    const ch = String(channel || '').toLowerCase();
+    const isBank = ch.startsWith('bank');
+    const isGcash = ch.startsWith('gcash');
+    const appName = isBank ? 'Bank Transfer' : (isGcash ? 'GCash' : 'PayPal');
+    const s = this.paymentSettings || {};
+    const dest = recipientContact || (isBank ? `${s.bank_name || 'Bank'} ${s.bank_account_number || ''}` : (isGcash ? (s.gcash_number || '09945586658') : (s.paypal_email || 'snmanalo26@gmail.com')));
     const reason = prompt(
       `Enter rejection reason for Invoice ${invoiceNum} (visible to the student):`,
-      `Funds not yet reflected in ${appName} (${dest}) or screenshot unclear. Please verify exact amount and upload a new proof screenshot.`
+      `Funds not yet reflected in ${appName} (${dest}) or receipt screenshot unclear. Please verify exact amount and upload a clearer confirmation screenshot.`
     );
     if (reason === null) return;
     try {
       const res = await API.rejectAdminPayment(paymentId, { admin_notes: reason.trim() });
-      showToast(res.message || 'Marked as Rejected / Not Received and student notified.', 'warning');
+      showToast(res.message || 'Payment rejected and student notified.', 'warning');
       await this.loadAdminPayments(this.adminFilter || 'all');
       if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
       if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
     } catch (err) {
-      showToast(err.message || 'Failed to mark payment as not received.', 'error');
+      showToast(err.message || 'Failed to reject payment.', 'error');
     }
   },
 
   async requestMoreInfoFlow(paymentId, invoiceNum) {
     const msg = prompt(
       `Enter additional verification request message for Invoice ${invoiceNum}:`,
-      'Please verify your PayPal Transaction Reference ID or upload a clearer confirmation screenshot showing the date and exact amount.'
+      'Please verify your Transfer Reference ID or upload a clearer confirmation receipt showing the date and exact amount.'
     );
     if (msg === null || !msg.trim()) return;
     try {
@@ -1252,30 +1267,55 @@ const AvioraPayments = {
     }
   },
 
+  syncAdminQrPreview(channel, imageUrl, hasCustomFlag) {
+    const ch = ['paypal', 'gcash', 'bank'].includes(channel) ? channel : 'paypal';
+    const preview = document.getElementById(`admin-${ch}-qr-preview`);
+    const empty = document.getElementById(`admin-${ch}-qr-empty`);
+    const delBtn = document.getElementById(`btn-admin-delete-${ch}-qr`);
+    if (imageUrl) {
+      if (preview) {
+        preview.src = imageUrl;
+        preview.style.display = 'block';
+      }
+      if (empty) empty.style.display = 'none';
+      if (delBtn) delBtn.style.display = hasCustomFlag ? 'inline-flex' : 'none';
+    } else {
+      if (preview) {
+        preview.removeAttribute('src');
+        preview.style.display = 'none';
+      }
+      if (empty) empty.style.display = 'block';
+      if (delBtn) delBtn.style.display = 'none';
+    }
+  },
+
   async loadAdminPaymentSettings() {
     try {
       const data = await API.getPaymentSettings();
       const s = data.settings || {};
       this.paymentSettings = s;
 
-      const holderInp = document.getElementById('admin-paypal-holder-name');
-      const contactInp = document.getElementById('admin-paypal-contact');
-      const qrPreview = document.getElementById('admin-paypal-qr-preview');
-      const qrEmpty = document.getElementById('admin-paypal-qr-empty');
+      const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v || '';
+      };
 
-      if (holderInp) holderInp.value = s.paypal_holder_name || 'Stephanie Nicole Debo Manalo';
-      if (contactInp) contactInp.value = s.paypal_contact || '09945586658';
+      setVal('admin-bank-name', s.bank_name);
+      setVal('admin-bank-account-name', s.bank_account_name);
+      setVal('admin-bank-account-number', s.bank_account_number);
+      setVal('admin-bank-routing-info', s.bank_routing_info);
+      setVal('admin-bank-instructions', s.bank_instructions);
 
-      if (s.has_qr_image && s.qr_image_data) {
-        if (qrPreview) {
-          qrPreview.src = s.qr_image_data;
-          qrPreview.style.display = 'block';
-        }
-        if (qrEmpty) qrEmpty.style.display = 'none';
-      } else {
-        if (qrPreview) qrPreview.style.display = 'none';
-        if (qrEmpty) qrEmpty.style.display = 'block';
-      }
+      setVal('admin-paypal-holder-name', s.paypal_holder_name || 'Stephanie Nicole Debo Manalo');
+      setVal('admin-paypal-email', s.paypal_email || 'snmanalo26@gmail.com');
+      setVal('admin-paypal-contact', s.paypal_contact || '09945586658');
+
+      setVal('admin-gcash-holder-name', s.gcash_holder_name || 'ST******E N****E M.');
+      setVal('admin-gcash-number', s.gcash_number || '09945586658');
+
+      this.syncAdminQrPreview('bank', s.has_bank_qr_image ? s.bank_qr_url : null, s.has_bank_qr_image);
+      this.syncAdminQrPreview('gcash', s.gcash_qr_url || '/assets/gcash-qr.jpg', Boolean(s.has_custom_gcash_qr));
+      this.syncAdminQrPreview('paypal', s.paypal_qr_url || s.qr_image_data || '/assets/paypal-qr.jpg', Boolean(s.has_custom_paypal_qr));
     } catch (err) {
       console.error('Load admin payment settings error:', err);
     }
@@ -1283,21 +1323,29 @@ const AvioraPayments = {
 
   async saveAdminPaymentSettings(e) {
     if (e && e.preventDefault) e.preventDefault();
-    const holder = document.getElementById('admin-paypal-holder-name')?.value.trim();
-    const contact = document.getElementById('admin-paypal-contact')?.value.trim();
+    const val = (id) => document.getElementById(id)?.value.trim() || '';
     try {
       const res = await API.updateAdminPaymentSettings({
-        paypal_holder_name: holder,
-        paypal_contact: contact
+        paypal_holder_name: val('admin-paypal-holder-name'),
+        paypal_email: val('admin-paypal-email'),
+        paypal_contact: val('admin-paypal-contact'),
+        gcash_holder_name: val('admin-gcash-holder-name'),
+        gcash_number: val('admin-gcash-number'),
+        bank_name: val('admin-bank-name'),
+        bank_account_name: val('admin-bank-account-name'),
+        bank_account_number: val('admin-bank-account-number'),
+        bank_routing_info: val('admin-bank-routing-info'),
+        bank_instructions: val('admin-bank-instructions')
       });
       this.paymentSettings = res.settings;
-      showToast(res.message || 'Admin PayPal recipient settings updated.', 'success');
+      showToast(res.message || 'Payment & bank settings saved successfully.', 'success');
     } catch (err) {
-      showToast(err.message || 'Failed to update PayPal recipient settings.', 'error');
+      showToast(err.message || 'Failed to update payment settings.', 'error');
     }
   },
 
-  onAdminQrFileSelected(inputEl) {
+  onAdminQrFileSelected(inputEl, channel = 'paypal') {
+    const ch = ['paypal', 'gcash', 'bank'].includes(channel) ? channel : 'paypal';
     const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file) return;
     const ext = (file.name || '').toLowerCase();
@@ -1307,37 +1355,48 @@ const AvioraPayments = {
       inputEl.value = '';
       return;
     }
-    this.pendingAdminQrFile = file;
+    this.pendingAdminQrFiles[ch] = file;
+    if (ch === 'paypal') this.pendingAdminQrFile = file;
     const reader = new FileReader();
-    reader.onload = (e) => {
-      const qrPreview = document.getElementById('admin-paypal-qr-preview');
-      const qrEmpty = document.getElementById('admin-paypal-qr-empty');
-      if (qrPreview) {
-        qrPreview.src = e.target.result;
-        qrPreview.style.display = 'block';
-      }
-      if (qrEmpty) qrEmpty.style.display = 'none';
+    reader.onload = (ev) => {
+      this.syncAdminQrPreview(ch, ev.target.result, ch === 'bank');
     };
     reader.readAsDataURL(file);
   },
 
-  async uploadAdminQrImage() {
-    if (!this.pendingAdminQrFile) {
-      showToast('Please choose a JPG or PNG QR code image first.', 'warning');
+  async uploadAdminQrImage(channel = 'paypal') {
+    const ch = ['paypal', 'gcash', 'bank'].includes(channel) ? channel : 'paypal';
+    const file = this.pendingAdminQrFiles[ch] || (ch === 'paypal' ? this.pendingAdminQrFile : null);
+    if (!file) {
+      showToast(`Please choose a JPG or PNG ${ch.toUpperCase()} QR code image first.`, 'warning');
       return;
     }
     try {
       const formData = new FormData();
-      formData.append('qr_image', this.pendingAdminQrFile);
+      formData.append('channel', ch);
+      formData.append('qr_image', file);
       const res = await API.uploadAdminPayPalQR(formData);
       this.paymentSettings = res.settings;
-      this.pendingAdminQrFile = null;
-      const inp = document.getElementById('admin-paypal-qr-file-input');
+      this.pendingAdminQrFiles[ch] = null;
+      if (ch === 'paypal') this.pendingAdminQrFile = null;
+      const inp = document.getElementById(`admin-${ch}-qr-file-input`);
       if (inp) inp.value = '';
-      showToast(res.message || 'Official Admin PayPal QR code saved!', 'success');
+      showToast(res.message || `Official ${ch.toUpperCase()} QR code saved!`, 'success');
       await this.loadAdminPaymentSettings();
     } catch (err) {
-      showToast(err.message || 'Failed to upload PayPal QR image.', 'error');
+      showToast(err.message || `Failed to upload ${ch} QR image.`, 'error');
+    }
+  },
+
+  async deleteAdminQrImage(channel = 'bank') {
+    const ch = ['paypal', 'gcash', 'bank'].includes(channel) ? channel : 'bank';
+    try {
+      const res = await API.deleteAdminPaymentQR(ch);
+      this.paymentSettings = res.settings;
+      showToast(res.message || 'QR code updated.', 'info');
+      await this.loadAdminPaymentSettings();
+    } catch (err) {
+      showToast(err.message || 'Failed to remove QR image.', 'error');
     }
   }
 };

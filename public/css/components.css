@@ -390,6 +390,16 @@
   position: relative;
 }
 
+@media (max-width: 640px) {
+  .modal-overlay {
+    padding: 0.6rem;
+  }
+  .modal-card {
+    max-height: 94vh;
+    border-radius: var(--radius-lg);
+  }
+}
+
 .modal-overlay.active .modal-card {
   transform: translateY(0) scale(1);
 }

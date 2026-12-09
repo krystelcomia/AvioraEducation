@@ -2144,7 +2144,11 @@ const StudentSub = {
       if (step1El) step1El.style.display = 'none';
       if (step2El) step2El.style.display = 'block';
       if (stepTag) stepTag.textContent = 'Step 2 of 2: Complete Payment & Upload Proof';
-      if (titleEl) titleEl.textContent = 'Complete Payment (PayPal / GCash)';
+      if (titleEl) titleEl.textContent = 'Complete Payment & Upload Proof';
+      const inlineBox = document.getElementById('sub-paypal-inline-container');
+      if (inlineBox && !inlineBox.innerHTML.trim() && typeof AvioraPayments !== 'undefined' && AvioraPayments.activeInvoiceId) {
+        AvioraPayments.renderStudentCheckout('sub-paypal-inline-container');
+      }
       const bodyEl = step2El && step2El.closest('.modal-body');
       if (bodyEl) bodyEl.scrollTop = 0;
     } else {

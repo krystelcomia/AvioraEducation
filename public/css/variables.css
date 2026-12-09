@@ -2253,6 +2253,160 @@ body {
   color: var(--charcoal-700);
 }
 
+/* Unified Registered Channel Tabs (2 or 3 options desktop, responsive mobile) */
+.pay-app-grid.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 720px) {
+  .pay-app-grid.cols-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pay-app-icon-wrap.is-bank {
+  background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+  border-color: rgba(198, 138, 40, 0.55);
+  color: #F0B84A;
+}
+
+.pay-unified-split {
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr);
+  gap: 1.05rem;
+  align-items: start;
+  margin-top: 0.85rem;
+}
+
+.pay-unified-split > *,
+.paypal-checkout-shell > *,
+.pay-app-grid > *,
+.pay-copy-grid > *,
+.pay-proof-meta-grid > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.paypal-panel-card,
+.pay-details-card,
+.pay-app-card,
+.pay-copy-item,
+.pay-exact-note-banner,
+.paypal-readonly-amount-pill {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.paypal-readonly-amount-pill {
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.paypal-recipient-badge {
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.pay-unified-split.no-qr,
+.paypal-checkout-shell.is-compact .pay-unified-split {
+  grid-template-columns: 1fr;
+}
+
+.pay-qr-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.pay-details-column {
+  min-width: 0;
+}
+
+.pay-reference-instructions {
+  background: rgba(198, 138, 40, 0.08);
+  border-left: 3px solid var(--gold-600);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.85rem;
+  font-size: 0.78rem;
+  color: var(--charcoal-800);
+  line-height: 1.5;
+  margin-top: 0.65rem;
+  word-break: break-word;
+}
+
+.pay-proof-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 720px) {
+  .pay-unified-split {
+    grid-template-columns: 1fr;
+  }
+
+  .pay-proof-meta-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .paypal-panel-card {
+    padding: 0.95rem 0.9rem;
+  }
+
+  .paypal-panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .paypal-panel-header > div:last-child {
+    text-align: left !important;
+  }
+
+  .pay-exact-note-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pay-exact-note-banner > div {
+    min-width: 0 !important;
+    width: 100%;
+  }
+
+  .pay-exact-note-banner > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .paypal-qr-img {
+    max-width: 210px;
+  }
+
+  .sub-enrollment-modal-card .modal-header,
+  #student-invoice-payment-modal .modal-header,
+  #booking-modal .modal-header,
+  #modal-create-buddy-peer .modal-header {
+    padding: 1rem 1rem !important;
+  }
+
+  .sub-enrollment-modal-card .modal-body,
+  #student-invoice-payment-modal .modal-body,
+  #booking-modal .modal-body,
+  #modal-create-buddy-peer .modal-body {
+    padding: 1rem !important;
+  }
+}
+
+.sub-enrollment-modal-card .modal-body,
+#student-invoice-payment-modal .modal-body {
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
 [data-theme="dark"] .pay-app-card,
 [data-theme="dark"] .pay-mode-card {
   background: #141720 !important;
@@ -2273,7 +2427,8 @@ body {
 }
 
 [data-theme="dark"] .pay-app-sub,
-[data-theme="dark"] .pay-hint-strip {
+[data-theme="dark"] .pay-hint-strip,
+[data-theme="dark"] .pay-reference-instructions {
   color: #CBD5E1 !important;
 }
 

@@ -536,6 +536,21 @@ function initSchema() {
       paypal_qr_mime_type TEXT DEFAULT NULL,
       paypal_qr_updated_at DATETIME,
       paypal_qr_updated_by INTEGER REFERENCES users(id),
+      gcash_qr_image TEXT DEFAULT NULL,
+      gcash_qr_filename TEXT DEFAULT NULL,
+      gcash_qr_mime_type TEXT DEFAULT NULL,
+      gcash_qr_updated_at DATETIME,
+      gcash_qr_updated_by INTEGER REFERENCES users(id),
+      bank_name TEXT DEFAULT '',
+      bank_account_name TEXT DEFAULT '',
+      bank_account_number TEXT DEFAULT '',
+      bank_routing_info TEXT DEFAULT '',
+      bank_instructions TEXT DEFAULT '',
+      bank_qr_image TEXT DEFAULT NULL,
+      bank_qr_filename TEXT DEFAULT NULL,
+      bank_qr_mime_type TEXT DEFAULT NULL,
+      bank_qr_updated_at DATETIME,
+      bank_qr_updated_by INTEGER REFERENCES users(id),
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -567,7 +582,7 @@ function initSchema() {
       invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
       invoice_number TEXT NOT NULL,
       student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      payment_channel TEXT NOT NULL DEFAULT 'paypal_qr' CHECK(payment_channel IN ('paypal_qr', 'paypal_direct', 'paypal_details', 'paypal_checkout', 'paypal_manual', 'gcash_qr', 'gcash_direct', 'gcash_details')),
+      payment_channel TEXT NOT NULL DEFAULT 'paypal_qr' CHECK(payment_channel IN ('paypal_qr', 'paypal_direct', 'paypal_details', 'paypal_checkout', 'paypal_manual', 'gcash_qr', 'gcash_direct', 'gcash_details', 'bank_qr', 'bank_details', 'bank_transfer')),
       amount REAL NOT NULL,
       currency_code TEXT NOT NULL,
       currency_symbol TEXT NOT NULL,
@@ -767,24 +782,40 @@ function initSchema() {
     console.warn('Buddy conversational question pool sync notice:', e.message);
   }
 
-  // Ensure existing payment_settings tables have PayPal email & GCash columns
+  // Ensure existing payment_settings tables have PayPal, GCash, and Bank Transfer columns
   try {
     const psCols = db.prepare("PRAGMA table_info(payment_settings)").all();
-    if (psCols.length > 0 && !psCols.some(c => c.name === 'paypal_email')) {
-      db.prepare("ALTER TABLE payment_settings ADD COLUMN paypal_email TEXT DEFAULT 'snmanalo26@gmail.com'").run();
-    }
-    if (psCols.length > 0 && !psCols.some(c => c.name === 'gcash_holder_name')) {
-      db.prepare("ALTER TABLE payment_settings ADD COLUMN gcash_holder_name TEXT DEFAULT 'ST******E N****E M.'").run();
-    }
-    if (psCols.length > 0 && !psCols.some(c => c.name === 'gcash_number')) {
-      db.prepare("ALTER TABLE payment_settings ADD COLUMN gcash_number TEXT DEFAULT '09945586658'").run();
+    const psAlterCols = [
+      ['paypal_email', "TEXT DEFAULT 'snmanalo26@gmail.com'"],
+      ['gcash_holder_name', "TEXT DEFAULT 'ST******E N****E M.'"],
+      ['gcash_number', "TEXT DEFAULT '09945586658'"],
+      ['gcash_qr_image', 'TEXT DEFAULT NULL'],
+      ['gcash_qr_filename', 'TEXT DEFAULT NULL'],
+      ['gcash_qr_mime_type', 'TEXT DEFAULT NULL'],
+      ['gcash_qr_updated_at', 'DATETIME'],
+      ['gcash_qr_updated_by', 'INTEGER REFERENCES users(id)'],
+      ['bank_name', "TEXT DEFAULT ''"],
+      ['bank_account_name', "TEXT DEFAULT ''"],
+      ['bank_account_number', "TEXT DEFAULT ''"],
+      ['bank_routing_info', "TEXT DEFAULT ''"],
+      ['bank_instructions', "TEXT DEFAULT ''"],
+      ['bank_qr_image', 'TEXT DEFAULT NULL'],
+      ['bank_qr_filename', 'TEXT DEFAULT NULL'],
+      ['bank_qr_mime_type', 'TEXT DEFAULT NULL'],
+      ['bank_qr_updated_at', 'DATETIME'],
+      ['bank_qr_updated_by', 'INTEGER REFERENCES users(id)']
+    ];
+    for (const [colName, colDef] of psAlterCols) {
+      if (psCols.length > 0 && !psCols.some(c => c.name === colName)) {
+        db.prepare(`ALTER TABLE payment_settings ADD COLUMN ${colName} ${colDef}`).run();
+      }
     }
   } catch (e) {}
 
-  // Ensure existing paypal_payments tables allow PayPal & GCash channels
+  // Ensure existing paypal_payments tables allow PayPal, GCash & Bank channels
   try {
     const ppTbl = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='paypal_payments'").get();
-    if (ppTbl && ppTbl.sql && (!ppTbl.sql.includes('paypal_direct') || !ppTbl.sql.includes('gcash_qr'))) {
+    if (ppTbl && ppTbl.sql && (!ppTbl.sql.includes('paypal_direct') || !ppTbl.sql.includes('gcash_qr') || !ppTbl.sql.includes('bank_transfer'))) {
       db.pragma('foreign_keys = OFF');
       try {
         db.transaction(() => {
@@ -795,7 +826,7 @@ function initSchema() {
               invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
               invoice_number TEXT NOT NULL,
               student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-              payment_channel TEXT NOT NULL DEFAULT 'paypal_qr' CHECK(payment_channel IN ('paypal_qr', 'paypal_direct', 'paypal_details', 'paypal_checkout', 'paypal_manual', 'gcash_qr', 'gcash_direct', 'gcash_details')),
+              payment_channel TEXT NOT NULL DEFAULT 'paypal_qr' CHECK(payment_channel IN ('paypal_qr', 'paypal_direct', 'paypal_details', 'paypal_checkout', 'paypal_manual', 'gcash_qr', 'gcash_direct', 'gcash_details', 'bank_qr', 'bank_details', 'bank_transfer')),
               amount REAL NOT NULL,
               currency_code TEXT NOT NULL,
               currency_symbol TEXT NOT NULL,

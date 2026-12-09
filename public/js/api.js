@@ -302,6 +302,7 @@ const API = {
   requestAdminPaymentVerification: (paymentId, body = {}) => apiRequest(`/admin/payments/${paymentId}/request-verification`, { method: 'POST', body }),
   updateAdminPaymentSettings: (body) => apiRequest('/admin/payment-settings', { method: 'PUT', body }),
   uploadAdminPayPalQR: (formData) => apiRequest('/admin/payment-settings/qr', { method: 'POST', body: formData }),
+  deleteAdminPaymentQR: (channel) => apiRequest(`/admin/payment-settings/qr/${encodeURIComponent(channel)}`, { method: 'DELETE' }),
 
   // Student's Achievement Showcase (Tutor Requests & Admin Approvals)
   getTeacherAchievements: () => apiRequest('/teacher/achievements'),

@@ -3344,3 +3344,117 @@ body:has(#view-teacher-application[style*="display: block"]) .site-footer {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================== */
+/* MICROSOFT WORD-STYLE CLEAN TABLE LAYOUT FOR DASHBOARD          */
+/* ============================================================== */
+.srd-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #D9CEBA;
+  border-radius: 10px;
+  background: #FFFFFF;
+}
+
+.srd-word-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  background: #FFFFFF;
+  min-width: 720px;
+}
+
+.srd-word-table thead th {
+  background: #F6F1E7;
+  color: #5C4E3C;
+  font-family: var(--font-heading, inherit);
+  font-size: 0.675rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  line-height: 1.3;
+  padding: 0.68rem 0.85rem;
+  border-bottom: 1.5px solid #D4C3A3;
+  border-right: 1px solid #E5DAC6;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.srd-word-table thead th:last-child {
+  border-right: none;
+}
+
+.srd-word-table tbody td {
+  padding: 0.68rem 0.85rem;
+  font-size: 0.79rem;
+  line-height: 1.4;
+  color: var(--text-primary, #1F2937);
+  border-bottom: 1px solid #EAE2D3;
+  border-right: 1px solid #EAE2D3;
+  vertical-align: middle;
+  background: #FFFFFF;
+}
+
+.srd-word-table tbody td:last-child {
+  border-right: none;
+}
+
+.srd-word-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.srd-word-table tbody tr:hover td {
+  background: rgba(198, 138, 40, 0.04);
+}
+
+.srd-word-table td.srd-td-net {
+  background: rgba(16, 185, 129, 0.045);
+}
+
+.srd-word-table tbody tr:hover td.srd-td-net {
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.srd-word-table th.srd-th-num,
+.srd-word-table td.srd-td-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.srd-word-table td.srd-td-empty {
+  text-align: center;
+  padding: 1.85rem 1rem;
+  color: var(--text-secondary, #6B7280);
+  border-right: none;
+}
+
+[data-theme="dark"] .srd-table-wrap {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: #18191E;
+}
+
+[data-theme="dark"] .srd-word-table {
+  background: #18191E;
+}
+
+[data-theme="dark"] .srd-word-table thead th {
+  background: #23262F;
+  color: var(--gold-300, #F3D17A);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+  border-right-color: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="dark"] .srd-word-table tbody td {
+  background: #18191E;
+  color: #E5E7EB;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-right-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .srd-word-table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+[data-theme="dark"] .srd-word-table td.srd-td-net {
+  background: rgba(16, 185, 129, 0.08);
+}

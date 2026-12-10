@@ -53,8 +53,8 @@
   <link rel="stylesheet" href="/css/style.css?v=3.2" />
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
   <link rel="stylesheet" href="/css/student.css?v=3.0" />
-  <link rel="stylesheet" href="/css/teacher.css?v=2.10" />
-  <link rel="stylesheet" href="/css/admin.css?v=3.2" />
+  <link rel="stylesheet" href="/css/teacher.css?v=2.11" />
+  <link rel="stylesheet" href="/css/admin.css?v=3.3" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
   <link rel="stylesheet" href="/css/design-system.css?v=2.3" />
 </head>
@@ -6238,7 +6238,7 @@
         <div style="margin-top: 2rem;">
           <!-- 1. Financial Overview & Earnings Categories (Standard Word-Style Table) -->
           <!-- Financial Overview & Earnings Categories -->
-          <section class="srd-section srd-cols-overview" style="margin-top: 1.5rem;" aria-labelledby="srd-overview-title">
+          <section class="srd-section" style="margin-top: 1.5rem;" aria-labelledby="srd-overview-title">
             <div class="srd-toolbar">
               <div class="srd-toolbar-text">
                 <h3 id="srd-overview-title" class="srd-title">
@@ -6251,78 +6251,74 @@
               <span class="badge-gold srd-toolbar-badge">Summary Ledger</span>
             </div>
 
-            <div class="srd-ledger-scroll">
-              <div class="srd-grid-header" role="row">
-                <div class="srd-col-head">Financial Category</div>
-                <div class="srd-col-head">Share / Basis</div>
-                <div class="srd-col-head">Earnings Amount</div>
-                <div class="srd-col-head srd-col-num">Status &amp; Actions</div>
-              </div>
-              <div class="srd-grid-body">
-                <div class="srd-row-card" role="row">
-                  <div class="srd-field-box" data-label="Financial Category">
-                    <div class="srd-field-stack">
-                      <span class="srd-cat-title">Amount Generated from Students</span>
-                      <span class="srd-cat-sub">Gross revenue billed to students</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box" data-label="Share / Basis">
-                    <span class="srd-sessions-pill">100% Gross</span>
-                  </div>
-                  <div class="srd-field-box" data-label="Earnings Amount">
-                    <div class="srd-field-stack">
-                      <strong id="teacher-stat-gross-revenue" class="srd-stat-value" style="color: var(--gold-400);">$0.00</strong>
-                      <span class="srd-stat-sub">Gross Student Revenue • <span id="teacher-stat-completed-count">0</span> completed sessions</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box srd-field-num" data-label="Status & Actions">
-                    <div class="srd-actions-wrap">
+            <div class="srd-table-wrap">
+              <table class="srd-word-table">
+                <thead>
+                  <tr>
+                    <th style="width: 34%;">Financial Category</th>
+                    <th style="width: 18%;">Share / Basis</th>
+                    <th style="width: 28%;">Earnings Amount</th>
+                    <th class="srd-th-num" style="width: 20%;">Status &amp; Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <div class="srd-field-stack">
+                        <span class="srd-cat-title">Amount Generated from Students</span>
+                        <span class="srd-cat-sub">Gross revenue billed to students</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="srd-sessions-pill">100% Gross</span>
+                    </td>
+                    <td>
+                      <div class="srd-field-stack">
+                        <strong id="teacher-stat-gross-revenue" class="srd-stat-value" style="color: var(--gold-400);">$0.00</strong>
+                        <span class="srd-stat-sub">Gross Student Revenue • <span id="teacher-stat-completed-count">0</span> completed sessions</span>
+                      </div>
+                    </td>
+                    <td class="srd-td-num">
                       <span class="status-pill completed" style="font-size: 0.6666rem;">Recorded</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="srd-row-card" role="row">
-                  <div class="srd-field-box" data-label="Financial Category">
-                    <div class="srd-field-stack">
-                      <span class="srd-cat-title">Company Cut / Commission (30%)</span>
-                      <span class="srd-cat-sub">Website's platform cut • Infrastructure &amp; matching</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box" data-label="Share / Basis">
-                    <span style="color: #EF4444; font-weight: 700; font-size: 0.75rem;">30% Platform Cut</span>
-                  </div>
-                  <div class="srd-field-box" data-label="Earnings Amount">
-                    <div class="srd-field-stack">
-                      <strong id="teacher-stat-commission-cut" class="srd-stat-value" style="color: #EF4444;">$0.00</strong>
-                      <span class="srd-stat-sub" style="color: #EF4444;">Company platform deduction</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box srd-field-num" data-label="Status & Actions">
-                    <div class="srd-actions-wrap">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="srd-field-stack">
+                        <span class="srd-cat-title">Company Cut / Commission (30%)</span>
+                        <span class="srd-cat-sub">Website's platform cut • Infrastructure &amp; matching</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span style="color: #EF4444; font-weight: 700; font-size: 0.75rem;">30% Platform Cut</span>
+                    </td>
+                    <td>
+                      <div class="srd-field-stack">
+                        <strong id="teacher-stat-commission-cut" class="srd-stat-value" style="color: #EF4444;">$0.00</strong>
+                        <span class="srd-stat-sub" style="color: #EF4444;">Company platform deduction</span>
+                      </div>
+                    </td>
+                    <td class="srd-td-num">
                       <span class="status-pill pending" style="font-size: 0.6666rem; background: rgba(239, 68, 68, 0.1); color: #EF4444; border-color: rgba(239, 68, 68, 0.3);">Platform Retained</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="srd-row-card" role="row">
-                  <div class="srd-field-box" data-label="Financial Category">
-                    <div class="srd-field-stack">
-                      <span class="srd-cat-title">Net Tutor Take-Home Earnings</span>
-                      <span class="srd-cat-sub">70% Net tutor payout • Available for bank withdrawal</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box" data-label="Share / Basis">
-                    <span style="color: #10B981; font-weight: 700; font-size: 0.75rem;">70% Net Tutor Share</span>
-                  </div>
-                  <div class="srd-field-box srd-field-net" data-label="Earnings Amount">
-                    <div class="srd-field-stack">
-                      <strong id="teacher-stat-net-earnings" class="srd-stat-value" style="color: #10B981;">$0.00</strong>
-                      <span class="srd-stat-sub">Direct bank deposit ready</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box srd-field-num" data-label="Status & Actions">
-                    <div class="srd-actions-wrap">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="srd-field-stack">
+                        <span class="srd-cat-title">Net Tutor Take-Home Earnings</span>
+                        <span class="srd-cat-sub">70% Net tutor payout • Available for bank withdrawal</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span style="color: #10B981; font-weight: 700; font-size: 0.75rem;">70% Net Tutor Share</span>
+                    </td>
+                    <td class="srd-td-net">
+                      <div class="srd-field-stack">
+                        <strong id="teacher-stat-net-earnings" class="srd-stat-value" style="color: #10B981;">$0.00</strong>
+                        <span class="srd-stat-sub">Direct bank deposit ready</span>
+                      </div>
+                    </td>
+                    <td class="srd-td-num">
                       <button type="button" class="btn btn-primary btn-sm btn-request-withdrawal"
                         id="btn-request-payout-dashboard" onclick="Teacher.requestSalaryPayout()"
                         style="padding: 0.35rem 0.85rem; font-size: 0.7166rem; font-weight: 700; border-radius: 6px; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;"
@@ -6333,47 +6329,44 @@
                         </svg>
                         Request
                       </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="srd-row-card" role="row">
-                  <div class="srd-field-box" data-label="Financial Category">
-                    <div class="srd-field-stack">
-                      <span class="srd-cat-title">This Month's Net Payout</span>
-                      <span class="srd-cat-sub">Earnings for current calendar month &amp; educator rating</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box" data-label="Share / Basis">
-                    <div style="font-size: 0.75rem; color: var(--text-secondary);">
-                      Rating: <strong id="teacher-stat-rating"
-                        style="color: #F59E0B; display: inline-flex; align-items: center; gap: 0.2rem;"><svg
-                          width="13" height="13" viewBox="0 0 24 24" fill="#F59E0B" stroke="#F59E0B"
-                          stroke-width="1.5">
-                          <polygon
-                            points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-                          </polygon>
-                        </svg> 5.0</strong>
-                    </div>
-                  </div>
-                  <div class="srd-field-box" data-label="Earnings Amount">
-                    <div class="srd-field-stack">
-                      <strong id="teacher-stat-month-net" class="srd-stat-value" style="color: #3B82F6;">$0.00</strong>
-                      <span class="srd-stat-sub"><span id="teacher-stat-active-sessions">0</span> active sessions</span>
-                    </div>
-                  </div>
-                  <div class="srd-field-box srd-field-num" data-label="Status & Actions">
-                    <div class="srd-actions-wrap">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="srd-field-stack">
+                        <span class="srd-cat-title">This Month's Net Payout</span>
+                        <span class="srd-cat-sub">Earnings for current calendar month &amp; educator rating</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div style="font-size: 0.75rem; color: var(--text-secondary);">
+                        Rating: <strong id="teacher-stat-rating"
+                          style="color: #F59E0B; display: inline-flex; align-items: center; gap: 0.2rem;"><svg
+                            width="13" height="13" viewBox="0 0 24 24" fill="#F59E0B" stroke="#F59E0B"
+                            stroke-width="1.5">
+                            <polygon
+                              points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
+                            </polygon>
+                          </svg> 5.0</strong>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="srd-field-stack">
+                        <strong id="teacher-stat-month-net" class="srd-stat-value" style="color: #3B82F6;">$0.00</strong>
+                        <span class="srd-stat-sub"><span id="teacher-stat-active-sessions">0</span> active sessions</span>
+                      </div>
+                    </td>
+                    <td class="srd-td-num">
                       <span class="status-pill accepted" style="font-size: 0.6666rem;">Current Period</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </section>
 
           <!-- Monthly Financial Statements Table Ledger -->
-          <section class="srd-section srd-cols-monthly" aria-labelledby="srd-monthly-title">
+          <section class="srd-section" aria-labelledby="srd-monthly-title">
             <div class="srd-toolbar">
               <div class="srd-toolbar-text">
                 <h3 id="srd-monthly-title" class="srd-title">
@@ -6385,19 +6378,23 @@
               </div>
               <span class="badge-gold srd-toolbar-badge">Automated Settlement</span>
             </div>
-            <div class="srd-ledger-scroll">
-              <div class="srd-grid-header" role="row">
-                <div class="srd-col-head">Billing Month</div>
-                <div class="srd-col-head">Students Taught</div>
-                <div class="srd-col-head">Completed Lessons</div>
-                <div class="srd-col-head srd-col-num">Gross Generated</div>
-                <div class="srd-col-head srd-col-num">Aviora Cut (30%)</div>
-                <div class="srd-col-head srd-col-num">Net Payout (70%)</div>
-                <div class="srd-col-head srd-col-num">Settlement Status</div>
-              </div>
-              <div id="teacher-monthly-financials-tbody" class="srd-grid-body">
-                <!-- Populated dynamically via teacher.js -->
-              </div>
+            <div class="srd-table-wrap">
+              <table class="srd-word-table">
+                <thead>
+                  <tr>
+                    <th>Billing Month</th>
+                    <th>Students Taught</th>
+                    <th>Completed Lessons</th>
+                    <th class="srd-th-num">Gross Generated</th>
+                    <th class="srd-th-num">Aviora Cut (30%)</th>
+                    <th class="srd-th-num">Net Payout (70%)</th>
+                    <th class="srd-th-num">Settlement Status</th>
+                  </tr>
+                </thead>
+                <tbody id="teacher-monthly-financials-tbody">
+                  <!-- Populated dynamically via teacher.js -->
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -6415,23 +6412,27 @@
               <span class="badge-gold srd-toolbar-badge">Student Billing</span>
             </div>
 
-            <div class="srd-ledger-scroll">
-              <div class="srd-grid-header" role="row">
-                <div class="srd-col-head">Student</div>
-                <div class="srd-col-head">Respective Subject</div>
-                <div class="srd-col-head">Completed Sessions</div>
-                <div class="srd-col-head srd-col-num">Gross Payment</div>
-                <div class="srd-col-head srd-col-num">Aviora Cut (30%)</div>
-                <div class="srd-col-head srd-col-num">Net Tutor Payout (70%)</div>
-              </div>
-              <div id="teacher-student-revenue-tbody" class="srd-grid-body">
-                <!-- Populated dynamically via teacher.js -->
-              </div>
+            <div class="srd-table-wrap">
+              <table class="srd-word-table">
+                <thead>
+                  <tr>
+                    <th style="width: 28%;">Student</th>
+                    <th style="width: 16%;">Respective Subject</th>
+                    <th style="width: 17%;">Completed Sessions</th>
+                    <th class="srd-th-num" style="width: 13%;">Gross Payment</th>
+                    <th class="srd-th-num" style="width: 13%;">Aviora Cut (30%)</th>
+                    <th class="srd-th-num" style="width: 13%;">Net Tutor Payout (70%)</th>
+                  </tr>
+                </thead>
+                <tbody id="teacher-student-revenue-tbody">
+                  <!-- Populated dynamically via teacher.js -->
+                </tbody>
+              </table>
             </div>
           </section>
 
           <!-- Incoming & Scheduled Requests Table -->
-          <section class="srd-section srd-cols-requests" aria-labelledby="srd-requests-title">
+          <section class="srd-section" aria-labelledby="srd-requests-title">
             <div class="srd-toolbar">
               <div class="srd-toolbar-text">
                 <h3 id="srd-requests-title" class="srd-title">
@@ -6443,23 +6444,27 @@
               </div>
               <span class="badge-gold srd-toolbar-badge">Live Updates</span>
             </div>
-            <div class="srd-ledger-scroll">
-              <div class="srd-grid-header" role="row">
-                <div class="srd-col-head">Student</div>
-                <div class="srd-col-head">Subject &amp; Goal</div>
-                <div class="srd-col-head">Requested Date / Time</div>
-                <div class="srd-col-head srd-col-num">Fee</div>
-                <div class="srd-col-head">Status</div>
-                <div class="srd-col-head srd-col-num">Actions</div>
-              </div>
-              <div id="teacher-requests-table-body" class="srd-grid-body">
-                <!-- Populated via teacher.js -->
-              </div>
+            <div class="srd-table-wrap">
+              <table class="srd-word-table">
+                <thead>
+                  <tr>
+                    <th style="width: 26%;">Student</th>
+                    <th style="width: 22%;">Subject &amp; Goal</th>
+                    <th style="width: 18%;">Requested Date / Time</th>
+                    <th class="srd-th-num" style="width: 10%;">Fee</th>
+                    <th style="width: 10%;">Status</th>
+                    <th class="srd-th-num" style="width: 14%;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="teacher-requests-table-body">
+                  <!-- Populated via teacher.js -->
+                </tbody>
+              </table>
             </div>
           </section>
 
           <!-- Direct Student Messages Table (Real-Time 1-on-1 Inquiries) -->
-          <section class="srd-section srd-cols-messages" aria-labelledby="srd-messages-title">
+          <section class="srd-section" aria-labelledby="srd-messages-title">
             <div class="srd-toolbar">
               <div class="srd-toolbar-text">
                 <h3 id="srd-messages-title" class="srd-title">
@@ -6483,17 +6488,21 @@
                 <span class="badge-gold srd-toolbar-badge">Live Inquiries</span>
               </div>
             </div>
-            <div class="srd-ledger-scroll">
-              <div class="srd-grid-header" role="row">
-                <div class="srd-col-head">Student</div>
-                <div class="srd-col-head">Message</div>
-                <div class="srd-col-head">Received</div>
-                <div class="srd-col-head">Status</div>
-                <div class="srd-col-head srd-col-num">Action</div>
-              </div>
-              <div id="teacher-messages-table-body" class="srd-grid-body">
-                <!-- Populated via teacher.js -->
-              </div>
+            <div class="srd-table-wrap">
+              <table class="srd-word-table">
+                <thead>
+                  <tr>
+                    <th style="width: 26%;">Student</th>
+                    <th style="width: 34%;">Message</th>
+                    <th style="width: 16%;">Received</th>
+                    <th style="width: 11%;">Status</th>
+                    <th class="srd-th-num" style="width: 13%;">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="teacher-messages-table-body">
+                  <!-- Populated via teacher.js -->
+                </tbody>
+              </table>
             </div>
           </section>
         </div>

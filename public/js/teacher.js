@@ -1375,9 +1375,11 @@ const Teacher = {
 
     if (!monthlyList || monthlyList.length === 0) {
       container.innerHTML = `
-        <div class="srd-empty-box">
-          No monthly statement records yet. As student sessions complete, your earnings statements will appear here.
-        </div>
+        <tr>
+          <td colspan="7" class="srd-td-empty">
+            No monthly statement records yet. As student sessions complete, your earnings statements will appear here.
+          </td>
+        </tr>
       `;
       return;
     }
@@ -1395,37 +1397,35 @@ const Teacher = {
       const isDisbursed = m.status === 'Disbursed' || m.status === 'Paid Out';
 
       return `
-        <div class="srd-row-card" role="row">
-          <div class="srd-field-box" data-label="Billing Month">
-            <div style="display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; min-width: 0;">
+        <tr>
+          <td>
+            <div style="display: flex; align-items: center; gap: 0.45rem; white-space: nowrap;">
               <span style="color: var(--gold-500); flex-shrink: 0;">${Icons.calendar(15)}</span>
-              <strong style="color: var(--text-primary); font-size: 0.84rem; overflow: hidden; text-overflow: ellipsis;">${this.escapeHtml(m.month_label)}</strong>
+              <strong style="color: var(--text-primary); font-size: 0.84rem;">${this.escapeHtml(m.month_label)}</strong>
             </div>
-          </div>
-          <div class="srd-field-box" data-label="Students Taught">
-            <span style="color: var(--text-secondary); font-size: 0.78rem; font-weight: 500; white-space: nowrap;">
-              ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
-            </span>
-          </div>
-          <div class="srd-field-box" data-label="Completed Lessons">
+          </td>
+          <td style="color: var(--text-secondary); white-space: nowrap;">
+            ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
+          </td>
+          <td style="white-space: nowrap;">
             <span class="srd-sessions-pill">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
-          </div>
-          <div class="srd-field-box srd-field-num" data-label="Gross Generated">
+          </td>
+          <td class="srd-td-num">
             <strong class="srd-amount-gross">${grossFmt}</strong>
-          </div>
-          <div class="srd-field-box srd-field-num" data-label="Aviora Cut (30%)">
+          </td>
+          <td class="srd-td-num">
             <span class="srd-money-group">
               <span class="srd-amount-cut">-${cutFmt}</span>
               <span class="srd-pct-tag srd-pct-cut">(30%)</span>
             </span>
-          </div>
-          <div class="srd-field-box srd-field-num srd-field-net" data-label="Net Payout (70%)">
+          </td>
+          <td class="srd-td-num srd-td-net">
             <span class="srd-money-group">
               <strong class="srd-amount-net">${netFmt}</strong>
               <span class="srd-pct-tag srd-pct-net">(70%)</span>
             </span>
-          </div>
-          <div class="srd-field-box srd-field-num" data-label="Settlement Status">
+          </td>
+          <td class="srd-td-num">
             <div class="srd-actions-wrap">
               ${isDisbursed ? `
                 <span class="status-pill accepted" style="font-size: 0.6916rem;">Disbursed</span>
@@ -1440,8 +1440,8 @@ const Teacher = {
                 ` : ''}
               `}
             </div>
-          </div>
-        </div>
+          </td>
+        </tr>
       `;
     }).join('');
   },
@@ -1473,9 +1473,11 @@ const Teacher = {
 
     if (!breakdownList || breakdownList.length === 0) {
       container.innerHTML = `
-        <div class="srd-empty-box">
-          No student revenue records found.
-        </div>
+        <tr>
+          <td colspan="6" class="srd-td-empty">
+            No student revenue records found.
+          </td>
+        </tr>
       `;
       return;
     }
@@ -1492,8 +1494,8 @@ const Teacher = {
       const netPct = Math.max(0, 100 - cutPct);
 
       return `
-        <div class="srd-row-card" role="row">
-          <div class="srd-field-box" data-label="Student">
+        <tr>
+          <td>
             <div class="srd-student-wrap">
               ${this.renderStudentAvatarMarkup(item.student_avatar, item.student_name)}
               <div class="srd-student-meta">
@@ -1501,36 +1503,31 @@ const Teacher = {
                 <div class="srd-student-email" title="${this.escapeHtml(item.student_email || '')}">${this.escapeHtml(item.student_email || '')}</div>
               </div>
             </div>
-          </div>
-
-          <div class="srd-field-box" data-label="Respective Subject">
+          </td>
+          <td>
             <span class="srd-subject-pill" title="${this.escapeHtml(item.subject || 'Tutoring')}">${this.escapeHtml(item.subject || 'Tutoring')}</span>
-          </div>
-
-          <div class="srd-field-box" data-label="Completed Sessions">
+          </td>
+          <td style="white-space: nowrap;">
             <span class="srd-sessions-pill">
               ${sessions} Completed Session${sessions === 1 ? '' : 's'}
             </span>
-          </div>
-
-          <div class="srd-field-box srd-field-num" data-label="Gross Payment">
+          </td>
+          <td class="srd-td-num">
             <strong class="srd-amount-gross">${grossFmt}</strong>
-          </div>
-
-          <div class="srd-field-box srd-field-num" data-label="Aviora Cut (${cutPct}%)">
+          </td>
+          <td class="srd-td-num">
             <span class="srd-money-group">
               <span class="srd-amount-cut">-${cutFmt}</span>
               <span class="srd-pct-tag srd-pct-cut">(${cutPct}%)</span>
             </span>
-          </div>
-
-          <div class="srd-field-box srd-field-num srd-field-net" data-label="Net Tutor Payout (${netPct}%)">
+          </td>
+          <td class="srd-td-num srd-td-net">
             <span class="srd-money-group">
               <strong class="srd-amount-net">${netFmt}</strong>
               <span class="srd-pct-tag srd-pct-net">(${netPct}%)</span>
             </span>
-          </div>
-        </div>
+          </td>
+        </tr>
       `;
     }).join('');
   },
@@ -1545,11 +1542,13 @@ const Teacher = {
 
     if (this.requests.length === 0) {
       container.innerHTML = `
-        <div class="srd-empty-box">
-          <div style="color: var(--gold-400); margin-bottom: 0.35rem;">${Icons.inbox(28)}</div>
-          <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.2rem;">No Incoming Tutoring Requests</div>
-          <div style="font-size: 0.78rem; color: var(--text-secondary);">When students book a session with you, their requests will appear here for you to accept or manage.</div>
-        </div>
+        <tr>
+          <td colspan="6" class="srd-td-empty">
+            <div style="color: var(--gold-400); margin-bottom: 0.35rem;">${Icons.inbox(28)}</div>
+            <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.2rem;">No Incoming Tutoring Requests</div>
+            <div style="font-size: 0.78rem; color: var(--text-secondary);">When students book a session with you, their requests will appear here for you to accept or manage.</div>
+          </td>
+        </tr>
       `;
       return;
     }
@@ -1563,8 +1562,8 @@ const Teacher = {
       const emailGrade = [r.student_email, r.student_grade].filter(Boolean).join(' • ');
 
       return `
-        <div class="srd-row-card" role="row">
-          <div class="srd-field-box" data-label="Student">
+        <tr>
+          <td>
             <div class="srd-student-wrap">
               ${this.renderStudentAvatarMarkup(r.student_avatar, r.student_name)}
               <div class="srd-student-meta">
@@ -1572,31 +1571,26 @@ const Teacher = {
                 <div class="srd-student-email" title="${this.escapeHtml(emailGrade)}">${this.escapeHtml(emailGrade)}</div>
               </div>
             </div>
-          </div>
-
-          <div class="srd-field-box" data-label="Subject & Goal">
+          </td>
+          <td>
             <div class="srd-field-stack">
               <span class="srd-subject-pill" style="align-self: flex-start;" title="${this.escapeHtml(r.subject || 'Tutoring')}">${this.escapeHtml(r.subject || 'Tutoring')}</span>
               ${r.notes ? `<div class="srd-req-note" title="${this.escapeHtml(r.notes)}">"${this.escapeHtml(r.notes)}"</div>` : ''}
             </div>
-          </div>
-
-          <div class="srd-field-box" data-label="Requested Date / Time">
+          </td>
+          <td>
             <div class="srd-field-stack">
               <div class="srd-date-line">${Icons.calendar(13)} ${this.escapeHtml(r.requested_date || '')}</div>
               <div class="srd-time-line">${Icons.clock(13)} ${this.escapeHtml(r.requested_time || '')} (${Number(r.duration_hours || 1)}h)</div>
             </div>
-          </div>
-
-          <div class="srd-field-box srd-field-num" data-label="Fee">
+          </td>
+          <td class="srd-td-num">
             <strong class="srd-amount-gross">${feeFmt}</strong>
-          </div>
-
-          <div class="srd-field-box" data-label="Status">
+          </td>
+          <td>
             <span class="status-pill ${statusClass}" style="font-size: 0.67rem;">${statusLabel}</span>
-          </div>
-
-          <div class="srd-field-box srd-field-num" data-label="Actions">
+          </td>
+          <td class="srd-td-num">
             <div class="srd-actions-wrap">
               ${!this.isApproved() ? `
                 <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.6666rem; padding: 0.32rem 0.6rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked</span>
@@ -1612,8 +1606,8 @@ const Teacher = {
                 `}
               ` : ''}
             </div>
-          </div>
-        </div>
+          </td>
+        </tr>
       `;
     }).join('');
   },
@@ -7045,14 +7039,16 @@ const Teacher = {
     // 3. Render Right Column Contact Info Pane
     this.renderTeacherContactInfo(contactPaneEl);
 
-    // 4. Render Dashboard Box-Grid if present
+    // 4. Render Dashboard Word-style Table if present
     if (dashboardTbody) {
       if (convs.length === 0) {
         dashboardTbody.innerHTML = `
-          <div class="srd-empty-box">
-            <div style="color: var(--gold-600); margin-bottom: 0.35rem;">${Icons.message(22)}</div>
-            <strong>No Direct Student Messages Yet</strong>
-          </div>
+          <tr>
+            <td colspan="5" class="srd-td-empty">
+              <div style="color: var(--gold-600); margin-bottom: 0.35rem;">${Icons.message(22)}</div>
+              <strong>No Direct Student Messages Yet</strong>
+            </td>
+          </tr>
         `;
       } else {
         dashboardTbody.innerHTML = convs.map(c => {
@@ -7060,8 +7056,8 @@ const Teacher = {
           const timeStr = lastMsg?.created_at ? new Date(lastMsg.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recent';
 
           return `
-            <div class="srd-row-card" role="row">
-              <div class="srd-field-box" data-label="Student">
+            <tr>
+              <td>
                 <div class="srd-student-wrap">
                   ${this.renderStudentAvatarMarkup(c.avatar, c.name)}
                   <div class="srd-student-meta">
@@ -7069,28 +7065,28 @@ const Teacher = {
                     <div class="srd-student-email" title="${this.escapeHtml(c.email)}">${this.escapeHtml(c.email)}</div>
                   </div>
                 </div>
-              </div>
-              <div class="srd-field-box" data-label="Message">
+              </td>
+              <td style="max-width: 320px;">
                 <div class="srd-msg-preview" title="${this.escapeHtml(lastMsg?.content || '')}">
                   ${this.escapeHtml(lastMsg?.content || '')}
                 </div>
-              </div>
-              <div class="srd-field-box" data-label="Received">
+              </td>
+              <td>
                 <span class="messenger-conv-time" style="font-size: 0.72rem; white-space: nowrap;">${timeStr}</span>
-              </div>
-              <div class="srd-field-box" data-label="Status">
+              </td>
+              <td>
                 <span class="status-pill ${c.unreadCount === 0 ? 'accepted' : 'pending'}" style="font-size: 0.67rem;">
                   ${c.unreadCount === 0 ? 'Seen' : 'Unread'}
                 </span>
-              </div>
-              <div class="srd-field-box srd-field-num" data-label="Action">
+              </td>
+              <td class="srd-td-num">
                 <div class="srd-actions-wrap">
                   <button type="button" class="btn btn-outline-gold btn-xs" onclick="window.location.hash='#teacher-students'; setTimeout(() => Teacher.scrollToInquiry(${c.studentId || `'${c.key}'`}), 200);">
                     Reply
                   </button>
                 </div>
-              </div>
-            </div>
+              </td>
+            </tr>
           `;
         }).join('');
       }

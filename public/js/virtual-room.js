@@ -382,6 +382,10 @@ const VirtualRoom = {
     this.isVideoOff = false;
     this.isScreenSharing = false;
     this.isPresentationPinned = false;
+    const initScreenContainer = document.getElementById('vroom-screen-share-container');
+    if (initScreenContainer) initScreenContainer.style.display = 'none';
+    const initGrid = document.querySelector('.vroom-video-grid');
+    if (initGrid) initGrid.classList.remove('has-screen-share', 'presentation-pinned');
     this.isChatOpen = false;
     this.isTranscriptDrawerOpen = false;
     this.isNotifMenuOpen = false;
@@ -415,7 +419,7 @@ const VirtualRoom = {
     this.setConnectionIndicator(navigator.onLine ? 'connected' : 'offline', navigator.onLine ? 'Connected' : 'Offline');
 
     // Sync control button classes cleanly for light mode
-    ['vroom-btn-mic', 'vroom-btn-video', 'vroom-btn-screen', 'vroom-btn-pin-ctrl', 'vroom-btn-chat', 'vroom-btn-transcript', 'vroom-btn-notifications'].forEach(id => {
+    ['vroom-btn-mic', 'vroom-btn-video', 'vroom-btn-screen', 'vroom-btn-chat', 'vroom-btn-transcript', 'vroom-btn-notifications'].forEach(id => {
       const b = document.getElementById(id);
       if (b) {
         b.classList.remove('is-active', 'is-muted');
@@ -1035,8 +1039,10 @@ const VirtualRoom = {
 
         const screenContainer = document.getElementById('vroom-screen-share-container');
         const screenVideo = document.getElementById('vroom-screen-video');
+        const grid = document.querySelector('.vroom-video-grid');
         if (screenVideo) screenVideo.srcObject = this.screenStream;
-        if (screenContainer) screenContainer.style.display = 'block';
+        if (screenContainer) screenContainer.style.display = 'flex';
+        if (grid) grid.classList.add('has-screen-share');
 
         const btn = document.getElementById('vroom-btn-screen');
         if (btn) {
@@ -1044,10 +1050,8 @@ const VirtualRoom = {
           btn.title = 'Stop Sharing Screen';
         }
 
-        const pinCtrlBtn = document.getElementById('vroom-btn-pin-ctrl');
-        if (pinCtrlBtn) pinCtrlBtn.style.display = 'inline-flex';
-
-        this.togglePinPresentation(true);
+        // Keep slide unpinned until user explicitly clicks the hover pin icon
+        this.togglePinPresentation(false);
 
         if (this.peerConnection) {
           const screenTrack = this.screenStream.getVideoTracks()[0];
@@ -1076,16 +1080,17 @@ const VirtualRoom = {
     this.isScreenSharing = false;
 
     const screenContainer = document.getElementById('vroom-screen-share-container');
+    const screenVideo = document.getElementById('vroom-screen-video');
+    const grid = document.querySelector('.vroom-video-grid');
+    if (screenVideo) screenVideo.srcObject = null;
     if (screenContainer) screenContainer.style.display = 'none';
+    if (grid) grid.classList.remove('has-screen-share');
 
     const btn = document.getElementById('vroom-btn-screen');
     if (btn) {
       btn.classList.remove('is-active');
       btn.title = 'Share Screen';
     }
-
-    const pinCtrlBtn = document.getElementById('vroom-btn-pin-ctrl');
-    if (pinCtrlBtn) pinCtrlBtn.style.display = 'none';
 
     this.togglePinPresentation(false);
 
@@ -1102,29 +1107,19 @@ const VirtualRoom = {
   },
 
   togglePinPresentation(forcedState = null) {
-    this.isPresentationPinned = (forcedState !== null) ? forcedState : !this.isPresentationPinned;
+    this.isPresentationPinned = (forcedState !== null) ? Boolean(forcedState) : !this.isPresentationPinned;
 
     const grid = document.querySelector('.vroom-video-grid');
     const pinBtn = document.getElementById('vroom-btn-pin-screen');
-    const pinCtrlBtn = document.getElementById('vroom-btn-pin-ctrl');
-    const pinIcon = document.getElementById('vroom-pin-icon');
-    const pinText = document.getElementById('vroom-pin-text');
 
     if (grid) grid.classList.toggle('presentation-pinned', this.isPresentationPinned);
 
     if (pinBtn) {
       pinBtn.classList.toggle('pinned', this.isPresentationPinned);
-      if (pinText) pinText.textContent = this.isPresentationPinned ? 'Unpin Slide' : 'Pin Slide';
-      if (pinIcon) pinIcon.textContent = this.isPresentationPinned ? '📌' : '📍';
-    }
-
-    if (pinCtrlBtn) {
-      pinCtrlBtn.classList.toggle('is-active', this.isPresentationPinned);
-      pinCtrlBtn.title = this.isPresentationPinned ? 'Unpin Presentation' : 'Pin Presentation';
-    }
-
-    if (forcedState === null) {
-      this.sendRoomSignal({ type: 'pin-status', isPinned: this.isPresentationPinned });
+      const label = this.isPresentationPinned ? 'Unpin Slide' : 'Pin Slide';
+      pinBtn.title = label;
+      pinBtn.setAttribute('aria-label', label);
+      pinBtn.setAttribute('aria-pressed', this.isPresentationPinned ? 'true' : 'false');
     }
   },
 
@@ -1935,18 +1930,16 @@ const VirtualRoom = {
               if (remoteVideo) remoteVideo.style.display = 'block';
               if (remoteFallback) remoteFallback.style.display = 'none';
             }
-          } else if (signal.type === 'pin-status') {
-            this.togglePinPresentation(signal.isPinned);
           } else if (signal.type === 'screen-status') {
             const screenContainer = document.getElementById('vroom-screen-share-container');
-            const pinCtrlBtn = document.getElementById('vroom-btn-pin-ctrl');
+            const grid = document.querySelector('.vroom-video-grid');
             if (signal.active) {
-              if (screenContainer) screenContainer.style.display = 'block';
-              if (pinCtrlBtn) pinCtrlBtn.style.display = 'inline-flex';
-              this.togglePinPresentation(true);
+              if (screenContainer) screenContainer.style.display = 'flex';
+              if (grid) grid.classList.add('has-screen-share');
+              this.togglePinPresentation(false);
             } else {
               if (screenContainer) screenContainer.style.display = 'none';
-              if (pinCtrlBtn) pinCtrlBtn.style.display = 'none';
+              if (grid) grid.classList.remove('has-screen-share');
               this.togglePinPresentation(false);
             }
           } else if (signal.type === 'transcript-item' && signal.item) {
@@ -2534,6 +2527,14 @@ const VirtualRoom = {
       this.screenStream.getTracks().forEach(t => t.stop());
       this.screenStream = null;
     }
+    this.isScreenSharing = false;
+    this.isPresentationPinned = false;
+    const screenContainer = document.getElementById('vroom-screen-share-container');
+    if (screenContainer) screenContainer.style.display = 'none';
+    const screenVideo = document.getElementById('vroom-screen-video');
+    if (screenVideo) screenVideo.srcObject = null;
+    const grid = document.querySelector('.vroom-video-grid');
+    if (grid) grid.classList.remove('has-screen-share', 'presentation-pinned');
     this.remoteStream = null;
     if (this.timerInterval) {
       clearInterval(this.timerInterval);

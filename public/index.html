@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/variables.css?v=3.1" />
   <link rel="stylesheet" href="/css/style.css?v=3.3" />
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
-  <link rel="stylesheet" href="/css/student.css?v=3.4" />
+  <link rel="stylesheet" href="/css/student.css?v=3.5" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.12" />
   <link rel="stylesheet" href="/css/admin.css?v=3.3" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
@@ -10684,19 +10684,18 @@
               <!-- Video Grid -->
               <div class="vroom-video-grid">
                 <!-- Screen Share Presentation Tile -->
-                <div class="vroom-video-card" id="vroom-screen-share-container"
-                  style="display: none; grid-column: span 2; min-height: 400px; background: #F3F1EC;">
+                <div class="vroom-video-card vroom-slide-card" id="vroom-screen-share-container" style="display: none;">
                   <video id="vroom-screen-video" autoplay playsinline
                     style="width: 100%; height: 100%; object-fit: contain;"></video>
-                  <div class="vroom-card-label"
-                    style="background: rgba(255, 255, 255, 0.94); color: #14171E; font-weight: 800; display: flex; align-items: center; justify-content: space-between; width: calc(100% - 1.7rem); border-radius: 12px;">
-                    <span style="display: inline-flex; align-items: center; gap: 0.4rem;">
-                      <span>🖥️</span> <span>Shared Screen</span>
-                    </span>
-                    <button type="button" class="vroom-pin-pill-btn" id="vroom-btn-pin-screen"
-                      onclick="VirtualRoom.togglePinPresentation()" title="Pin or unpin presentation slide">
-                      <span id="vroom-pin-icon">📌</span> <span id="vroom-pin-text">Pin Slide</span>
-                    </button>
+                  <button type="button" class="vroom-slide-pin-btn" id="vroom-btn-pin-screen"
+                    onclick="VirtualRoom.togglePinPresentation()" title="Pin Slide" aria-label="Pin Slide">
+                    <svg id="vroom-pin-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="17" x2="12" y2="22"></line>
+                      <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+                    </svg>
+                  </button>
+                  <div class="vroom-card-label">
+                    <span>🖥️</span> <span>Shared Screen</span>
                   </div>
                 </div>
 
@@ -10952,15 +10951,6 @@
                   <polyline points="8 21 12 17 16 21"></polyline>
                   <line x1="12" y1="17" x2="12" y2="10"></line>
                   <polyline points="9 13 12 10 15 13"></polyline>
-                </svg>
-              </button>
-
-              <button type="button" class="vroom-ctrl-btn" id="vroom-btn-pin-ctrl"
-                onclick="VirtualRoom.togglePinPresentation()" title="Pin Presentation to Large Slide"
-                style="display: none;">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="12" y1="17" x2="12" y2="22"></line>
-                  <path d="M5 17h14v-2l-2-4V5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v6l-2 4v2z"></path>
                 </svg>
               </button>
 
@@ -11990,7 +11980,7 @@
       <script src="/js/admin.js?v=3.7"></script>
       <script src="/js/admin-modules.js?v=1.4"></script>
       <script src="/js/buddy.js?v=2.9"></script>
-      <script src="/js/virtual-room.js?v=2.8"></script>
+      <script src="/js/virtual-room.js?v=2.9"></script>
       <script src="/js/payments.js?v=1.6"></script>
       <script src="/js/chatbot.js?v=1.2"></script>
       <script src="/js/main.js?v=4.0"></script>

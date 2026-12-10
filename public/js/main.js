@@ -163,7 +163,7 @@ const Router = {
       if (!isActive && (href === '#teacher-profile' || (href === '#profile' && Auth.currentUser && (Auth.currentUser.role === 'teacher' || Auth.currentUser.role === 'tutor')) || (link.id === 'nav-user-profile-btn' && Auth.currentUser && (Auth.currentUser.role === 'teacher' || Auth.currentUser.role === 'tutor'))) && (hash === '#teacher-profile' || (hash === '#profile' && Auth.currentUser && (Auth.currentUser.role === 'teacher' || Auth.currentUser.role === 'tutor')))) {
         isActive = true;
       }
-      if (!isActive && (href === '#admin-profile' || (href === '#profile' && Auth.currentUser && Auth.currentUser.role === 'admin') || (link.id === 'nav-user-profile-btn' && Auth.currentUser && Auth.currentUser.role === 'admin')) && (hash === '#admin-profile' || (hash === '#profile' && Auth.currentUser && Auth.currentUser.role === 'admin'))) {
+      if (!isActive && (href === '#admin-profile' || (href === '#profile' && Auth.currentUser && (Auth.currentUser.role === 'admin' || Auth.currentUser.role === 'employee')) || (link.id === 'nav-user-profile-btn' && Auth.currentUser && (Auth.currentUser.role === 'admin' || Auth.currentUser.role === 'employee'))) && (hash === '#admin-profile' || (hash === '#profile' && Auth.currentUser && (Auth.currentUser.role === 'admin' || Auth.currentUser.role === 'employee')))) {
         isActive = true;
       }
       if (!isActive && (href === '#teacher-portal' || href === '#teacher-dashboard' || link.id === 'nav-link-teacher-dashboard') && (hash === '#teacher-portal' || hash === '#teacher-dashboard')) {
@@ -491,7 +491,7 @@ const Router = {
         window.location.hash = '#login';
         return;
       }
-      if (user.role !== 'admin') {
+      if (user.role !== 'admin' && user.role !== 'employee') {
         window.location.hash = (user.role === 'teacher' || user.role === 'tutor') ? '#teacher-settings' : '#student-settings';
         return;
       }
@@ -525,14 +525,14 @@ const Router = {
       if (typeof Teacher !== 'undefined' && Teacher.loadProfilePage) {
         await Teacher.loadProfilePage();
       }
-    } else if (hash === '#admin-profile' || (hash === '#profile' && Auth.currentUser && Auth.currentUser.role === 'admin')) {
+    } else if (hash === '#admin-profile' || (hash === '#profile' && Auth.currentUser && (Auth.currentUser.role === 'admin' || Auth.currentUser.role === 'employee'))) {
       const user = Auth.currentUser;
       if (!user) {
         showToast('Please sign in to access administrator profile and settings.', 'info');
         window.location.hash = '#login';
         return;
       }
-      if (user.role !== 'admin') {
+      if (user.role !== 'admin' && user.role !== 'employee') {
         showToast('Administrator clearance required.', 'warning');
         window.location.hash = (user.role === 'student') ? '#student-portal' : '#teacher-dashboard';
         return;

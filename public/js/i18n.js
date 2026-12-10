@@ -10,7 +10,7 @@ const I18N_TRANSLATIONS = {
   "en-US": {
     "nav.home": "Home",
     "nav.about": "About",
-    "nav.tutors": "Find Tutors",
+    "nav.tutors": "Tutors",
     "nav.pricing": "Subscription",
     "nav.subscriptions": "Subscription",
     "nav.buddy": "Aviora Buddy",

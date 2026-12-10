@@ -11,12 +11,9 @@
   --header-height: 106px;
 }
 
-body.admin-portal-active {
-  --header-height: 76px;
-}
-
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
   text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -441,10 +438,6 @@ h1, h2, h3, h4, h5, h6,
   position: relative;
   z-index: 1;
   transition: background 0.25s ease, border-color 0.25s ease;
-}
-
-body.admin-portal-active .header-top-ribbon {
-  display: none !important;
 }
 
 [data-theme="dark"] .header-top-ribbon {

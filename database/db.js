@@ -4082,9 +4082,18 @@ async function flushRemoteDbSnapshot() {
   return _remoteFlushInFlight;
 }
 
+function checkpointDb() {
+  try {
+    if (_db) {
+      _db.pragma('wal_checkpoint(PASSIVE)');
+    }
+  } catch (e) {}
+}
+
 module.exports = {
   db,
   initSchema,
+  checkpointDb,
   normalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,

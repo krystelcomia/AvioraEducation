@@ -20,6 +20,7 @@ try {
 }
 const {
   db,
+  checkpointDb,
   normalizeCanonicalEmail: dbNormalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,
@@ -4124,6 +4125,9 @@ async function authenticateToken(req, res, next) {
 
   const selectUserCols = 'id, name, email, role, phone, avatar_url, country, status, wallet_balance, wallet_tutor_id, trial_used, token_version';
   let user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE id = ?`).get(decoded.id);
+  if (user && decoded.email && String(user.email || '').toLowerCase().trim() !== String(decoded.email || '').toLowerCase().trim()) {
+    user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE LOWER(email) = LOWER(?)`).get(decoded.email);
+  }
   if (!user && decoded.email) {
     user = db.prepare(`SELECT ${selectUserCols} FROM users WHERE LOWER(email) = LOWER(?)`).get(decoded.email);
   }
@@ -4570,6 +4574,7 @@ app.post('/api/auth/register', async (req, res) => {
     });
 
     const { userId, studentProfile, tutorDraftProfile, savedPrefs } = regTx();
+    checkpointDb();
 
     if (oauthSignupMeta && oauthSignupMeta.provider === 'facebook') {
       const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : cleanName;
@@ -5512,6 +5517,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
         db.prepare('INSERT OR IGNORE INTO consumed_reset_nonces (nonce, email) VALUES (?, ?)').run(tokenNonce, cleanEmail);
       }
     })();
+    checkpointDb();
 
     if (tokenNonce) consumedResetNonces.add(tokenNonce);
     passwordResetStore.delete(cleanEmail);
@@ -7002,6 +7008,7 @@ app.put('/api/auth/change-password', authenticateToken, async (req, res) => {
     const salt = bcrypt.genSaltSync(10);
     const newHash = bcrypt.hashSync(newPassword, salt);
     db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(newHash, userId);
+    checkpointDb();
 
     const updatedUser = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, trial_used, token_version FROM users WHERE id = ?').get(userId);
     const updatedPrefs = getUserPreferences(userId);

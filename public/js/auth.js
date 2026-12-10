@@ -1330,6 +1330,9 @@ const Auth = {
       if (res.user && res.user.role === 'student') {
         this.refreshWallet();
       }
+      if (res.user && res.user.role === 'student') {
+        this.refreshWallet();
+      }
 
       showToast(`Confirmed! Welcome back, ${res.user.name}.`, 'success');
       if (res.user && res.user.status && res.user.status !== 'active') {
@@ -2220,6 +2223,9 @@ const Auth = {
       }
       this.closeModal();
       this.updateNavUI(res.user);
+      if (res.user && res.user.role === 'student') {
+        this.refreshWallet();
+      }
       if (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.updateLiveClocks === 'function') {
         AvioraGeo.updateLiveClocks();
       }
@@ -3835,14 +3841,16 @@ const Auth = {
       if (guestActions) guestActions.style.display = 'none';
       if (userActions) {
         userActions.style.display = 'flex';
-        const profileHash = (user.role === 'teacher' || user.role === 'tutor') ? '#teacher-profile' : (user.role === 'admin' ? '#admin-profile' : '#student-profile');
         const isStudent = user.role === 'student';
+        const isTeacher = user.role === 'teacher' || user.role === 'tutor';
+        const isAdmin = user.role === 'admin' || user.role === 'employee';
+        const profileHash = isTeacher ? '#teacher-profile' : (isAdmin ? '#admin-profile' : '#student-profile');
         const walletBalance = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(user.wallet_balance || 0) : `$${parseFloat(user.wallet_balance || 0).toFixed(2)}`;
-        const roleLabel = user.role === 'admin' ? 'Administrator' : (user.role === 'teacher' || user.role === 'tutor' ? 'Teacher' : 'Student');
-        const safeUserName = user.name || (user.role === 'admin' ? 'Administrator' : 'User');
-        const defaultAvatar = (user.role === 'teacher' || user.role === 'tutor')
+        const roleLabel = isAdmin ? (user.role === 'employee' ? 'Staff' : 'Administrator') : (isTeacher ? 'Teacher' : 'Student');
+        const safeUserName = user.name || (isAdmin ? 'Administrator' : 'User');
+        const defaultAvatar = isTeacher
           ? 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
-          : (user.role === 'admin'
+          : (isAdmin
             ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80'
             : 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80');
         const userAvatarUrl = user.avatar_url || user.avatar || defaultAvatar;

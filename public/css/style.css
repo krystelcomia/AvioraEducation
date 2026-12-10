@@ -3484,15 +3484,6 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   white-space: nowrap;
 }
 
-body.account-suspended .nav-container {
-  gap: 1rem;
-  padding: 0 2rem;
-}
-
-body.account-suspended #nav-user-actions {
-  gap: 0.85rem !important;
-}
-
 body.account-suspended .nav-link {
   white-space: nowrap;
 }

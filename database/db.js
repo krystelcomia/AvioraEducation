@@ -3076,6 +3076,60 @@ function ensureJoshuaAccount(customPassword) {
   }
 }
 
+// Idempotently ensure one active December class exists on Krystel Comia's account
+function ensureKrystelAssignedClass() {
+  try {
+    const alreadySeeded = db.prepare("SELECT value FROM platform_settings WHERE key = 'krystel_extra_class_seeded_v1'").get();
+    if (alreadySeeded) return null;
+
+    const krystel = db.prepare("SELECT id, email FROM users WHERE LOWER(email) = LOWER('comiakrystel65@gmail.com')").get();
+    if (!krystel) return null;
+
+    const tutor = db.prepare(`
+      SELECT u.id, COALESCE(tp.hourly_rate, 45.0) AS rate
+      FROM users u
+      LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
+      WHERE LOWER(u.email) IN ('joshuagarcia@gmail.com', 'elena.vance@aviora.edu')
+      ORDER BY CASE WHEN LOWER(u.email) = 'joshuagarcia@gmail.com' THEN 0 ELSE 1 END
+      LIMIT 1
+    `).get();
+    if (!tutor) return null;
+
+    let classRow = db.prepare(`
+      SELECT id FROM tutoring_requests
+      WHERE student_id = ? AND tutor_id = ? AND subject = 'Mathematics' AND requested_date = '2026-12-11'
+      LIMIT 1
+    `).get(krystel.id, tutor.id);
+
+    if (!classRow) {
+      const ins = db.prepare(`
+        INSERT INTO tutoring_requests (
+          student_id, tutor_id, subject, grade_level, requested_date, requested_time,
+          duration_hours, hourly_rate, total_amount, status, payment_method,
+          notes, tutor_response_note, room_status, room_started_at, timer_accumulated_seconds
+        ) VALUES (
+          ?, ?, 'Mathematics', 'Grade 11 - High School', '2026-12-11', '14:00 - 14:50',
+          1.0, ?, ?, 'accepted', 'card',
+          'Quadratic functions, factoring polynomials, and graphing parabolas.',
+          'Confirmed! Your live Mathematics virtual classroom is open and ready for your session.',
+          'open', CURRENT_TIMESTAMP, 0
+        )
+      `).run(krystel.id, tutor.id, tutor.rate, tutor.rate);
+      classRow = { id: Number(ins.lastInsertRowid) };
+    }
+
+    db.prepare(`
+      INSERT OR REPLACE INTO platform_settings (key, value, updated_at)
+      VALUES ('krystel_extra_class_seeded_v1', '1', CURRENT_TIMESTAMP)
+    `).run();
+
+    return classRow;
+  } catch (err) {
+    console.error('Error ensuring Krystel assigned class:', err);
+    return null;
+  }
+}
+
 function getUserPreferences(userId) {
   try {
     let prefs = db.prepare('SELECT * FROM user_preferences WHERE user_id = ?').get(userId);
@@ -3626,6 +3680,7 @@ function ensureAdminModulesSeedData() {
 ensureAdminAccount();
 ensureKrystelAccount();
 ensureJoshuaAccount();
+ensureKrystelAssignedClass();
 ensureBuddySeedData();
 ensureInquirySeedData();
 ensureTutorSeedData();
@@ -3961,6 +4016,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureAdminAccount();
   ensureKrystelAccount();
   ensureJoshuaAccount();
+  ensureKrystelAssignedClass();
   ensureBuddySeedData();
   ensureInquirySeedData();
   ensureTutorSeedData();
@@ -4098,6 +4154,7 @@ module.exports = {
   ensureAdminAccount,
   ensureKrystelAccount,
   ensureJoshuaAccount,
+  ensureKrystelAssignedClass,
   ensureBuddySeedData,
   ensureInquirySeedData,
   ensureTutorSeedData,

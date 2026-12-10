@@ -259,7 +259,7 @@ const Auth = {
   },
 
   connectRealtimeMessages() {
-    if (typeof EventSource === 'undefined' || !this.currentUser) return;
+    if (this._sseDisabledServerless || typeof EventSource === 'undefined' || !this.currentUser) return;
     const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
     if (!token) return;
     if (this.realtimeMsgSource && this.realtimeConnectedToken === token && this.realtimeMsgSource.readyState !== EventSource.CLOSED) {
@@ -274,7 +274,14 @@ const Auth = {
         if (!event || !event.data) return;
         let ev;
         try { ev = JSON.parse(event.data); } catch (_) { return; }
-        if (!ev || ev.type === 'connected') return;
+        if (!ev) return;
+        if (ev.type === 'connected') {
+          if (ev.serverless) {
+            this._sseDisabledServerless = true;
+            this.disconnectRealtimeMessages();
+          }
+          return;
+        }
         if (typeof AdminModules !== 'undefined' && typeof AdminModules.handleRealtimeMessageEvent === 'function') {
           AdminModules.handleRealtimeMessageEvent(ev);
         }

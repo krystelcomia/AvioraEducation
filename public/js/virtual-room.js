@@ -77,6 +77,9 @@ const VirtualRoom = {
   _isSettingRemoteAnswerPending: false,
   _renegotiateQueued: false,
   _webrtcReady: false,
+  _hasSentInitialOffer: false,
+  _joiningPromise: null,
+  _joiningSessionKey: null,
   _offerSeq: 0,
   _activeOfferSeq: 0,
   _videoListenersBound: false,
@@ -331,36 +334,61 @@ const VirtualRoom = {
    * Main entrypoint when clicking "Join Class"
    */
   async joinRoom(sessionId, preferredRole = null) {
-    this.isInterviewMode = false;
-    this.activeSessionId = sessionId;
-
-    try {
-      const data = await API.getRoomDetails(sessionId);
-      this.sessionData = data;
-      this.currentUserRole = preferredRole || data.current_user_role;
-
-      if (data.room_status === 'ended') {
-        this.clearActiveSessionMarker();
-        this.activeSessionId = null;
-        showToast('This class session has already ended.', 'info');
-        return;
-      }
-
-      if (!data.is_open) {
-        if (this.currentUserRole === 'tutor') {
-          this.promptTutorToOpen(data);
-        } else {
-          this.showWaitingRoom(data);
-        }
-        return;
-      }
-
-      await this.launchClassroom(data);
-    } catch (err) {
-      this.clearActiveSessionMarker();
-      console.error('Failed to join virtual room:', err);
-      showToast(err.message || 'Unable to connect to virtual room.', 'error');
+    const key = `session:${sessionId}`;
+    if (
+      !this.isInterviewMode &&
+      this.activeSessionId &&
+      String(this.activeSessionId) === String(sessionId) &&
+      document.getElementById('virtual-room-modal')?.classList.contains('active') &&
+      this.peerConnection &&
+      this.peerConnection.signalingState !== 'closed'
+    ) {
+      return;
     }
+    if (this._joiningPromise && this._joiningSessionKey === key) {
+      return this._joiningPromise;
+    }
+
+    this._joiningSessionKey = key;
+    this._joiningPromise = (async () => {
+      this.isInterviewMode = false;
+      this.activeSessionId = sessionId;
+
+      try {
+        const data = await API.getRoomDetails(sessionId);
+        this.sessionData = data;
+        this.currentUserRole = preferredRole || data.current_user_role;
+
+        if (data.room_status === 'ended') {
+          this.clearActiveSessionMarker();
+          this.activeSessionId = null;
+          showToast('This class session has already ended.', 'info');
+          return;
+        }
+
+        if (!data.is_open) {
+          if (this.currentUserRole === 'tutor') {
+            this.promptTutorToOpen(data);
+          } else {
+            this.showWaitingRoom(data);
+          }
+          return;
+        }
+
+        await this.launchClassroom(data);
+      } catch (err) {
+        this.clearActiveSessionMarker();
+        console.error('Failed to join virtual room:', err);
+        showToast(err.message || 'Unable to connect to virtual room.', 'error');
+      } finally {
+        if (this._joiningSessionKey === key) {
+          this._joiningPromise = null;
+          this._joiningSessionKey = null;
+        }
+      }
+    })();
+
+    return this._joiningPromise;
   },
 
   async openRoomAsTutor(sessionId) {
@@ -431,18 +459,29 @@ const VirtualRoom = {
     modal.classList.add('active');
 
     if (this.waitingPollInterval) clearInterval(this.waitingPollInterval);
-    this.waitingPollInterval = setInterval(async () => {
+    const checkWaitingTransition = async () => {
+      if (!this.activeSessionId) return;
       try {
         const check = await this.getRoomApi().getDetails(this.activeSessionId);
-        if (check.is_open) {
-          clearInterval(this.waitingPollInterval);
-          this.waitingPollInterval = null;
-          this.closeModal('virtual-room-waiting-modal');
-          showToast(this.isInterviewMode ? 'Administrator has started the interview call! Connecting...' : 'Your educator has opened the classroom! Connecting you now...', 'success');
-          this.launchClassroom(check);
+        if (check && check.room_status === 'ended') {
+          this.closeWaitingModal();
+          this.clearActiveSessionMarker();
+          this.activeSessionId = null;
+          showToast('This class session has already ended.', 'info');
+          return;
+        }
+        const hostReady = this.isInterviewMode
+          ? Boolean(check.is_open)
+          : Boolean(check.is_open && (check.tutor_in_call || check.tutor_connected || check.room_started_at));
+        if (hostReady) {
+          this.closeWaitingModal();
+          showToast(this.isInterviewMode ? 'Administrator has started the interview call! Connecting...' : 'Your educator has entered the live classroom! Connecting you now...', 'success');
+          await this.launchClassroom(check);
         }
       } catch (e) {}
-    }, 2500);
+    };
+    this._checkWaitingTransitionFn = checkWaitingTransition;
+    this.waitingPollInterval = setInterval(checkWaitingTransition, 1500);
   },
 
   closeWaitingModal() {
@@ -501,6 +540,7 @@ const VirtualRoom = {
     this._isSettingRemoteAnswerPending = false;
     this._renegotiateQueued = false;
     this._webrtcReady = false;
+    this._hasSentInitialOffer = false;
     this._offerSeq = 0;
     this._activeOfferSeq = 0;
     this._queuedIceSignals = [];
@@ -549,8 +589,8 @@ const VirtualRoom = {
     if (recDot) recDot.style.display = 'none';
 
     this.setConnectionIndicator(
-      !navigator.onLine ? 'offline' : (data.peer_online ? 'reconnecting' : 'connected'),
-      !navigator.onLine ? 'Offline' : (data.peer_online ? 'Connecting Video...' : 'Ready')
+      !navigator.onLine ? 'offline' : 'reconnecting',
+      !navigator.onLine ? 'Offline' : (data.peer_online ? 'Connecting Video...' : 'Waiting for Peer')
     );
 
     // Sync control button icons, badges & video state cleanly for light mode
@@ -731,8 +771,21 @@ const VirtualRoom = {
       return;
     }
 
+    if (ev.type === 'live_class_status' && !this.isInterviewMode && String(ev.request_id) === String(this.activeSessionId)) {
+      const waitModal = document.getElementById('virtual-room-waiting-modal');
+      if (ev.active && waitModal && waitModal.classList.contains('active') && typeof this._checkWaitingTransitionFn === 'function') {
+        this._checkWaitingTransitionFn();
+      }
+      return;
+    }
+
     if (ev.type === 'room_state_sync' && !this.isInterviewMode && String(ev.request_id) === String(this.activeSessionId)) {
       if (Number(ev.fromId) === Number(Auth?.currentUser?.id)) return;
+      const waitModal = document.getElementById('virtual-room-waiting-modal');
+      if (waitModal && waitModal.classList.contains('active') && typeof this._checkWaitingTransitionFn === 'function') {
+        this._checkWaitingTransitionFn();
+        return;
+      }
       this.peerInRoom = true;
       const peerName = this.isHostRole()
         ? (this.sessionData?.session?.student_name || 'Student')
@@ -834,9 +887,20 @@ const VirtualRoom = {
     this._videoListenersBound = true;
     const peerVideo = document.getElementById('vroom-peer-video');
     if (peerVideo) {
-      ['loadedmetadata', 'loadeddata', 'playing', 'resize'].forEach(evt => {
+      ['loadedmetadata', 'loadeddata', 'playing', 'canplay', 'resize'].forEach(evt => {
         peerVideo.addEventListener(evt, () => {
-          if (this.activeSessionId) this.syncPeerVideoVisibility();
+          if (!this.activeSessionId) return;
+          if (peerVideo.videoWidth > 0 && peerVideo.videoHeight > 0 && peerVideo.readyState >= 2) {
+            if (!this.peerConnected) {
+              this.peerConnected = true;
+              this.setConnectionIndicator('connected', 'Connected');
+              const peerName = this.isHostRole()
+                ? (this.sessionData?.session?.student_name || 'Student')
+                : (this.sessionData?.session?.tutor_name || 'Educator');
+              this.updatePeerPresenceUI(true, peerName);
+            }
+          }
+          this.syncPeerVideoVisibility();
         });
       });
     }
@@ -865,7 +929,7 @@ const VirtualRoom = {
     if (!peerOnline && !this.peerConnected) {
       if (statusDot) statusDot.className = 'vroom-waiting-dot';
       if (statusText) {
-        statusText.textContent = isHost ? (this.isInterviewMode ? 'Waiting for Applicant' : 'Waiting for Student') : 'Connecting...';
+        statusText.textContent = isHost ? (this.isInterviewMode ? 'Waiting for Applicant' : 'Waiting for Student') : 'Waiting for Tutor';
         statusText.style.color = '#9A6412';
       }
       if (waitingBox) waitingBox.style.display = 'flex';
@@ -874,8 +938,24 @@ const VirtualRoom = {
           ? `Waiting for ${peerDisplayName || 'participant'} to join...`
           : `Waiting for ${peerDisplayName || 'instructor'}...`;
       }
-      if (remoteVideo) remoteVideo.style.display = 'none';
+      if (remoteVideo) {
+        remoteVideo.style.display = 'none';
+        remoteVideo.style.opacity = '0';
+      }
       if (remoteFallback) remoteFallback.style.display = 'flex';
+      this.setConnectionIndicator(!navigator.onLine ? 'offline' : 'reconnecting', !navigator.onLine ? 'Offline' : 'Waiting for Peer');
+      this.updatePeerMediaBadges();
+    } else if (!this.peerConnected) {
+      if (statusLabel) statusLabel.style.background = 'rgba(255, 255, 255, 0.94)';
+      if (statusDot) statusDot.className = 'vroom-waiting-dot';
+      if (statusText) {
+        statusText.textContent = `Connecting ${peerDisplayName || 'Video'}...`;
+        statusText.style.color = '#9A6412';
+      }
+      if (waitingBox) waitingBox.style.display = 'none';
+      this.setConnectionIndicator(!navigator.onLine ? 'offline' : 'reconnecting', !navigator.onLine ? 'Offline' : 'Connecting Video...');
+      this.updatePeerMediaBadges();
+      this.syncPeerVideoVisibility();
     } else {
       if (statusLabel) statusLabel.style.background = 'rgba(255, 255, 255, 0.94)';
       if (statusDot) statusDot.className = 'vroom-pulse-dot';
@@ -884,6 +964,8 @@ const VirtualRoom = {
         statusText.style.color = '#047857';
       }
       if (waitingBox) waitingBox.style.display = 'none';
+      this.setConnectionIndicator('connected', 'Connected');
+      this.updatePeerMediaBadges();
       this.syncPeerVideoVisibility();
     }
   },
@@ -894,16 +976,31 @@ const VirtualRoom = {
     if (!remoteVideo) return;
 
     const stream = this.remoteCameraStream || remoteVideo.srcObject;
-    const hasLiveVideo = !!(stream && stream.getVideoTracks && stream.getVideoTracks().some(t => t.readyState === 'live'));
-    const showVideo = !!(stream && hasLiveVideo && !this.peerVideoOff && (this.peerConnected || this.peerInRoom));
+    const videoTracks = (stream && stream.getVideoTracks) ? stream.getVideoTracks() : [];
+    const hasLiveVideo = videoTracks.some(t => t.readyState === 'live');
+    const hasUnmutedVideo = videoTracks.some(t => t.readyState === 'live' && !t.muted);
+    const hasDecodedFrame = remoteVideo.videoWidth > 0 && remoteVideo.videoHeight > 0 && remoteVideo.readyState >= 2;
+    const isTrackActive = !!(stream && hasLiveVideo && !this.peerVideoOff && (this.peerConnected || this.peerInRoom));
 
-    if (showVideo) {
+    if (isTrackActive) {
       if (remoteVideo.srcObject !== stream) remoteVideo.srcObject = stream;
       remoteVideo.style.display = 'block';
       if (typeof remoteVideo.play === 'function') remoteVideo.play().catch(() => {});
-      if (remoteFallback) remoteFallback.style.display = 'none';
+
+      if (hasDecodedFrame || (this.peerConnected && hasUnmutedVideo)) {
+        remoteVideo.style.opacity = '1';
+        remoteVideo.style.zIndex = '2';
+        if (remoteFallback) remoteFallback.style.display = 'none';
+      } else {
+        // Keep video decoded in DOM behind fallback until frame #1 renders so container is never blank
+        remoteVideo.style.opacity = '0';
+        remoteVideo.style.zIndex = '0';
+        if (remoteFallback) remoteFallback.style.display = 'flex';
+      }
     } else {
       remoteVideo.style.display = 'none';
+      remoteVideo.style.opacity = '0';
+      remoteVideo.style.zIndex = '0';
       if (remoteFallback) remoteFallback.style.display = 'flex';
     }
   },
@@ -1054,7 +1151,7 @@ const VirtualRoom = {
 
         if (this.connectionState === 'offline') {
           this.recoverAfterConnectivityChange();
-        } else if (this.connectionState === 'reconnecting' && (!this.peerConnection || ['connected', 'completed'].includes(this.peerConnection.iceConnectionState))) {
+        } else if (this.connectionState === 'reconnecting' && this.peerConnection && ['connected', 'completed'].includes(this.peerConnection.iceConnectionState)) {
           this.setConnectionIndicator('connected', 'Connected');
         }
 
@@ -1079,6 +1176,8 @@ const VirtualRoom = {
 
           if (!this.peerInRoom) {
             this.peerConnected = false;
+            this.peerVideoOff = false;
+            this.peerMicMuted = false;
           }
 
           this.syncRemoteStateFromServer(res);
@@ -1088,8 +1187,12 @@ const VirtualRoom = {
             showToast(`${peerName} joined the classroom!`, 'success');
             this.playNotificationChime();
             const iceSt = this.peerConnection?.iceConnectionState || '';
-            if (!['connected', 'completed'].includes(iceSt) && !this._makingOffer) {
-              await this.renegotiateOffer();
+            if (!['connected', 'completed'].includes(iceSt) && !this._makingOffer && !this._hasSentInitialOffer) {
+              setTimeout(() => {
+                if (this.activeSessionId && this.peerInRoom && !this._hasSentInitialOffer && !this._makingOffer) {
+                  this.renegotiateOffer();
+                }
+              }, 300);
             }
           }
         }
@@ -1234,6 +1337,26 @@ const VirtualRoom = {
     }
   },
 
+  applyNoAudioFallbackUI(audioError) {
+    this.isMicMuted = true;
+    const micBtn = document.getElementById('vroom-btn-mic');
+    if (micBtn && typeof Icons !== 'undefined') {
+      micBtn.innerHTML = Icons.micOff(20);
+      micBtn.classList.add('is-muted');
+      micBtn.title = this.isMicDenied ? 'Microphone Permission Denied' : 'No Microphone Detected';
+    }
+    const micBadge = document.getElementById('vroom-local-mic-badge');
+    if (micBadge) {
+      micBadge.textContent = this.isMicDenied ? '⚠️ Mic Blocked' : '🔇 Muted';
+      micBadge.style.color = '#DC2626';
+    }
+    if (audioError && (audioError.name === 'NotAllowedError' || audioError.name === 'PermissionDeniedError')) {
+      showToast('Microphone permission denied. Please allow microphone access to speak.', 'warning');
+    } else if (audioError) {
+      showToast('No hardware microphone detected. Other controls will still work.', 'warning');
+    }
+  },
+
   async initLocalMedia() {
     this.isCameraDenied = false;
     this.isUsingFallbackVideo = false;
@@ -1256,41 +1379,37 @@ const VirtualRoom = {
         this.isUsingFallbackVideo = false;
         this.rawCameraStream = stream;
         this.localStream = stream;
+        if (hasAudio) {
+          this.setupAudioVisualizer(this.localStream, true);
+        } else {
+          this.applyNoAudioFallbackUI(audioError);
+        }
         this.bindLocalTrackLifecycle(videoTrack, audioTrack);
         this.syncLocalVideoVisibility();
         this.updateLocalCameraButtonUI();
-        if (hasAudio) this.setupAudioVisualizer(this.localStream, true);
         return;
       }
 
-      // Real camera could not be initialized cleanly
+      // Real camera could not be initialized cleanly — never substitute fake dummy video streams
       if (cameraError && (cameraError.name === 'NotAllowedError' || cameraError.name === 'PermissionDeniedError')) {
         this.isCameraDenied = true;
         showToast('Camera permission denied. Please allow camera access in browser settings and click Turn On Camera.', 'warning');
       } else if (cameraError && cameraError.name === 'NotReadableError') {
         showToast('Camera is currently busy in another app/tab. Close the other camera app and click Turn On Camera.', 'warning');
       } else if (cameraError) {
-        showToast('No hardware camera detected; using virtual participant card instead.', 'info');
+        showToast('No hardware camera detected. Audio will continue if microphone is available.', 'warning');
       }
 
-      const userName = (Auth.currentUser && Auth.currentUser.name) || (this.currentUserRole === 'tutor' ? 'Tutor' : 'Student');
-      const fallbackVideoTrack = this.createFallbackVideoTrack(userName);
-
-      this.isUsingFallbackVideo = true;
+      this.isUsingFallbackVideo = false;
+      this.isVideoOff = true;
       this.localStream = new MediaStream();
-      if (audioTrack) {
+      if (hasAudio && audioTrack) {
         audioTrack.enabled = !this.isMicMuted;
         this.localStream.addTrack(audioTrack);
-      }
-      if (fallbackVideoTrack) {
-        fallbackVideoTrack.enabled = !this.isCameraDenied;
-        this.localStream.addTrack(fallbackVideoTrack);
+      } else {
+        this.applyNoAudioFallbackUI(audioError);
       }
       this.rawCameraStream = this.localStream;
-
-      if (this.isCameraDenied) {
-        this.isVideoOff = true;
-      }
 
       this.bindLocalTrackLifecycle(null, audioTrack);
       this.syncLocalVideoVisibility();
@@ -1298,6 +1417,7 @@ const VirtualRoom = {
       if (hasAudio) this.setupAudioVisualizer(this.localStream, true);
     } catch (e) {
       console.warn('Failed to initialize local media stream:', e);
+      this.isVideoOff = true;
       this.syncLocalVideoVisibility();
       this.updateLocalCameraButtonUI();
     }
@@ -1578,7 +1698,7 @@ const VirtualRoom = {
     // Turning Camera ON cleanly (re-enabling live track or re-acquiring real webcam if previously blocked/ended)
     const rawTracks = this.rawCameraStream ? this.rawCameraStream.getVideoTracks() : [];
     const hasLiveRaw = rawTracks.some(t => t.readyState === 'live');
-    const needsHardwareAcquire = !hasLiveRaw || (this.isUsingFallbackVideo && this.isCameraDenied);
+    const needsHardwareAcquire = !hasLiveRaw || this.isCameraDenied;
 
     if (needsHardwareAcquire) {
       const recovered = await this.reacquireCameraTrack();
@@ -2914,9 +3034,11 @@ const VirtualRoom = {
         if (sTrack) this.screenSender = this.peerConnection.addTrack(sTrack, this.screenStream);
       }
     } else {
-      if (aTrack) this.audioSender = this.peerConnection.addTrack(aTrack, this.localStream);
-      if (vTrack) this.cameraSender = this.peerConnection.addTrack(vTrack, this.localStream);
-      if (sTrack) this.screenSender = this.peerConnection.addTrack(sTrack, this.screenStream);
+      // Answerer attaches local tracks onto Host's negotiated sendrecv transceivers inside offer handling
+      // so audio/camera/screen MIDs always stay aligned even if camera was initially off or denied.
+      if (aTrack && this.localStream) {
+        this.audioSender = null;
+      }
     }
 
     if (this.cameraSender) this.tuneSenderEncoding(this.cameraSender, 700000, 'balanced', 24);
@@ -2926,7 +3048,6 @@ const VirtualRoom = {
       const track = event.track;
       const mid = event.transceiver?.mid || null;
       const stream = (event.streams && event.streams[0]) || new MediaStream([track]);
-      const waitingBox = document.getElementById('vroom-peer-waiting-box');
 
       if (track.kind === 'audio') {
         this.remoteAudioStream = new MediaStream([track]);
@@ -2940,7 +3061,10 @@ const VirtualRoom = {
       } else if (track.kind === 'video') {
         this.remoteVideoTracks.set(track.id, { track, stream, streamId: stream.id, mid });
         if (!this.remoteStream) this.remoteStream = stream;
-        track.onunmute = () => this.refreshRemoteVideoRouting();
+        track.onunmute = () => {
+          this.refreshRemoteVideoRouting();
+          this.syncPeerVideoVisibility();
+        };
         track.onended = () => {
           this.remoteVideoTracks.delete(track.id);
           this.refreshRemoteVideoRouting();
@@ -2948,9 +3072,11 @@ const VirtualRoom = {
         this.refreshRemoteVideoRouting();
       }
 
-      this.peerConnected = true;
-      if (waitingBox) waitingBox.style.display = 'none';
-      this.updatePeerPresenceUI(true);
+      const peerName = this.isHostRole()
+        ? (this.sessionData?.session?.student_name || 'Student')
+        : (this.sessionData?.session?.tutor_name || 'Educator');
+      this.peerInRoom = true;
+      this.updatePeerPresenceUI(true, peerName);
     };
 
     this.peerConnection.onicecandidate = (event) => {
@@ -2968,16 +3094,19 @@ const VirtualRoom = {
           clearTimeout(this._iceRecoveryTimer);
           this._iceRecoveryTimer = null;
         }
-        this.setConnectionIndicator('connected', 'Connected');
-        this.syncPeerVideoVisibility();
+        const peerName = this.isHostRole()
+          ? (this.sessionData?.session?.student_name || 'Student')
+          : (this.sessionData?.session?.tutor_name || 'Educator');
+        this.updatePeerPresenceUI(true, peerName);
         this.pushFastPeerEvent({
           type: 'media-status',
           micActive: !this.isMicMuted,
           cameraActive: !this.isVideoOff
         }, { persistServer: false });
-      } else if (cs === 'failed') {
+      } else if (cs === 'disconnected' || cs === 'failed') {
+        this.peerConnected = false;
         this.setConnectionIndicator('reconnecting', 'Reconnecting media...');
-        if (this.isHostRole()) {
+        if (this.isHostRole() && cs === 'failed') {
           this.renegotiateOffer({ iceRestart: true });
         }
       }
@@ -2992,9 +3121,12 @@ const VirtualRoom = {
           clearTimeout(this._iceRecoveryTimer);
           this._iceRecoveryTimer = null;
         }
-        this.setConnectionIndicator('connected', 'Connected');
-        this.syncPeerVideoVisibility();
+        const peerName = this.isHostRole()
+          ? (this.sessionData?.session?.student_name || 'Student')
+          : (this.sessionData?.session?.tutor_name || 'Educator');
+        this.updatePeerPresenceUI(true, peerName);
       } else if (st === 'disconnected' || st === 'failed') {
+        this.peerConnected = false;
         this.setConnectionIndicator('reconnecting', 'Reconnecting media...');
         if (this.isHostRole()) {
           clearTimeout(this._iceRecoveryTimer);
@@ -3062,6 +3194,11 @@ const VirtualRoom = {
         return;
       }
       await this.peerConnection.setLocalDescription(offer);
+      if (this.isHostRole()) {
+        if (this.cameraTransceiver?.mid) this.remoteCameraMid = this.cameraTransceiver.mid;
+        if (this.screenTransceiver?.mid) this.remoteScreenMid = this.screenTransceiver.mid;
+        this._hasSentInitialOffer = true;
+      }
       const offerSeq = ++this._offerSeq;
       this._activeOfferSeq = offerSeq;
       await this.sendRoomSignal({
@@ -3142,10 +3279,18 @@ const VirtualRoom = {
           ? (this.sessionData?.session?.student_name || 'Student')
           : (this.sessionData?.session?.tutor_name || 'Educator');
         const isFreshPeerEpoch = Boolean(signal.joinEpoch && signal.joinEpoch !== this._lastPeerJoinEpoch);
+        const shouldResetPc = isFreshPeerEpoch && (
+          this._hasSentInitialOffer ||
+          (this.peerConnection && this.peerConnection.signalingState !== 'stable') ||
+          (this.peerConnection && ['connected', 'completed', 'disconnected', 'failed'].includes(this.peerConnection.iceConnectionState))
+        );
         if (isFreshPeerEpoch) {
           this._lastPeerJoinEpoch = signal.joinEpoch;
-          this.peerConnected = false;
-          this.setupPeerConnectionObject();
+          if (shouldResetPc) {
+            this.peerConnected = false;
+            this._hasSentInitialOffer = false;
+            this.setupPeerConnectionObject();
+          }
         }
         this.updatePeerPresenceUI(true, peerName);
         this.sendRoomSignal({
@@ -3206,27 +3351,35 @@ const VirtualRoom = {
 
           await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
 
-          // Ensure negotiated transceivers stay sendrecv so Student can stream camera & screen seamlessly
+          // Ensure negotiated transceivers stay sendrecv so Student can stream audio, camera & screen seamlessly
           const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+          const at = this.localStream?.getAudioTracks?.()[0] || null;
+          const vt = this.localStream?.getVideoTracks?.()[0] || null;
+          const st = (this.isScreenSharing && this.screenStream) ? (this.screenStream.getVideoTracks()[0] || null) : null;
+          let matchedCam = false;
+          let matchedScr = false;
           for (const tr of transceivers) {
-            if (tr.mid && this.remoteScreenMid && tr.mid === this.remoteScreenMid) {
+            const kind = tr.receiver?.track?.kind || tr.sender?.track?.kind || '';
+            if (kind === 'audio') {
+              if (tr.direction === 'recvonly' || tr.direction === 'inactive') tr.direction = 'sendrecv';
+              this.audioSender = tr.sender;
+              if (at && tr.sender.track !== at) await tr.sender.replaceTrack(at).catch(() => {});
+            } else if ((tr.mid && this.remoteScreenMid && tr.mid === this.remoteScreenMid) || (!this.remoteScreenMid && matchedCam && kind === 'video')) {
+              matchedScr = true;
               this.screenTransceiver = tr;
               this.screenSender = tr.sender;
               if (tr.direction === 'recvonly' || tr.direction === 'inactive') tr.direction = 'sendrecv';
-              if (this.isScreenSharing && this.screenStream) {
-                const st = this.screenStream.getVideoTracks()[0];
-                if (st && tr.sender.track !== st) await tr.sender.replaceTrack(st).catch(() => {});
-              }
-            } else if (tr.mid && this.remoteCameraMid && tr.mid === this.remoteCameraMid) {
+              if (st && tr.sender.track !== st) await tr.sender.replaceTrack(st).catch(() => {});
+            } else if ((tr.mid && this.remoteCameraMid && tr.mid === this.remoteCameraMid) || (!this.remoteCameraMid && !matchedCam && kind === 'video')) {
+              matchedCam = true;
               this.cameraTransceiver = tr;
               this.cameraSender = tr.sender;
               if (tr.direction === 'recvonly' || tr.direction === 'inactive') tr.direction = 'sendrecv';
-              const vt = this.localStream?.getVideoTracks?.()[0];
               if (vt && tr.sender.track !== vt) await tr.sender.replaceTrack(vt).catch(() => {});
-            } else if (tr.receiver?.track?.kind === 'audio' && (tr.direction === 'recvonly' || tr.direction === 'inactive')) {
-              tr.direction = 'sendrecv';
             }
           }
+          if (this.cameraSender) this.tuneSenderEncoding(this.cameraSender, 700000, 'balanced', 24);
+          if (this.screenSender && st) this.tuneSenderEncoding(this.screenSender, 1500000, 'maintain-resolution', 20);
 
           await this.flushPendingIceCandidates();
           const answer = await pc.createAnswer();
@@ -4397,9 +4550,11 @@ const VirtualRoom = {
     this.localStream = displayStream;
     this.syncLocalVideoVisibility();
     if (this.peerConnection) {
-      const sender = (this.cameraSender && this.peerConnection.getSenders().includes(this.cameraSender))
-        ? this.cameraSender
-        : this.peerConnection.getSenders().find(s => s !== this.screenSender && s.track && s.track.kind === 'video');
+      const sender = (this.cameraTransceiver?.sender && this.peerConnection.getSenders().includes(this.cameraTransceiver.sender))
+        ? this.cameraTransceiver.sender
+        : (this.cameraSender && this.peerConnection.getSenders().includes(this.cameraSender))
+          ? this.cameraSender
+          : this.peerConnection.getSenders().find(s => s !== this.screenSender && s !== this.audioSender);
       if (sender) {
         try {
           await sender.replaceTrack(newVideoTrack);

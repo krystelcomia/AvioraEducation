@@ -243,6 +243,7 @@ app.use(async (req, res, next) => {
     return next();
   }
   const skipSnapshotFlush = isHighFreqRoomRt
+    || /\/room\/(leave|notify-join)$/.test(req.path)
     || req.path === '/api/user/heartbeat'
     || req.path === '/api/user/offline'
     || req.path === '/api/public/chatbot/message'
@@ -10720,8 +10721,18 @@ app.get('/api/messages/stream', (req, res) => {
   markUserActive(uid);
 
   try {
-    res.write(`data: ${JSON.stringify({ type: 'connected', user_id: uid, ts: Date.now() })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'connected', user_id: uid, serverless: Boolean(isVercel), ts: Date.now() })}\n\n`);
   } catch (_) { }
+
+  if (isVercel) {
+    try { res.end(); } catch (_) { }
+    const set = realtimeMessageSubscribers.get(uid);
+    if (set) {
+      set.delete(entry);
+      if (set.size === 0) realtimeMessageSubscribers.delete(uid);
+    }
+    return;
+  }
 
   const keepAlive = setInterval(() => {
     try {
@@ -13186,6 +13197,8 @@ function buildRtcIceServers() {
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
+    { urls: 'stun:stun4.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
 
@@ -13205,7 +13218,7 @@ function buildRtcIceServers() {
 app.get('/api/webrtc/ice-servers', authenticateToken, (req, res) => {
   res.json({
     iceServers: buildRtcIceServers(),
-    iceCandidatePoolSize: 4
+    iceCandidatePoolSize: 6
   });
 });
 
@@ -13478,6 +13491,7 @@ function syncRoomTimerStateLocal(requestId, activePartsOverride = null, remoteSt
     serverNowMs: now,
     roomEndedAt: reqRow.room_ended_at || null,
     tutorConnected,
+    tutorInCall: Boolean(tutorPart && tutorPart.inCall === true),
     studentConnected,
     bothConnected,
     tutorPresentationPinned: Boolean(tutorPart && tutorPart.isPresentationPinned),
@@ -13592,6 +13606,7 @@ app.get('/api/sessions/:id/room', authenticateToken, async (req, res) => {
       actual_duration_seconds: elapsedSeconds,
       timer_state: timerInfo ? timerInfo.timerState : 'waiting',
       tutor_connected: timerInfo ? timerInfo.tutorConnected : false,
+      tutor_in_call: timerInfo ? timerInfo.tutorInCall : false,
       student_connected: timerInfo ? timerInfo.studentConnected : false,
       both_connected: timerInfo ? timerInfo.bothConnected : false,
       duration_minutes: durationMinutes,
@@ -13950,6 +13965,7 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, async (req, res)
       remaining_seconds: timerInfo ? timerInfo.remainingSeconds : 3000,
       duration_minutes: timerInfo ? timerInfo.durationMinutes : 50,
       tutor_connected: timerInfo ? timerInfo.tutorConnected : false,
+      tutor_in_call: timerInfo ? timerInfo.tutorInCall : false,
       student_connected: timerInfo ? timerInfo.studentConnected : false,
       both_connected: timerInfo ? timerInfo.bothConnected : false,
       tutor_presentation_pinned: timerInfo ? timerInfo.tutorPresentationPinned : false,

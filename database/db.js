@@ -11,6 +11,12 @@ try {
 } catch (e) {
   vercelBlob = null;
 }
+let PgPool = null;
+try {
+  ({ Pool: PgPool } = require('pg'));
+} catch (e) {
+  PgPool = null;
+}
 
 function normalizeCanonicalEmail(rawEmail) {
   const clean = String(rawEmail || '').toLowerCase().trim();
@@ -3820,10 +3826,6 @@ try {
   db.pragma('wal_checkpoint(TRUNCATE)');
 } catch (e) {}
 
-if (isVercel && !isRemoteDbSyncConfigured() && !customDbPath && !customDataDir) {
-  console.warn('[Aviora DB] Running in Vercel serverless /tmp without persistent remote DB sync configured. Configure UPSTASH_REDIS_REST_URL/TOKEN, KV_REST_API_URL/TOKEN, AVIORA_GITHUB_GIST_ID/TOKEN, or AVIORA_DB_SYNC_URL to persist registered accounts across deployments and cold starts.');
-}
-
 // ===================================================
 // PERSISTENT REMOTE SNAPSHOT SYNC (Serverless Redeploys)
 // Keeps SQLite records preserved across container restarts, warm instances & code pushes when configured.
@@ -3838,9 +3840,107 @@ let _remoteFlushQueued = false;
 let _localSyncedRevision = null;
 let _localSnapshotDigest = null;
 let _lastHydrateCheckAt = 0;
+let _blobDisabledBySuspension = false;
+let _blobSuspensionWarned = false;
+let _pgPool = null;
+let _pgPoolConnStr = null;
+let _pgSchemaPromise = null;
+
+function isBlobSuspendedError(err) {
+  if (!err) return false;
+  const msg = String(err.message || err || '');
+  const name = String(err.name || '');
+  const status = Number(err.statusCode || err.status || 0);
+  return (
+    name === 'BlobStoreSuspendedError'
+    || /suspended|limits-exceeded|quota/i.test(msg)
+    || status === 402
+  );
+}
+
+function handleBlobFailure(err, contextLabel = 'Vercel Blob') {
+  if (isBlobSuspendedError(err)) {
+    _blobDisabledBySuspension = true;
+    if (!_blobSuspensionWarned) {
+      _blobSuspensionWarned = true;
+      console.warn(`[Aviora DB] ${contextLabel}: store is suspended or over quota; disabling Blob remote sync and falling back.`);
+    }
+  }
+}
 
 function computeBufferSha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function getPostgresConnectionString() {
+  return (
+    process.env.DATABASE_URL_POOLED
+    || process.env.POSTGRES_URL
+    || process.env.DATABASE_URL
+    || process.env.POSTGRES_PRISMA_URL
+    || ''
+  ).trim();
+}
+
+function getPgPool(connStr) {
+  if (!PgPool || !connStr) return null;
+  if (_pgPool && _pgPoolConnStr === connStr) return _pgPool;
+  if (_pgPool) {
+    try { _pgPool.end().catch(() => {}); } catch (e) {}
+  }
+  const useSsl = !/localhost|127\.0\.0\.1/i.test(connStr) || /sslmode=require/i.test(connStr);
+  _pgPool = new PgPool({
+    connectionString: connStr,
+    max: 4,
+    idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: 6000,
+    ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {})
+  });
+  _pgPoolConnStr = connStr;
+  _pgSchemaPromise = null;
+  return _pgPool;
+}
+
+async function ensurePgRemoteSchema(connStr) {
+  const pool = getPgPool(connStr);
+  if (!pool) return null;
+  if (!_pgSchemaPromise) {
+    _pgSchemaPromise = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS aviora_kv_store (
+          key TEXT PRIMARY KEY,
+          value_text TEXT NOT NULL,
+          revision TEXT,
+          updated_at BIGINT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS aviora_vroom_meta (
+          room_key TEXT PRIMARY KEY,
+          started_at TEXT,
+          updated_at BIGINT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS aviora_vroom_participants (
+          room_key TEXT NOT NULL,
+          user_id BIGINT NOT NULL,
+          payload_json TEXT NOT NULL,
+          last_seen BIGINT NOT NULL,
+          PRIMARY KEY (room_key, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS aviora_vroom_signals (
+          id BIGSERIAL PRIMARY KEY,
+          room_key TEXT NOT NULL,
+          from_user_id BIGINT NOT NULL,
+          signal_json TEXT NOT NULL,
+          ts_ms BIGINT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_pg_vroom_sig_room_ts ON aviora_vroom_signals(room_key, ts_ms, id);
+      `);
+      return pool;
+    })().catch((err) => {
+      _pgSchemaPromise = null;
+      throw err;
+    });
+  }
+  return _pgSchemaPromise;
 }
 
 function getRemoteSyncProvider() {
@@ -3848,6 +3948,10 @@ function getRemoteSyncProvider() {
   const upstashToken = (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
   if (upstashUrl && upstashToken) {
     return { type: 'upstash', url: upstashUrl, token: upstashToken };
+  }
+  const pgConnStr = getPostgresConnectionString();
+  if (pgConnStr && PgPool) {
+    return { type: 'postgres', connectionString: pgConnStr };
   }
   const gistId = (process.env.AVIORA_GITHUB_GIST_ID || '').trim();
   const gistToken = (process.env.AVIORA_GITHUB_TOKEN || '').trim();
@@ -3859,18 +3963,22 @@ function getRemoteSyncProvider() {
     return { type: 'http', url: syncUrl, token: (process.env.AVIORA_DB_SYNC_TOKEN || '').trim() };
   }
   const blobToken = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
-  if (blobToken && vercelBlob && typeof vercelBlob.put === 'function' && typeof vercelBlob.list === 'function') {
+  if (!_blobDisabledBySuspension && blobToken && vercelBlob && typeof vercelBlob.put === 'function' && typeof vercelBlob.list === 'function') {
     return { type: 'blob', token: blobToken };
   }
   return null;
 }
 
 function isBlobStorageConfigured() {
-  return Boolean((process.env.BLOB_READ_WRITE_TOKEN || '').trim() && vercelBlob && typeof vercelBlob.put === 'function');
+  return Boolean(!_blobDisabledBySuspension && (process.env.BLOB_READ_WRITE_TOKEN || '').trim() && vercelBlob && typeof vercelBlob.put === 'function');
 }
 
 function isRemoteDbSyncConfigured() {
   return Boolean(getRemoteSyncProvider()) && (isVercel || process.env.FORCE_REMOTE_DB_SYNC === 'true');
+}
+
+if (isVercel && !isRemoteDbSyncConfigured() && !customDbPath && !customDataDir) {
+  console.warn('[Aviora DB] Running in Vercel serverless /tmp without persistent remote DB sync configured. Configure UPSTASH_REDIS_REST_URL/TOKEN, KV_REST_API_URL/TOKEN, POSTGRES_URL/DATABASE_URL, AVIORA_GITHUB_GIST_ID/TOKEN, or AVIORA_DB_SYNC_URL to persist registered accounts across deployments and cold starts.');
 }
 
 // ===================================================
@@ -3913,9 +4021,24 @@ async function syncRemoteRoomStartTimestamp(roomKey, candidateStartIso = null) {
       return val || candidateStartIso || null;
     }
 
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      if (candidateStartIso) {
+        await pool.query(
+          `INSERT INTO aviora_vroom_meta (room_key, started_at, updated_at)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (room_key) DO NOTHING`,
+          [key, String(candidateStartIso), Date.now()]
+        );
+      }
+      const r = await pool.query('SELECT started_at FROM aviora_vroom_meta WHERE room_key = $1 LIMIT 1', [key]);
+      return r.rows?.[0]?.started_at || candidateStartIso || null;
+    }
+
     if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
       const prefix = `room-rt/${key}/meta-started.json`;
-      const listed = await vercelBlob.list({ prefix, token: provider.token, limit: 5 }).catch(() => null);
+      const listed = await vercelBlob.list({ prefix, token: provider.token, limit: 5 }).catch((e) => { handleBlobFailure(e, 'Blob list'); return null; });
+      if (_blobDisabledBySuspension) return candidateStartIso || null;
       const existing = Array.isArray(listed?.blobs) ? listed.blobs.find(b => b.pathname === prefix) : null;
       let existingIso = null;
       if (existing?.url) {
@@ -3933,7 +4056,7 @@ async function syncRemoteRoomStartTimestamp(roomKey, candidateStartIso = null) {
             await vercelBlob.put(prefix, JSON.stringify({ roomStartedAt: candidateStartIso }), {
               access: 'public', token: provider.token, contentType: 'application/json',
               addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 0
-            }).catch(() => {});
+            }).catch((e) => { handleBlobFailure(e, 'Blob put'); });
             return candidateStartIso;
           }
         }
@@ -3943,11 +4066,13 @@ async function syncRemoteRoomStartTimestamp(roomKey, candidateStartIso = null) {
         await vercelBlob.put(prefix, JSON.stringify({ roomStartedAt: candidateStartIso }), {
           access: 'public', token: provider.token, contentType: 'application/json',
           addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 0
-        }).catch(() => {});
+        }).catch((e) => { handleBlobFailure(e, 'Blob put'); });
         return candidateStartIso;
       }
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'syncRemoteRoomStartTimestamp');
+  }
   return candidateStartIso || null;
 }
 
@@ -3967,8 +4092,20 @@ async function syncRemoteRoomParticipant(roomKey, participantRecord) {
       ]);
       return true;
     }
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      await pool.query(
+        `INSERT INTO aviora_vroom_participants (room_key, user_id, payload_json, last_seen)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (room_key, user_id) DO UPDATE SET
+           payload_json = EXCLUDED.payload_json,
+           last_seen = EXCLUDED.last_seen`,
+        [key, Number(uid), JSON.stringify(participantRecord), Number(participantRecord.lastSeen || Date.now())]
+      );
+      return true;
+    }
     if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.put === 'function') {
-      await vercelBlob.put(`room-rt/${key}/part-${uid}.json`, JSON.stringify(participantRecord), {
+      const putRes = await vercelBlob.put(`room-rt/${key}/part-${uid}.json`, JSON.stringify(participantRecord), {
         access: 'public',
         token: provider.token,
         contentType: 'application/json',
@@ -3976,9 +4113,11 @@ async function syncRemoteRoomParticipant(roomKey, participantRecord) {
         allowOverwrite: true,
         cacheControlMaxAge: 0
       });
-      return true;
+      return Boolean(putRes && putRes.url);
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'syncRemoteRoomParticipant');
+  }
   return false;
 }
 
@@ -4010,8 +4149,22 @@ async function fetchRemoteRoomParticipants(roomKey, ttlMs = 15000) {
       }
       return out;
     }
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      await pool.query('DELETE FROM aviora_vroom_participants WHERE room_key = $1 AND last_seen < $2', [key, cutoff]);
+      const r = await pool.query('SELECT payload_json FROM aviora_vroom_participants WHERE room_key = $1', [key]);
+      const out = [];
+      for (const row of r.rows || []) {
+        try {
+          const parsed = JSON.parse(row.payload_json);
+          if (parsed && Number(parsed.lastSeen) >= cutoff) out.push(parsed);
+        } catch (e) {}
+      }
+      return out;
+    }
     if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
-      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/part-`, token: provider.token, limit: 20 }).catch(() => null);
+      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/part-`, token: provider.token, limit: 20 });
+      if (_blobDisabledBySuspension) return null;
       const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
       if (blobs.length === 0) return [];
       const settled = await Promise.all(blobs.map(async (b) => {
@@ -4023,7 +4176,9 @@ async function fetchRemoteRoomParticipants(roomKey, ttlMs = 15000) {
       }));
       return settled.filter(p => p && Number(p.lastSeen) >= cutoff);
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'fetchRemoteRoomParticipants');
+  }
   return null;
 }
 
@@ -4036,13 +4191,18 @@ async function deleteRemoteRoomParticipant(roomKey, userId) {
   try {
     if (provider.type === 'upstash') {
       await upstashPipeline(provider, [['HDEL', `aviora:vroom:${key}:parts`, uid]]);
+    } else if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      await pool.query('DELETE FROM aviora_vroom_participants WHERE room_key = $1 AND user_id = $2', [key, Number(uid)]);
     } else if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
       const pathTarget = `room-rt/${key}/part-${uid}.json`;
-      const listed = await vercelBlob.list({ prefix: pathTarget, token: provider.token, limit: 5 }).catch(() => null);
+      const listed = await vercelBlob.list({ prefix: pathTarget, token: provider.token, limit: 5 }).catch((e) => { handleBlobFailure(e, 'Blob list'); return null; });
       const urls = (listed?.blobs || []).filter(b => b.pathname === pathTarget).map(b => b.url).filter(Boolean);
-      if (urls.length > 0) await vercelBlob.del(urls, { token: provider.token }).catch(() => {});
+      if (urls.length > 0) await vercelBlob.del(urls, { token: provider.token }).catch((e) => { handleBlobFailure(e, 'Blob del'); });
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'deleteRemoteRoomParticipant');
+  }
 }
 
 async function pushRemoteRoomSignal(roomKey, fromUserId, signal, fallbackTs) {
@@ -4068,33 +4228,44 @@ async function pushRemoteRoomSignal(roomKey, fromUserId, signal, fallbackTs) {
       return ts;
     }
 
-    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function' && typeof vercelBlob.put === 'function') {
-      const sigPath = `room-rt/${key}/sig-${uid}.json`;
-      const listed = await vercelBlob.list({ prefix: sigPath, token: provider.token, limit: 5 }).catch(() => null);
-      const existing = Array.isArray(listed?.blobs) ? listed.blobs.find(b => b.pathname === sigPath) : null;
-      let items = [];
-      if (existing?.url) {
-        const resp = await fetch(`${existing.url}?cb=${Date.now()}`, { cache: 'no-store' }).catch(() => null);
-        if (resp && resp.ok) {
-          const parsed = await resp.json().catch(() => null);
-          if (Array.isArray(parsed)) items = parsed;
-        }
-      }
-      const prevMax = items.length > 0 ? Number(items[items.length - 1].timestamp || 0) : 0;
-      const ts = Math.max(Date.now(), prevMax + 1, fallbackTs || 0);
-      items.push({ fromId: uid, signal: signal || {}, timestamp: ts });
-      if (items.length > 140) items = items.slice(-140);
-      await vercelBlob.put(sigPath, JSON.stringify(items), {
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      const baseTs = Math.max(Date.now(), Number(fallbackTs) || 0);
+      const ins = await pool.query(
+        `INSERT INTO aviora_vroom_signals (room_key, from_user_id, signal_json, ts_ms)
+         VALUES (
+           $1, $2, $3,
+           GREATEST($4::bigint, COALESCE((SELECT MAX(ts_ms) + 1 FROM aviora_vroom_signals WHERE room_key = $1), 0))
+         )
+         RETURNING ts_ms`,
+        [key, uid, JSON.stringify(signal || {}), baseTs]
+      );
+      await pool.query(
+        `DELETE FROM aviora_vroom_signals
+         WHERE room_key = $1 AND id NOT IN (
+           SELECT id FROM aviora_vroom_signals WHERE room_key = $1 ORDER BY ts_ms DESC, id DESC LIMIT 200
+         )`,
+        [key]
+      ).catch(() => {});
+      return ins.rows?.[0]?.ts_ms ? Number(ins.rows[0].ts_ms) : baseTs;
+    }
+
+    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.put === 'function') {
+      const ts = Math.max(Date.now(), Number(fallbackTs) || 0);
+      const rand = crypto.randomBytes(3).toString('hex');
+      const evPath = `room-rt/${key}/ev-${String(ts).padStart(16, '0')}-${uid}-${rand}.json`;
+      await vercelBlob.put(evPath, JSON.stringify({ fromId: uid, signal: signal || {}, timestamp: ts }), {
         access: 'public',
         token: provider.token,
         contentType: 'application/json',
         addRandomSuffix: false,
-        allowOverwrite: true,
         cacheControlMaxAge: 0
       });
       return ts;
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'pushRemoteRoomSignal');
+  }
   return fallbackTs;
 }
 
@@ -4123,24 +4294,51 @@ async function fetchRemoteRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
       return out;
     }
 
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      const r = await pool.query(
+        `SELECT from_user_id, signal_json, ts_ms
+         FROM aviora_vroom_signals
+         WHERE room_key = $1 AND from_user_id != $2 AND ts_ms > $3
+         ORDER BY ts_ms ASC, id ASC`,
+        [key, uid, cutoff]
+      );
+      return (r.rows || []).map((row) => {
+        let parsed = {};
+        try { parsed = JSON.parse(row.signal_json); } catch (e) {}
+        return {
+          fromId: Number(row.from_user_id),
+          signal: parsed,
+          timestamp: Number(row.ts_ms)
+        };
+      });
+    }
+
     if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
-      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/sig-`, token: provider.token, limit: 20 }).catch(() => null);
-      const blobs = (Array.isArray(listed?.blobs) ? listed.blobs : []).filter(b => b.pathname !== `room-rt/${key}/sig-${uid}.json`);
+      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/ev-`, token: provider.token, limit: 200 });
+      if (_blobDisabledBySuspension) return null;
+      const blobs = (Array.isArray(listed?.blobs) ? listed.blobs : []).filter((b) => {
+        const m = String(b.pathname || '').match(/\/ev-(\d+)-(\d+)-[a-f0-9]+\.json$/i);
+        if (!m) return false;
+        const evTs = Number(m[1]);
+        const fromUid = Number(m[2]);
+        return fromUid !== uid && evTs > cutoff;
+      });
       if (blobs.length === 0) return [];
-      const batches = await Promise.all(blobs.map(async (b) => {
+      const settled = await Promise.all(blobs.map(async (b) => {
         try {
           const resp = await fetch(`${b.url}?cb=${Date.now()}`, { cache: 'no-store' });
-          if (!resp.ok) return [];
-          const arr = await resp.json();
-          return Array.isArray(arr) ? arr : [];
-        } catch (e) { return []; }
+          if (!resp.ok) return null;
+          return await resp.json();
+        } catch (e) { return null; }
       }));
-      return batches
-        .flat()
+      return settled
         .filter(item => item && Number(item.fromId) !== uid && Number(item.timestamp) > cutoff)
         .sort((a, b) => a.timestamp - b.timestamp);
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'fetchRemoteRoomSignalsSince');
+  }
   return null;
 }
 
@@ -4158,12 +4356,19 @@ async function clearRemoteRoomRealtimeState(roomKey) {
         `aviora:vroom:${key}:seq`,
         `aviora:vroom:${key}:started_at`
       ]]);
+    } else if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      await pool.query('DELETE FROM aviora_vroom_signals WHERE room_key = $1', [key]);
+      await pool.query('DELETE FROM aviora_vroom_participants WHERE room_key = $1', [key]);
+      await pool.query('DELETE FROM aviora_vroom_meta WHERE room_key = $1', [key]);
     } else if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
-      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/`, token: provider.token, limit: 50 }).catch(() => null);
+      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/`, token: provider.token, limit: 250 }).catch((e) => { handleBlobFailure(e, 'Blob list'); return null; });
       const urls = (listed?.blobs || []).map(b => b.url).filter(Boolean);
-      if (urls.length > 0) await vercelBlob.del(urls, { token: provider.token }).catch(() => {});
+      if (urls.length > 0) await vercelBlob.del(urls, { token: provider.token }).catch((e) => { handleBlobFailure(e, 'Blob del'); });
     }
-  } catch (e) {}
+  } catch (e) {
+    handleBlobFailure(e, 'clearRemoteRoomRealtimeState');
+  }
 }
 
 async function fetchRemoteSnapshotRevision(provider) {
@@ -4181,8 +4386,13 @@ async function fetchRemoteSnapshotRevision(provider) {
     const data = await res.json().catch(() => null);
     return (data && data.result && typeof data.result === 'string') ? data.result : null;
   }
+  if (provider.type === 'postgres') {
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    const r = await pool.query('SELECT revision FROM aviora_kv_store WHERE key = $1 LIMIT 1', [REMOTE_SNAPSHOT_KEY]);
+    return r.rows?.[0]?.revision || null;
+  }
   if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
-    const listed = await vercelBlob.list({ prefix: 'db/aviora-snapshot-', token: provider.token, limit: 25 }).catch(() => null);
+    const listed = await vercelBlob.list({ prefix: 'db/aviora-snapshot-', token: provider.token, limit: 25 }).catch((e) => { handleBlobFailure(e, 'Blob list'); return null; });
     const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
     if (blobs.length === 0) return null;
     blobs.sort((a, b) => String(b.pathname || '').localeCompare(String(a.pathname || '')));
@@ -4233,6 +4443,16 @@ async function fetchRemoteSnapshotBuffer(provider) {
     return {
       buffer: zlib.gunzipSync(Buffer.from(data.result, 'base64')),
       revision: remoteRev
+    };
+  }
+  if (provider.type === 'postgres') {
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    const r = await pool.query('SELECT value_text, revision FROM aviora_kv_store WHERE key = $1 LIMIT 1', [REMOTE_SNAPSHOT_KEY]);
+    const row = r.rows?.[0];
+    if (!row || !row.value_text) return null;
+    return {
+      buffer: zlib.gunzipSync(Buffer.from(row.value_text, 'base64')),
+      revision: row.revision || null
     };
   }
   if (provider.type === 'gist') {
@@ -4365,15 +4585,34 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer, revision) {
     });
     return res.ok;
   }
+  if (provider.type === 'postgres') {
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    await pool.query(
+      `INSERT INTO aviora_kv_store (key, value_text, revision, updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (key) DO UPDATE SET
+         value_text = EXCLUDED.value_text,
+         revision = EXCLUDED.revision,
+         updated_at = EXCLUDED.updated_at`,
+      [REMOTE_SNAPSHOT_KEY, b64, revision, Date.now()]
+    );
+    return true;
+  }
   if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.put === 'function') {
     const stamp = `${String(Date.now()).padStart(15, '0')}-${crypto.randomBytes(3).toString('hex')}`;
     const snapPathname = `db/aviora-snapshot-${stamp}.gz`;
-    const putRes = await vercelBlob.put(snapPathname, gzBuffer, {
-      access: 'public',
-      token: provider.token,
-      contentType: 'application/gzip',
-      addRandomSuffix: false
-    });
+    let putRes = null;
+    try {
+      putRes = await vercelBlob.put(snapPathname, gzBuffer, {
+        access: 'public',
+        token: provider.token,
+        contentType: 'application/gzip',
+        addRandomSuffix: false
+      });
+    } catch (e) {
+      handleBlobFailure(e, 'uploadRemoteSnapshotBuffer');
+      throw e;
+    }
     if (!putRes || !putRes.url) return false;
     try {
       if (typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
@@ -4428,7 +4667,7 @@ async function ensureRemoteDbHydrated(options = {}) {
   _remoteHydratePromise = (async () => {
     try {
       const provider = getRemoteSyncProvider();
-      if (_remoteHydrateCompleted && provider && (provider.type === 'upstash' || provider.type === 'blob') && _localSyncedRevision) {
+      if (_remoteHydrateCompleted && provider && (provider.type === 'upstash' || provider.type === 'postgres' || provider.type === 'blob') && _localSyncedRevision) {
         const remoteRev = await fetchRemoteSnapshotRevision(provider).catch(() => null);
         if (remoteRev && remoteRev === _localSyncedRevision) {
           _lastHydrateCheckAt = Date.now();

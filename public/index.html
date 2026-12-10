@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="/css/style.css?v=3.2" />
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
   <link rel="stylesheet" href="/css/student.css?v=3.4" />
-  <link rel="stylesheet" href="/css/teacher.css?v=2.11" />
+  <link rel="stylesheet" href="/css/teacher.css?v=2.12" />
   <link rel="stylesheet" href="/css/admin.css?v=3.3" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
   <link rel="stylesheet" href="/css/design-system.css?v=2.3" />
@@ -6548,20 +6548,19 @@
          VIEW: TEACHER - STUDENT'S ACHIEVEMENT SHOWCASE REQUESTS
          ======================================= -->
     <div id="view-teacher-achievements" class="app-page-view"
-      style="display: none; padding-top: calc(var(--header-height) + 1.25rem); padding-bottom: 3rem;">
-      <div class="container portal-wrapper" style="max-width: 1180px;">
+      style="display: none; padding-top: calc(var(--header-height) + 1rem); padding-bottom: 2.5rem;">
+      <div class="container portal-wrapper ta-page-container">
         <div id="teacher-banner-achievements"></div>
 
         <!-- Header -->
-        <div
-          style="display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.75rem;">
-          <div>
-            <span class="badge-gold" style="font-size: 0.6366rem; margin-bottom: 0.45rem; display: inline-block;">Homepage
+        <div class="ta-page-header">
+          <div style="min-width: 0; flex: 1 1 520px;">
+            <span class="badge-gold" style="font-size: 0.6366rem; margin-bottom: 0.4rem; display: inline-block;">Homepage
               Showcase Curation</span>
-            <h2 class="page-title-duotone" style="font-size: 1.7666rem; font-weight: 800; margin: 0 0 0.35rem 0;">
+            <h2 class="page-title-duotone" style="font-size: 1.7rem; font-weight: 800; margin: 0 0 0.3rem 0;">
               Student's Achievement</h2>
             <p
-              style="color: var(--text-secondary); font-size: 0.8666rem; margin: 0; max-width: 720px; line-height: 1.55;">
+              style="color: var(--text-secondary); font-size: 0.84rem; margin: 0; max-width: 780px; line-height: 1.5;">
               Nominate an exceptional drawing or handmade craft created by a mentored student to be displayed under
               <strong>Student's Achievement</strong> on the Aviora Homepage. Complete all showcase details below so the
               Administrator can review and approve the upload.
@@ -6569,56 +6568,65 @@
           </div>
           <a href="#home"
             onclick="setTimeout(() => { const el = document.getElementById('student-work-section'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 120);"
-            class="btn btn-outline-gold btn-sm" style="font-weight: 700;">
+            class="btn btn-outline-gold btn-sm" style="font-weight: 700; flex-shrink: 0;">
             View Homepage Showcase →
           </a>
         </div>
 
         <div id="ta-lock-notice"
-          style="display: none; margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 12px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: var(--gold-900); font-size: 0.8166rem; font-weight: 600;">
+          style="display: none; margin-bottom: 1.25rem; padding: 0.9rem 1.15rem; border-radius: 12px; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: var(--gold-900); font-size: 0.8166rem; font-weight: 600;">
           ⏳ Submission Locked: Your tutor credential application and virtual interview must be approved by an
           Administrator before you can request Student's Achievement features on the Homepage.
         </div>
 
-        <!-- Split Grid: Submission Form + Request History -->
-        <div
-          style="display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.75rem; align-items: start;">
+        <!-- Balanced Split Grid: Submission Form + Request History -->
+        <div class="ta-split-layout">
           <!-- Left Column: Submission Form -->
-          <div class="card"
-            style="padding: 1.75rem; border-radius: 14px; border: 1px solid var(--border-color); background: var(--bg-surface, #ffffff);">
-            <div style="margin-bottom: 1.25rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--border-light);">
-              <h3 style="margin: 0 0 0.25rem 0; font-size: 1.1166rem; color: var(--text-primary);">Request Homepage Feature
-              </h3>
-              <p style="margin: 0; font-size: 0.7566rem; color: var(--text-secondary);">Enter every detail shown in the
-                Student's Achievement exhibition card &amp; modal.</p>
+          <div class="card ta-panel-card">
+            <div class="ta-panel-header">
+              <div>
+                <h3 style="margin: 0 0 0.2rem 0; font-size: 1.06rem; color: var(--text-primary);">Request Homepage Feature</h3>
+                <p style="margin: 0; font-size: 0.75rem; color: var(--text-secondary);">Enter every detail shown in the
+                  Student's Achievement exhibition card &amp; modal.</p>
+              </div>
+              <span class="badge-gold" style="font-size: 0.64rem; flex-shrink: 0;">Showcase Form</span>
             </div>
 
-            <form id="teacher-achievement-form">
-              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem;">
+            <form id="teacher-achievement-form" style="display: flex; flex-direction: column; flex: 1;">
+              <div class="ta-form-grid">
                 <!-- Student Selector -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-student-select">Select Enrolled / Mentored Student</label>
                   <select id="ta-student-select" class="form-control">
                     <option value="__custom__">Manual Entry / Custom Student Attribution</option>
                   </select>
                 </div>
 
+                <!-- Award / Recognition -->
+                <div class="form-group">
+                  <label class="form-label" for="ta-award">Award / Distinction Badge <span
+                      style="color: #DC2626;">*</span></label>
+                  <input type="text" id="ta-award" class="form-control"
+                    placeholder="e.g., Aviora Dean's Exhibition Honoree" value="Aviora Dean's Exhibition Honoree"
+                    required />
+                </div>
+
                 <!-- Student Name -->
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-student-name">Student Full Name <span
                       style="color: #DC2626;">*</span></label>
                   <input type="text" id="ta-student-name" class="form-control" placeholder="e.g., Maya Lin" required />
                 </div>
 
                 <!-- Student Grade Level & Initials -->
-                <div style="display: grid; grid-template-columns: 1fr 90px; gap: 0.65rem;">
-                  <div class="form-group" style="margin-bottom: 0;">
+                <div class="ta-grade-initials-row">
+                  <div class="form-group">
                     <label class="form-label" for="ta-student-grade">Grade Level <span
                         style="color: #DC2626;">*</span></label>
                     <input type="text" id="ta-student-grade" class="form-control" placeholder="e.g., Grade 10"
                       required />
                   </div>
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group">
                     <label class="form-label" for="ta-student-avatar">Initials</label>
                     <input type="text" id="ta-student-avatar" class="form-control" maxlength="3" placeholder="ML"
                       style="text-transform: uppercase; text-align: center; font-weight: 700;" />
@@ -6626,7 +6634,7 @@
                 </div>
 
                 <!-- Work Category -->
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-category">Showcase Category <span
                       style="color: #DC2626;">*</span></label>
                   <select id="ta-category" class="form-control" required>
@@ -6636,65 +6644,56 @@
                 </div>
 
                 <!-- Category Label -->
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-category-label">Category Specialty Tag <span
                       style="color: #DC2626;">*</span></label>
                   <input type="text" id="ta-category-label" class="form-control"
                     placeholder="e.g., Mathematical Ink Drawing" required />
                 </div>
 
-                <!-- Award / Recognition -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
-                  <label class="form-label" for="ta-award">Award / Distinction Badge <span
-                      style="color: #DC2626;">*</span></label>
-                  <input type="text" id="ta-award" class="form-control"
-                    placeholder="e.g., Aviora Dean's Exhibition Honoree" value="Aviora Dean's Exhibition Honoree"
-                    required />
-                </div>
-
                 <!-- Project Title -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-title">Work / Project Title <span
                       style="color: #DC2626;">*</span></label>
                   <input type="text" id="ta-title" class="form-control"
-                    placeholder="e.g., The Golden Ratio: Geometry in Nature & Architecture" required />
+                    placeholder="e.g., The Golden Ratio: Geometry in Nature" required />
+                </div>
+
+                <!-- Medium / Materials -->
+                <div class="form-group">
+                  <label class="form-label" for="ta-materials">Medium / Materials <span
+                      style="color: #DC2626;">*</span></label>
+                  <input type="text" id="ta-materials" class="form-control"
+                    placeholder="e.g., Gold metallic ink & technical graphite" required />
                 </div>
 
                 <!-- Summary -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-summary">Work Summary &amp; Description <span
                       style="color: #DC2626;">*</span></label>
                   <textarea id="ta-summary" class="form-control" rows="3"
-                    placeholder="e.g., Detailed ink drafting exploring the logarithmic spiral, Fibonacci sequence ratios, and classical architectural portico proportions."
+                    placeholder="e.g., Detailed ink drafting exploring the logarithmic spiral, Fibonacci sequence ratios, and classical architectural proportions."
                     required></textarea>
                 </div>
 
                 <!-- Student Reflection -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-reflection">Student Reflection Quote <span
                       style="color: #DC2626;">*</span></label>
-                  <textarea id="ta-reflection" class="form-control" rows="2"
+                  <textarea id="ta-reflection" class="form-control" rows="3"
                     placeholder="e.g., Studying under my mentor taught me that math is not just formulas on a page—it is the hidden architecture of the universe."
                     required></textarea>
                 </div>
 
-                <!-- Medium / Materials -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
-                  <label class="form-label" for="ta-materials">Medium / Materials <span
-                      style="color: #DC2626;">*</span></label>
-                  <input type="text" id="ta-materials" class="form-control"
-                    placeholder="e.g., Gold metallic ink & technical graphite on heavyweight charcoal paper" required />
-                </div>
-
                 <!-- Academic Mentor & Specialty -->
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-mentor-name">Academic Mentor Name <span
                       style="color: #DC2626;">*</span></label>
                   <input type="text" id="ta-mentor-name" class="form-control" placeholder="e.g., Dr. Julian Rhodes"
                     required />
                 </div>
 
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group">
                   <label class="form-label" for="ta-mentor-specialty">Mentor Specialty <span
                       style="color: #DC2626;">*</span></label>
                   <input type="text" id="ta-mentor-specialty" class="form-control"
@@ -6702,21 +6701,21 @@
                 </div>
 
                 <!-- Photo Upload -->
-                <div class="form-group" style="grid-column: 1 / -1; margin-bottom: 0;">
+                <div class="form-group" style="grid-column: 1 / -1;">
                   <label class="form-label" for="ta-image-input">Artwork / Project Photo (JPG, JPEG, PNG — max 5MB)
                     <span style="color: #DC2626;">*</span></label>
                   <input type="file" id="ta-image-input" class="form-control"
                     accept=".jpg,.jpeg,.png,image/jpeg,image/png" required />
                   <div id="ta-image-preview-wrap"
-                    style="display: none; margin-top: 0.75rem; padding: 0.75rem; border-radius: 10px; border: 1px dashed var(--gold-400); background: rgba(198, 138, 40, 0.05); text-align: center;">
+                    style="display: none; margin-top: 0.65rem; padding: 0.65rem; border-radius: 10px; border: 1px dashed var(--gold-400); background: rgba(198, 138, 40, 0.05); text-align: center;">
                     <img id="ta-image-preview" src="" alt="Preview"
-                      style="max-height: 220px; max-width: 100%; border-radius: 8px; object-fit: contain; display: block; margin: 0 auto 0.45rem;" />
+                      style="max-height: 200px; max-width: 100%; border-radius: 8px; object-fit: contain; display: block; margin: 0 auto 0.4rem;" />
                     <div id="ta-image-meta" style="font-size: 0.6966rem; color: var(--text-secondary);"></div>
                   </div>
                 </div>
               </div>
 
-              <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
+              <div style="margin-top: 1.15rem; padding-top: 0.9rem; border-top: 1px solid rgba(198, 138, 40, 0.14); display: flex; justify-content: flex-end; gap: 0.75rem;">
                 <button type="submit" id="ta-submit-btn" class="btn btn-primary btn-md" style="font-weight: 700;">
                   Submit Request to Admin →
                 </button>
@@ -6725,19 +6724,17 @@
           </div>
 
           <!-- Right Column: Submitted Requests Status List -->
-          <div class="card"
-            style="padding: 1.5rem; border-radius: 14px; border: 1px solid var(--border-color); background: var(--bg-surface, #ffffff);">
-            <div
-              style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border-light);">
+          <div class="card ta-panel-card">
+            <div class="ta-panel-header">
               <div>
-                <h3 style="margin: 0; font-size: 1.0166rem; color: var(--text-primary);">My Submitted Requests</h3>
-                <p style="margin: 0.15rem 0 0 0; font-size: 0.7166rem; color: var(--text-secondary);">Track Admin approval
+                <h3 style="margin: 0; font-size: 1.06rem; color: var(--text-primary);">My Submitted Requests</h3>
+                <p style="margin: 0.18rem 0 0 0; font-size: 0.75rem; color: var(--text-secondary);">Track Admin approval
                   for your nominations.</p>
               </div>
               <button type="button" class="btn btn-outline-gold btn-sm" onclick="Teacher.loadAchievementsPage()">↻
                 Refresh</button>
             </div>
-            <div id="teacher-achievements-list" style="display: flex; flex-direction: column; gap: 1rem;">
+            <div id="teacher-achievements-list" class="ta-requests-list">
               <p style="color: var(--text-secondary); font-size: 0.7966rem; text-align: center; padding: 1.5rem 0;">
                 Loading requests...</p>
             </div>

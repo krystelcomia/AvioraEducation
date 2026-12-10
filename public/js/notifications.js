@@ -29,7 +29,10 @@ const NotificationsUI = {
       const set = this.getStoredReadIds(user.id);
       set.add(Number(id));
       localStorage.setItem(`aviora_read_notifs_${user.id}`, JSON.stringify(Array.from(set)));
-    } catch (e) { }
+    } catch (e) {
+    } finally {
+      this._realtimeInFlight = false;
+    }
   },
 
   getStoredGmailDispatchedIds(userId) {
@@ -48,7 +51,10 @@ const NotificationsUI = {
       const set = this.getStoredGmailDispatchedIds(userId);
       set.add(Number(id));
       localStorage.setItem(`aviora_gmail_dispatched_${userId}`, JSON.stringify(Array.from(set)));
-    } catch (e) { }
+    } catch (e) {
+    } finally {
+      this._realtimeInFlight = false;
+    }
   },
 
   updateGmailBanner(email) {
@@ -82,7 +88,7 @@ const NotificationsUI = {
       if (typeof Auth !== 'undefined' && Auth.currentUser && document.visibilityState !== 'hidden') {
         this.fetchRealtimeUpdates();
       }
-    }, 4000);
+    }, 12000);
   },
 
   stopRealtimePolling() {
@@ -93,7 +99,8 @@ const NotificationsUI = {
   },
 
   async fetchRealtimeUpdates() {
-    if (typeof API === 'undefined' || !API.getNotifications) return;
+    if (this._realtimeInFlight || typeof API === 'undefined' || !API.getNotifications) return;
+    this._realtimeInFlight = true;
     try {
       const res = await API.getNotifications();
       if (!res || !res.notifications) return;
@@ -131,7 +138,10 @@ const NotificationsUI = {
       if (hasRecentRefund && typeof Auth !== 'undefined' && Auth.refreshWallet) {
         Auth.refreshWallet();
       }
-    } catch (e) { }
+    } catch (e) {
+    } finally {
+      this._realtimeInFlight = false;
+    }
   },
 
   init() {

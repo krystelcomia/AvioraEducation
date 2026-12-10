@@ -561,13 +561,15 @@ const Teacher = {
 
     // Start live polling for student inquiries while on the Students page
     if (!this.studentsInquiriesPollInterval) {
-      this.studentsInquiriesPollInterval = setInterval(() => this.syncStudentsInquiriesRealtime(), 3000);
+      this.studentsInquiriesPollInterval = setInterval(() => this.syncStudentsInquiriesRealtime(), 5000);
     }
   },
 
   async syncStudentsInquiriesRealtime() {
+    if (this._studentsSyncInFlight) return;
     const view = document.getElementById('view-teacher-students');
     if (view && view.style.display !== 'none' && document.visibilityState !== 'hidden') {
+      this._studentsSyncInFlight = true;
       try {
         const data = await API.getTeacherStudents();
         if (data && data.students) {
@@ -579,7 +581,10 @@ const Teacher = {
             this.renderStudentInquiries();
           }
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        this._studentsSyncInFlight = false;
+      }
     }
   },
 
@@ -6728,19 +6733,23 @@ const Teacher = {
     }
 
     if (!this.teacherMessagesPollInterval) {
-      this.teacherMessagesPollInterval = setInterval(() => this.syncTeacherMessagesRealtime(), 1500);
+      this.teacherMessagesPollInterval = setInterval(() => this.syncTeacherMessagesRealtime(), 4000);
     }
   },
 
   async syncTeacherMessagesRealtime() {
+    if (this._msgSyncInFlight || document.visibilityState === 'hidden') return;
     const dashboard = document.getElementById('view-teacher-dashboard');
     const messagesPage = document.getElementById('view-teacher-messages');
     const isDashboardOpen = dashboard && dashboard.style.display !== 'none';
     const isMessagesPageOpen = messagesPage && messagesPage.style.display !== 'none';
     if (isDashboardOpen || isMessagesPageOpen) {
+      this._msgSyncInFlight = true;
       try {
         const res = await API.getTeacherMessages();
         const incoming = res.messages || [];
+
+        const prevSig = (this.teacherMessages || []).map(m => `${m.id}:${m.is_read || 0}`).join('|');
 
         const incomingIds = new Set(incoming.map(m => String(m.id)));
         const merged = [...incoming];
@@ -6761,14 +6770,20 @@ const Teacher = {
         }
         this.teacherMessages = merged;
 
-        this.updateSidebarConversations();
-        const convs = this.getConversations();
-        const activeConv = convs.find(c => c.key === this.activeConversationKey);
-        if (activeConv) {
-          this.updateActiveConversationHeaderPresence(activeConv);
-          this.syncActiveThreadMessages(activeConv);
+        const nextSig = this.teacherMessages.map(m => `${m.id}:${m.is_read || 0}`).join('|');
+        if (prevSig !== nextSig) {
+          this.updateSidebarConversations();
+          const convs = this.getConversations();
+          const activeConv = convs.find(c => c.key === this.activeConversationKey);
+          if (activeConv) {
+            this.updateActiveConversationHeaderPresence(activeConv);
+            this.syncActiveThreadMessages(activeConv);
+          }
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        this._msgSyncInFlight = false;
+      }
     }
   },
 

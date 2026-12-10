@@ -208,7 +208,9 @@ const Auth = {
     };
 
     ping();
-    this.heartbeatInterval = setInterval(ping, 10000);
+    this.heartbeatInterval = setInterval(() => {
+      if (document.visibilityState !== 'hidden') ping();
+    }, 20000);
 
     if (!this.hasBoundPresenceEvents) {
       this.hasBoundPresenceEvents = true;

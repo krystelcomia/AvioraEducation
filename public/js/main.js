@@ -1248,19 +1248,26 @@ async function initRealTimeAnalytics() {
 
   RealTimeAnalyticsChart.init();
 
+  let analyticsInFlight = false;
   async function updateAnalytics() {
+    if (analyticsInFlight || document.visibilityState === 'hidden') return;
+    const viewHome = document.getElementById('view-home');
+    if (viewHome && viewHome.style.display === 'none') return;
+    analyticsInFlight = true;
     try {
       const data = await API.getAnalytics();
       if (!data) return;
       RealTimeAnalyticsChart.updateData(data);
     } catch (e) {
       console.warn('Analytics polling error:', e);
+    } finally {
+      analyticsInFlight = false;
     }
   }
 
   await updateAnalytics();
-  // Real-time automatic update every 5 seconds
-  setInterval(updateAnalytics, 5000);
+  // Real-time automatic update every 15 seconds while on homepage
+  setInterval(updateAnalytics, 15000);
 }
 
 // STUDENT WORK SHOWCASE MODULE

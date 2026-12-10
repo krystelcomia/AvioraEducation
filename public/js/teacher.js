@@ -785,7 +785,7 @@ const Teacher = {
         const avatarBg = initialColors[idx % initialColors.length];
 
         const avatarMarkup = studentAvatar
-          ? `<img src="${this.escapeHtml(studentAvatar)}" alt="${this.escapeHtml(studentName)}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--border-color); flex-shrink: 0;" />`
+          ? `<img src="${this.escapeHtml(studentAvatar)}" alt="${this.escapeHtml(studentName)}" onerror="this.onerror=null;this.src='/assets/favicon.png';" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; border: 1.5px solid var(--border-color); flex-shrink: 0;" />`
           : `<div style="width: 44px; height: 44px; border-radius: 50%; background: ${avatarBg}; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.0666rem; flex-shrink: 0; user-select: none;">${this.escapeHtml(initial)}</div>`;
 
         return `
@@ -1396,25 +1396,25 @@ const Teacher = {
       return `
         <tr>
           <td>
-            <div style="display: flex; align-items: center; gap: 0.45rem;">
-              <span style="color: var(--gold-400);">${Icons.calendar(15)}</span>
+            <div style="display: flex; align-items: center; gap: 0.45rem; white-space: nowrap;">
+              <span style="color: var(--gold-400); flex-shrink: 0;">${Icons.calendar(15)}</span>
               <strong style="color: var(--text-primary); font-size: 0.8666rem;">${m.month_label}</strong>
             </div>
           </td>
-          <td style="color: var(--text-secondary);">
+          <td style="color: var(--text-secondary); white-space: nowrap;">
             ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
           </td>
           <td>
-            <span class="badge-gold" style="font-size: 0.6966rem; font-weight: 600;">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
+            <span class="badge-gold" style="font-size: 0.6966rem; font-weight: 600; white-space: nowrap;">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
           </td>
-          <td>
+          <td style="white-space: nowrap;">
             <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.8666rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
           </td>
-          <td>
+          <td style="white-space: nowrap;">
             <span style="color: #EF4444; font-weight: 600;">-${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`}</span>
             <span style="font-size: 0.6666rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
           </td>
-          <td>
+          <td style="white-space: nowrap;">
             <strong style="color: #10B981; font-size: 0.9166rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
             <span style="font-size: 0.6666rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
           </td>
@@ -1439,58 +1439,91 @@ const Teacher = {
     }).join('');
   },
 
+  getStudentInitials(name) {
+    const parts = String(name || 'Student').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'ST';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  },
+
+  renderStudentAvatarMarkup(avatarUrl, studentName, imgClass = 'srd-student-avatar', initialsClass = 'srd-student-initials') {
+    const safeName = this.escapeHtml(studentName || 'Student');
+    const initials = this.escapeHtml(this.getStudentInitials(studentName));
+    const cleanUrl = avatarUrl ? String(avatarUrl).trim() : '';
+    if (!cleanUrl) {
+      return `<span class="${initialsClass}" aria-hidden="true">${initials}</span>`;
+    }
+    return `
+      <img src="${this.escapeHtml(cleanUrl)}" alt="${safeName}" class="${imgClass}"
+        onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+      <span class="${initialsClass}" style="display: none;" aria-hidden="true">${initials}</span>
+    `;
+  },
+
   renderStudentRevenueBreakdown(breakdownList) {
-    const tbody = document.getElementById('teacher-student-revenue-tbody');
-    if (!tbody) return;
+    const container = document.getElementById('teacher-student-revenue-tbody');
+    if (!container) return;
 
     if (!breakdownList || breakdownList.length === 0) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-secondary);">
-            No student revenue records found.
-          </td>
-        </tr>
+      container.innerHTML = `
+        <div class="srd-empty-box">
+          No student revenue records found.
+        </div>
       `;
       return;
     }
 
-    tbody.innerHTML = breakdownList.map(item => {
+    container.innerHTML = breakdownList.map(item => {
       const sessions = item.completed_sessions ?? item.sessions_count ?? 1;
       const gross = Number(item.gross_amount || 0);
       const commission = Number(item.platform_cut ?? item.commission_cut ?? (gross * 0.30));
       const net = Number(item.tutor_net ?? item.net_tutor_share ?? (gross - commission));
+      const grossFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`;
+      const cutFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`;
+      const netFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`;
+      const cutPct = gross > 0 ? Math.round((commission / gross) * 100) : 30;
+      const netPct = Math.max(0, 100 - cutPct);
 
       return `
-        <tr>
-          <td>
-            <div class="user-cell">
-              <img src="${item.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="user-cell-avatar" />
-              <div>
-                <div class="user-cell-name">${item.student_name}</div>
-                <div class="user-cell-email">${item.student_email || ''}</div>
+        <div class="srd-row-card" role="row">
+          <div class="srd-field-box" data-label="Student">
+            <div class="srd-student-wrap">
+              ${this.renderStudentAvatarMarkup(item.student_avatar, item.student_name)}
+              <div class="srd-student-meta">
+                <div class="srd-student-name" title="${this.escapeHtml(item.student_name || 'Student')}">${this.escapeHtml(item.student_name || 'Student')}</div>
+                <div class="srd-student-email" title="${this.escapeHtml(item.student_email || '')}">${this.escapeHtml(item.student_email || '')}</div>
               </div>
             </div>
-          </td>
-          <td>
-            <span class="badge-accent">${item.subject || 'Tutoring'}</span>
-          </td>
-          <td>
-            <span class="badge-gold" style="font-size: 0.6966rem; font-weight: 600;">
-              ${sessions} completed session${sessions === 1 ? '' : 's'}
+          </div>
+
+          <div class="srd-field-box" data-label="Respective Subject">
+            <span class="srd-subject-pill" title="${this.escapeHtml(item.subject || 'Tutoring')}">${this.escapeHtml(item.subject || 'Tutoring')}</span>
+          </div>
+
+          <div class="srd-field-box" data-label="Completed Sessions">
+            <span class="srd-sessions-pill">
+              ${sessions} Completed Session${sessions === 1 ? '' : 's'}
             </span>
-          </td>
-          <td>
-            <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.8666rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
-          </td>
-          <td>
-            <span style="color: #EF4444; font-weight: 600;">-${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`}</span>
-            <span style="font-size: 0.6666rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
-          </td>
-          <td>
-            <strong style="color: #10B981; font-size: 0.9166rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
-            <span style="font-size: 0.6666rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
-          </td>
-        </tr>
+          </div>
+
+          <div class="srd-field-box srd-field-num" data-label="Gross Payment">
+            <strong class="srd-amount-gross">${grossFmt}</strong>
+          </div>
+
+          <div class="srd-field-box srd-field-num" data-label="Aviora Cut (${cutPct}%)">
+            <span class="srd-money-group">
+              <span class="srd-amount-cut">-${cutFmt}</span>
+              <span class="srd-pct-tag srd-pct-cut">(${cutPct}%)</span>
+            </span>
+          </div>
+
+          <div class="srd-field-box srd-field-num srd-field-net" data-label="Net Tutor Payout (${netPct}%)">
+            <span class="srd-money-group">
+              <strong class="srd-amount-net">${netFmt}</strong>
+              <span class="srd-pct-tag srd-pct-net">(${netPct}%)</span>
+            </span>
+          </div>
+        </div>
       `;
     }).join('');
   },
@@ -1522,10 +1555,10 @@ const Teacher = {
       <tr>
         <td>
           <div class="user-cell">
-            <img src="${r.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="user-cell-avatar" />
-            <div>
-              <div class="user-cell-name">${r.student_name}</div>
-              <div class="user-cell-email">${r.student_email} • ${r.student_grade || 'Student'}</div>
+            <img src="${this.escapeHtml(r.student_avatar || '/assets/favicon.png')}" alt="${this.escapeHtml(r.student_name || 'Student')}" class="user-cell-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
+            <div style="min-width: 0;">
+              <div class="user-cell-name">${this.escapeHtml(r.student_name)}</div>
+              <div class="user-cell-email">${this.escapeHtml(r.student_email)} • ${this.escapeHtml(r.student_grade || 'Student')}</div>
             </div>
           </div>
         </td>
@@ -2461,7 +2494,7 @@ const Teacher = {
 
           <!-- Student Profile in Card (Compact) -->
           <div class="class-card-student">
-            <img src="${c.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}" alt="${c.student_name}" class="class-card-avatar" />
+            <img src="${this.escapeHtml(c.student_avatar || '/assets/favicon.png')}" alt="${this.escapeHtml(c.student_name || 'Student')}" class="class-card-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
             <div style="flex: 1; min-width: 0;">
               <h4 class="class-card-student-name">${c.student_name}</h4>
               <div class="class-card-student-meta">${c.student_grade || 'Student'} • ${c.student_school || 'Enrolled Student'}</div>
@@ -2674,7 +2707,7 @@ const Teacher = {
       metaBox.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
           <div style="display: flex; align-items: center; gap: 0.65rem;">
-            <img src="${record.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" />
+            <img src="${this.escapeHtml(record.student_avatar || '/assets/favicon.png')}" alt="${this.escapeHtml(record.student_name || 'Student')}" style="width: 40px; height: 40px; min-width: 40px; min-height: 40px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; border: 2px solid var(--gold-400);" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
             <div>
               <h4 style="margin: 0 0 0.1rem; font-size: 0.9166rem; color: var(--text-primary); font-weight: 700;">${record.student_name}</h4>
               <div style="font-size: 0.6766rem; color: var(--text-secondary);">${record.student_grade || 'Student'} • ${record.student_school || 'Enrolled Scholar'} • ${record.student_email || ''}</div>
@@ -3011,7 +3044,7 @@ const Teacher = {
       return `
         <div class="teacher-student-card">
           <div class="student-card-top">
-            <img src="${s.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80'}" alt="${s.student_name}" class="student-card-avatar" />
+            <img src="${this.escapeHtml(s.student_avatar || '/assets/favicon.png')}" alt="${this.escapeHtml(s.student_name || 'Student')}" class="student-card-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
             <div style="flex: 1;">
               <h4 class="student-card-name">${s.student_name}</h4>
               <div class="student-card-email">${s.student_email}</div>
@@ -3127,7 +3160,7 @@ const Teacher = {
 
     container.innerHTML = studentsWithInquiries.map(s => {
       const messages = s.inquiries || [];
-      const studentAvatar = s.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80';
+      const studentAvatar = s.student_avatar || '/assets/favicon.png';
       const isOnline = !!s.is_online;
       const statusPill = s.has_unanswered_inquiry 
         ? `<span class="badge-accent" style="background: rgba(245, 158, 11, 0.15); color: #B45309; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.6666rem;">● Needs Response</span>`
@@ -3139,7 +3172,7 @@ const Teacher = {
           <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
             <div style="display: flex; align-items: center; gap: 0.85rem;">
               <div style="position: relative;">
-                <img src="${studentAvatar}" alt="${s.student_name}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-500);" />
+                <img src="${studentAvatar}" alt="${this.escapeHtml(s.student_name || 'Student')}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; border: 2px solid var(--gold-500);" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
                 <span style="position: absolute; bottom: 0; right: 0; width: 12px; height: 12px; border-radius: 50%; background: ${isOnline ? '#10B981' : '#94A3B8'}; border: 2px solid #FFFFFF;"></span>
               </div>
               <div>
@@ -3180,7 +3213,7 @@ const Teacher = {
               } else {
                 return `
                   <div style="display: flex; gap: 0.65rem; align-items: flex-start; max-width: 80%;">
-                    <img src="${studentAvatar}" alt="${s.student_name}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; margin-top: 2px;" />
+                    <img src="${studentAvatar}" alt="${this.escapeHtml(s.student_name || 'Student')}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; margin-top: 2px;" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
                     <div style="flex: 1;">
                       <div style="font-size: 0.6466rem; color: var(--text-secondary); margin-bottom: 2px;">
                         <strong>${this.escapeHtml(s.student_name)}</strong> • ${timeStr}
@@ -3491,7 +3524,7 @@ const Teacher = {
 
           <div class="task-card-body">
             <div class="task-card-student-row">
-              <img src="${task.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="user-cell-avatar" />
+              <img src="${this.escapeHtml(task.student_avatar || '/assets/favicon.png')}" alt="${this.escapeHtml(task.student_name || 'Student')}" class="user-cell-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
               <div>
                 <strong style="color: var(--text-primary);">${task.student_name}</strong>
                 <span style="font-size: 0.7166rem; color: var(--text-secondary); margin-left: 0.4rem;">(${task.student_grade || 'Student'})</span>
@@ -5123,7 +5156,7 @@ const Teacher = {
     upcomingList.innerHTML = appointments.slice(0, 8).map(apt => `
       <div class="appointment-card" onclick="Teacher.selectCalendarDate('${apt.requested_date}')" style="cursor: pointer;" title="Click to view on calendar">
         <div style="display: flex; gap: 0.75rem; align-items: center;">
-          <img src="${apt.student_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80'}" class="appointment-avatar" />
+          <img src="${apt.student_avatar || '/assets/favicon.png'}" class="appointment-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
           <div>
             <strong style="color: var(--text-primary); font-size: 0.8666rem;">${apt.student_name}</strong>
             <div style="font-size: 0.7166rem; color: var(--text-secondary);">${apt.subject}</div>
@@ -5240,13 +5273,13 @@ const Teacher = {
         <!-- 2-Student Duo Avatars -->
         <div class="buddy-duo-avatars-row">
           <div class="duo-student-col">
-            <img src="${b.student1_avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="duo-avatar" />
+            <img src="${b.student1_avatar || '/assets/favicon.png'}" class="duo-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
             <div class="duo-name">${b.student1_name}</div>
             <div class="duo-grade">${b.student1_grade || 'Student 1'}</div>
           </div>
           <div class="duo-vs-badge">VS / DUO</div>
           <div class="duo-student-col">
-            <img src="${b.student2_avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80'}" class="duo-avatar" />
+            <img src="${b.student2_avatar || '/assets/favicon.png'}" class="duo-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
             <div class="duo-name">${b.student2_name}</div>
             <div class="duo-grade">${b.student2_grade || 'Student 2'}</div>
           </div>

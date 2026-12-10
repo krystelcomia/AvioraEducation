@@ -50,13 +50,13 @@
 
   <!-- Stylesheets -->
   <link rel="stylesheet" href="/css/variables.css?v=3.1" />
-  <link rel="stylesheet" href="/css/style.css?v=3.1" />
-  <link rel="stylesheet" href="/css/components.css?v=4.1" />
-  <link rel="stylesheet" href="/css/student.css?v=2.9" />
-  <link rel="stylesheet" href="/css/teacher.css?v=2.7" />
-  <link rel="stylesheet" href="/css/admin.css?v=3.0" />
+  <link rel="stylesheet" href="/css/style.css?v=3.2" />
+  <link rel="stylesheet" href="/css/components.css?v=4.2" />
+  <link rel="stylesheet" href="/css/student.css?v=3.0" />
+  <link rel="stylesheet" href="/css/teacher.css?v=2.9" />
+  <link rel="stylesheet" href="/css/admin.css?v=3.1" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
-  <link rel="stylesheet" href="/css/design-system.css?v=2.2" />
+  <link rel="stylesheet" href="/css/design-system.css?v=2.3" />
 </head>
 
 <body>
@@ -4281,14 +4281,14 @@
       <div class="container" style="padding-top: 0; padding-bottom: 0;">
 
         <!-- Hero Header -->
-        <div style="margin-bottom: 1.25rem;">
-          <div class="portal-header" style="margin-bottom: 1rem; border-bottom: none; padding: 1.75rem 2.25rem;">
-            <div class="portal-user-meta" style="gap: 1.5rem;">
+        <div style="margin-bottom: 1rem;">
+          <div class="portal-header" style="margin-bottom: 0.9rem; border-bottom: none; padding: 1.25rem 1.65rem;">
+            <div class="portal-user-meta" style="gap: 1.15rem;">
               <div class="profile-avatar-wrap" id="profile-hero-avatar-wrap" title="Click to upload profile picture"
                 style="position: relative; cursor: pointer; display: inline-block;">
                 <img src="/assets/favicon.png" alt="Student Profile Avatar" class="portal-avatar-lg"
                   id="profile-hero-avatar"
-                  style="width: 76px; height: 76px; border: 3px solid var(--gold-500); box-shadow: 0 4px 14px rgba(198, 138, 40, 0.25); border-radius: 50%; object-fit: cover; display: block;" />
+                  style="width: 76px; height: 76px; min-width: 76px; min-height: 76px; border: 3px solid var(--gold-500); box-shadow: 0 4px 14px rgba(198, 138, 40, 0.25); border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; display: block;" />
                 <div class="avatar-hover-overlay"
                   style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s ease; color: #FFFFFF; pointer-events: none;">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -4367,7 +4367,7 @@
               </div>
 
               <!-- Personal Information Fields -->
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+              <div class="settings-fields-grid-2" style="margin-bottom: 0.95rem;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Full Name</label>
                   <input type="text" id="profile-name" class="form-control" readonly disabled
@@ -4380,7 +4380,7 @@
                 </div>
               </div>
 
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+              <div class="settings-fields-grid-2" style="margin-bottom: 0.95rem;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Phone Contact</label>
                   <input type="tel" id="profile-phone" class="form-control" placeholder="Enter phone number" />
@@ -4392,20 +4392,20 @@
                 </div>
               </div>
 
-              <div class="form-group" style="margin-bottom: 1rem;">
+              <div class="form-group" style="margin-bottom: 0.95rem;">
                 <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">School / Institution
                   Name</label>
                 <input type="text" id="profile-school" class="form-control"
                   placeholder="e.g. Westlake High School or Stanford University" />
               </div>
 
-              <div class="form-group" style="margin-bottom: 1rem;">
+              <div class="form-group" style="margin-bottom: 0.95rem;">
                 <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Primary Learning Goals</label>
                 <textarea id="profile-goals" class="form-control" rows="3"
                   placeholder="e.g. Master AP Calculus BC integral test, prepare for SAT/ACT math section, build data structures portfolio..."></textarea>
               </div>
 
-              <div class="form-group" style="margin-bottom: 1.5rem;">
+              <div class="form-group" style="margin-bottom: 1.2rem;">
                 <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Target Subjects of
                   Interest</label>
                 <input type="text" id="profile-subjects" class="form-control"
@@ -6401,36 +6401,33 @@
           </div>
 
           <!-- Student Revenue Breakdown Ledger -->
-          <div class="data-table-container" style="margin-top: 2rem;">
-            <div class="table-toolbar">
-              <div>
-                <h3 style="color: var(--text-primary); font-size: 1.0666rem; margin-bottom: 0.25rem;">
+          <section class="srd-section" aria-labelledby="srd-section-title">
+            <div class="srd-toolbar">
+              <div class="srd-toolbar-text">
+                <h3 id="srd-section-title" class="srd-title">
                   Student Revenue Distribution
                 </h3>
-                <p style="font-size: 0.7666rem; color: var(--text-secondary); margin: 0;">
+                <p class="srd-subtitle">
                   Amount generated per student and their respective academic subjects.
                 </p>
               </div>
-              <span class="badge-gold">Student Billing</span>
+              <span class="badge-gold srd-toolbar-badge">Student Billing</span>
             </div>
-            <div style="overflow-x: auto;">
-              <table class="admin-table word-standard-table">
-                <thead>
-                  <tr>
-                    <th>Student</th>
-                    <th>Respective Subject</th>
-                    <th>Completed Sessions</th>
-                    <th>Gross Student Payment</th>
-                    <th>Aviora Cut (30%)</th>
-                    <th>Net Tutor Payout (70%)</th>
-                  </tr>
-                </thead>
-                <tbody id="teacher-student-revenue-tbody">
-                  <!-- Populated dynamically via teacher.js -->
-                </tbody>
-              </table>
+
+            <div class="srd-ledger-scroll">
+              <div class="srd-grid-header" role="row">
+                <div class="srd-col-head">Student</div>
+                <div class="srd-col-head">Respective Subject</div>
+                <div class="srd-col-head">Completed Sessions</div>
+                <div class="srd-col-head srd-col-num">Gross Payment</div>
+                <div class="srd-col-head srd-col-num">Aviora Cut (30%)</div>
+                <div class="srd-col-head srd-col-num">Net Tutor Payout (70%)</div>
+              </div>
+              <div id="teacher-student-revenue-tbody" class="srd-grid-body">
+                <!-- Populated dynamically via teacher.js -->
+              </div>
             </div>
-          </div>
+          </section>
 
           <!-- Incoming & Scheduled Requests Table -->
           <div class="data-table-container" style="margin-top: 2rem;">
@@ -6764,7 +6761,7 @@
                 style="position: relative; cursor: pointer; display: inline-block; flex-shrink: 0;">
                 <img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80"
                   alt="Joshua Garcia" class="portal-avatar-lg" id="teacher-profile-hero-avatar"
-                  style="width: 76px; height: 76px; border: 3px solid var(--gold-500); box-shadow: 0 4px 14px rgba(198, 138, 40, 0.25); border-radius: 50%; object-fit: cover; display: block;"
+                  style="width: 76px; height: 76px; min-width: 76px; min-height: 76px; border: 3px solid var(--gold-500); box-shadow: 0 4px 14px rgba(198, 138, 40, 0.25); border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; display: block;"
                   onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80';" />
                 <div class="avatar-hover-overlay"
                   style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s ease; color: #FFFFFF; pointer-events: none;">
@@ -6848,7 +6845,7 @@
             <form id="teacher-profile-settings-form" style="display: flex; flex-direction: column; flex: 1;">
 
               <!-- Personal Information Fields -->
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+              <div class="settings-fields-grid-2" style="margin-bottom: 0.95rem;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Full Name</label>
                   <input type="text" id="teacher-profile-name" class="form-control" readonly disabled
@@ -6862,7 +6859,7 @@
                 </div>
               </div>
 
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+              <div class="settings-fields-grid-2" style="margin-bottom: 0.95rem;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Phone Contact</label>
                   <input type="tel" id="teacher-profile-phone" class="form-control" placeholder="Enter phone number" />
@@ -6875,7 +6872,7 @@
                 </div>
               </div>
 
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+              <div class="settings-fields-grid-2" style="margin-bottom: 0.95rem;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" style="font-weight: 700; font-size: 0.7366rem;">Operating Country /
                     Location</label>
@@ -7349,7 +7346,7 @@
                 style="position: relative; cursor: pointer; display: inline-block;">
                 <img src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80"
                   alt="Admin Profile Avatar" class="portal-avatar-lg" id="admin-profile-hero-avatar"
-                  style="width: 76px; height: 76px; border: 3px solid var(--gold-500); box-shadow: 0 4px 14px rgba(198, 138, 40, 0.25); border-radius: 50%; object-fit: cover; display: block;" />
+                  style="width: 76px; height: 76px; min-width: 76px; min-height: 76px; border: 3px solid var(--gold-500); box-shadow: 0 4px 14px rgba(198, 138, 40, 0.25); border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; display: block;" />
                 <div class="avatar-hover-overlay"
                   style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.2s ease; color: #FFFFFF; pointer-events: none;">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -8298,7 +8295,6 @@
                 <div class="admin-stat-label">Total Registered Accounts</div>
               </div>
               <div class="admin-stat-card">
-                <div class="admin-stat-val" style="color: var(--gold-700);" id="m-students">0</div>
             <span class="admin-nav-badge" id="admin-achievements-badge"
               style="background: #F59E0B; display: none;">0</span>
           </div>
@@ -11852,12 +11848,12 @@
       <script src="/js/auth.js?v=5.1"></script>
       <script src="/js/notifications.js?v=2.9"></script>
       <script src="/js/tutors.js?v=3.0"></script>
-      <script src="/js/student.js?v=3.3"></script>
+      <script src="/js/student.js?v=3.4"></script>
       <script src="/js/book-lesson.js?v=2.8"></script>
       <script src="/js/subscription.js?v=3.2"></script>
       <script src="/js/profile.js?v=3.3"></script>
       <script src="/js/spin-wheel.js?v=2.6"></script>
-      <script src="/js/teacher.js?v=3.4"></script>
+      <script src="/js/teacher.js?v=3.5"></script>
       <script src="/js/admin.js?v=3.6"></script>
       <script src="/js/admin-modules.js?v=1.4"></script>
       <script src="/js/buddy.js?v=2.9"></script>

@@ -4026,6 +4026,17 @@ function resolveEffectiveUserAvatarUrl(userRow) {
   return userRow.avatar_url;
 }
 
+/** Resolve latest persisted avatar URL onto row objects returned by queries. */
+function applyResolvedAvatarOnRows(rows, idKey = 'student_id', avatarKey = 'student_avatar') {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  return rows.map(row => {
+    const uid = row?.[idKey];
+    if (!uid) return row;
+    const resolved = resolveEffectiveUserAvatarUrl({ id: uid, avatar_url: row[avatarKey] });
+    return resolved ? { ...row, [avatarKey]: resolved } : row;
+  });
+}
+
 async function resolveEffectiveUserAvatarPermanent(userRow) {
   if (!userRow) return null;
   const localResolved = resolveEffectiveUserAvatarUrl(userRow);
@@ -8439,7 +8450,10 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
       `).all(studentId);
     } catch (e) {}
 
+    const latestStudentAvatar = resolveEffectiveUserAvatarUrl(req.user) || req.user?.avatar_url || null;
+
     res.json({
+      student_avatar_url: latestStudentAvatar,
       stats,
       requests,
       cancellations,
@@ -11200,7 +11214,7 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), (re
       tutorProfile.subject_rates = normProf.subject_rates;
     }
 
-    const requests = db.prepare(`
+    const rawRequests = db.prepare(`
       SELECT 
         tr.*,
         u.name as student_name,
@@ -11214,6 +11228,7 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), (re
       WHERE tr.tutor_id = ?
       ORDER BY tr.requested_date DESC, tr.requested_time DESC
     `).all(teacherId);
+    const requests = applyResolvedAvatarOnRows(rawRequests, 'student_id', 'student_avatar');
 
     const completed = requests.filter(r => r.status === 'completed');
     const getSessionCommissionRate = (r) => (r.payment_method === 'trial' || r.payment_method === 'free_trial') ? 0.50 : 0.30;
@@ -11448,9 +11463,10 @@ app.get('/api/teacher/ratings', authenticateToken, requireRole('teacher'), (req,
   try {
     const teacherId = req.user.id;
 
-    const reviews = db.prepare(`
+    const rawReviews = db.prepare(`
       SELECT 
         r.id,
+        r.student_id,
         r.rating,
         r.comment,
         r.created_at,
@@ -11468,6 +11484,7 @@ app.get('/api/teacher/ratings', authenticateToken, requireRole('teacher'), (req,
       WHERE r.tutor_id = ?
       ORDER BY r.created_at DESC
     `).all(teacherId);
+    const reviews = applyResolvedAvatarOnRows(rawReviews, 'student_id', 'student_avatar');
 
     const tutorProfile = db.prepare('SELECT rating, reviews_count FROM tutor_profiles WHERE user_id = ?').get(teacherId);
 
@@ -11612,7 +11629,7 @@ app.get('/api/teacher/classes', authenticateToken, requireRole('teacher'), (req,
   try {
     checkAndAutoEndElapsedRooms();
     const teacherId = req.user.id;
-    const classes = db.prepare(`
+    const rawClasses = db.prepare(`
       SELECT 
         tr.*,
         u.name as student_name,
@@ -11633,6 +11650,7 @@ app.get('/api/teacher/classes', authenticateToken, requireRole('teacher'), (req,
         END,
         tr.requested_date ASC, tr.requested_time ASC
     `).all(teacherId);
+    const classes = applyResolvedAvatarOnRows(rawClasses, 'student_id', 'student_avatar');
 
     const tutorProfile = db.prepare('SELECT subjects, subject_rates, hourly_rate FROM tutor_profiles WHERE user_id = ?').get(teacherId);
     const teacherApp = db.prepare('SELECT subjects, subject_rates, hourly_rate FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -11668,7 +11686,7 @@ app.get('/api/teacher/classes/:id/record', authenticateToken, requireRole('teach
     const teacherId = req.user.id;
     const classId = req.params.id;
 
-    const record = db.prepare(`
+    const rawRecord = db.prepare(`
       SELECT 
         tr.*,
         u.name as student_name,
@@ -11682,9 +11700,10 @@ app.get('/api/teacher/classes/:id/record', authenticateToken, requireRole('teach
       WHERE tr.id = ? AND tr.tutor_id = ?
     `).get(classId, teacherId);
 
-    if (!record) {
+    if (!rawRecord) {
       return res.status(404).json({ error: 'Class record not found.' });
     }
+    const [record] = applyResolvedAvatarOnRows([rawRecord], 'student_id', 'student_avatar');
 
     res.json({ record });
   } catch (error) {
@@ -12105,6 +12124,9 @@ app.get('/api/teacher/students', authenticateToken, requireRole('teacher'), (req
       GROUP BY u.id
       ORDER BY u.name ASC
     `).all(teacherId, teacherId, teacherId, teacherId);
+    applyResolvedAvatarOnRows(students, 'student_id', 'student_avatar').forEach((resolved, idx) => {
+      students[idx].student_avatar = resolved.student_avatar;
+    });
 
     // Attach tasks and messages/inquiries per student
     const studentIds = students.map(s => s.student_id);
@@ -12342,7 +12364,7 @@ app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'),
 app.get('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, res) => {
   try {
     const teacherId = req.user.id;
-    const tasks = db.prepare(`
+    const rawTasks = db.prepare(`
       SELECT 
         tt.*,
         u.name as student_name,
@@ -12361,6 +12383,7 @@ app.get('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, r
         END,
         tt.due_date ASC, tt.created_at DESC
     `).all(teacherId);
+    const tasks = applyResolvedAvatarOnRows(rawTasks, 'student_id', 'student_avatar');
 
     res.json({ tasks });
   } catch (error) {
@@ -12507,7 +12530,7 @@ app.get('/api/teacher/schedule', authenticateToken, requireRole('teacher'), (req
     const teacherId = req.user.id;
 
     // Get all calendar appointments (once accepted, the set schedule is added to the calendar)
-    const appointments = db.prepare(`
+    const rawAppointments = db.prepare(`
       SELECT 
         tr.*,
         u.name as student_name,
@@ -12523,6 +12546,7 @@ app.get('/api/teacher/schedule', authenticateToken, requireRole('teacher'), (req
         AND (tr.room_status IS NULL OR tr.room_status != 'ended')
       ORDER BY tr.requested_date ASC, tr.requested_time ASC
     `).all(teacherId);
+    const appointments = applyResolvedAvatarOnRows(rawAppointments, 'student_id', 'student_avatar');
 
     // Get occupied slots
     const occupiedSlots = db.prepare(`
@@ -15485,7 +15509,8 @@ app.get('/api/admin/users', authenticateToken, requireRole('admin'), (req, res) 
     query += ` ORDER BY u.created_at DESC`;
 
     const rawUsers = db.prepare(query).all(...params);
-    const users = rawUsers.map(u => {
+    const users = rawUsers.map(raw => {
+      const u = { ...raw, avatar_url: resolveEffectiveUserAvatarUrl(raw) || raw.avatar_url };
       if (u.role === 'teacher' || u.role === 'tutor') {
         const norm = normalizeSubjectRates(u.tutor_subjects, u.tutor_subject_rates, u.tutor_rate || 45);
         return {
@@ -15943,7 +15968,7 @@ app.post('/api/admin/tutors/:id/toggle-status', authenticateToken, requireRole('
 // Admin: Student Account Management
 app.get('/api/admin/students', authenticateToken, requireRole('admin'), (req, res) => {
   try {
-    const students = db.prepare(`
+    const rawStudents = db.prepare(`
       SELECT 
         u.id,
         u.name,
@@ -15963,6 +15988,7 @@ app.get('/api/admin/students', authenticateToken, requireRole('admin'), (req, re
       WHERE u.role = 'student'
       ORDER BY u.created_at DESC
     `).all();
+    const students = applyResolvedAvatarOnRows(rawStudents, 'id', 'avatar_url');
 
     res.json({ students });
   } catch (error) {
@@ -19666,7 +19692,9 @@ adminModulesHooks = createAdminModulesRouter({
   emitRealtimeMessage,
   approveSubscriptionByAdmin,
   rejectSubscriptionByAdmin,
-  reconcileStudentSubscriptions
+  reconcileStudentSubscriptions,
+  resolveEffectiveUserAvatarUrl,
+  applyResolvedAvatarOnRows
 });
 app.use(adminModulesHooks.router);
 

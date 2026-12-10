@@ -1129,7 +1129,7 @@ const Admin = {
         <tr>
           <td>
             <div class="user-cell">
-              <img src="${u.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="user-cell-avatar" />
+              <img src="${u.avatar_url || '/assets/favicon.png'}" class="user-cell-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
               <div>
                 <div class="user-cell-name">${u.name}</div>
                 <div class="user-cell-email">${u.email}</div>
@@ -1745,7 +1745,7 @@ const Admin = {
       <tr>
         <td>
           <div class="user-cell">
-            <img src="${s.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80'}" class="user-cell-avatar" />
+            <img src="${s.avatar_url || '/assets/favicon.png'}" class="user-cell-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
             <div>
               <div class="user-cell-name">${s.name}</div>
               <div class="user-cell-email">${s.email}</div>

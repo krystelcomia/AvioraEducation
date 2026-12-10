@@ -20,8 +20,17 @@ module.exports = function createAdminModulesRouter(deps) {
     emitRealtimeMessage,
     approveSubscriptionByAdmin,
     rejectSubscriptionByAdmin,
-    reconcileStudentSubscriptions
+    reconcileStudentSubscriptions,
+    resolveEffectiveUserAvatarUrl,
+    applyResolvedAvatarOnRows
   } = deps;
+
+  const resolveAvatar = typeof resolveEffectiveUserAvatarUrl === 'function'
+    ? resolveEffectiveUserAvatarUrl
+    : (u) => (u ? u.avatar_url : null);
+  const applyAvatarOnRows = typeof applyResolvedAvatarOnRows === 'function'
+    ? applyResolvedAvatarOnRows
+    : (rows) => rows;
 
   const router = express.Router();
 
@@ -1490,7 +1499,7 @@ module.exports = function createAdminModulesRouter(deps) {
       const dateFrom = String(req.query.date_from || '').trim();
       const dateTo = String(req.query.date_to || '').trim();
 
-      const rows = db.prepare(`
+      const rawRows = db.prepare(`
         SELECT
           u.id, u.name, u.email, u.phone, u.avatar_url, u.country, u.status, u.wallet_balance, u.trial_used, u.created_at,
           sp.grade_level, sp.school, sp.learning_goals, sp.target_subjects,
@@ -1506,6 +1515,7 @@ module.exports = function createAdminModulesRouter(deps) {
         WHERE u.role = 'student'
         ORDER BY datetime(u.created_at) DESC, u.id DESC
       `).all();
+      const rows = applyAvatarOnRows(rawRows, 'id', 'avatar_url');
 
       const latestSubs = db.prepare(`
         SELECT ss.*
@@ -1627,6 +1637,7 @@ module.exports = function createAdminModulesRouter(deps) {
       `).get(studentId);
 
       if (!student) return res.status(404).json({ error: 'Student account not found.' });
+      student.avatar_url = resolveAvatar(student) || student.avatar_url;
 
       const tutoringHistory = db.prepare(`
         SELECT tr.*, t.name as tutor_name, t.email as tutor_email
@@ -1696,6 +1707,7 @@ module.exports = function createAdminModulesRouter(deps) {
       const studentId = Number(req.params.id);
       const student = db.prepare("SELECT * FROM users WHERE id = ? AND role = 'student'").get(studentId);
       if (!student) return res.status(404).json({ error: 'Student account not found.' });
+      student.avatar_url = resolveAvatar(student) || student.avatar_url;
 
       const { name, email, phone, country, grade_level, school, learning_goals, target_subjects } = req.body || {};
       if (email && String(email).toLowerCase().trim() !== String(student.email).toLowerCase()) {
@@ -1807,7 +1819,7 @@ module.exports = function createAdminModulesRouter(deps) {
       const statusFilter = String(req.query.status || 'all').toLowerCase().trim();
       const search = String(req.query.search || '').trim().toLowerCase();
 
-      const rows = db.prepare(`
+      const rawRows = db.prepare(`
         SELECT c.*,
                u.name as student_name, u.email as student_email, u.avatar_url as student_avatar,
                ru.name as reviewer_name
@@ -1817,6 +1829,7 @@ module.exports = function createAdminModulesRouter(deps) {
         ORDER BY CASE c.status WHEN 'pending' THEN 0 WHEN 'issued' THEN 1 WHEN 'rejected' THEN 2 ELSE 3 END,
                  datetime(c.created_at) DESC, c.id DESC
       `).all();
+      const rows = applyAvatarOnRows(rawRows, 'student_id', 'student_avatar');
 
       const counts = {
         all: rows.length,
@@ -1871,6 +1884,7 @@ module.exports = function createAdminModulesRouter(deps) {
       }
       const student = db.prepare("SELECT id, name, email FROM users WHERE id = ? AND role = 'student'").get(studentId);
       if (!student) return res.status(404).json({ error: 'Student account not found.' });
+      student.avatar_url = resolveAvatar(student) || student.avatar_url;
 
       const code = generateCertificateCode();
       const status = issue_immediately ? 'issued' : 'pending';
@@ -2782,7 +2796,7 @@ module.exports = function createAdminModulesRouter(deps) {
 
       const categories = db.prepare('SELECT * FROM achievement_categories ORDER BY is_active DESC, id ASC').all();
 
-      const studentMilestones = db.prepare(`
+      const rawStudentMilestones = db.prepare(`
         SELECT u.id, u.name, u.email, u.avatar_url, sp.grade_level,
                (SELECT COUNT(*) FROM tutoring_requests WHERE student_id = u.id AND status = 'completed') as completed_lessons,
                (SELECT COUNT(*) FROM tutor_tasks WHERE student_id = u.id AND status = 'graded') as completed_tasks,
@@ -2793,6 +2807,7 @@ module.exports = function createAdminModulesRouter(deps) {
         WHERE u.role = 'student'
         ORDER BY completed_lessons DESC, completed_tasks DESC, u.name ASC
       `).all();
+      const studentMilestones = applyAvatarOnRows(rawStudentMilestones, 'id', 'avatar_url');
 
       const counts = {
         all: rows.length,
@@ -2892,6 +2907,7 @@ module.exports = function createAdminModulesRouter(deps) {
         WHERE u.id = ? AND u.role = 'student'
       `).get(studentId);
       if (!student) return res.status(404).json({ error: 'Student account not found.' });
+      student.avatar_url = resolveAvatar(student) || student.avatar_url;
 
       const catRow = db.prepare('SELECT * FROM achievement_categories WHERE slug = ?').get(String(category).trim());
       const categoryLabel = catRow ? catRow.name : String(category || 'Academic Excellence');
@@ -2979,7 +2995,7 @@ module.exports = function createAdminModulesRouter(deps) {
         is_active: Number(p.is_active) === 1
       }));
 
-      const rawSubs = db.prepare(`
+      const rawSubsQuery = db.prepare(`
         SELECT ss.*,
                u.name as student_name, u.email as student_email, u.avatar_url as student_avatar,
                inv.invoice_number, inv.status as invoice_status, inv.amount as invoice_amount,
@@ -3004,6 +3020,7 @@ module.exports = function createAdminModulesRouter(deps) {
           END,
           datetime(COALESCE(ss.updated_at, ss.created_at, ss.purchase_date)) DESC, ss.id DESC
       `).all();
+      const rawSubs = applyAvatarOnRows(rawSubsQuery, 'user_id', 'student_avatar');
 
       let subscriptions = rawSubs.map(s => {
         const expMs = s.expires_at ? Date.parse(String(s.expires_at).replace(' ', 'T') + (String(s.expires_at).includes('T') ? '' : 'Z')) : NaN;

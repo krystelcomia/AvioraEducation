@@ -790,6 +790,17 @@ const VirtualRoom = {
           }
         });
         this.localStream = this.rawCameraStream;
+        this.isMicDenied = !this.rawCameraStream.getAudioTracks().some(t => t.readyState === 'live');
+        this.rawCameraStream.getAudioTracks().forEach(track => {
+          track.onended = () => {
+            const tag = document.getElementById('vroom-transcript-status-tag');
+            if (tag) {
+              tag.textContent = '⚠️ Mic Disconnected';
+              tag.style.color = '#DC2626';
+            }
+            showToast('Microphone was disconnected. Voice transcription paused.', 'warning');
+          };
+        });
         if (localVideo) {
           localVideo.srcObject = this.localStream;
           localVideo.style.display = 'block';
@@ -800,6 +811,10 @@ const VirtualRoom = {
       }
     } catch (err) {
       console.warn('Real camera/mic unavailable or busy; using synthetic stream:', err);
+      if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+        this.isMicDenied = true;
+        showToast('Microphone/camera permission denied. Please allow access in your browser settings for live voice & transcription.', 'warning');
+      }
     }
 
     try {
@@ -1136,13 +1151,29 @@ const VirtualRoom = {
 
   startTranscriptPolling() {
     if (this.transcriptPollInterval) clearInterval(this.transcriptPollInterval);
-    this.transcriptPollInterval = setInterval(() => this.pollTranscriptUpdates(false), 3000);
+    let inFlight = false;
+    this.transcriptPollInterval = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        await this.pollTranscriptUpdates(false);
+      } finally {
+        inFlight = false;
+      }
+    }, 2000);
   },
 
   initAutoTranscription() {
     if (this.isInterviewMode) return;
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const tag = document.getElementById('vroom-transcript-status-tag');
+    if (this.isMicDenied) {
+      if (tag) {
+        tag.textContent = '⚠️ Mic Permission Denied';
+        tag.style.color = '#DC2626';
+      }
+      return;
+    }
     if (!SpeechRec) {
       if (tag) {
         tag.textContent = '● Live Sync (Speech API unsupported here)';
@@ -1151,6 +1182,7 @@ const VirtualRoom = {
       return;
     }
 
+    let stopAutoRestart = false;
     try {
       this.speechRecognition = new SpeechRec();
       this.speechRecognition.continuous = true;
@@ -1193,21 +1225,39 @@ const VirtualRoom = {
       };
 
       this.speechRecognition.onerror = (event) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          stopAutoRestart = true;
+          this.isMicDenied = true;
+          if (tag) {
+            tag.textContent = '⚠️ Mic Permission Denied';
+            tag.style.color = '#DC2626';
+          }
+          showToast('Microphone permission is required for voice transcription.', 'warning');
+          return;
+        }
+        if (event.error === 'audio-capture') {
+          stopAutoRestart = true;
+          if (tag) {
+            tag.textContent = '⚠️ No Microphone Detected';
+            tag.style.color = '#D97706';
+          }
+          return;
+        }
         if (event.error !== 'no-speech' && event.error !== 'aborted') {
           console.warn('Speech recognition status:', event.error);
         }
       };
 
       this.speechRecognition.onend = () => {
-        if (this.activeSessionId && !this.isMicMuted && !this.isInterviewMode) {
+        if (!stopAutoRestart && this.activeSessionId && !this.isMicMuted && !this.isInterviewMode) {
           setTimeout(() => {
-            if (this.activeSessionId && !this.isMicMuted && this.speechRecognition) {
+            if (!stopAutoRestart && this.activeSessionId && !this.isMicMuted && this.speechRecognition) {
               try { this.speechRecognition.start(); } catch (e) {}
             }
-          }, 300);
+          }, 250);
         } else {
           this.isTranscribing = false;
-          if (tag) {
+          if (tag && !this.isMicDenied) {
             tag.textContent = this.isMicMuted ? '⏸️ Paused (Mic Muted)' : '● Paused';
             tag.style.color = '#D97706';
           }
@@ -1223,6 +1273,13 @@ const VirtualRoom = {
   async submitTranscriptUtterance(text) {
     const cleanText = String(text || '').trim();
     if (!cleanText || !this.activeSessionId) return;
+
+    const nowMs = Date.now();
+    if (this._lastUtteranceText === cleanText.toLowerCase() && (nowMs - (this._lastUtteranceAt || 0)) < 2500) {
+      return;
+    }
+    this._lastUtteranceText = cleanText.toLowerCase();
+    this._lastUtteranceAt = nowMs;
 
     const now = new Date();
     const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -1257,6 +1314,7 @@ const VirtualRoom = {
         if (numId > this.lastTranscriptId) this.lastTranscriptId = numId;
         this.dedupeTranscriptItems();
         this.renderTranscriptList();
+        this.sendRoomSignal({ type: 'transcript-item', item: res.entry });
       }
     } catch (err) {
       this.pendingTranscriptQueue.push({ localKey, text: cleanText, timeStr });

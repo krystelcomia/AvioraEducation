@@ -14122,6 +14122,19 @@ app.post('/api/sessions/:id/transcript/entries', authenticateToken, (req, res) =
     const speakerRole = (Number(userId) === Number(request.tutor_id)) ? 'tutor' : ((Number(userId) === Number(request.student_id)) ? 'student' : req.user.role);
     const timeLabel = String(spoken_at_display || '').trim() || new Date().toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+    const lastEntry = db.prepare(`
+      SELECT * FROM virtual_room_transcripts
+      WHERE request_id = ?
+      ORDER BY id DESC
+      LIMIT 1
+    `).get(requestId);
+    if (lastEntry && Number(lastEntry.speaker_id) === Number(userId) && String(lastEntry.spoken_text || '').trim().toLowerCase() === cleanText.toLowerCase()) {
+      const lastMs = parseSqlUtcMs(lastEntry.created_at) || 0;
+      if (lastMs && Date.now() - lastMs < 3500) {
+        return res.status(200).json({ success: true, entry: lastEntry, deduplicated: true });
+      }
+    }
+
     const ins = db.prepare(`
       INSERT INTO virtual_room_transcripts (request_id, speaker_id, speaker_name, speaker_role, spoken_text, spoken_at_display)
       VALUES (?, ?, ?, ?, ?, ?)

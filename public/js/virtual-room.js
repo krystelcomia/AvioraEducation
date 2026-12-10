@@ -476,7 +476,7 @@ const VirtualRoom = {
         endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Call</span>`;
         endBtn.onclick = () => this.confirmEndClass();
       } else {
-        endBtn.innerHTML = `${Icons.phoneOff(16)} <span>End Call</span>`;
+        endBtn.innerHTML = `${Icons.phoneOff(16)} <span>Leave Room</span>`;
         endBtn.onclick = () => this.confirmStudentEndCall();
       }
     }
@@ -498,8 +498,12 @@ const VirtualRoom = {
     this.togglePinPresentation(false);
     modal.classList.add('active');
 
-    // Start elapsed / scheduled timer (00:01 / 50:00, NO auto-termination)
-    this.startTimer(data.elapsed_seconds || 0, durMins);
+    // Synchronize timer with server state (starts ONLY when both tutor and student are connected)
+    this.syncTimerFromServer(
+      data.timer_state || (data.both_connected ? 'running' : 'waiting'),
+      data.elapsed_seconds || 0,
+      durMins
+    );
 
     // Initialize local camera and microphone
     await this.initLocalMedia();
@@ -593,8 +597,12 @@ const VirtualRoom = {
   },
 
   confirmStudentEndCall() {
-    if (!confirm('End this call now?')) return;
+    if (!confirm('Leave this classroom? Your tutor can keep the room open until class ends.')) return;
 
+    if (this.timerInterval) {
+      clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
     this.clearActiveSessionMarker();
     this.saveTranscriptSilently();
     this.stopAllMediaTracks();
@@ -603,16 +611,10 @@ const VirtualRoom = {
       API.leaveRoomPresence(this.activeSessionId).catch(() => {});
     }
 
-    if (this.sessionData?.session?.has_reviewed) {
-      this.activeSessionId = null;
-      this.closeModal('virtual-room-modal');
-      showToast('Call ended.', 'info');
-      if (typeof Student !== 'undefined' && Student.init) Student.init();
-      return;
-    }
-
-    this.showPostClassOverlay();
-    showToast('Call ended. Feel free to rate your tutor below.', 'info');
+    this.activeSessionId = null;
+    this.closeModal('virtual-room-modal');
+    showToast('You left the classroom. Class timer is paused.', 'info');
+    if (typeof Student !== 'undefined' && Student.init) Student.init();
   },
 
   updatePeerPresenceUI(peerOnline, peerDisplayName) {
@@ -703,6 +705,12 @@ const VirtualRoom = {
             ? (this.sessionData?.session?.student_name || 'Student')
             : (this.sessionData?.session?.tutor_name || 'Educator');
 
+          if (res.peer) {
+            this.peerMicMuted = res.peer.micActive === false;
+            this.peerVideoOff = res.peer.cameraActive === false;
+            this.updatePeerMediaBadges();
+          }
+
           this.updatePeerPresenceUI(this.peerInRoom, peerName);
 
           if (!wasOnline && this.peerInRoom && this.isHostRole()) {
@@ -710,6 +718,14 @@ const VirtualRoom = {
             this.playNotificationChime();
             await this.renegotiateOffer();
           }
+        }
+
+        if (res && res.timer_state && !this.isInterviewMode) {
+          this.syncTimerFromServer(
+            res.timer_state,
+            res.elapsed_seconds || 0,
+            res.duration_minutes || Math.round((this.expectedDurationSeconds || 3000) / 60)
+          );
         }
       } catch (e) {
         if (!navigator.onLine) {
@@ -887,7 +903,11 @@ const VirtualRoom = {
     }
 
     const badge = document.getElementById('vroom-local-mic-badge');
-    if (badge) badge.style.display = this.isMicMuted ? 'inline' : 'none';
+    if (badge) {
+      badge.style.display = 'inline-flex';
+      badge.textContent = this.isMicMuted ? '🔇 Muted' : '🎙️ Mic On';
+      badge.style.color = this.isMicMuted ? '#DC2626' : '#059669';
+    }
 
     if (this.speechRecognition && !this.isInterviewMode) {
       if (this.isMicMuted) {
@@ -925,7 +945,11 @@ const VirtualRoom = {
 
     if (localVideo) localVideo.style.display = this.isVideoOff ? 'none' : 'block';
     if (localFallback) localFallback.style.display = this.isVideoOff ? 'flex' : 'none';
-    if (camBadge) camBadge.style.display = this.isVideoOff ? 'inline' : 'none';
+    if (camBadge) {
+      camBadge.style.display = 'inline-flex';
+      camBadge.textContent = this.isVideoOff ? '📷 Cam Off' : '📹 Cam On';
+      camBadge.style.color = this.isVideoOff ? '#6B7280' : '#059669';
+    }
 
     const btn = document.getElementById('vroom-btn-video');
     if (btn) {
@@ -1798,13 +1822,9 @@ const VirtualRoom = {
             this.peerMicMuted = !signal.micActive;
             this.peerVideoOff = !signal.cameraActive;
 
-            const micBadge = document.getElementById('vroom-peer-mic-badge');
-            const camBadge = document.getElementById('vroom-peer-cam-badge');
+            this.updatePeerMediaBadges();
             const remoteVideo = document.getElementById('vroom-peer-video');
             const remoteFallback = document.getElementById('vroom-peer-fallback');
-
-            if (micBadge) micBadge.style.display = this.peerMicMuted ? 'inline' : 'none';
-            if (camBadge) camBadge.style.display = this.peerVideoOff ? 'inline' : 'none';
 
             if (this.peerVideoOff) {
               if (remoteVideo) remoteVideo.style.display = 'none';
@@ -1852,6 +1872,70 @@ const VirtualRoom = {
     const expMins = Math.floor(expectedSec / 60);
     const expRem = expectedSec % 60;
     return `${pad(elMins)}:${pad(elRem)} / ${pad(expMins)}:${pad(expRem)}`;
+  },
+
+  updatePeerMediaBadges() {
+    const micBadge = document.getElementById('vroom-peer-mic-badge');
+    const camBadge = document.getElementById('vroom-peer-cam-badge');
+    if (micBadge) {
+      micBadge.style.display = this.peerInRoom ? 'inline-flex' : 'none';
+      micBadge.textContent = this.peerMicMuted ? '🔇 Muted' : '🎙️ Mic On';
+      micBadge.style.color = this.peerMicMuted ? '#DC2626' : '#059669';
+    }
+    if (camBadge) {
+      camBadge.style.display = this.peerInRoom ? 'inline-flex' : 'none';
+      camBadge.textContent = this.peerVideoOff ? '📷 Cam Off' : '📹 Cam On';
+      camBadge.style.color = this.peerVideoOff ? '#6B7280' : '#059669';
+    }
+  },
+
+  syncTimerFromServer(timerState = 'waiting', serverElapsedSeconds = 0, durationMinutes = 50) {
+    this.expectedDurationSeconds = Math.max(60, Math.floor(Number(durationMinutes) || 50) * 60);
+    const elapsed = Math.max(0, Math.floor(Number(serverElapsedSeconds) || 0));
+
+    const timerDisplay = document.getElementById('vroom-timer-display');
+    const timerBox = document.getElementById('vroom-timer-box');
+    const timerStatus = document.getElementById('vroom-timer-status');
+
+    if (timerState === 'waiting') {
+      if (this.timerInterval) {
+        clearInterval(this.timerInterval);
+        this.timerInterval = null;
+      }
+      this.timerState = 'waiting';
+      if (timerDisplay) timerDisplay.textContent = this.formatClockPair(0, this.expectedDurationSeconds);
+      if (timerBox) timerBox.classList.remove('is-overtime');
+      if (timerStatus) {
+        timerStatus.textContent = this.isHostRole() ? 'Waiting for Student' : 'Connecting...';
+      }
+      return;
+    }
+
+    if (timerState === 'paused' || timerState === 'ended') {
+      if (this.timerInterval) {
+        clearInterval(this.timerInterval);
+        this.timerInterval = null;
+      }
+      this.timerState = timerState;
+      if (timerDisplay) timerDisplay.textContent = this.formatClockPair(elapsed, this.expectedDurationSeconds);
+      if (timerBox) timerBox.classList.toggle('is-overtime', elapsed >= this.expectedDurationSeconds);
+      if (timerStatus) {
+        timerStatus.textContent = timerState === 'ended' ? 'Ended' : 'Paused';
+      }
+      return;
+    }
+
+    // Running: both tutor and student are connected
+    const wasRunning = this.timerState === 'running' && this.timerInterval;
+    this.timerState = 'running';
+    if (!wasRunning) {
+      this.startTimer(elapsed, durationMinutes);
+    } else {
+      const localElapsed = Math.max(0, Math.floor((Date.now() - this.roomStartedClientMs) / 1000));
+      if (Math.abs(localElapsed - elapsed) >= 3) {
+        this.roomStartedClientMs = Date.now() - elapsed * 1000;
+      }
+    }
   },
 
   startTimer(initialElapsedSeconds = 0, durationMinutes = 50) {

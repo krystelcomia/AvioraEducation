@@ -11527,14 +11527,13 @@ function checkAndAutoEndElapsedRooms() {
       WHERE room_status = 'open' AND room_started_at IS NOT NULL
     `).all();
 
-    const now = Date.now();
     for (const r of openRooms) {
       if (r.duration_limit_notified_at) continue;
-      const startedAtMs = parseSqlUtcMs(r.room_started_at) || new Date(r.room_started_at).getTime();
-      if (!startedAtMs || isNaN(startedAtMs)) continue;
+      const timerInfo = syncRoomTimerState(r.id);
+      if (!timerInfo) continue;
       const durationMinutes = (r.duration_hours === 0.5 || r.payment_method === 'free_trial') ? 30 : 50;
-      const totalDurationMs = durationMinutes * 60 * 1000;
-      if (now - startedAtMs >= totalDurationMs) {
+      const totalDurationSeconds = durationMinutes * 60;
+      if (timerInfo.elapsedSeconds >= totalDurationSeconds) {
         const claimed = db.prepare(`
           UPDATE tutoring_requests
           SET duration_limit_notified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -13030,7 +13029,12 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
             requested_time = ?,
             tutor_response_note = ?,
             room_status = 'open',
-            room_started_at = COALESCE(room_started_at, CURRENT_TIMESTAMP),
+            room_started_at = CASE WHEN room_status = 'open' THEN room_started_at ELSE NULL END,
+            room_ended_at = NULL,
+            actual_duration_seconds = CASE WHEN room_status = 'open' THEN COALESCE(actual_duration_seconds, 0) ELSE 0 END,
+            timer_accumulated_seconds = CASE WHEN room_status = 'open' THEN COALESCE(timer_accumulated_seconds, 0) ELSE 0 END,
+            timer_last_resumed_at = CASE WHEN room_status = 'open' THEN timer_last_resumed_at ELSE NULL END,
+            duration_limit_notified_at = NULL,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(finalDate, finalTime, finalNote, requestId);
@@ -13153,6 +13157,110 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
 const roomSignals = new Map();
 const roomParticipants = new Map();
 
+/**
+ * Synchronize virtual classroom timer with actual participant presence.
+ * - Timer stays at 00:00 ('waiting') until BOTH tutor and student are connected.
+ * - Pauses automatically if either participant disconnects, and resumes when both reconnect.
+ */
+function syncRoomTimerState(requestId) {
+  const key = String(requestId);
+  const reqRow = db.prepare(`
+    SELECT id, tutor_id, student_id, room_status, room_started_at, room_ended_at,
+           actual_duration_seconds, timer_accumulated_seconds, timer_last_resumed_at,
+           duration_hours, payment_method
+    FROM tutoring_requests
+    WHERE id = ?
+  `).get(key);
+  if (!reqRow) return null;
+
+  const durationMinutes = (reqRow.duration_hours === 0.5 || reqRow.payment_method === 'free_trial') ? 30 : 50;
+  const totalDurationSeconds = durationMinutes * 60;
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  const roomMap = roomParticipants.get(key);
+  if (roomMap) {
+    for (const [pId, p] of roomMap.entries()) {
+      if (now - p.lastSeen > 12000) {
+        roomMap.delete(pId);
+      }
+    }
+  }
+  const activeParts = roomMap ? Array.from(roomMap.values()) : [];
+  const tutorConnected = activeParts.some(p => Number(p.userId) === Number(reqRow.tutor_id));
+  const studentConnected = activeParts.some(p => Number(p.userId) === Number(reqRow.student_id));
+  const bothConnected = tutorConnected && studentConnected;
+
+  let roomStartedAt = reqRow.room_started_at || null;
+  let accumulated = Number(reqRow.timer_accumulated_seconds || 0);
+  let lastResumedAt = reqRow.timer_last_resumed_at || null;
+
+  if (reqRow.room_status === 'open') {
+    if (bothConnected) {
+      if (!roomStartedAt) {
+        roomStartedAt = nowIso;
+        lastResumedAt = nowIso;
+        db.prepare(`
+          UPDATE tutoring_requests
+          SET room_started_at = ?, timer_accumulated_seconds = ?, timer_last_resumed_at = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(roomStartedAt, accumulated, lastResumedAt, key);
+      } else if (!lastResumedAt) {
+        lastResumedAt = nowIso;
+        db.prepare(`
+          UPDATE tutoring_requests
+          SET timer_last_resumed_at = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(lastResumedAt, key);
+      }
+    } else if (lastResumedAt) {
+      const resumedMs = parseSqlUtcMs(lastResumedAt) || new Date(lastResumedAt).getTime();
+      const deltaSec = (resumedMs && !Number.isNaN(resumedMs)) ? Math.max(0, Math.floor((now - resumedMs) / 1000)) : 0;
+      accumulated += deltaSec;
+      lastResumedAt = null;
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET timer_accumulated_seconds = ?, actual_duration_seconds = ?, timer_last_resumed_at = NULL, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(accumulated, accumulated, key);
+    }
+  }
+
+  let runningDelta = 0;
+  if (reqRow.room_status === 'open' && bothConnected && lastResumedAt) {
+    const resumedMs = parseSqlUtcMs(lastResumedAt) || new Date(lastResumedAt).getTime();
+    if (resumedMs && !Number.isNaN(resumedMs)) {
+      runningDelta = Math.max(0, Math.floor((now - resumedMs) / 1000));
+    }
+  }
+
+  const elapsedSeconds = reqRow.room_status === 'ended'
+    ? Number(reqRow.actual_duration_seconds || accumulated || 0)
+    : (accumulated + runningDelta);
+  const remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
+  const timerState = reqRow.room_status === 'ended'
+    ? 'ended'
+    : !roomStartedAt
+      ? 'waiting'
+      : bothConnected
+        ? 'running'
+        : 'paused';
+
+  return {
+    timerState,
+    elapsedSeconds,
+    remainingSeconds,
+    durationMinutes,
+    totalDurationSeconds,
+    roomStartedAt,
+    roomEndedAt: reqRow.room_ended_at || null,
+    tutorConnected,
+    studentConnected,
+    bothConnected,
+    participants: activeParts
+  };
+}
+
 // Get Virtual Room Details & Access State
 app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
   try {
@@ -13192,20 +13300,13 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'You do not have access to this virtual room.' });
     }
 
-    const durationMinutes = (request.duration_hours === 0.5 || request.payment_method === 'free_trial') ? 30 : 50;
+    const timerInfo = syncRoomTimerState(requestId);
+    const durationMinutes = timerInfo ? timerInfo.durationMinutes : ((request.duration_hours === 0.5 || request.payment_method === 'free_trial') ? 30 : 50);
     const totalDurationSeconds = durationMinutes * 60;
 
     const roomStatus = request.room_status || 'closed';
-    let elapsedSeconds = 0;
-    let remainingSeconds = totalDurationSeconds;
-
-    if (request.room_started_at) {
-      const startedAtMs = parseSqlUtcMs(request.room_started_at) || new Date(request.room_started_at).getTime();
-      if (startedAtMs && !Number.isNaN(startedAtMs)) {
-        elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000));
-        remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
-      }
-    }
+    const elapsedSeconds = timerInfo ? timerInfo.elapsedSeconds : 0;
+    const remainingSeconds = timerInfo ? timerInfo.remainingSeconds : totalDurationSeconds;
 
     const durationReached = elapsedSeconds >= totalDurationSeconds;
     const isOpen = (roomStatus === 'open');
@@ -13214,9 +13315,7 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
       WHERE request_id = ?
       ORDER BY id ASC
     `).all(requestId);
-    const activeParts = roomParticipants.has(String(requestId))
-      ? Array.from(roomParticipants.get(String(requestId)).values()).filter(p => Date.now() - p.lastSeen <= 12000)
-      : [];
+    const activeParts = timerInfo ? timerInfo.participants : [];
 
     res.json({
       session: {
@@ -13245,7 +13344,13 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
       },
       transcript_entries: transcriptEntries,
       room_status: roomStatus,
-      room_started_at: request.room_started_at,
+      room_started_at: timerInfo ? timerInfo.roomStartedAt : request.room_started_at,
+      room_ended_at: timerInfo ? timerInfo.roomEndedAt : request.room_ended_at,
+      actual_duration_seconds: elapsedSeconds,
+      timer_state: timerInfo ? timerInfo.timerState : 'waiting',
+      tutor_connected: timerInfo ? timerInfo.tutorConnected : false,
+      student_connected: timerInfo ? timerInfo.studentConnected : false,
+      both_connected: timerInfo ? timerInfo.bothConnected : false,
       duration_minutes: durationMinutes,
       total_duration_seconds: totalDurationSeconds,
       elapsed_seconds: elapsedSeconds,
@@ -13296,18 +13401,25 @@ app.post('/api/sessions/:id/room/open', authenticateToken, (req, res) => {
       return res.status(400).json({ error: 'Virtual room cannot be opened for cancelled or concluded sessions.' });
     }
 
-    let startedAt = request.room_started_at;
-    if (!startedAt || request.room_status === 'ended') {
-      startedAt = new Date().toISOString();
+    // Do NOT start the 50-min timer when the tutor opens the room; timer starts only when student joins too
+    if (request.room_status !== 'open') {
       db.prepare(`
         UPDATE tutoring_requests 
-        SET status = 'accepted', room_status = 'open', room_started_at = ?, duration_limit_notified_at = NULL, updated_at = CURRENT_TIMESTAMP
+        SET status = 'accepted',
+            room_status = 'open',
+            room_started_at = NULL,
+            room_ended_at = NULL,
+            actual_duration_seconds = 0,
+            timer_accumulated_seconds = 0,
+            timer_last_resumed_at = NULL,
+            duration_limit_notified_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(startedAt, requestId);
+      `).run(requestId);
     } else {
       db.prepare(`
         UPDATE tutoring_requests 
-        SET status = 'accepted', room_status = 'open', duration_limit_notified_at = NULL, updated_at = CURRENT_TIMESTAMP
+        SET status = 'accepted', room_status = 'open', updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(requestId);
     }
@@ -13321,15 +13433,16 @@ app.post('/api/sessions/:id/room/open', authenticateToken, (req, res) => {
       `#student-portal?session=${requestId}`
     );
 
-    // Reset signaling and presence maps for fresh session
-    roomSignals.delete(String(requestId));
-    roomParticipants.delete(String(requestId));
+    if (request.room_status !== 'open') {
+      roomSignals.delete(String(requestId));
+      roomParticipants.delete(String(requestId));
+    }
 
     res.json({
       success: true,
-      message: 'Virtual room opened successfully. Class is now live!',
+      message: 'Virtual room opened successfully. Waiting for student to join!',
       room_status: 'open',
-      room_started_at: startedAt
+      room_started_at: request.room_status === 'open' ? request.room_started_at : null
     });
   } catch (error) {
     console.error('Open virtual room error:', error);
@@ -13349,9 +13462,13 @@ app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
       return res.status(404).json({ error: 'Tutoring session not found.' });
     }
 
-    if (userId !== request.student_id && userId !== request.tutor_id && userRole !== 'admin') {
-      return res.status(403).json({ error: 'Unauthorized to end this room.' });
+    if (userId !== request.tutor_id && userRole !== 'admin') {
+      return res.status(403).json({ error: 'Only the assigned tutor can manually end the class.' });
     }
+
+    const finalTimer = syncRoomTimerState(requestId);
+    const actualDurationSeconds = finalTimer ? finalTimer.elapsedSeconds : Number(request.actual_duration_seconds || request.timer_accumulated_seconds || 0);
+    const roomEndedAt = new Date().toISOString();
 
     const entries = db.prepare(`
       SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC
@@ -13364,11 +13481,15 @@ app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
       UPDATE tutoring_requests
       SET room_status = 'ended',
           status = 'completed',
+          room_ended_at = ?,
+          actual_duration_seconds = ?,
+          timer_accumulated_seconds = ?,
+          timer_last_resumed_at = NULL,
           lesson_transcript = CASE WHEN ? != '' THEN ? ELSE lesson_transcript END,
           transcript_sent_at = CASE WHEN ? != '' AND transcript_sent_at IS NULL THEN CURRENT_TIMESTAMP ELSE transcript_sent_at END,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(compiledTranscript, compiledTranscript, compiledTranscript, requestId);
+    `).run(roomEndedAt, actualDurationSeconds, actualDurationSeconds, compiledTranscript, compiledTranscript, compiledTranscript, requestId);
 
     if (request.status !== 'completed' && request.tutor_id) {
       try {
@@ -13387,11 +13508,20 @@ app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
       emitRealtimeMessage([request.student_id, request.tutor_id], {
         type: 'room_call_ended',
         request_id: Number(requestId),
-        ended_by: userId
+        ended_by: userId,
+        room_ended_at: roomEndedAt,
+        actual_duration_seconds: actualDurationSeconds
       });
     }
 
-    res.json({ success: true, message: 'Virtual room session ended.', lesson_transcript: compiledTranscript });
+    res.json({
+      success: true,
+      message: 'Virtual room session ended.',
+      room_started_at: finalTimer ? finalTimer.roomStartedAt : request.room_started_at,
+      room_ended_at: roomEndedAt,
+      actual_duration_seconds: actualDurationSeconds,
+      lesson_transcript: compiledTranscript
+    });
   } catch (error) {
     console.error('End virtual room error:', error);
     res.status(500).json({ error: 'Failed to end virtual room.' });
@@ -13541,14 +13671,23 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
       }
     }
 
-    const participants = Array.from(room.values());
+    const timerInfo = syncRoomTimerState(requestId);
+    const participants = timerInfo ? timerInfo.participants : Array.from(room.values());
     const peer = participants.find(p => Number(p.userId) !== Number(userId));
 
     res.json({
       success: true,
       participants,
       peerOnline: !!peer,
-      peer: peer || null
+      peer: peer || null,
+      timer_state: timerInfo ? timerInfo.timerState : 'waiting',
+      elapsed_seconds: timerInfo ? timerInfo.elapsedSeconds : 0,
+      remaining_seconds: timerInfo ? timerInfo.remainingSeconds : 3000,
+      duration_minutes: timerInfo ? timerInfo.durationMinutes : 50,
+      tutor_connected: timerInfo ? timerInfo.tutorConnected : false,
+      student_connected: timerInfo ? timerInfo.studentConnected : false,
+      both_connected: timerInfo ? timerInfo.bothConnected : false,
+      room_started_at: timerInfo ? timerInfo.roomStartedAt : null
     });
   } catch (err) {
     console.error('Room heartbeat error:', err);
@@ -13564,7 +13703,12 @@ app.post('/api/sessions/:id/room/leave', authenticateToken, (req, res) => {
     if (roomParticipants.has(requestId)) {
       roomParticipants.get(requestId).delete(userId);
     }
-    res.json({ success: true });
+    const timerInfo = syncRoomTimerState(requestId);
+    res.json({
+      success: true,
+      timer_state: timerInfo ? timerInfo.timerState : 'paused',
+      elapsed_seconds: timerInfo ? timerInfo.elapsedSeconds : 0
+    });
   } catch (e) {
     res.status(500).json({ error: 'Failed to leave room.' });
   }

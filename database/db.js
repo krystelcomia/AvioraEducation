@@ -1176,6 +1176,18 @@ function initSchema() {
       if (!reqCols.some(c => c.name === 'duration_limit_notified_at')) {
         db.prepare("ALTER TABLE tutoring_requests ADD COLUMN duration_limit_notified_at DATETIME").run();
       }
+      if (!reqCols.some(c => c.name === 'room_ended_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN room_ended_at DATETIME").run();
+      }
+      if (!reqCols.some(c => c.name === 'actual_duration_seconds')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN actual_duration_seconds INTEGER DEFAULT 0").run();
+      }
+      if (!reqCols.some(c => c.name === 'timer_accumulated_seconds')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN timer_accumulated_seconds INTEGER DEFAULT 0").run();
+      }
+      if (!reqCols.some(c => c.name === 'timer_last_resumed_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN timer_last_resumed_at DATETIME").run();
+      }
     }
   } catch (e) {}
 

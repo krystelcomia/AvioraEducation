@@ -29,7 +29,7 @@ const NotificationsUI = {
       const set = this.getStoredReadIds(user.id);
       set.add(Number(id));
       localStorage.setItem(`aviora_read_notifs_${user.id}`, JSON.stringify(Array.from(set)));
-    } catch (e) {}
+    } catch (e) { }
   },
 
   getStoredGmailDispatchedIds(userId) {
@@ -48,7 +48,7 @@ const NotificationsUI = {
       const set = this.getStoredGmailDispatchedIds(userId);
       set.add(Number(id));
       localStorage.setItem(`aviora_gmail_dispatched_${userId}`, JSON.stringify(Array.from(set)));
-    } catch (e) {}
+    } catch (e) { }
   },
 
   updateGmailBanner(email) {
@@ -124,14 +124,14 @@ const NotificationsUI = {
       }
 
       // If any notification is about a refund, refresh wallet in real time
-      const hasRecentRefund = newNotifs.some(n => 
-        (n.title && n.title.includes('Refunded')) || 
+      const hasRecentRefund = newNotifs.some(n =>
+        (n.title && n.title.includes('Refunded')) ||
         (n.message && n.message.includes('credited to your Aviora wallet'))
       );
       if (hasRecentRefund && typeof Auth !== 'undefined' && Auth.refreshWallet) {
         Auth.refreshWallet();
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   init() {
@@ -373,24 +373,13 @@ const NotificationsUI = {
     const msg = (notif?.message || '').toLowerCase();
     const link = rawLink || notif?.link || '';
 
-    // 0. Wallet Support Chat (Student <-> Admin real-time support)
+    // Legacy wallet support chat notification fallback (routes to wallet or admin overview)
     if (link.includes('wallet-chat') || link.includes('section=wallet-chats') || notif?.type === 'wallet_support') {
       if (typeof Auth !== 'undefined' && Auth.currentUser?.role === 'admin') {
-        const studentMatch = link.match(/student=(\d+)/);
-        if (typeof Admin !== 'undefined') {
-          Admin.pendingWalletChatStudentId = studentMatch ? Number(studentMatch[1]) : null;
-          if (window.location.hash.startsWith('#admin-portal') && Admin.switchSection) {
-            Admin.switchSection('wallet-chats');
-          } else {
-            window.location.hash = '#admin-portal';
-            setTimeout(() => Admin.switchSection && Admin.switchSection('wallet-chats'), 320);
-          }
-          return;
-        }
+        window.location.hash = '#admin-portal';
+        return;
       } else if (typeof Auth !== 'undefined' && Auth.currentUser?.role === 'student') {
-        if (Auth.openWalletChatModal) {
-          Auth.openWalletChatModal();
-        }
+        window.location.hash = '#student-portal?action=wallet';
         return;
       }
     }
@@ -485,12 +474,12 @@ const NotificationsUI = {
     }
 
     // 6. Direct Message / Chat / Inquiry reply
-    const isMessageNotif = (notif && notif.type === 'message') || 
-                           title.includes('message from') || 
-                           title.includes('reply from') || 
-                           link.includes('tutor=') || 
-                           link.includes('student-messages') ||
-                           link.includes('messages');
+    const isMessageNotif = (notif && notif.type === 'message') ||
+      title.includes('message from') ||
+      title.includes('reply from') ||
+      link.includes('tutor=') ||
+      link.includes('student-messages') ||
+      link.includes('messages');
 
     if (isMessageNotif) {
       if (typeof Auth !== 'undefined' && Auth.currentUser && Auth.currentUser.role === 'student') {

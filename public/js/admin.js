@@ -21,11 +21,6 @@ const Admin = {
   buddyStudents: [],
   currentBuddyFilter: 'all',
   selectedBuddySession: null,
-  walletChats: [],
-  selectedWalletChatStudentId: null,
-  pendingWalletChatStudentId: null,
-  walletChatPollTimer: null,
-  _walletChatLastMsgSignature: '',
   achievements: [],
   achievementCounts: { all: 0, pending: 0, approved: 0, rejected: 0 },
   currentAchievementFilter: 'all',
@@ -33,7 +28,6 @@ const Admin = {
   async init() {
     this.setupEventListeners();
     await this.loadDashboardMetrics();
-    this.startWalletChatPolling();
     this.startAdminSyncPolling();
   },
 
@@ -46,6 +40,13 @@ const Admin = {
       const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
       if (!user || (user.role !== 'admin' && user.role !== 'employee')) return;
       if (user.role !== 'admin') return;
+      const adminView = document.getElementById('view-admin-portal');
+      const isAdminPortalActive = adminView && !adminView.classList.contains('hidden') && adminView.style.display !== 'none';
+      if (!isAdminPortalActive) return;
+
+      const isEditingInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+      const hasOpenModal = Boolean(document.querySelector('.modal-overlay.active'));
+
       try {
         const data = await API.getAdminDashboard();
         const m = data?.metrics || {};
@@ -59,6 +60,27 @@ const Admin = {
             ppBadge.style.display = 'none';
           }
         }
+        const inqBadge = document.getElementById('admin-inquiries-badge');
+        if (inqBadge) {
+          inqBadge.textContent = m.pendingInquiries || 0;
+          inqBadge.style.display = m.pendingInquiries > 0 ? 'inline-block' : 'none';
+        }
+        const msgBadge = document.getElementById('admin-messages-badge');
+        if (msgBadge) {
+          msgBadge.textContent = m.unreadAdminMessages || 0;
+          msgBadge.style.display = m.unreadAdminMessages > 0 ? 'inline-block' : 'none';
+        }
+        const certsBadge = document.getElementById('admin-certs-badge');
+        if (certsBadge) {
+          certsBadge.textContent = m.pendingCertifications || 0;
+          certsBadge.style.display = m.pendingCertifications > 0 ? 'inline-block' : 'none';
+        }
+        const achBadge = document.getElementById('admin-achievements-badge');
+        if (achBadge) {
+          achBadge.textContent = m.pendingAchievements || 0;
+          achBadge.style.display = m.pendingAchievements > 0 ? 'inline-block' : 'none';
+        }
+
         const sig = `${pendingPayCount}|${m.totalRequests || 0}|${m.platformVolume || 0}`;
         if (this._lastAdminSyncSig && this._lastAdminSyncSig !== sig) {
           this._lastAdminSyncSig = sig;
@@ -72,7 +94,21 @@ const Admin = {
         } else {
           this._lastAdminSyncSig = sig;
         }
-      } catch (e) {}
+
+        if (!isEditingInput && !hasOpenModal && typeof AdminModules !== 'undefined') {
+          const sec = this.currentSection;
+          if (sec === 'inquiries') await AdminModules.loadInquiriesModule();
+          else if (sec === 'certifications') await AdminModules.loadCertificationsModule();
+          else if (sec === 'students') await AdminModules.loadStudentsModule();
+          else if (sec === 'finance') await AdminModules.loadFinanceModule();
+          else if (sec === 'subscriptions') await AdminModules.loadSubscriptionsModule();
+          else if (sec === 'requests') await this.loadRequests();
+          else if (sec === 'buddy') await this.loadBuddySessions(this.currentBuddyFilter || 'all');
+          else if (sec === 'paypal-payments' && typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
+            await AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
+          }
+        }
+      } catch (e) { }
     };
     this.adminSyncPollTimer = setInterval(tick, 6000);
   },
@@ -149,12 +185,6 @@ const Admin = {
     const inqForm = document.getElementById('admin-inquiry-response-form');
     if (inqForm) {
       inqForm.addEventListener('submit', (e) => this.handleInquiryResponseSubmit(e));
-    }
-
-    const walletChatReplyForm = document.getElementById('admin-wallet-chat-reply-form');
-    if (walletChatReplyForm && !walletChatReplyForm.dataset.bound) {
-      walletChatReplyForm.dataset.bound = 'true';
-      walletChatReplyForm.addEventListener('submit', (e) => this.sendWalletChatReply(e));
     }
 
     // Admin profile settings form submission
@@ -303,8 +333,6 @@ const Admin = {
     } else if (section === 'inquiries') {
       if (hasModules) AdminModules.loadInquiriesModule();
       else this.loadInquiries(this.currentInquiryFilter || 'all');
-    } else if (section === 'wallet-chats') {
-      this.loadWalletChats(true);
     } else if (section === 'paypal-payments') {
       if (typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
         AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
@@ -362,7 +390,7 @@ const Admin = {
       if (approvedTutorsEl) approvedTutorsEl.textContent = m.approvedTutors || 0;
 
       const pendingAppsEl = document.getElementById('m-pending-apps');
-      
+
       // Update pending buddy count
       try {
         const bData = await API.getAdminBuddySessions('pending');
@@ -378,7 +406,7 @@ const Admin = {
           }
         }
         if (pCountSpan) pCountSpan.textContent = bCount;
-      } catch (e) {}
+      } catch (e) { }
       if (pendingAppsEl) pendingAppsEl.textContent = m.pendingApps || 0;
 
       const requestsEl = document.getElementById('m-requests');
@@ -438,16 +466,6 @@ const Admin = {
           ppBadge.style.display = 'inline-block';
         } else {
           ppBadge.style.display = 'none';
-        }
-      }
-
-      const walletChatBadge = document.getElementById('admin-wallet-chat-badge');
-      if (walletChatBadge) {
-        if (m.unreadWalletChats > 0) {
-          walletChatBadge.textContent = m.unreadWalletChats;
-          walletChatBadge.style.display = 'inline-block';
-        } else {
-          walletChatBadge.style.display = 'none';
         }
       }
 
@@ -529,7 +547,7 @@ const Admin = {
       if (testEl && !testEl.value) {
         testEl.value = (typeof Auth !== 'undefined' && Auth.currentUser && Auth.currentUser.email) || '';
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   async handleEmailJSConfigSubmit(e) {
@@ -557,7 +575,7 @@ const Admin = {
       await API.saveAdminEmailJSConfig(payload);
       if (typeof Auth !== 'undefined' && Auth.saveLocalEmailJSConfig) {
         Auth.saveLocalEmailJSConfig(payload);
-        await Auth.getOrInitEmailJS(true).catch(() => {});
+        await Auth.getOrInitEmailJS(true).catch(() => { });
       }
       showToast('EmailJS configuration saved! Password reset codes will now use your configured channel.', 'success');
       this.loadEmailDeliveryStatus();
@@ -718,7 +736,7 @@ const Admin = {
     const isRevenue = this.currentChartMetric === 'revenue';
     const values = data.map(d => isRevenue ? d.revenue : d.sessions);
     const rawMax = Math.max(...values, isRevenue ? 1000 : 10);
-    
+
     // Calculate rounded ceiling for clean Y intervals
     let maxVal;
     const stepCount = 4;
@@ -771,10 +789,10 @@ const Admin = {
     for (let i = 0; i <= stepCount; i++) {
       const stepVal = (maxVal / stepCount) * (stepCount - i);
       const yPos = padTop + (plotH / stepCount) * i;
-      const label = isRevenue 
+      const label = isRevenue
         ? (stepVal >= 1000 ? `$${(stepVal / 1000).toFixed(stepVal % 1000 === 0 ? 0 : 1)}k` : `$${stepVal}`)
         : `${Math.round(stepVal)}`;
-      
+
       gridSvg += `
         <line x1="${padLeft}" y1="${yPos.toFixed(1)}" x2="${(padLeft + plotW).toFixed(1)}" y2="${yPos.toFixed(1)}" stroke="rgba(0,0,0,0.06)" stroke-dasharray="4 4" />
         <text x="${padLeft - 8}" y="${(yPos + 4).toFixed(1)}" font-size="10.5" font-family="var(--font-heading)" font-weight="600" text-anchor="end" fill="var(--charcoal-500)">${label}</text>
@@ -1034,7 +1052,7 @@ const Admin = {
       this.renderUsersTable(this.users);
       return;
     }
-    const filtered = this.users.filter(u => 
+    const filtered = this.users.filter(u =>
       u.name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q) ||
       u.role.toLowerCase().includes(q) ||
@@ -1337,10 +1355,10 @@ const Admin = {
             <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.8166rem;">Subjects, Rates &amp; Grade Levels</h4>
             <p style="color: var(--gold-800); font-size: 0.7466rem; font-weight: 600; margin-bottom: 0.35rem;">
               ${(app.subjects || []).map(s => {
-                const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
-                const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: AvioraCurrency.getAdminCurrency().code, perHour: true }) : `$${r}/hr`;
-                return `${s} (${f})`;
-              }).join(' • ') || 'None specified'}
+        const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
+        const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: AvioraCurrency.getAdminCurrency().code, perHour: true }) : `$${r}/hr`;
+        return `${s} (${f})`;
+      }).join(' • ') || 'None specified'}
             </p>
             <p style="color: var(--text-secondary); font-size: 0.7166rem; margin: 0;"><strong>Grade Levels:</strong> ${(app.grade_levels || []).join(', ') || 'None specified'}</p>
           </div>
@@ -1808,8 +1826,8 @@ const Admin = {
             ${r.cancellation_refund_type === 'subscription_credit' ? ' • Credit restored' : (Number(r.cancellation_refund_amount) > 0 ? ` • $${Number(r.cancellation_refund_amount).toFixed(2)} refunded` : '')}
            </div>`
         : (policy.deadline_display && (r.status === 'pending' || r.status === 'accepted')
-            ? `<div style="font-size: 0.6266rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel/Move by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
-            : '');
+          ? `<div style="font-size: 0.6266rem; color: ${policy.can_cancel ? '#047857' : '#B91C1C'}; margin-top: 2px;">${policy.can_cancel ? `Cancel/Move by: ${policy.deadline_display}` : '3h cutoff passed'}</div>`
+          : '');
       return `
       <tr>
         <td>
@@ -1971,7 +1989,7 @@ const Admin = {
       return;
     }
     const q = term.toLowerCase().trim();
-    const filtered = this.inquiries.filter(i => 
+    const filtered = this.inquiries.filter(i =>
       (i.name && i.name.toLowerCase().includes(q)) ||
       (i.email && i.email.toLowerCase().includes(q)) ||
       (i.subject && i.subject.toLowerCase().includes(q)) ||
@@ -2118,7 +2136,7 @@ const Admin = {
     if (typeof Router !== 'undefined' && Router.updateActiveNav) Router.updateActiveNav();
   },
 
-  
+
   // ==========================================
   // AVIORA BUDDY SCHEDULING & STUDENT ASSIGNMENTS
   // ==========================================
@@ -2176,9 +2194,9 @@ const Admin = {
             No ${this.currentBuddyFilter === 'pending' ? 'Pending' : ''} Buddy Sessions Found
           </h4>
           <p style="color: var(--text-secondary); font-size: 0.7666rem; max-width: 440px; margin: 0 auto;">
-            ${this.currentBuddyFilter === 'pending' 
-              ? 'All Aviora Buddy bookings currently have confirmed schedules and paired students.' 
-              : 'Student Aviora Buddy duo bookings will display here for scheduling and student pairing.'}
+            ${this.currentBuddyFilter === 'pending'
+          ? 'All Aviora Buddy bookings currently have confirmed schedules and paired students.'
+          : 'Student Aviora Buddy duo bookings will display here for scheduling and student pairing.'}
           </p>
         </div>
       `;
@@ -2188,20 +2206,20 @@ const Admin = {
     container.innerHTML = `
       <div style="display: flex; flex-direction: column; gap: 1rem;">
         ${this.buddySessions.map(s => {
-          const isPending = s.status === 'pending';
-          const isCancelled = s.status === 'cancelled';
-          const isCompleted = s.status === 'completed';
-          const policy = s.cancellation_policy || {};
-          const hasStudent2 = !!s.student2_name;
-          const statusBadge = isCancelled
-            ? '<span class="badge" style="background: rgba(239, 68, 68, 0.14); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✕ Cancelled</span>'
-            : (isCompleted
-                ? '<span class="badge" style="background: rgba(59, 130, 246, 0.14); color: #1D4ED8; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Completed</span>'
-                : (isPending 
-                    ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-                    : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>'));
+      const isPending = s.status === 'pending';
+      const isCancelled = s.status === 'cancelled';
+      const isCompleted = s.status === 'completed';
+      const policy = s.cancellation_policy || {};
+      const hasStudent2 = !!s.student2_name;
+      const statusBadge = isCancelled
+        ? '<span class="badge" style="background: rgba(239, 68, 68, 0.14); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✕ Cancelled</span>'
+        : (isCompleted
+          ? '<span class="badge" style="background: rgba(59, 130, 246, 0.14); color: #1D4ED8; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Completed</span>'
+          : (isPending
+            ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
+            : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>'));
 
-          return `
+      return `
             <div style="background: #FFFFFF; border: 1px solid ${isCancelled ? 'rgba(239, 68, 68, 0.28)' : 'var(--border-light)'}; border-radius: 14px; padding: 1.35rem 1.6rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 0.85rem;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
                 <div style="display: flex; align-items: center; gap: 0.65rem;">
@@ -2291,7 +2309,7 @@ const Admin = {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
     `;
   },
@@ -2471,357 +2489,6 @@ const Admin = {
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Save Changes';
-      }
-    }
-  },
-
-  // ==========================================
-  // STUDENT WALLET SUPPORT LIVE CHAT
-  // ==========================================
-
-  startWalletChatPolling() {
-    this.stopWalletChatPolling();
-    let tickCount = 0;
-    this.walletChatPollTimer = setInterval(async () => {
-      if (typeof Auth === 'undefined' || !Auth.currentUser || (Auth.currentUser.role !== 'admin' && Auth.currentUser.role !== 'employee')) {
-        this.stopWalletChatPolling();
-        return;
-      }
-      const adminView = document.getElementById('view-admin-portal');
-      const isAdminPortalActive = adminView && !adminView.classList.contains('hidden') && adminView.style.display !== 'none';
-      if (!isAdminPortalActive) return;
-
-      tickCount++;
-      const isEditingInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-      const hasOpenModal = Boolean(document.querySelector('.modal-overlay.active'));
-
-      if (Auth.currentUser.role === 'admin' && this.currentSection === 'wallet-chats') {
-        await this.loadWalletChats(false, true);
-      } else if (Auth.currentUser.role === 'admin' && tickCount % 2 === 0) {
-        try {
-          const dash = await API.getAdminDashboard();
-          const m = dash?.metrics || {};
-          this.updateWalletChatBadge(m.unreadWalletChats || 0);
-          const inqBadge = document.getElementById('admin-inquiries-badge');
-          if (inqBadge) {
-            inqBadge.textContent = m.pendingInquiries || 0;
-            inqBadge.style.display = m.pendingInquiries > 0 ? 'inline-block' : 'none';
-          }
-          const msgBadge = document.getElementById('admin-messages-badge');
-          if (msgBadge) {
-            msgBadge.textContent = m.unreadAdminMessages || 0;
-            msgBadge.style.display = m.unreadAdminMessages > 0 ? 'inline-block' : 'none';
-          }
-          const certsBadge = document.getElementById('admin-certs-badge');
-          if (certsBadge) {
-            certsBadge.textContent = m.pendingCertifications || 0;
-            certsBadge.style.display = m.pendingCertifications > 0 ? 'inline-block' : 'none';
-          }
-          const ppBadge = document.getElementById('admin-paypal-pending-badge');
-          if (ppBadge && typeof m.pendingPayments !== 'undefined') {
-            ppBadge.textContent = m.pendingPayments || 0;
-            ppBadge.style.display = m.pendingPayments > 0 ? 'inline-block' : 'none';
-          }
-          const achBadge = document.getElementById('admin-achievements-badge');
-          if (achBadge) {
-            achBadge.textContent = m.pendingAchievements || 0;
-            achBadge.style.display = m.pendingAchievements > 0 ? 'inline-block' : 'none';
-          }
-        } catch (e) {}
-
-        // Refresh open read-only section cleanly when Admin is not actively typing or inside a modal
-        if (!isEditingInput && !hasOpenModal && typeof AdminModules !== 'undefined') {
-          const sec = this.currentSection;
-          if (sec === 'inquiries') await AdminModules.loadInquiriesModule();
-          else if (sec === 'certifications') await AdminModules.loadCertificationsModule();
-          else if (sec === 'students') await AdminModules.loadStudentsModule();
-          else if (sec === 'finance') await AdminModules.loadFinanceModule();
-          else if (sec === 'subscriptions') await AdminModules.loadSubscriptionsModule();
-          else if (sec === 'requests') await this.loadRequests();
-          else if (sec === 'buddy') await this.loadBuddySessions(this.currentBuddyFilter || 'all');
-          else if (sec === 'paypal-payments' && typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
-            await AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
-          }
-        }
-      }
-    }, 4000);
-  },
-
-  stopWalletChatPolling() {
-    if (this.walletChatPollTimer) {
-      clearInterval(this.walletChatPollTimer);
-      this.walletChatPollTimer = null;
-    }
-  },
-
-  updateWalletChatBadge(unreadCount) {
-    const badge = document.getElementById('admin-wallet-chat-badge');
-    if (!badge) return;
-    const n = Number(unreadCount) || 0;
-    if (n > 0) {
-      badge.textContent = n;
-      badge.style.display = 'inline-block';
-    } else {
-      badge.style.display = 'none';
-    }
-  },
-
-  escapeWalletHtml(str) {
-    const div = document.createElement('div');
-    div.textContent = str == null ? '' : String(str);
-    return div.innerHTML;
-  },
-
-  async loadWalletChats(forceShowLoading = false, isBackgroundPoll = false) {
-    const threadsEl = document.getElementById('admin-wallet-chat-threads');
-    const summaryPill = document.getElementById('admin-wallet-chat-summary-pill');
-
-    if (forceShowLoading && threadsEl && !this.walletChats.length) {
-      threadsEl.innerHTML = `<div style="padding: 1.5rem 0.75rem; text-align: center; color: var(--charcoal-500); font-size: 0.7666rem;">Loading student wallet inquiries...</div>`;
-    }
-
-    try {
-      const res = await API.getAdminWalletChats();
-      const threads = Array.isArray(res.threads) ? res.threads : [];
-      this.walletChats = threads;
-      this.updateWalletChatBadge(res.totalUnread || 0);
-
-      if (summaryPill) {
-        const aw = Number(res.awaitingCount) || 0;
-        summaryPill.textContent = `${threads.length} thread${threads.length === 1 ? '' : 's'}${aw > 0 ? ` • ${aw} awaiting` : ''}`;
-      }
-
-      if (this.pendingWalletChatStudentId && threads.some(t => Number(t.student_id) === Number(this.pendingWalletChatStudentId))) {
-        this.selectedWalletChatStudentId = Number(this.pendingWalletChatStudentId);
-        this.pendingWalletChatStudentId = null;
-      }
-
-      this.renderWalletChatThreadsList();
-
-      if (this.selectedWalletChatStudentId && threads.some(t => Number(t.student_id) === Number(this.selectedWalletChatStudentId))) {
-        await this.loadWalletChatDetail(this.selectedWalletChatStudentId, true, isBackgroundPoll);
-      } else if (!this.selectedWalletChatStudentId && threads.length > 0 && !isBackgroundPoll) {
-        await this.openWalletChatThread(threads[0].student_id);
-      }
-    } catch (err) {
-      if (!isBackgroundPoll && threadsEl) {
-        threadsEl.innerHTML = `<div style="padding: 1.25rem; text-align: center; color: #DC2626; font-size: 0.7666rem;">Failed to load wallet support threads.</div>`;
-      }
-    }
-  },
-
-  renderWalletChatThreadsList() {
-    const threadsEl = document.getElementById('admin-wallet-chat-threads');
-    if (!threadsEl) return;
-
-    const threads = Array.isArray(this.walletChats) ? this.walletChats : [];
-    if (threads.length === 0) {
-      threadsEl.innerHTML = `
-        <div style="padding: 1.75rem 0.75rem; text-align: center; color: var(--charcoal-500); font-size: 0.7566rem;">
-          No student wallet support messages yet.
-        </div>
-      `;
-      return;
-    }
-
-    threadsEl.innerHTML = threads.map(t => {
-      const isSelected = Number(this.selectedWalletChatStudentId) === Number(t.student_id);
-      const bal = parseFloat(t.wallet?.balance || 0).toFixed(2);
-      const ts = t.last_message_at
-        ? new Date(t.last_message_at + (t.last_message_at.includes('Z') ? '' : 'Z')).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-        : '';
-
-      return `
-        <div onclick="Admin.openWalletChatThread(${Number(t.student_id)})"
-             style="padding: 0.75rem; border-radius: 9px; cursor: pointer; transition: all 0.15s ease; border: 1.5px solid ${isSelected ? 'var(--gold-500)' : 'rgba(0,0,0,0.08)'}; background: ${isSelected ? 'rgba(198, 138, 40, 0.11)' : '#FFFFFF'};">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.45rem; margin-bottom: 0.25rem;">
-            <strong style="font-size: 0.7966rem; color: var(--charcoal-900);">${this.escapeWalletHtml(t.student_name)}</strong>
-            <div style="display: flex; align-items: center; gap: 0.3rem; flex-shrink: 0;">
-              ${t.awaiting_reply ? `<span style="font-size: 0.6233rem; font-weight: 800; padding: 0.12rem 0.42rem; border-radius: 999px; background: rgba(245, 158, 11, 0.16); color: #B45309;">Needs Reply</span>` : `<span style="font-size: 0.6233rem; font-weight: 700; padding: 0.12rem 0.42rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #065F46;">Replied</span>`}
-              ${t.unread_count > 0 ? `<span style="font-size: 0.6233rem; font-weight: 800; padding: 0.12rem 0.4rem; border-radius: 999px; background: #DC2626; color: #FFFFFF;">${t.unread_count}</span>` : ''}
-            </div>
-          </div>
-          <div style="font-size: 0.6466rem; font-weight: 700; color: var(--gold-800); margin-bottom: 0.25rem;">
-            ${this.escapeWalletHtml(t.latest_reason || 'Wallet Inquiry')} • Live Wallet: $${bal}
-          </div>
-          <div style="font-size: 0.6766rem; color: var(--charcoal-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.2rem;">
-            ${this.escapeWalletHtml(t.last_message || '')}
-          </div>
-          <div style="font-size: 0.6233rem; color: var(--charcoal-500);">${this.escapeWalletHtml(ts)}</div>
-        </div>
-      `;
-    }).join('');
-  },
-
-  async openWalletChatThread(studentId) {
-    this.selectedWalletChatStudentId = Number(studentId);
-    this._walletChatLastMsgSignature = '';
-    this.renderWalletChatThreadsList();
-    await this.loadWalletChatDetail(studentId, true, false);
-    // Refresh thread badge counts silently after marking read
-    try {
-      const res = await API.getAdminWalletChats();
-      this.walletChats = Array.isArray(res.threads) ? res.threads : this.walletChats;
-      this.updateWalletChatBadge(res.totalUnread || 0);
-      this.renderWalletChatThreadsList();
-    } catch (e) {}
-  },
-
-  async loadWalletChatDetail(studentId, markRead = true, isBackgroundPoll = false) {
-    try {
-      const data = await API.getAdminWalletChatThread(studentId, markRead);
-      this.renderWalletChatDetail(data, isBackgroundPoll);
-    } catch (err) {
-      if (!isBackgroundPoll) {
-        showToast(err.message || 'Failed to load student wallet thread.', 'error');
-      }
-    }
-  },
-
-  renderWalletChatDetail(data, isBackgroundPoll = false) {
-    const emptyEl = document.getElementById('admin-wallet-chat-empty-state');
-    const detailEl = document.getElementById('admin-wallet-chat-detail');
-    const ledgerEl = document.getElementById('admin-wallet-chat-ledger');
-    const msgsEl = document.getElementById('admin-wallet-chat-messages');
-    const activeReasonEl = document.getElementById('admin-wallet-chat-active-reason');
-    if (!detailEl || !ledgerEl || !msgsEl) return;
-
-    if (emptyEl) emptyEl.style.display = 'none';
-    detailEl.style.display = 'flex';
-
-    const student = data.student || {};
-    const w = data.wallet || {};
-    const msgs = Array.isArray(data.messages) ? data.messages : [];
-    const tutorCredits = Array.isArray(w.tutor_credits) ? w.tutor_credits : [];
-    const cancellations = Array.isArray(w.cancellations) ? w.cancellations : [];
-
-    const latestStudentMsg = [...msgs].reverse().find(m => m.sender_role === 'student');
-    if (activeReasonEl) {
-      activeReasonEl.textContent = latestStudentMsg?.reason ? `Reason: ${latestStudentMsg.reason}` : 'Wallet Inquiry';
-    }
-
-    ledgerEl.innerHTML = `
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
-        <div>
-          <div style="font-size: 0.9166rem; font-weight: 800; color: var(--charcoal-900);">${this.escapeWalletHtml(student.name || 'Student')}</div>
-          <div style="font-size: 0.6966rem; color: var(--charcoal-600);">${this.escapeWalletHtml(student.email || '')} • ${this.escapeWalletHtml(student.country || 'United States')}</div>
-        </div>
-        <span style="font-size: 0.6233rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold-800); background: rgba(198, 138, 40, 0.18); padding: 0.22rem 0.6rem; border-radius: 999px;">
-          Verified Reconciled Wallet (USD)
-        </span>
-      </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.5rem; margin-bottom: 0.6rem;">
-        <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.6233rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Total Balance</div>
-          <strong style="font-size: 0.8766rem; color: var(--gold-700);">$${parseFloat(w.balance || 0).toFixed(2)}</strong>
-        </div>
-        <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.6233rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Tutor Credits</div>
-          <strong style="font-size: 0.8766rem; color: var(--charcoal-900);">$${parseFloat(w.tutor_balance || 0).toFixed(2)}</strong>
-        </div>
-        <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.6233rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Aviora Buddy Credits</div>
-          <strong style="font-size: 0.8766rem; color: #059669;">$${parseFloat(w.buddy_balance || 0).toFixed(2)}</strong>
-        </div>
-        <div style="background: #FFFFFF; border: 1px solid rgba(0,0,0,0.08); border-radius: 7px; padding: 0.45rem 0.65rem;">
-          <div style="font-size: 0.6233rem; font-weight: 700; text-transform: uppercase; color: var(--charcoal-500);">Logged Refunds</div>
-          <strong style="font-size: 0.8766rem; color: var(--charcoal-800);">${cancellations.length} record${cancellations.length === 1 ? '' : 's'}</strong>
-        </div>
-      </div>
-      ${tutorCredits.length > 0 ? `
-        <div style="font-size: 0.6566rem; color: var(--charcoal-700); margin-bottom: 0.25rem;">
-          <strong>Tutor Breakdown:</strong>
-          ${tutorCredits.map(tc => `${this.escapeWalletHtml(tc.name)}: $${parseFloat(tc.balance || 0).toFixed(2)}`).join(' • ')}
-        </div>
-      ` : ''}
-      ${cancellations.length > 0 ? `
-        <div style="font-size: 0.6466rem; color: var(--charcoal-600);">
-          <strong>Latest Cancellation Credit:</strong> ${this.escapeWalletHtml(cancellations[0].title)} (+$${parseFloat(cancellations[0].amount || 0).toFixed(2)} • ${this.escapeWalletHtml(cancellations[0].reason || '')})
-        </div>
-      ` : ''}
-      ${(w.soonest_expires_label || (w.forfeited_total > 0)) ? `
-        <div style="font-size: 0.6466rem; color: var(--charcoal-700); margin-top: 0.25rem;">
-          ${w.soonest_expires_label ? `<strong>60-Day Validity:</strong> Next expiration ${this.escapeWalletHtml(w.soonest_expires_label)} (${w.soonest_days_remaining}d left)` : ''}
-          ${(w.soonest_expires_label && w.forfeited_total > 0) ? ' • ' : ''}
-          ${w.forfeited_total > 0 ? `<strong style="color: #B91C1C;">Forfeited to Company (60d Unused):</strong> $${parseFloat(w.forfeited_total || 0).toFixed(2)}` : ''}
-        </div>
-      ` : ''}
-    `;
-
-    const signature = `${student.id}:${msgs.map(m => `${m.id}:${m.is_read}`).join(',')}`;
-    if (isBackgroundPoll && signature === this._walletChatLastMsgSignature) {
-      return;
-    }
-    this._walletChatLastMsgSignature = signature;
-
-    if (msgs.length === 0) {
-      msgsEl.innerHTML = `<div style="text-align: center; padding: 1.25rem; color: var(--charcoal-500); font-size: 0.7566rem;">No messages in this thread yet.</div>`;
-      return;
-    }
-
-    msgsEl.innerHTML = msgs.map(m => {
-      const isAdmin = m.sender_role === 'admin';
-      const ts = m.created_at ? new Date(m.created_at + (m.created_at.includes('Z') ? '' : 'Z')).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-      return `
-        <div style="display: flex; flex-direction: column; align-items: ${isAdmin ? 'flex-end' : 'flex-start'};">
-          <div style="max-width: 84%; padding: 0.65rem 0.85rem; border-radius: 10px; background: ${isAdmin ? 'rgba(198, 138, 40, 0.14)' : '#FFFFFF'}; border: 1px solid ${isAdmin ? 'rgba(198, 138, 40, 0.35)' : 'rgba(0,0,0,0.09)'};">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-bottom: 0.25rem;">
-              <span style="font-size: 0.6366rem; font-weight: 800; color: ${isAdmin ? 'var(--gold-800)' : 'var(--charcoal-900)'};">
-                ${isAdmin ? `${this.escapeWalletHtml(m.sender_name || 'Administrator')} (Admin)` : this.escapeWalletHtml(m.sender_name || student.name || 'Student')}
-              </span>
-              <span style="font-size: 0.6233rem; color: var(--charcoal-500);">${this.escapeWalletHtml(ts)}</span>
-            </div>
-            ${m.reason ? `
-              <div style="margin-bottom: 0.28rem;">
-                <span style="display: inline-block; font-size: 0.6233rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(198, 138, 40, 0.15); color: var(--gold-900);">
-                  Reason: ${this.escapeWalletHtml(m.reason)}
-                </span>
-              </div>
-            ` : ''}
-            <div style="font-size: 0.7666rem; color: var(--charcoal-900); line-height: 1.45; white-space: pre-wrap;">${this.escapeWalletHtml(m.message)}</div>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    msgsEl.scrollTop = msgsEl.scrollHeight;
-  },
-
-  async sendWalletChatReply(e) {
-    if (e && e.preventDefault) e.preventDefault();
-    const studentId = this.selectedWalletChatStudentId;
-    if (!studentId) {
-      showToast('Please select a student wallet thread first.', 'warning');
-      return;
-    }
-
-    const inputEl = document.getElementById('admin-wallet-chat-reply-input');
-    const submitBtn = document.getElementById('admin-wallet-chat-reply-submit');
-    const message = inputEl ? inputEl.value.trim() : '';
-
-    if (!message) {
-      showToast('Please enter your administrator reply message.', 'warning');
-      if (inputEl) inputEl.focus();
-      return;
-    }
-
-    try {
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Sending Reply...';
-      }
-
-      await API.replyAdminWalletChat(studentId, { message });
-      if (inputEl) inputEl.value = '';
-      showToast('Accurate administrator reply sent in real time!', 'success');
-      await this.loadWalletChatDetail(studentId, true, false);
-      await this.loadWalletChats(false, false);
-    } catch (err) {
-      showToast(err.message || 'Failed to send reply.', 'error');
-    } finally {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Send Accurate Reply';
       }
     }
   },

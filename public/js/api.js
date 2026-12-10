@@ -20,7 +20,7 @@ const Storage = {
   setUser: (user) => {
     try {
       localStorage.setItem('aviora_user', JSON.stringify(user));
-    } catch (e) {}
+    } catch (e) { }
   },
   removeUser: () => localStorage.removeItem('aviora_user'),
 
@@ -47,7 +47,7 @@ const Storage = {
       if (id && prefs) {
         localStorage.setItem(`aviora_prefs_${id}`, JSON.stringify(prefs));
       }
-    } catch (e) {}
+    } catch (e) { }
   },
   clearUserPreferences: (userId) => {
     try {
@@ -56,7 +56,7 @@ const Storage = {
       if (id) {
         localStorage.removeItem(`aviora_prefs_${id}`);
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 };
 
@@ -170,8 +170,6 @@ const API = {
   // Student
   getStudentDashboard: () => apiRequest('/student/dashboard'),
   getStudentWallet: () => apiRequest('/student/wallet'),
-  getStudentWalletChat: (markRead = true) => apiRequest(`/student/wallet/chat?mark_read=${markRead ? '1' : '0'}`),
-  sendStudentWalletChat: (body) => apiRequest('/student/wallet/chat', { method: 'POST', body }),
   getStudentSubscription: () => apiRequest('/student/subscription'),
   syncStudentSubscription: () => apiRequest('/student/subscription/sync'),
   validateVoucher: (code) => apiRequest('/student/vouchers/validate', { method: 'POST', body: { code } }),
@@ -248,9 +246,6 @@ const API = {
   respondToInquiry: (id, body) => apiRequest(`/admin/inquiries/${id}/respond`, { method: 'POST', body }),
   getAdminBuddySessions: (status = 'all') => apiRequest(`/admin/buddy-sessions?status=${status}`),
   scheduleBuddySession: (id, body) => apiRequest(`/admin/buddy-sessions/${id}/schedule`, { method: 'POST', body }),
-  getAdminWalletChats: () => apiRequest('/admin/wallet-chats'),
-  getAdminWalletChatThread: (studentId, markRead = true) => apiRequest(`/admin/wallet-chats/${studentId}?mark_read=${markRead ? '1' : '0'}`),
-  replyAdminWalletChat: (studentId, body) => apiRequest(`/admin/wallet-chats/${studentId}/reply`, { method: 'POST', body }),
   sendAdminAnnouncement: (body) => apiRequest('/admin/announcements', { method: 'POST', body }),
   getAdminEmailStatus: () => apiRequest('/admin/email-status'),
   getAdminEmailJSConfig: () => apiRequest('/admin/emailjs-config'),
@@ -292,7 +287,7 @@ const API = {
     });
     if (!res.ok) {
       let msg = 'Failed to download transcript file.';
-      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) { }
       throw new Error(msg);
     }
     const blob = await res.blob();

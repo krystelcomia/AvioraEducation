@@ -114,7 +114,7 @@ function showConfirm(title, message, onConfirm, options = {}) {
 
 // Router
 const Router = {
-  routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-calendar', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-achievements', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-application', '#admin-portal', '#admin-profile'],
+  routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-calendar', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-achievements', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-settings', '#teacher-application', '#admin-portal', '#admin-profile', '#admin-settings'],
 
   init() {
     if (!this._subNavResetBound) {
@@ -195,7 +195,7 @@ const Router = {
     }
     const settingsLink = document.getElementById('nav-settings-btn');
     if (settingsLink) {
-      const isSettingsActive = ['#student-settings', '#settings'].includes(hash);
+      const isSettingsActive = ['#student-settings', '#teacher-settings', '#admin-settings', '#settings'].includes(hash);
       settingsLink.classList.toggle('active', isSettingsActive);
     }
   },
@@ -438,12 +438,52 @@ const Router = {
         return;
       }
       if (user.role !== 'student') {
-        window.location.hash = (user.role === 'admin') ? '#admin-profile' : '#teacher-profile';
+        window.location.hash = (user.role === 'admin') ? '#admin-settings' : '#teacher-settings';
         return;
       }
       const view = document.getElementById('view-student-settings');
       if (view) view.style.display = 'block';
       window.scrollTo(0, 0);
+      if (typeof Profile !== 'undefined' && Profile.loadSettingsPage) {
+        await Profile.loadSettingsPage();
+      }
+    } else if (hash === '#teacher-settings') {
+      const user = Auth.currentUser;
+      if (!user) {
+        showToast('Please sign in to access your settings and preferences.', 'info');
+        window.location.hash = '#login';
+        return;
+      }
+      if (user.role !== 'teacher' && user.role !== 'tutor') {
+        window.location.hash = (user.role === 'admin') ? '#admin-settings' : '#student-settings';
+        return;
+      }
+      const view = document.getElementById('view-teacher-settings');
+      if (view) view.style.display = 'block';
+      window.scrollTo(0, 0);
+      if (typeof Teacher !== 'undefined' && Teacher.loadProfilePage) {
+        await Teacher.loadProfilePage();
+      }
+      if (typeof Profile !== 'undefined' && Profile.loadSettingsPage) {
+        await Profile.loadSettingsPage();
+      }
+    } else if (hash === '#admin-settings') {
+      const user = Auth.currentUser;
+      if (!user) {
+        showToast('Please sign in to access your settings and preferences.', 'info');
+        window.location.hash = '#login';
+        return;
+      }
+      if (user.role !== 'admin') {
+        window.location.hash = (user.role === 'teacher' || user.role === 'tutor') ? '#teacher-settings' : '#student-settings';
+        return;
+      }
+      const view = document.getElementById('view-admin-settings');
+      if (view) view.style.display = 'block';
+      window.scrollTo(0, 0);
+      if (typeof Admin !== 'undefined' && Admin.loadProfilePage) {
+        await Admin.loadProfilePage();
+      }
       if (typeof Profile !== 'undefined' && Profile.loadSettingsPage) {
         await Profile.loadSettingsPage();
       }

@@ -6548,7 +6548,7 @@
          VIEW: TEACHER - STUDENT'S ACHIEVEMENT SHOWCASE REQUESTS
          ======================================= -->
     <div id="view-teacher-achievements" class="app-page-view"
-      style="display: none; padding-top: calc(var(--header-height) + 1rem); padding-bottom: 2.5rem;">
+      style="display: none; padding-top: 0; padding-bottom: 2.5rem;">
       <div class="container portal-wrapper ta-page-container">
         <div id="teacher-banner-achievements"></div>
 
@@ -6824,8 +6824,8 @@
           </div>
         </div>
 
-        <!-- 2-Column Responsive Grid: Profile on Left, Settings on Right -->
-        <div class="profile-page-grid">
+        <!-- Profile Section (Settings moved to dedicated settings view) -->
+        <div class="profile-page-grid" style="grid-template-columns: 1fr; max-width: 840px; margin: 0 auto;">
 
           <!-- LEFT COLUMN: Tutor Profile & Information -->
           <div class="profile-card-box">
@@ -7015,7 +7015,31 @@
             </form>
           </div>
 
-          <!-- RIGHT COLUMN: Settings & Customization -->
+        </div>
+
+      </div>
+    </div><!-- END VIEW: DEDICATED TUTOR PROFILE PAGE -->
+
+    <!-- =======================================
+         VIEW: DEDICATED TUTOR SETTINGS & PREFERENCES PAGE
+         ======================================= -->
+    <div id="view-teacher-settings" class="app-page-view"
+      style="display: none; padding-top: calc(var(--header-height) + 1.25rem); padding-bottom: 3rem;">
+      <div class="container" style="padding-top: 0; padding-bottom: 0; max-width: 960px;">
+        <div style="margin-bottom: 0.75rem;">
+          <a href="#teacher-dashboard" class="page-back-pill">
+            <span>←</span> Back to Dashboard
+          </a>
+        </div>
+        <div class="section-header" style="text-align: center; margin-bottom: 1.5rem;">
+          <span class="badge-gold">Account &amp; Personalization</span>
+          <h1 class="section-title">Account Settings &amp; Preferences</h1>
+          <p class="section-desc">
+            Manage your Light or Dark appearance theme, timezone display, notification alerts, and account security.
+          </p>
+        </div>
+
+          <!-- Dedicated Teacher Settings & Customization -->
           <div class="profile-card-box">
             <div class="profile-card-header"
               style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem;">
@@ -7320,10 +7344,8 @@
             </div>
           </div>
 
-        </div>
-
       </div>
-    </div><!-- END VIEW: DEDICATED TUTOR PROFILE PAGE -->
+    </div><!-- END VIEW: DEDICATED TUTOR SETTINGS PAGE -->
 
     <!-- =======================================
          VIEW: DEDICATED ADMIN PROFILE & SETTINGS
@@ -7404,8 +7426,8 @@
           </div>
         </div>
 
-        <!-- 2-Column Responsive Grid: Profile on Left, Settings on Right -->
-        <div class="profile-page-grid">
+        <!-- Profile Section (Settings moved to dedicated settings view) -->
+        <div class="profile-page-grid" style="grid-template-columns: 1fr; max-width: 840px; margin: 0 auto;">
 
           <!-- LEFT COLUMN: Administrator Profile & Governance -->
           <div class="profile-card-box">
@@ -7473,7 +7495,31 @@
             </form>
           </div>
 
-          <!-- RIGHT COLUMN: Settings & System Customization -->
+        </div>
+
+      </div>
+    </div><!-- END VIEW: DEDICATED ADMIN PROFILE PAGE -->
+
+    <!-- =======================================
+         VIEW: DEDICATED ADMIN SETTINGS & PREFERENCES PAGE
+         ======================================= -->
+    <div id="view-admin-settings" class="app-page-view"
+      style="display: none; padding-top: calc(var(--header-height) + 1.25rem); padding-bottom: 3rem;">
+      <div class="container" style="padding-top: 0; padding-bottom: 0; max-width: 960px;">
+        <div style="margin-bottom: 0.75rem;">
+          <a href="#admin-portal" class="page-back-pill">
+            <span>←</span> Back to Admin Console
+          </a>
+        </div>
+        <div class="section-header" style="text-align: center; margin-bottom: 1.5rem;">
+          <span class="badge-gold">Account &amp; Personalization</span>
+          <h1 class="section-title">Account Settings &amp; Preferences</h1>
+          <p class="section-desc">
+            Configure appearance theme, platform language, administrative alerts, and administrator security.
+          </p>
+        </div>
+
+          <!-- Dedicated Admin Settings & System Customization -->
           <div class="profile-card-box">
             <div class="profile-card-header"
               style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: gap; gap: 0.75rem;">
@@ -7773,10 +7819,8 @@
             </div>
           </div>
 
-        </div>
-
       </div>
-    </div><!-- END VIEW: DEDICATED ADMIN PROFILE & SETTINGS PAGE -->
+    </div><!-- END VIEW: DEDICATED ADMIN SETTINGS PAGE -->
 
     <!-- =======================================
          VIEW 4F: TEACHER - CREDENTIAL APPLICATION

@@ -1762,13 +1762,12 @@
 .vroom-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(250, 248, 244, 0.88);
-  backdrop-filter: blur(12px);
+  background: #FAF8F4;
   z-index: 10000;
   display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0.9rem;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
 }
 
 .vroom-overlay.active {
@@ -1776,16 +1775,16 @@
 }
 
 .vroom-window {
-  width: 100%;
-  max-width: 1320px;
-  height: 94vh;
-  max-height: 900px;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
   background: #FFFFFF;
-  border-radius: 18px;
+  border-radius: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(20, 23, 30, 0.14), 0 4px 16px rgba(198, 138, 40, 0.08);
+  box-shadow: none;
   position: relative;
   color: #14171E;
 }

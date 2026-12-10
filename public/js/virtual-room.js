@@ -712,6 +712,18 @@ const VirtualRoom = {
           this.recoverAfterConnectivityChange();
         }
 
+        if (res && (res.room_status === 'ended' || res.timer_state === 'ended') && !this.isInterviewMode) {
+          this.clearActiveSessionMarker();
+          this.stopAllMediaTracks();
+          if (this.currentUserRole === 'student') {
+            this.showPostClassOverlay();
+            showToast('Your educator has ended the class.', 'info');
+          } else {
+            this.showPostClassOverlay();
+          }
+          return;
+        }
+
         if (res && typeof res.peerOnline !== 'undefined') {
           const wasOnline = this.peerInRoom;
           this.peerInRoom = !!res.peerOnline;
@@ -719,11 +731,15 @@ const VirtualRoom = {
             ? (this.sessionData?.session?.student_name || 'Student')
             : (this.sessionData?.session?.tutor_name || 'Educator');
 
+          if (!this.peerInRoom) {
+            this.peerConnected = false;
+          }
+
           if (res.peer) {
             this.peerMicMuted = res.peer.micActive === false;
             this.peerVideoOff = res.peer.cameraActive === false;
-            this.updatePeerMediaBadges();
           }
+          this.updatePeerMediaBadges();
 
           this.updatePeerPresenceUI(this.peerInRoom, peerName);
 
@@ -761,8 +777,17 @@ const VirtualRoom = {
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         this.rawCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: true
+          video: {
+            width: { ideal: 960, max: 1280 },
+            height: { ideal: 540, max: 720 },
+            frameRate: { ideal: 24, max: 30 },
+            facingMode: 'user'
+          },
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
         });
         this.localStream = this.rawCameraStream;
         if (localVideo) {
@@ -1799,9 +1824,11 @@ const VirtualRoom = {
 
   startSignalingPoll() {
     if (this.signalingPollInterval) clearInterval(this.signalingPollInterval);
+    let inFlight = false;
 
     this.signalingPollInterval = setInterval(async () => {
-      if (!this.activeSessionId || !this.peerConnection) return;
+      if (inFlight || !this.activeSessionId || !this.peerConnection) return;
+      inFlight = true;
       try {
         const res = await this.getRoomApi().getSignals(this.activeSessionId, this.lastSignalTimestamp);
         const signals = res.signals || [];
@@ -1868,8 +1895,11 @@ const VirtualRoom = {
             this.mergeTranscriptEntries([signal.item], true);
           }
         }
-      } catch (err) {}
-    }, 1500);
+      } catch (err) {
+      } finally {
+        inFlight = false;
+      }
+    }, 1000);
   },
 
   async sendRoomSignal(signal) {
@@ -2739,10 +2769,13 @@ const VirtualRoom = {
     if (!previewCanvas) return;
     const ctx = previewCanvas.getContext('2d');
     const sourceVideo = this.ensureBgSourceVideo();
+    let lastSegAt = 0;
 
     const tick = async () => {
       if (!this.isBgDrawerOpen) return;
-      if (sourceVideo && sourceVideo.readyState >= 2 && this.selfieSegmentation && this.selectedBgPreset !== 'none') {
+      const now = performance.now();
+      if (sourceVideo && sourceVideo.readyState >= 2 && this.selfieSegmentation && this.selectedBgPreset !== 'none' && now - lastSegAt >= 60) {
+        lastSegAt = now;
         try { await this.selfieSegmentation.send({ image: sourceVideo }); } catch (e) {}
       }
       this.compositeBgFrame(ctx, previewCanvas.width, previewCanvas.height, this.selectedBgPreset || 'none', sourceVideo);
@@ -2807,18 +2840,23 @@ const VirtualRoom = {
 
     if (!this.bgOutputCanvas) {
       this.bgOutputCanvas = document.createElement('canvas');
-      this.bgOutputCanvas.width = 640;
-      this.bgOutputCanvas.height = 360;
     }
+    const vw = sourceVideo.videoWidth || 640;
+    const vh = sourceVideo.videoHeight || 360;
+    this.bgOutputCanvas.width = vw > 640 ? 640 : vw;
+    this.bgOutputCanvas.height = Math.round(this.bgOutputCanvas.width * (vh / vw)) || 360;
     const ctx = this.bgOutputCanvas.getContext('2d');
     const capturedStream = this.bgOutputCanvas.captureStream(24);
     this.bgProcessedStream = capturedStream;
     const processedTrack = capturedStream.getVideoTracks()[0];
     this.replaceOutgoingVideoTrack(processedTrack);
+    let lastSegAt = 0;
 
     const processFrame = async () => {
       if (this.appliedBgPreset === 'none') return;
-      if (sourceVideo.readyState >= 2 && this.selfieSegmentation) {
+      const now = performance.now();
+      if (sourceVideo.readyState >= 2 && this.selfieSegmentation && now - lastSegAt >= 60) {
+        lastSegAt = now;
         try { await this.selfieSegmentation.send({ image: sourceVideo }); } catch (e) {}
       }
       this.compositeBgFrame(ctx, this.bgOutputCanvas.width, this.bgOutputCanvas.height, this.appliedBgPreset, sourceVideo);

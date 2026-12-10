@@ -13247,6 +13247,7 @@ function syncRoomTimerState(requestId) {
         : 'paused';
 
   return {
+    roomStatus: reqRow.room_status || 'closed',
     timerState,
     elapsedSeconds,
     remainingSeconds,
@@ -13680,6 +13681,7 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
       participants,
       peerOnline: !!peer,
       peer: peer || null,
+      room_status: timerInfo ? timerInfo.roomStatus : 'open',
       timer_state: timerInfo ? timerInfo.timerState : 'waiting',
       elapsed_seconds: timerInfo ? timerInfo.elapsedSeconds : 0,
       remaining_seconds: timerInfo ? timerInfo.remainingSeconds : 3000,

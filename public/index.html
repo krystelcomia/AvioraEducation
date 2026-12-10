@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/variables.css?v=3.1" />
   <link rel="stylesheet" href="/css/style.css?v=3.2" />
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
-  <link rel="stylesheet" href="/css/student.css?v=3.1" />
+  <link rel="stylesheet" href="/css/student.css?v=3.2" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.11" />
   <link rel="stylesheet" href="/css/admin.css?v=3.3" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
@@ -10775,12 +10775,71 @@
                       onclick="VirtualRoom.downloadTranscript('pdf')">
                       📄 PDF
                     </button>
-                    <button type="button" class="btn btn-secondary btn-sm"
+                      <button type="button" class="btn btn-secondary btn-sm"
                       style="flex: 1; font-size: 0.6466rem; padding: 0.28rem 0.45rem;"
                       onclick="VirtualRoom.downloadTranscript('docx')">
                       📝 DOCX
                     </button>
                   </div>
+                </div>
+              </div>
+
+              <!-- Background Effects Drawer (Google Meet-style Preview & Apply) -->
+              <div class="vroom-chat-drawer" id="vroom-bg-drawer" style="display: none; width: 350px;">
+                <div class="vroom-chat-header" style="justify-content: space-between;">
+                  <div style="display: flex; align-items: center; gap: 0.45rem;">
+                    <span>✨</span>
+                    <span style="font-weight: 800; color: #14171E; font-size: 0.8366rem;">Background Effects</span>
+                  </div>
+                  <button type="button" style="background: transparent; border: none; color: #6B7280; font-size: 0.9166rem; cursor: pointer;"
+                    onclick="VirtualRoom.toggleBgEffectsDrawer(false)">✕</button>
+                </div>
+                <div class="vroom-bg-preview-wrap">
+                  <canvas id="vroom-bg-preview-canvas" width="480" height="270"></canvas>
+                  <div id="vroom-bg-preview-badge" class="vroom-bg-preview-badge">Preview: Original Background</div>
+                </div>
+                <div class="vroom-bg-options-scroll">
+                  <div class="vroom-bg-section-label">Choose Camera Background</div>
+                  <div class="vroom-bg-grid" id="vroom-bg-options-grid">
+                    <button type="button" class="vroom-bg-option is-selected" data-bg-id="none" onclick="VirtualRoom.selectBgPreset('none')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-none">🚫</span>
+                      <span class="vroom-bg-label">Original Background</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="blur" onclick="VirtualRoom.selectBgPreset('blur')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-blur">💧</span>
+                      <span class="vroom-bg-label">Background Blur</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="office" onclick="VirtualRoom.selectBgPreset('office')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-office">🏢</span>
+                      <span class="vroom-bg-label">Office Background</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="workspace" onclick="VirtualRoom.selectBgPreset('workspace')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-workspace">💻</span>
+                      <span class="vroom-bg-label">Professional Workspace</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="home" onclick="VirtualRoom.selectBgPreset('home')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-home">🛋️</span>
+                      <span class="vroom-bg-label">Home Interior</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="cabin" onclick="VirtualRoom.selectBgPreset('cabin')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-cabin">🔥</span>
+                      <span class="vroom-bg-label">Cozy Fireplace Cabin</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="library" onclick="VirtualRoom.selectBgPreset('library')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-library">📚</span>
+                      <span class="vroom-bg-label">Academic Library</span>
+                    </button>
+                    <button type="button" class="vroom-bg-option" data-bg-id="studio" onclick="VirtualRoom.selectBgPreset('studio')">
+                      <span class="vroom-bg-thumb vroom-bg-thumb-studio">✨</span>
+                      <span class="vroom-bg-label">Aviora Gold Studio</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="vroom-bg-footer">
+                  <button type="button" class="btn btn-outline-gold btn-sm" style="flex: 1; font-size: 0.72rem;"
+                    onclick="VirtualRoom.removeBackgroundEffect()">Remove</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="vroom-btn-apply-bg" style="flex: 1.4; font-size: 0.72rem;"
+                    onclick="VirtualRoom.applySelectedBgEffect()">Apply Background</button>
                 </div>
               </div>
             </div>
@@ -10819,6 +10878,13 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polygon points="23 7 16 12 23 17 23 7"></polygon>
                   <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+                </svg>
+              </button>
+
+              <button type="button" class="vroom-ctrl-btn" id="vroom-btn-bg-effects"
+                onclick="VirtualRoom.toggleBgEffectsDrawer()" title="Background Effects">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"></path>
                 </svg>
               </button>
 

@@ -32,7 +32,21 @@ const VirtualRoom = {
   isPresentationPinned: false,
   isChatOpen: false,
   isTranscriptDrawerOpen: false,
+  isBgDrawerOpen: false,
   isNotifMenuOpen: false,
+  selectedBgPreset: 'none',
+  appliedBgPreset: 'none',
+  rawCameraStream: null,
+  bgSourceVideo: null,
+  bgOutputCanvas: null,
+  bgMaskCanvas: null,
+  bgProcessRaf: null,
+  bgPreviewRaf: null,
+  bgProcessedStream: null,
+  bgSceneCache: {},
+  selfieSegmentation: null,
+  selfieSegmentationLoading: false,
+  latestSegMask: null,
   notifSoundEnabled: true,
   unreadChatCount: 0,
   peerInRoom: false,
@@ -746,10 +760,11 @@ const VirtualRoom = {
 
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        this.localStream = await navigator.mediaDevices.getUserMedia({
+        this.rawCameraStream = await navigator.mediaDevices.getUserMedia({
           video: { width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: true
         });
+        this.localStream = this.rawCameraStream;
         if (localVideo) {
           localVideo.srcObject = this.localStream;
           localVideo.style.display = 'block';
@@ -1330,6 +1345,7 @@ const VirtualRoom = {
     this.isTranscriptDrawerOpen = !this.isTranscriptDrawerOpen;
     if (this.isNotifMenuOpen) this.toggleNotificationsMenu(false);
     if (this.isTranscriptDrawerOpen && this.isChatOpen) this.toggleChat();
+    if (this.isTranscriptDrawerOpen && this.isBgDrawerOpen) this.toggleBgEffectsDrawer(false);
 
     const drawer = document.getElementById('vroom-transcript-drawer');
     const btn = document.getElementById('vroom-btn-transcript');
@@ -1457,6 +1473,7 @@ const VirtualRoom = {
     this.isChatOpen = !this.isChatOpen;
     if (this.isNotifMenuOpen) this.toggleNotificationsMenu(false);
     if (this.isChatOpen && this.isTranscriptDrawerOpen) this.toggleTranscriptDrawer();
+    if (this.isChatOpen && this.isBgDrawerOpen) this.toggleBgEffectsDrawer(false);
 
     const chatDrawer = document.getElementById('vroom-chat-drawer');
     const btn = document.getElementById('vroom-btn-chat');
@@ -2415,6 +2432,12 @@ const VirtualRoom = {
     }
     this.isTranscribing = false;
 
+    this.stopBgVideoProcessing();
+    this.stopBgPreviewLoop();
+    if (this.rawCameraStream) {
+      this.rawCameraStream.getTracks().forEach(t => t.stop());
+      this.rawCameraStream = null;
+    }
     if (this.localStream) {
       this.localStream.getTracks().forEach(t => t.stop());
       this.localStream = null;
@@ -2453,6 +2476,381 @@ const VirtualRoom = {
   closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('active');
+  },
+
+  // ==========================================
+  // CUSTOMIZABLE CALL BACKGROUND EFFECTS ENGINE
+  // ==========================================
+  BG_LABELS: {
+    none: 'Original Background',
+    blur: 'Background Blur',
+    office: 'Office Background',
+    workspace: 'Professional Workspace',
+    home: 'Home Interior',
+    cabin: 'Cozy Fireplace Cabin',
+    library: 'Academic Library',
+    studio: 'Aviora Gold Studio'
+  },
+
+  toggleBgEffectsDrawer(forceState = null) {
+    const drawer = document.getElementById('vroom-bg-drawer');
+    const btn = document.getElementById('vroom-btn-bg-effects');
+    this.isBgDrawerOpen = forceState !== null ? Boolean(forceState) : !this.isBgDrawerOpen;
+    if (drawer) drawer.style.display = this.isBgDrawerOpen ? 'flex' : 'none';
+    if (btn) btn.classList.toggle('is-active', this.isBgDrawerOpen);
+
+    if (this.isBgDrawerOpen) {
+      // Keep only one organized side drawer open at a time
+      const chatDrawer = document.getElementById('vroom-chat-drawer');
+      const chatBtn = document.getElementById('vroom-btn-chat');
+      const transDrawer = document.getElementById('vroom-transcript-drawer');
+      const transBtn = document.getElementById('vroom-btn-transcript');
+      if (chatDrawer) chatDrawer.style.display = 'none';
+      if (chatBtn) chatBtn.classList.remove('is-active');
+      this.isChatOpen = false;
+      if (transDrawer) transDrawer.style.display = 'none';
+      if (transBtn) transBtn.classList.remove('is-active');
+      this.isTranscriptDrawerOpen = false;
+
+      this.selectedBgPreset = this.appliedBgPreset || 'none';
+      this.updateBgOptionSelectionUI();
+      this.ensureSelfieSegmentation();
+      this.startBgPreviewLoop();
+    } else {
+      this.stopBgPreviewLoop();
+    }
+  },
+
+  selectBgPreset(presetId) {
+    this.selectedBgPreset = presetId || 'none';
+    this.updateBgOptionSelectionUI();
+    if (this.selectedBgPreset !== 'none') {
+      this.ensureSelfieSegmentation();
+    }
+  },
+
+  updateBgOptionSelectionUI() {
+    const grid = document.getElementById('vroom-bg-options-grid');
+    if (grid) {
+      grid.querySelectorAll('.vroom-bg-option').forEach(btn => {
+        btn.classList.toggle('is-selected', btn.getAttribute('data-bg-id') === this.selectedBgPreset);
+      });
+    }
+    const badge = document.getElementById('vroom-bg-preview-badge');
+    if (badge) {
+      const label = this.BG_LABELS[this.selectedBgPreset] || 'Original Background';
+      badge.textContent = `Preview: ${label}`;
+    }
+  },
+
+  async ensureSelfieSegmentation() {
+    if (this.selfieSegmentation || this.selfieSegmentationLoading) return;
+    this.selfieSegmentationLoading = true;
+    try {
+      if (typeof window.SelfieSegmentation === 'undefined') {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js';
+          script.async = true;
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      if (typeof window.SelfieSegmentation === 'function') {
+        const seg = new window.SelfieSegmentation({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+        });
+        seg.setOptions({ modelSelection: 1, selfieMode: false });
+        seg.onResults((results) => {
+          if (results && results.segmentationMask) {
+            this.latestSegMask = results.segmentationMask;
+          }
+        });
+        this.selfieSegmentation = seg;
+      }
+    } catch (e) {
+      console.warn('SelfieSegmentation unavailable; using canvas backdrop fallback:', e);
+    } finally {
+      this.selfieSegmentationLoading = false;
+    }
+  },
+
+  ensureBgSourceVideo() {
+    if (!this.rawCameraStream) return null;
+    if (!this.bgSourceVideo) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.autoplay = true;
+      this.bgSourceVideo = v;
+    }
+    if (this.bgSourceVideo.srcObject !== this.rawCameraStream) {
+      this.bgSourceVideo.srcObject = this.rawCameraStream;
+      this.bgSourceVideo.play().catch(() => {});
+    }
+    return this.bgSourceVideo;
+  },
+
+  getVirtualBgSceneCanvas(presetId, width, height) {
+    const cacheKey = `${presetId}_${width}x${height}`;
+    if (this.bgSceneCache[cacheKey]) return this.bgSceneCache[cacheKey];
+
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext('2d');
+
+    if (presetId === 'office') {
+      const grad = ctx.createLinearGradient(0, 0, width, height);
+      grad.addColorStop(0, '#E8EEF5');
+      grad.addColorStop(1, '#CBD5E1');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(width * 0.08, height * 0.1, width * 0.36, height * 0.56);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillRect(0, height * 0.72, width, height * 0.28);
+      ctx.fillStyle = '#64748B';
+      ctx.fillRect(width * 0.62, height * 0.18, width * 0.28, height * 0.48);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(width * 0.65, height * 0.22, width * 0.22, height * 0.4);
+    } else if (presetId === 'workspace') {
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#F8FAFC');
+      grad.addColorStop(1, '#E2E8F0');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(width * 0.12, height * 0.14, width * 0.28, height * 0.34);
+      ctx.fillStyle = '#C68A28';
+      ctx.fillRect(width * 0.14, height * 0.16, width * 0.24, height * 0.3);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillRect(width * 0.55, height * 0.22, width * 0.35, height * 0.04);
+      ctx.fillRect(width * 0.55, height * 0.42, width * 0.35, height * 0.04);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillRect(0, height * 0.74, width, height * 0.26);
+    } else if (presetId === 'home') {
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#FAF4E8');
+      grad.addColorStop(1, '#EADBC4');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#D6C09E';
+      ctx.fillRect(0, height * 0.68, width, height * 0.32);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(width * 0.1, height * 0.14, width * 0.24, height * 0.36);
+      ctx.fillStyle = '#C68A28';
+      ctx.fillRect(width * 0.13, height * 0.17, width * 0.18, height * 0.3);
+      ctx.fillStyle = '#8C5E14';
+      ctx.fillRect(width * 0.68, height * 0.52, width * 0.24, height * 0.22);
+    } else if (presetId === 'cabin') {
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#1F1612');
+      grad.addColorStop(1, '#3B241A');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#2B3A4A';
+      ctx.fillRect(width * 0.06, height * 0.08, width * 0.32, height * 0.52);
+      ctx.fillRect(width * 0.62, height * 0.08, width * 0.32, height * 0.52);
+      ctx.fillStyle = '#161210';
+      ctx.fillRect(width * 0.14, height * 0.5, width * 0.16, height * 0.32);
+      const fireGrad = ctx.createRadialGradient(width * 0.22, height * 0.68, 4, width * 0.22, height * 0.68, 44);
+      fireGrad.addColorStop(0, '#FEF08A');
+      fireGrad.addColorStop(0.5, '#F97316');
+      fireGrad.addColorStop(1, 'rgba(249,115,22,0)');
+      ctx.fillStyle = fireGrad;
+      ctx.fillRect(width * 0.15, height * 0.55, width * 0.14, height * 0.22);
+    } else if (presetId === 'library') {
+      ctx.fillStyle = '#3E2723';
+      ctx.fillRect(0, 0, width, height);
+      for (let row = 0; row < 4; row++) {
+        const y = height * (0.12 + row * 0.2);
+        ctx.fillStyle = '#5D4037';
+        ctx.fillRect(0, y, width, 10);
+        for (let x = 20; x < width - 20; x += 26) {
+          ctx.fillStyle = ['#8D6E63', '#A1887F', '#C68A28', '#795548', '#4E342E'][((x + row) % 5)];
+          ctx.fillRect(x, y - 34, 18, 34);
+        }
+      }
+    } else {
+      const grad = ctx.createRadialGradient(width * 0.5, height * 0.35, 30, width * 0.5, height * 0.5, width * 0.7);
+      grad.addColorStop(0, '#FFFDF7');
+      grad.addColorStop(0.55, '#F6EBCD');
+      grad.addColorStop(1, '#DFC486');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    this.bgSceneCache[cacheKey] = c;
+    return c;
+  },
+
+  compositeBgFrame(ctx, width, height, presetId, sourceVideo) {
+    if (!sourceVideo || sourceVideo.readyState < 2) {
+      ctx.fillStyle = '#14171E';
+      ctx.fillRect(0, 0, width, height);
+      return;
+    }
+
+    if (presetId === 'none') {
+      ctx.save();
+      ctx.drawImage(sourceVideo, 0, 0, width, height);
+      ctx.restore();
+      return;
+    }
+
+    if (this.selfieSegmentation && this.latestSegMask) {
+      ctx.save();
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(this.latestSegMask, 0, 0, width, height);
+      ctx.globalCompositeOperation = 'source-in';
+      ctx.drawImage(sourceVideo, 0, 0, width, height);
+
+      ctx.globalCompositeOperation = 'destination-over';
+      if (presetId === 'blur') {
+        ctx.filter = 'blur(14px)';
+        ctx.drawImage(sourceVideo, -16, -16, width + 32, height + 32);
+        ctx.filter = 'none';
+      } else {
+        const bgCanvas = this.getVirtualBgSceneCanvas(presetId, width, height);
+        ctx.drawImage(bgCanvas, 0, 0, width, height);
+      }
+      ctx.restore();
+    } else {
+      ctx.save();
+      if (presetId === 'blur') {
+        ctx.filter = 'blur(4px)';
+        ctx.drawImage(sourceVideo, 0, 0, width, height);
+        ctx.filter = 'none';
+      } else {
+        const bgCanvas = this.getVirtualBgSceneCanvas(presetId, width, height);
+        ctx.drawImage(bgCanvas, 0, 0, width, height);
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(sourceVideo, width * 0.12, height * 0.06, width * 0.76, height * 0.88);
+      }
+      ctx.restore();
+    }
+  },
+
+  startBgPreviewLoop() {
+    this.stopBgPreviewLoop();
+    const previewCanvas = document.getElementById('vroom-bg-preview-canvas');
+    if (!previewCanvas) return;
+    const ctx = previewCanvas.getContext('2d');
+    const sourceVideo = this.ensureBgSourceVideo();
+
+    const tick = async () => {
+      if (!this.isBgDrawerOpen) return;
+      if (sourceVideo && sourceVideo.readyState >= 2 && this.selfieSegmentation && this.selectedBgPreset !== 'none') {
+        try { await this.selfieSegmentation.send({ image: sourceVideo }); } catch (e) {}
+      }
+      this.compositeBgFrame(ctx, previewCanvas.width, previewCanvas.height, this.selectedBgPreset || 'none', sourceVideo);
+      this.bgPreviewRaf = requestAnimationFrame(tick);
+    };
+    this.bgPreviewRaf = requestAnimationFrame(tick);
+  },
+
+  stopBgPreviewLoop() {
+    if (this.bgPreviewRaf) {
+      cancelAnimationFrame(this.bgPreviewRaf);
+      this.bgPreviewRaf = null;
+    }
+  },
+
+  async replaceOutgoingVideoTrack(newVideoTrack) {
+    if (!newVideoTrack) return;
+    const localVideo = document.getElementById('vroom-local-video');
+    if (localVideo) {
+      const displayStream = new MediaStream([newVideoTrack]);
+      if (this.rawCameraStream) {
+        this.rawCameraStream.getAudioTracks().forEach(t => displayStream.addTrack(t));
+      }
+      this.localStream = displayStream;
+      localVideo.srcObject = displayStream;
+      if (!this.isVideoOff) localVideo.style.display = 'block';
+    }
+    if (this.peerConnection) {
+      const sender = this.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (sender) {
+        try {
+          await sender.replaceTrack(newVideoTrack);
+        } catch (e) {
+          console.warn('Could not replace outgoing video track:', e);
+        }
+      }
+    }
+  },
+
+  async applySelectedBgEffect() {
+    const preset = this.selectedBgPreset || 'none';
+    this.appliedBgPreset = preset;
+
+    if (preset === 'none') {
+      await this.removeBackgroundEffect();
+      return;
+    }
+
+    await this.ensureSelfieSegmentation();
+    this.startBgVideoProcessing(preset);
+    const label = this.BG_LABELS[preset] || 'Background Effect';
+    showToast(`Applied ${label} to your camera feed.`, 'success');
+  },
+
+  startBgVideoProcessing(presetId) {
+    this.stopBgVideoProcessing();
+    const sourceVideo = this.ensureBgSourceVideo();
+    if (!sourceVideo) {
+      showToast('Camera stream is not active.', 'warning');
+      return;
+    }
+
+    if (!this.bgOutputCanvas) {
+      this.bgOutputCanvas = document.createElement('canvas');
+      this.bgOutputCanvas.width = 640;
+      this.bgOutputCanvas.height = 360;
+    }
+    const ctx = this.bgOutputCanvas.getContext('2d');
+    const capturedStream = this.bgOutputCanvas.captureStream(24);
+    this.bgProcessedStream = capturedStream;
+    const processedTrack = capturedStream.getVideoTracks()[0];
+    this.replaceOutgoingVideoTrack(processedTrack);
+
+    const processFrame = async () => {
+      if (this.appliedBgPreset === 'none') return;
+      if (sourceVideo.readyState >= 2 && this.selfieSegmentation) {
+        try { await this.selfieSegmentation.send({ image: sourceVideo }); } catch (e) {}
+      }
+      this.compositeBgFrame(ctx, this.bgOutputCanvas.width, this.bgOutputCanvas.height, this.appliedBgPreset, sourceVideo);
+      this.bgProcessRaf = requestAnimationFrame(processFrame);
+    };
+    this.bgProcessRaf = requestAnimationFrame(processFrame);
+  },
+
+  stopBgVideoProcessing() {
+    if (this.bgProcessRaf) {
+      cancelAnimationFrame(this.bgProcessRaf);
+      this.bgProcessRaf = null;
+    }
+    if (this.bgProcessedStream) {
+      this.bgProcessedStream.getTracks().forEach(t => t.stop());
+      this.bgProcessedStream = null;
+    }
+  },
+
+  async removeBackgroundEffect() {
+    this.stopBgVideoProcessing();
+    this.selectedBgPreset = 'none';
+    this.appliedBgPreset = 'none';
+    this.updateBgOptionSelectionUI();
+    if (this.rawCameraStream) {
+      const rawVideoTrack = this.rawCameraStream.getVideoTracks()[0];
+      if (rawVideoTrack) {
+        rawVideoTrack.enabled = !this.isVideoOff;
+        await this.replaceOutgoingVideoTrack(rawVideoTrack);
+      }
+    }
+    showToast('Background effect removed. Using Original Background.', 'info');
   }
 };
 

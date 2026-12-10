@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/variables.css?v=3.1" />
   <link rel="stylesheet" href="/css/style.css?v=3.3" />
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
-  <link rel="stylesheet" href="/css/student.css?v=3.8" />
+  <link rel="stylesheet" href="/css/student.css?v=3.9" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.12" />
   <link rel="stylesheet" href="/css/admin.css?v=3.3" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
@@ -331,34 +331,38 @@
     style="display: none; background: linear-gradient(90deg, rgba(198,138,40,0.14), rgba(216,170,60,0.22)); border-bottom: 1px solid rgba(198,138,40,0.35); padding: 0.6rem 1.25rem; text-align: center; font-size: 0.7666rem; font-weight: 600; color: var(--charcoal-900); position: relative; z-index: 40;">
   </div>
 
-  <!-- Student Global Live Class Alert Banner (Google Meet style) -->
-  <div id="student-global-live-bar" class="student-global-live-bar" style="display: none;">
-    <div class="student-live-bar-left">
-      <div class="live-pulse-badge">
-        <span class="live-pulse-dot-red"></span>
-        <span>LIVE CLASS NOW</span>
-      </div>
-      <div class="student-live-bar-text">
-        <strong id="student-live-subject">Calculus BC Virtual Classroom is Open!</strong>
-        <span id="student-live-tutor">Educator Joshua Garcia is waiting for you in the classroom.</span>
-      </div>
-    </div>
-    <div class="student-live-bar-right">
-      <button type="button" class="btn btn-student-live-join" id="student-live-join-btn"
-        onclick="Student.joinCurrentLiveClass()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <polygon points="23 7 16 12 23 17 23 7"></polygon>
-          <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-        </svg>
-        <span>Join Live Call Now</span>
-      </button>
-    </div>
-  </div>
-
   <!-- =========================================
        MAIN APP CONTAINER (SPA VIEW ROUTING)
        ========================================= -->
   <main id="app-viewport">
+
+    <!-- Student Global Live Class Alert Banner (In-page below fixed header) -->
+    <section id="student-live-bar-wrapper" class="student-live-bar-section" style="display: none;">
+      <div class="container">
+        <div id="student-global-live-bar" class="student-global-live-bar" style="display: none;">
+          <div class="student-live-bar-left">
+            <div class="live-pulse-badge">
+              <span class="live-pulse-dot-red"></span>
+              <span>LIVE CLASS NOW</span>
+            </div>
+            <div class="student-live-bar-text">
+              <strong id="student-live-subject">Calculus BC Virtual Classroom is Open!</strong>
+              <span id="student-live-tutor">Educator Joshua Garcia is waiting for you in the classroom.</span>
+            </div>
+          </div>
+          <div class="student-live-bar-right">
+            <button type="button" class="btn btn-student-live-join" id="student-live-join-btn"
+              onclick="Student.joinCurrentLiveClass()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polygon points="23 7 16 12 23 17 23 7"></polygon>
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+              </svg>
+              <span>Join Live Call Now</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- =======================================
          VIEW 1: HOMEPAGE
@@ -11999,7 +12003,7 @@
       <script src="/js/auth.js?v=5.3"></script>
       <script src="/js/notifications.js?v=3.0"></script>
       <script src="/js/tutors.js?v=3.0"></script>
-      <script src="/js/student.js?v=3.4"></script>
+      <script src="/js/student.js?v=3.5"></script>
       <script src="/js/book-lesson.js?v=2.8"></script>
       <script src="/js/subscription.js?v=3.2"></script>
       <script src="/js/profile.js?v=3.3"></script>

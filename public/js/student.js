@@ -2700,6 +2700,37 @@ const Student = {
 
   activeLiveSessionId: null,
 
+  syncLiveBarHeaderOffset() {
+    const header = document.getElementById('site-header');
+    if (header) {
+      const h = Math.ceil(header.getBoundingClientRect().height || 0);
+      if (h > 0) {
+        document.documentElement.style.setProperty('--student-live-header-offset', `${h}px`);
+      }
+    }
+  },
+
+  setLiveBarVisibility(isVisible) {
+    const wrapper = document.getElementById('student-live-bar-wrapper');
+    const bar = document.getElementById('student-global-live-bar');
+    if (wrapper) wrapper.style.display = isVisible ? 'block' : 'none';
+    if (bar) bar.style.display = isVisible ? 'flex' : 'none';
+    document.body.classList.toggle('student-live-bar-active', Boolean(isVisible));
+    if (isVisible) {
+      this.syncLiveBarHeaderOffset();
+      if (!this._liveBarResizeBound) {
+        this._liveBarResizeBound = true;
+        window.addEventListener('resize', () => {
+          if (document.body.classList.contains('student-live-bar-active')) {
+            this.syncLiveBarHeaderOffset();
+          }
+        });
+      }
+    } else {
+      document.documentElement.style.removeProperty('--student-live-header-offset');
+    }
+  },
+
   setupRealTimeRoomPolling() {
     if (this.roomStatusPollTimer) {
       clearInterval(this.roomStatusPollTimer);
@@ -2709,15 +2740,13 @@ const Student = {
     const checkLiveClass = async () => {
       const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
       if (!user || user.role !== 'student') {
-        const bar = document.getElementById('student-global-live-bar');
-        if (bar) bar.style.display = 'none';
+        this.setLiveBarVisibility(false);
         return;
       }
 
       try {
         const res = await API.getStudentLiveClass();
         const live = res ? res.liveSession : null;
-        const bar = document.getElementById('student-global-live-bar');
         const subjEl = document.getElementById('student-live-subject');
         const tutorEl = document.getElementById('student-live-tutor');
 
@@ -2725,7 +2754,7 @@ const Student = {
           this.activeLiveSessionId = live.id;
           if (subjEl) subjEl.textContent = `${live.subject} Virtual Classroom is Live!`;
           if (tutorEl) tutorEl.textContent = `Educator ${live.tutor_name} is in the classroom waiting for you. (50-Min Session)`;
-          if (bar) bar.style.display = 'flex';
+          this.setLiveBarVisibility(true);
 
           // Trigger high-priority alert on first detection
           const alertKey = `live_alerted_session_${live.id}`;
@@ -2754,7 +2783,7 @@ const Student = {
           }
         } else {
           this.activeLiveSessionId = null;
-          if (bar) bar.style.display = 'none';
+          this.setLiveBarVisibility(false);
         }
       } catch (e) {
         // Silently catch background poll issues

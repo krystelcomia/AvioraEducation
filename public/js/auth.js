@@ -3129,6 +3129,10 @@ const Auth = {
       AvioraBuddy.resetQuestionState();
     }
 
+    if (typeof Student !== 'undefined' && Student.setLiveBarVisibility) {
+      Student.setLiveBarVisibility(false);
+    }
+
     showToast('You have been securely logged out.', 'info');
     window.location.hash = '#home';
     Router.handleRoute();

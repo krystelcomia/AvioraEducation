@@ -907,9 +907,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     AvioraChatbot.init();
   }
 
-  // Initialize Modules
+  // Initialize Modules (do not block Router.init on Tutors network fetch)
   await Auth.init();
-  await Tutors.init();
+  Tutors.init().catch(() => {});
   Student.init();
   Teacher.init();
   Admin.init();

@@ -3182,3 +3182,165 @@ body:has(#view-teacher-application[style*="display: block"]) .site-footer {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================== */
+/* CONSISTENT BOX-STYLE GRID VARIANTS FOR ALL DASHBOARD SECTIONS  */
+/* ============================================================== */
+.srd-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.srd-cols-overview .srd-grid-header,
+.srd-cols-overview .srd-row-card {
+  grid-template-columns:
+    minmax(230px, 1.8fr)
+    minmax(140px, 1fr)
+    minmax(190px, 1.4fr)
+    minmax(145px, 1fr);
+}
+
+.srd-cols-monthly .srd-grid-header,
+.srd-cols-monthly .srd-row-card {
+  grid-template-columns:
+    minmax(145px, 1.15fr)
+    minmax(120px, 0.9fr)
+    minmax(115px, 0.9fr)
+    minmax(125px, 1fr)
+    minmax(125px, 0.95fr)
+    minmax(125px, 1fr)
+    minmax(145px, 1.15fr);
+}
+
+.srd-cols-requests .srd-grid-header,
+.srd-cols-requests .srd-row-card {
+  grid-template-columns:
+    minmax(215px, 1.75fr)
+    minmax(160px, 1.25fr)
+    minmax(150px, 1.15fr)
+    minmax(95px, 0.75fr)
+    minmax(100px, 0.8fr)
+    minmax(135px, 1.05fr);
+}
+
+.srd-cols-messages .srd-grid-header,
+.srd-cols-messages .srd-row-card {
+  grid-template-columns:
+    minmax(205px, 1.6fr)
+    minmax(220px, 1.85fr)
+    minmax(130px, 1fr)
+    minmax(90px, 0.7fr)
+    minmax(95px, 0.75fr);
+}
+
+.srd-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.srd-cat-title {
+  color: var(--text-primary, #1F2937);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.srd-cat-sub {
+  font-size: 0.71rem;
+  color: var(--text-secondary, #6B7280);
+  line-height: 1.3;
+}
+
+.srd-stat-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.srd-stat-sub {
+  font-size: 0.69rem;
+  color: var(--text-secondary, #6B7280);
+  line-height: 1.25;
+}
+
+.srd-req-note {
+  font-size: 0.71rem;
+  color: var(--text-secondary, #6B7280);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.srd-msg-preview {
+  font-size: 0.77rem;
+  color: var(--text-primary, #1F2937);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+.srd-date-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--text-primary, #1F2937);
+  white-space: nowrap;
+}
+
+.srd-time-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.7rem;
+  color: var(--text-secondary, #6B7280);
+  white-space: nowrap;
+}
+
+.srd-actions-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1024px) {
+  .srd-cols-overview .srd-row-card,
+  .srd-cols-monthly .srd-row-card,
+  .srd-cols-requests .srd-row-card,
+  .srd-cols-messages .srd-row-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .srd-cols-requests .srd-field-box[data-label="Student"],
+  .srd-cols-messages .srd-field-box[data-label="Student"],
+  .srd-cols-overview .srd-field-box[data-label="Financial Category"] {
+    grid-column: 1 / -1;
+  }
+
+  .srd-actions-wrap {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .srd-cols-overview .srd-row-card,
+  .srd-cols-monthly .srd-row-card,
+  .srd-cols-requests .srd-row-card,
+  .srd-cols-messages .srd-row-card {
+    grid-template-columns: 1fr;
+  }
+}

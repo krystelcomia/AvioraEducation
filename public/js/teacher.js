@@ -1370,56 +1370,63 @@ const Teacher = {
   },
 
   renderMonthlyFinancials(monthlyList) {
-    const tbody = document.getElementById('teacher-monthly-financials-tbody');
-    if (!tbody) return;
+    const container = document.getElementById('teacher-monthly-financials-tbody');
+    if (!container) return;
 
     if (!monthlyList || monthlyList.length === 0) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="7" style="text-align: center; padding: 2.5rem; color: var(--text-secondary);">
-            No monthly statement records yet. As student sessions complete, your earnings statements will appear here.
-          </td>
-        </tr>
+      container.innerHTML = `
+        <div class="srd-empty-box">
+          No monthly statement records yet. As student sessions complete, your earnings statements will appear here.
+        </div>
       `;
       return;
     }
 
     const hasPendingPayout = this.dashboardData?.stats?.has_pending_payout || false;
 
-    tbody.innerHTML = monthlyList.map(m => {
+    container.innerHTML = monthlyList.map(m => {
       const gross = Number(m.gross_amount || 0);
       const commission = Number(m.commission_cut || (gross * 0.30));
       const net = Number(m.net_payout || (gross - commission));
+      const grossFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`;
+      const cutFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`;
+      const netFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`;
       const isRequested = hasPendingPayout || m.status === 'Payout Requested' || m.status === 'Pending Admin Review';
       const isDisbursed = m.status === 'Disbursed' || m.status === 'Paid Out';
 
       return `
-        <tr>
-          <td>
-            <div style="display: flex; align-items: center; gap: 0.45rem; white-space: nowrap;">
-              <span style="color: var(--gold-400); flex-shrink: 0;">${Icons.calendar(15)}</span>
-              <strong style="color: var(--text-primary); font-size: 0.8666rem;">${m.month_label}</strong>
+        <div class="srd-row-card" role="row">
+          <div class="srd-field-box" data-label="Billing Month">
+            <div style="display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; min-width: 0;">
+              <span style="color: var(--gold-500); flex-shrink: 0;">${Icons.calendar(15)}</span>
+              <strong style="color: var(--text-primary); font-size: 0.84rem; overflow: hidden; text-overflow: ellipsis;">${this.escapeHtml(m.month_label)}</strong>
             </div>
-          </td>
-          <td style="color: var(--text-secondary); white-space: nowrap;">
-            ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
-          </td>
-          <td>
-            <span class="badge-gold" style="font-size: 0.6966rem; font-weight: 600; white-space: nowrap;">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
-          </td>
-          <td style="white-space: nowrap;">
-            <strong style="color: var(--gold-400); font-weight: 700; font-size: 0.8666rem;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`}</strong>
-          </td>
-          <td style="white-space: nowrap;">
-            <span style="color: #EF4444; font-weight: 600;">-${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`}</span>
-            <span style="font-size: 0.6666rem; color: #EF4444; opacity: 0.85; margin-left: 0.2rem;">(30%)</span>
-          </td>
-          <td style="white-space: nowrap;">
-            <strong style="color: #10B981; font-size: 0.9166rem; font-weight: 800;">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`}</strong>
-            <span style="font-size: 0.6666rem; color: #10B981; opacity: 0.85; margin-left: 0.2rem;">(70%)</span>
-          </td>
-          <td style="text-align: right;">
-            <div style="display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem;">
+          </div>
+          <div class="srd-field-box" data-label="Students Taught">
+            <span style="color: var(--text-secondary); font-size: 0.78rem; font-weight: 500; white-space: nowrap;">
+              ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div class="srd-field-box" data-label="Completed Lessons">
+            <span class="srd-sessions-pill">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
+          </div>
+          <div class="srd-field-box srd-field-num" data-label="Gross Generated">
+            <strong class="srd-amount-gross">${grossFmt}</strong>
+          </div>
+          <div class="srd-field-box srd-field-num" data-label="Aviora Cut (30%)">
+            <span class="srd-money-group">
+              <span class="srd-amount-cut">-${cutFmt}</span>
+              <span class="srd-pct-tag srd-pct-cut">(30%)</span>
+            </span>
+          </div>
+          <div class="srd-field-box srd-field-num srd-field-net" data-label="Net Payout (70%)">
+            <span class="srd-money-group">
+              <strong class="srd-amount-net">${netFmt}</strong>
+              <span class="srd-pct-tag srd-pct-net">(70%)</span>
+            </span>
+          </div>
+          <div class="srd-field-box srd-field-num" data-label="Settlement Status">
+            <div class="srd-actions-wrap">
               ${isDisbursed ? `
                 <span class="status-pill accepted" style="font-size: 0.6916rem;">Disbursed</span>
               ` : isRequested ? `
@@ -1433,8 +1440,8 @@ const Teacher = {
                 ` : ''}
               `}
             </div>
-          </td>
-        </tr>
+          </div>
+        </div>
       `;
     }).join('');
   },
@@ -1538,63 +1545,77 @@ const Teacher = {
 
     if (this.requests.length === 0) {
       container.innerHTML = `
-        <tr>
-          <td colspan="6" style="text-align: center; padding: 3rem;">
-            <div class="empty-state">
-              <div class="empty-icon" style="color: var(--gold-400);">${Icons.inbox(36)}</div>
-              <h4 class="empty-title" style="color: var(--text-primary); margin-top: 0.5rem;">No Incoming Tutoring Requests</h4>
-              <p class="empty-desc" style="color: var(--text-secondary);">When students book a session with you, their requests will appear here for you to accept or manage.</p>
-            </div>
-          </td>
-        </tr>
+        <div class="srd-empty-box">
+          <div style="color: var(--gold-400); margin-bottom: 0.35rem;">${Icons.inbox(28)}</div>
+          <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 0.2rem;">No Incoming Tutoring Requests</div>
+          <div style="font-size: 0.78rem; color: var(--text-secondary);">When students book a session with you, their requests will appear here for you to accept or manage.</div>
+        </div>
       `;
       return;
     }
 
-    container.innerHTML = this.requests.map(r => `
-      <tr>
-        <td>
-          <div class="user-cell">
-            <img src="${this.escapeHtml(r.student_avatar || '/assets/favicon.png')}" alt="${this.escapeHtml(r.student_name || 'Student')}" class="user-cell-avatar" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
-            <div style="min-width: 0;">
-              <div class="user-cell-name">${this.escapeHtml(r.student_name)}</div>
-              <div class="user-cell-email">${this.escapeHtml(r.student_email)} • ${this.escapeHtml(r.student_grade || 'Student')}</div>
+    container.innerHTML = this.requests.map(r => {
+      const feeFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r.total_amount || 0) : `$${Number(r.total_amount || 0).toFixed(2)}`;
+      const isDone = (r.status === 'completed' || r.status === 'done' || r.room_status === 'ended');
+      const isCancelled = (r.status === 'declined' || r.status === 'cancelled');
+      const statusClass = isDone ? 'completed' : isCancelled ? 'declined' : 'pending';
+      const statusLabel = isDone ? 'DONE' : isCancelled ? 'CANCELLED' : 'PENDING';
+      const emailGrade = [r.student_email, r.student_grade].filter(Boolean).join(' • ');
+
+      return `
+        <div class="srd-row-card" role="row">
+          <div class="srd-field-box" data-label="Student">
+            <div class="srd-student-wrap">
+              ${this.renderStudentAvatarMarkup(r.student_avatar, r.student_name)}
+              <div class="srd-student-meta">
+                <div class="srd-student-name" title="${this.escapeHtml(r.student_name || 'Student')}">${this.escapeHtml(r.student_name || 'Student')}</div>
+                <div class="srd-student-email" title="${this.escapeHtml(emailGrade)}">${this.escapeHtml(emailGrade)}</div>
+              </div>
             </div>
           </div>
-        </td>
-        <td>
-          <strong style="color: var(--text-primary);">${r.subject}</strong>
-          ${r.notes ? `<div style="font-size: 0.6916rem; color: var(--text-secondary); max-width: 220px;">"${r.notes}"</div>` : ''}
-        </td>
-        <td>
-          <div style="display: flex; align-items: center; gap: 0.3rem; color: var(--text-primary);">${Icons.calendar(14)} ${r.requested_date}</div>
-          <div style="font-size: 0.6916rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.3rem;">${Icons.clock(14)} ${r.requested_time} (${r.duration_hours}h)</div>
-        </td>
-        <td>
-          <span style="font-weight: 700; color: var(--gold-400);">${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r.total_amount || 0) : `$${Number(r.total_amount || 0).toFixed(2)}`}</span>
-        </td>
-        <td>
-          <span class="status-pill ${(r.status === 'completed' || r.status === 'done' || r.room_status === 'ended') ? 'completed' : (r.status === 'declined' || r.status === 'cancelled') ? 'declined' : 'pending'}">${(r.status === 'completed' || r.status === 'done' || r.room_status === 'ended') ? 'DONE' : (r.status === 'declined' || r.status === 'cancelled') ? 'CANCELLED' : 'PENDING'}</span>
-        </td>
-        <td style="text-align: right;">
-          <div style="display: flex; gap: 0.4rem; justify-content: flex-end; align-items: center;">
-            ${!this.isApproved() ? `
-              <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.6666rem; padding: 0.35rem 0.65rem; border-radius: 4px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked (Under Review)</span>
-            ` : (r.status === 'completed' || r.status === 'done' || r.room_status === 'ended') ? `
-              <span style="font-size: 0.7166rem; color: #10B981; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Done</span>
-            ` : r.status === 'declined' || r.status === 'cancelled' ? `
-              <span style="font-size: 0.7166rem; color: #EF4444; font-weight: 600; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.x(13)} Cancelled</span>
-            ` : (r.status === 'pending' || r.status === 'accepted') ? `
-              ${r.room_status === 'open' ? `
-                <button class="btn btn-primary btn-sm" onclick="VirtualRoom.joinRoom(${r.id}, 'tutor')" style="background: #10B981; border-color: #10B981;">${Icons.video(14)} Enter Room (Live)</button>
-              ` : `
-                <button class="btn btn-primary btn-sm" onclick="Teacher.startVirtualClassSession(${r.id}, this)">${Icons.video(14)} Open Room</button>
-              `}
-            ` : ''}
+
+          <div class="srd-field-box" data-label="Subject & Goal">
+            <div class="srd-field-stack">
+              <span class="srd-subject-pill" style="align-self: flex-start;" title="${this.escapeHtml(r.subject || 'Tutoring')}">${this.escapeHtml(r.subject || 'Tutoring')}</span>
+              ${r.notes ? `<div class="srd-req-note" title="${this.escapeHtml(r.notes)}">"${this.escapeHtml(r.notes)}"</div>` : ''}
+            </div>
           </div>
-        </td>
-      </tr>
-    `).join('');
+
+          <div class="srd-field-box" data-label="Requested Date / Time">
+            <div class="srd-field-stack">
+              <div class="srd-date-line">${Icons.calendar(13)} ${this.escapeHtml(r.requested_date || '')}</div>
+              <div class="srd-time-line">${Icons.clock(13)} ${this.escapeHtml(r.requested_time || '')} (${Number(r.duration_hours || 1)}h)</div>
+            </div>
+          </div>
+
+          <div class="srd-field-box srd-field-num" data-label="Fee">
+            <strong class="srd-amount-gross">${feeFmt}</strong>
+          </div>
+
+          <div class="srd-field-box" data-label="Status">
+            <span class="status-pill ${statusClass}" style="font-size: 0.67rem;">${statusLabel}</span>
+          </div>
+
+          <div class="srd-field-box srd-field-num" data-label="Actions">
+            <div class="srd-actions-wrap">
+              ${!this.isApproved() ? `
+                <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #D97706; font-size: 0.6666rem; padding: 0.32rem 0.6rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 0.25rem;" title="Operations locked while application is under review">${Icons.lock(12)} Locked</span>
+              ` : isDone ? `
+                <span style="font-size: 0.75rem; color: #10B981; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.check(13)} Done</span>
+              ` : isCancelled ? `
+                <span style="font-size: 0.75rem; color: #EF4444; font-weight: 700; display: inline-flex; align-items: center; gap: 0.25rem;">${Icons.x(13)} Cancelled</span>
+              ` : (r.status === 'pending' || r.status === 'accepted') ? `
+                ${r.room_status === 'open' ? `
+                  <button class="btn btn-primary btn-sm" onclick="VirtualRoom.joinRoom(${r.id}, 'tutor')" style="background: #10B981; border-color: #10B981;">${Icons.video(14)} Enter Room</button>
+                ` : `
+                  <button class="btn btn-primary btn-sm" onclick="Teacher.startVirtualClassSession(${r.id}, this)">${Icons.video(14)} Open Room</button>
+                `}
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
   },
 
   async updateStatus(requestId, status, btnEl = null, customPayload = null) {
@@ -7024,16 +7045,14 @@ const Teacher = {
     // 3. Render Right Column Contact Info Pane
     this.renderTeacherContactInfo(contactPaneEl);
 
-    // 4. Render Dashboard Table if present
+    // 4. Render Dashboard Box-Grid if present
     if (dashboardTbody) {
       if (convs.length === 0) {
         dashboardTbody.innerHTML = `
-          <tr>
-            <td colspan="5" style="text-align: center; padding: 2.5rem 1rem; color: var(--text-secondary);">
-              <div style="color: var(--gold-600); margin-bottom: 0.5rem;">${Icons.message(24)}</div>
-              <strong>No Direct Student Messages Yet</strong>
-            </td>
-          </tr>
+          <div class="srd-empty-box">
+            <div style="color: var(--gold-600); margin-bottom: 0.35rem;">${Icons.message(22)}</div>
+            <strong>No Direct Student Messages Yet</strong>
+          </div>
         `;
       } else {
         dashboardTbody.innerHTML = convs.map(c => {
@@ -7041,37 +7060,37 @@ const Teacher = {
           const timeStr = lastMsg?.created_at ? new Date(lastMsg.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recent';
 
           return `
-            <tr>
-              <td>
-                <div style="display: flex; align-items: center; gap: 0.65rem;">
-                  <div style="width: 32px; height: 32px; border-radius: 50%; background: rgba(198, 138, 40, 0.15); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--gold-800); font-size: 0.7666rem; border: 1px solid var(--gold-400);">
-                    ${c.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div>
-                    <strong style="color: var(--text-primary); font-size: 0.7966rem; display: block;">${this.escapeHtml(c.name)}</strong>
-                    <div style="font-size: 0.6566rem; color: var(--text-secondary);">${this.escapeHtml(c.email)}</div>
+            <div class="srd-row-card" role="row">
+              <div class="srd-field-box" data-label="Student">
+                <div class="srd-student-wrap">
+                  ${this.renderStudentAvatarMarkup(c.avatar, c.name)}
+                  <div class="srd-student-meta">
+                    <div class="srd-student-name" title="${this.escapeHtml(c.name)}">${this.escapeHtml(c.name)}</div>
+                    <div class="srd-student-email" title="${this.escapeHtml(c.email)}">${this.escapeHtml(c.email)}</div>
                   </div>
                 </div>
-              </td>
-              <td style="max-width: 300px;">
-                <div style="font-size: 0.7666rem; color: var(--text-primary); line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+              </div>
+              <div class="srd-field-box" data-label="Message">
+                <div class="srd-msg-preview" title="${this.escapeHtml(lastMsg?.content || '')}">
                   ${this.escapeHtml(lastMsg?.content || '')}
                 </div>
-              </td>
-              <td>
-                <span class="messenger-conv-time" style="font-size: 0.6966rem;">${timeStr}</span>
-              </td>
-              <td>
-                <span style="font-size: 0.6666rem; font-weight: 700; color: ${c.unreadCount === 0 ? '#059669' : '#D97706'};">
+              </div>
+              <div class="srd-field-box" data-label="Received">
+                <span class="messenger-conv-time" style="font-size: 0.72rem; white-space: nowrap;">${timeStr}</span>
+              </div>
+              <div class="srd-field-box" data-label="Status">
+                <span class="status-pill ${c.unreadCount === 0 ? 'accepted' : 'pending'}" style="font-size: 0.67rem;">
                   ${c.unreadCount === 0 ? 'Seen' : 'Unread'}
                 </span>
-              </td>
-              <td>
-                <button type="button" class="btn btn-outline-gold btn-xs" onclick="window.location.hash='#teacher-students'; setTimeout(() => Teacher.scrollToInquiry(${c.studentId || `'${c.key}'`}), 200);">
-                  Reply
-                </button>
-              </td>
-            </tr>
+              </div>
+              <div class="srd-field-box srd-field-num" data-label="Action">
+                <div class="srd-actions-wrap">
+                  <button type="button" class="btn btn-outline-gold btn-xs" onclick="window.location.hash='#teacher-students'; setTimeout(() => Teacher.scrollToInquiry(${c.studentId || `'${c.key}'`}), 200);">
+                    Reply
+                  </button>
+                </div>
+              </div>
+            </div>
           `;
         }).join('');
       }

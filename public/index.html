@@ -54,7 +54,7 @@
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
   <link rel="stylesheet" href="/css/student.css?v=3.0" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.10" />
-  <link rel="stylesheet" href="/css/admin.css?v=3.1" />
+  <link rel="stylesheet" href="/css/admin.css?v=3.2" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
   <link rel="stylesheet" href="/css/design-system.css?v=2.3" />
 </head>
@@ -8281,68 +8281,76 @@
           <!-- PANEL 1: OVERVIEW & METRICS -->
           <div id="admin-panel-overview" class="admin-view-panel">
 
-            <!-- Summary Cards with Real DB Counts -->
-            <div class="admin-metrics-grid">
-              <div class="admin-stat-card">
-                <div class="admin-stat-val text-gold" id="m-total-users">0</div>
-                <div class="admin-stat-label">Total Registered Accounts</div>
+            <!-- Platform Metrics Summary Table -->
+            <div class="data-table-container">
+              <div class="table-toolbar">
+                <div>
+                  <h3>Platform Overview &amp; Key Metrics</h3>
+                  <p>Real-time summary of registered accounts, faculty accreditation, tutoring activity, and platform volume.</p>
+                </div>
+                <span class="badge-gold">Live Metrics</span>
               </div>
-              <div class="admin-stat-card">
-            <span class="admin-nav-badge" id="admin-achievements-badge"
-              style="background: #F59E0B; display: none;">0</span>
-          </div>
-
-          <div class="admin-nav-item" data-section="setup" id="admin-nav-setup">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path
-                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
-              </path>
-            </svg>
-            <span>Aviora Set-up</span>
-          </div>
-        </aside>
-
-        <!-- Admin Main Content Area -->
-        <section class="admin-main-content">
-
-          <!-- PANEL 1: OVERVIEW & METRICS -->
-          <div id="admin-panel-overview" class="admin-view-panel">
-
-            <!-- Summary Cards with Real DB Counts -->
-            <div class="admin-metrics-grid">
-              <div class="admin-stat-card">
-                <div class="admin-stat-val text-gold" id="m-total-users">0</div>
-                <div class="admin-stat-label">Total Registered Accounts</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val" style="color: var(--gold-700);" id="m-students">0</div>
-                <div class="admin-stat-label">Student Accounts</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val" style="color: #10B981;" id="m-teachers">0</div>
-                <div class="admin-stat-label">Registered Teachers</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val" style="color: #DC2626;" id="m-admins">0</div>
-                <div class="admin-stat-label">System Administrators</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val text-gold" id="m-approved-tutors">0</div>
-                <div class="admin-stat-label">Approved Faculty Tutors</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val" style="color: var(--warning);" id="m-pending-apps">0</div>
-                <div class="admin-stat-label">Pending Applications</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val" id="m-requests">0</div>
-                <div class="admin-stat-label">Tutoring Requests</div>
-              </div>
-              <div class="admin-stat-card">
-                <div class="admin-stat-val" style="color: var(--success);" id="m-volume">$0.00</div>
-                <div class="admin-stat-label">Gross Platform Volume</div>
+              <div style="overflow-x: auto;">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 24%;">Category</th>
+                      <th style="width: 38%;">Metric Description</th>
+                      <th style="width: 20%; text-align: right;">Current Value</th>
+                      <th style="width: 18%; text-align: right;">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>User Directory</strong></td>
+                      <td style="color: var(--text-secondary);">Total Registered Accounts</td>
+                      <td style="text-align: right;"><strong id="m-total-users" class="text-gold" style="font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill accepted">Active</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Students</strong></td>
+                      <td style="color: var(--text-secondary);">Student Accounts</td>
+                      <td style="text-align: right;"><strong id="m-students" style="color: var(--gold-700); font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill accepted">Enrolled</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Educators</strong></td>
+                      <td style="color: var(--text-secondary);">Registered Teachers</td>
+                      <td style="text-align: right;"><strong id="m-teachers" style="color: #10B981; font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill accepted">Registered</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Governance</strong></td>
+                      <td style="color: var(--text-secondary);">System Administrators</td>
+                      <td style="text-align: right;"><strong id="m-admins" style="color: #DC2626; font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill accepted">Verified</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Faculty Roster</strong></td>
+                      <td style="color: var(--text-secondary);">Approved Faculty Tutors</td>
+                      <td style="text-align: right;"><strong id="m-approved-tutors" class="text-gold" style="font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill completed">Approved</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Onboarding Queue</strong></td>
+                      <td style="color: var(--text-secondary);">Pending Applications</td>
+                      <td style="text-align: right;"><strong id="m-pending-apps" style="color: var(--warning); font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill pending">Review</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Sessions</strong></td>
+                      <td style="color: var(--text-secondary);">Tutoring Requests</td>
+                      <td style="text-align: right;"><strong id="m-requests" style="font-size: 0.95rem;">0</strong></td>
+                      <td style="text-align: right;"><span class="status-pill accepted">Tracked</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Platform Revenue</strong></td>
+                      <td style="color: var(--text-secondary);">Gross Platform Volume</td>
+                      <td style="text-align: right;"><strong id="m-volume" style="color: var(--success); font-size: 0.98rem; font-weight: 800;">$0.00</strong></td>
+                      <td style="text-align: right;"><span class="status-pill completed">Verified</span></td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 

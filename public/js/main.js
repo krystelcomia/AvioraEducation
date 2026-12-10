@@ -114,19 +114,31 @@ function showConfirm(title, message, onConfirm, options = {}) {
 
 // Router
 const Router = {
+  _routeSeq: 0,
   routes: ['#home', '#about', '#tutors', '#aviora-buddy', '#buddy', '#aviora-buddy-studio', '#how-it-works', '#book-now', '#book-lesson', '#subscriptions', '#subscription', '#student-subscriptions', '#login', '#forgot-password', '#signup', '#student-portal', '#dashboard', '#student-lessons', '#student-tutors', '#student-history', '#student-schedule', '#student-calendar', '#student-payments', '#student-messages', '#messages', '#student-profile', '#student-settings', '#settings', '#teacher-portal', '#teacher-classes', '#teacher-class', '#teacher-students', '#teacher-schedule', '#teacher-ratings', '#teacher-achievements', '#teacher-messages', '#teacher-dashboard', '#teacher-profile', '#teacher-settings', '#teacher-application', '#admin-portal', '#admin-profile', '#admin-settings'],
 
-  init() {
-    if (!this._subNavResetBound) {
-      this._subNavResetBound = true;
-      document.addEventListener('click', (e) => {
-        const link = e.target.closest('a[href="#subscriptions"], a[href="#subscription"], a[href="#student-subscriptions"]');
-        if (link && typeof StudentSub !== 'undefined' && typeof StudentSub.clearSelectedBookingTutor === 'function') {
-          StudentSub.clearSelectedBookingTutor(true);
+  bindNavigation() {
+    if (this._navBound) return;
+    this._navBound = true;
+    document.addEventListener('click', (e) => {
+      const subLink = e.target.closest('a[href="#subscriptions"], a[href="#subscription"], a[href="#student-subscriptions"]');
+      if (subLink && typeof StudentSub !== 'undefined' && typeof StudentSub.clearSelectedBookingTutor === 'function') {
+        StudentSub.clearSelectedBookingTutor(true);
+      }
+      // Ensure clicking an anchor whose hash is already active still re-triggers route display
+      const hashLink = e.target.closest('a[href^="#"]');
+      if (hashLink) {
+        const href = hashLink.getAttribute('href') || '';
+        if (href.length > 1 && href === (window.location.hash || '').split('?')[0]) {
+          setTimeout(() => this.handleRoute(), 0);
         }
-      });
-    }
+      }
+    });
     window.addEventListener('hashchange', () => this.handleRoute());
+  },
+
+  init() {
+    this.bindNavigation();
     this.handleRoute();
   },
 
@@ -201,77 +213,82 @@ const Router = {
   },
 
   async handleRoute() {
+    const seq = ++this._routeSeq;
     const rawHash = window.location.hash || '#home';
     const [routePart, queryPart] = rawHash.split('?');
     const hash = routePart || '#home';
     const params = new URLSearchParams(queryPart || '');
 
-    // Route Guards for Portals & Lesson Booking
-    if (hash === '#student-portal' || hash === '#book-lesson' || hash.startsWith('#book-lesson') || hash.startsWith('#student-')) {
-      const user = Auth.currentUser;
-      if (!user) {
-        showToast('Please sign in to access the Student Portal.', 'info');
-        window.location.hash = '#login';
-        return;
-      }
-      if (user.role !== 'student') {
-        showToast('You are currently signed in as ' + user.role + '. Please switch to a student account.', 'warning');
-        return;
-      }
-    }
-
-    if (hash === '#teacher-portal' || hash === '#teacher-dashboard' || hash.startsWith('#teacher-')) {
-      const user = Auth.currentUser;
-      if (!user) {
-        showToast('Please sign in to access the Tutor Portal.', 'info');
-        window.location.hash = '#login';
-        return;
-      }
-      if (user.role !== 'teacher' && user.role !== 'tutor') {
-        showToast('You are currently signed in as ' + user.role + '. Please switch to an educator account.', 'warning');
-        return;
+    try {
+      // Route Guards for Portals & Lesson Booking
+      if (hash === '#student-portal' || hash === '#book-lesson' || hash.startsWith('#book-lesson') || hash.startsWith('#student-')) {
+        const user = Auth.currentUser;
+        if (!user) {
+          showToast('Please sign in to access the Student Portal.', 'info');
+          window.location.hash = '#login';
+          return;
+        }
+        if (user.role !== 'student') {
+          showToast('You are currently signed in as ' + user.role + '. Please switch to a student account.', 'warning');
+          return;
+        }
       }
 
-      // If tutor has not submitted their credentials, resume, and diploma yet,
-      // direct them to the application form first
-      if (hash !== '#teacher-application') {
-        if (typeof Teacher !== 'undefined') {
-          if (!Teacher.application) {
-            await Teacher.ensureTeacherStatus();
-          }
-          if (!Teacher.hasSubmittedApplication()) {
-            showToast('Please complete and submit your application with your resume and diploma first.', 'info');
-            window.location.hash = '#teacher-application';
-            return;
+      if (hash === '#teacher-portal' || hash === '#teacher-dashboard' || hash.startsWith('#teacher-')) {
+        const user = Auth.currentUser;
+        if (!user) {
+          showToast('Please sign in to access the Tutor Portal.', 'info');
+          window.location.hash = '#login';
+          return;
+        }
+        if (user.role !== 'teacher' && user.role !== 'tutor') {
+          showToast('You are currently signed in as ' + user.role + '. Please switch to an educator account.', 'warning');
+          return;
+        }
+
+        // If tutor has not submitted their credentials, resume, and diploma yet,
+        // direct them to the application form first
+        if (hash !== '#teacher-application') {
+          if (typeof Teacher !== 'undefined') {
+            if (!Teacher.application) {
+              await Teacher.ensureTeacherStatus();
+              if (seq !== this._routeSeq) return;
+            }
+            if (!Teacher.hasSubmittedApplication()) {
+              showToast('Please complete and submit your application with your resume and diploma first.', 'info');
+              window.location.hash = '#teacher-application';
+              return;
+            }
           }
         }
       }
-    }
 
-    if (hash === '#admin-portal') {
-      const user = Auth.currentUser;
-      if (!user) {
-        showToast('Administrator privileges required. Please log in with admin credentials.', 'warning');
-        window.location.hash = '#login';
-        return;
+      if (hash === '#admin-portal') {
+        const user = Auth.currentUser;
+        if (!user) {
+          showToast('Administrator privileges required. Please log in with admin credentials.', 'warning');
+          window.location.hash = '#login';
+          return;
+        }
+        if (user.role !== 'admin' && user.role !== 'employee') {
+          showToast('Access denied. Administrator privileges required.', 'error');
+          window.location.hash = '#login';
+          return;
+        }
       }
-      if (user.role !== 'admin' && user.role !== 'employee') {
-        showToast('Access denied. Administrator privileges required.', 'error');
-        window.location.hash = '#login';
-        return;
-      }
-    }
 
-    document.body.classList.toggle('admin-portal-active', hash === '#admin-portal');
-    document.body.classList.toggle('teacher-application-active', hash === '#teacher-application');
+      if (seq !== this._routeSeq) return;
 
-    // Hide all main page views
-    document.querySelectorAll('.app-page-view').forEach(view => {
-      view.style.display = 'none';
-    });
+      document.body.classList.toggle('admin-portal-active', hash === '#admin-portal');
+      document.body.classList.toggle('teacher-application-active', hash === '#teacher-application');
 
-    // Update Nav Active state
-    this.updateActiveNav();
+      // Hide all main page views
+      document.querySelectorAll('.app-page-view').forEach(view => {
+        view.style.display = 'none';
+      });
+
+      // Update Nav Active state
+      this.updateActiveNav();
 
     if ((hash === '#home' || hash === '') && typeof refreshStudentWorkShowcase === 'function') {
       refreshStudentWorkShowcase();
@@ -718,6 +735,9 @@ const Router = {
       SpinWheel.refresh();
       SpinWheel.drawWheel();
     }
+    } catch (routeErr) {
+      console.error('Router navigation error:', routeErr);
+    }
   }
 };
 
@@ -902,32 +922,67 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Initialize Public AI Student Assistant Chatbot immediately (works for guests & all logged-in users)
-  if (typeof AvioraChatbot !== 'undefined' && AvioraChatbot.init) {
-    AvioraChatbot.init();
-  }
+  // Bind navigation immediately so hash links are always responsive
+  Router.bindNavigation();
 
-  // Initialize Modules (do not block Router.init on Tutors network fetch)
-  await Auth.init();
-  Tutors.init().catch(() => {});
-  Student.init();
-  Teacher.init();
-  Admin.init();
-  if (typeof AvioraSiteSetup !== 'undefined' && AvioraSiteSetup.init) {
-    AvioraSiteSetup.init();
-  }
-  if (typeof BookLesson !== 'undefined' && BookLesson.setupEventListeners) {
-    BookLesson.setupEventListeners();
-  }
+  // Initialize Public AI Student Assistant Chatbot immediately (works for guests & all logged-in users)
+  try {
+    if (typeof AvioraChatbot !== 'undefined' && AvioraChatbot.init) {
+      AvioraChatbot.init();
+    }
+  } catch (e) { console.error('Chatbot init error:', e); }
+
+  // Initialize Auth first, then role-relevant modules safely without blocking Router.init()
+  try {
+    await Auth.init();
+  } catch (e) { console.error('Auth init error:', e); }
+
+  try { Tutors.init().catch(() => {}); } catch (e) { console.error('Tutors init error:', e); }
+
+  const activeRole = Auth?.currentUser?.role || null;
+  try {
+    if (typeof Student !== 'undefined') {
+      if (activeRole === 'student') Student.init().catch(e => console.error('Student init error:', e));
+      else if (Student.setupEventListeners) Student.setupEventListeners();
+    }
+  } catch (e) { console.error('Student setup error:', e); }
+
+  try {
+    if (typeof Teacher !== 'undefined') {
+      if (activeRole === 'teacher' || activeRole === 'tutor') Teacher.init().catch(e => console.error('Teacher init error:', e));
+      else if (Teacher.setupEventListeners) Teacher.setupEventListeners();
+    }
+  } catch (e) { console.error('Teacher setup error:', e); }
+
+  try {
+    if (typeof Admin !== 'undefined') {
+      if (activeRole === 'admin' || activeRole === 'employee') Admin.init().catch(e => console.error('Admin init error:', e));
+      else if (Admin.setupEventListeners) Admin.setupEventListeners();
+    }
+  } catch (e) { console.error('Admin setup error:', e); }
+
+  try {
+    if (typeof AvioraSiteSetup !== 'undefined' && AvioraSiteSetup.init) {
+      AvioraSiteSetup.init();
+    }
+  } catch (e) { console.error('SiteSetup init error:', e); }
+
+  try {
+    if (typeof BookLesson !== 'undefined' && BookLesson.setupEventListeners) {
+      BookLesson.setupEventListeners();
+    }
+  } catch (e) { console.error('BookLesson setup error:', e); }
 
   // Initialize Real-Time Analytics, Student Work Showcase & Subtle Scroll Reveal
-  initRealTimeAnalytics();
-  initStudentWorkShowcase();
-  if (typeof initScrollReveal === 'function') {
-    initScrollReveal();
-  }
+  try { initRealTimeAnalytics(); } catch (e) { console.error('Analytics init error:', e); }
+  try { initStudentWorkShowcase(); } catch (e) { console.error('Showcase init error:', e); }
+  try {
+    if (typeof initScrollReveal === 'function') {
+      initScrollReveal();
+    }
+  } catch (e) { console.error('ScrollReveal init error:', e); }
 
-  // Initialize Router
+  // Initialize Router (renders current hash view)
   Router.init();
 
   // Seamless Virtual Classroom session recovery on browser refresh / network reconnect

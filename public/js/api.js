@@ -263,6 +263,7 @@ const API = {
   getGmailNotificationLogs: () => apiRequest('/notifications/email-logs'),
 
   // Virtual Room
+  getWebRtcIceServers: () => apiRequest('/webrtc/ice-servers'),
   getRoomDetails: (id) => apiRequest(`/sessions/${id}/room`),
   openRoom: (id) => apiRequest(`/sessions/${id}/room/open`, { method: 'POST' }),
   endRoom: (id) => apiRequest(`/sessions/${id}/room/end`, { method: 'POST' }),

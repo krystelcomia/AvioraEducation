@@ -3813,6 +3813,299 @@ function isRemoteDbSyncConfigured() {
   return Boolean(getRemoteSyncProvider()) && (isVercel || process.env.FORCE_REMOTE_DB_SYNC === 'true');
 }
 
+// ===================================================
+// ATOMIC PER-ROOM REALTIME SYNC (Signals, Presence & Timer Start)
+// Prevents slow full-SQLite blob overwrites during concurrent WebRTC signaling & heartbeats.
+// ===================================================
+async function upstashPipeline(provider, commands) {
+  if (!provider || provider.type !== 'upstash' || typeof fetch !== 'function' || !Array.isArray(commands) || commands.length === 0) {
+    return null;
+  }
+  const res = await fetch(`${provider.url}/pipeline`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${provider.token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(commands)
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
+}
+
+async function syncRemoteRoomStartTimestamp(roomKey, candidateStartIso = null) {
+  if (!isRemoteDbSyncConfigured()) return candidateStartIso || null;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return candidateStartIso || null;
+  const key = String(roomKey);
+
+  try {
+    if (provider.type === 'upstash') {
+      const rKey = `aviora:vroom:${key}:started_at`;
+      if (candidateStartIso) {
+        await upstashPipeline(provider, [
+          ['SET', rKey, String(candidateStartIso), 'NX'],
+          ['EXPIRE', rKey, 86400]
+        ]);
+      }
+      const res = await upstashPipeline(provider, [['GET', rKey]]);
+      const val = Array.isArray(res) && res[0]?.result ? String(res[0].result) : null;
+      return val || candidateStartIso || null;
+    }
+
+    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
+      const prefix = `room-rt/${key}/meta-started.json`;
+      const listed = await vercelBlob.list({ prefix, token: provider.token, limit: 5 }).catch(() => null);
+      const existing = Array.isArray(listed?.blobs) ? listed.blobs.find(b => b.pathname === prefix) : null;
+      let existingIso = null;
+      if (existing?.url) {
+        const resp = await fetch(`${existing.url}?cb=${Date.now()}`, { cache: 'no-store' }).catch(() => null);
+        if (resp && resp.ok) {
+          const parsed = await resp.json().catch(() => null);
+          if (parsed && parsed.roomStartedAt) existingIso = String(parsed.roomStartedAt);
+        }
+      }
+      if (existingIso) {
+        if (candidateStartIso) {
+          const exMs = Date.parse(existingIso);
+          const candMs = Date.parse(candidateStartIso);
+          if (!Number.isNaN(candMs) && !Number.isNaN(exMs) && candMs < exMs) {
+            await vercelBlob.put(prefix, JSON.stringify({ roomStartedAt: candidateStartIso }), {
+              access: 'public', token: provider.token, contentType: 'application/json',
+              addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 0
+            }).catch(() => {});
+            return candidateStartIso;
+          }
+        }
+        return existingIso;
+      }
+      if (candidateStartIso) {
+        await vercelBlob.put(prefix, JSON.stringify({ roomStartedAt: candidateStartIso }), {
+          access: 'public', token: provider.token, contentType: 'application/json',
+          addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 0
+        }).catch(() => {});
+        return candidateStartIso;
+      }
+    }
+  } catch (e) {}
+  return candidateStartIso || null;
+}
+
+async function syncRemoteRoomParticipant(roomKey, participantRecord) {
+  if (!isRemoteDbSyncConfigured() || !participantRecord) return false;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return false;
+  const key = String(roomKey);
+  const uid = String(participantRecord.userId);
+
+  try {
+    if (provider.type === 'upstash') {
+      const hKey = `aviora:vroom:${key}:parts`;
+      await upstashPipeline(provider, [
+        ['HSET', hKey, uid, JSON.stringify(participantRecord)],
+        ['EXPIRE', hKey, 86400]
+      ]);
+      return true;
+    }
+    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.put === 'function') {
+      await vercelBlob.put(`room-rt/${key}/part-${uid}.json`, JSON.stringify(participantRecord), {
+        access: 'public',
+        token: provider.token,
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        cacheControlMaxAge: 0
+      });
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function fetchRemoteRoomParticipants(roomKey, ttlMs = 15000) {
+  if (!isRemoteDbSyncConfigured()) return null;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return null;
+  const key = String(roomKey);
+  const cutoff = Date.now() - ttlMs;
+
+  try {
+    if (provider.type === 'upstash') {
+      const hKey = `aviora:vroom:${key}:parts`;
+      const res = await upstashPipeline(provider, [['HGETALL', hKey]]);
+      const arr = Array.isArray(res) && Array.isArray(res[0]?.result) ? res[0].result : null;
+      if (!arr) return [];
+      const out = [];
+      const expired = [];
+      for (let i = 0; i < arr.length; i += 2) {
+        const field = arr[i];
+        try {
+          const parsed = JSON.parse(arr[i + 1]);
+          if (parsed && Number(parsed.lastSeen) >= cutoff) out.push(parsed);
+          else expired.push(field);
+        } catch (e) {}
+      }
+      if (expired.length > 0) {
+        upstashPipeline(provider, [['HDEL', hKey, ...expired]]).catch(() => {});
+      }
+      return out;
+    }
+    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
+      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/part-`, token: provider.token, limit: 20 }).catch(() => null);
+      const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
+      if (blobs.length === 0) return [];
+      const settled = await Promise.all(blobs.map(async (b) => {
+        try {
+          const resp = await fetch(`${b.url}?cb=${Date.now()}`, { cache: 'no-store' });
+          if (!resp.ok) return null;
+          return await resp.json();
+        } catch (e) { return null; }
+      }));
+      return settled.filter(p => p && Number(p.lastSeen) >= cutoff);
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function deleteRemoteRoomParticipant(roomKey, userId) {
+  if (!isRemoteDbSyncConfigured()) return;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return;
+  const key = String(roomKey);
+  const uid = String(userId);
+  try {
+    if (provider.type === 'upstash') {
+      await upstashPipeline(provider, [['HDEL', `aviora:vroom:${key}:parts`, uid]]);
+    } else if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
+      const pathTarget = `room-rt/${key}/part-${uid}.json`;
+      const listed = await vercelBlob.list({ prefix: pathTarget, token: provider.token, limit: 5 }).catch(() => null);
+      const urls = (listed?.blobs || []).filter(b => b.pathname === pathTarget).map(b => b.url).filter(Boolean);
+      if (urls.length > 0) await vercelBlob.del(urls, { token: provider.token }).catch(() => {});
+    }
+  } catch (e) {}
+}
+
+async function pushRemoteRoomSignal(roomKey, fromUserId, signal, fallbackTs) {
+  if (!isRemoteDbSyncConfigured()) return fallbackTs;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return fallbackTs;
+  const key = String(roomKey);
+  const uid = Number(fromUserId);
+
+  try {
+    if (provider.type === 'upstash') {
+      const lKey = `aviora:vroom:${key}:sigs`;
+      const seqKey = `aviora:vroom:${key}:seq`;
+      const incrRes = await upstashPipeline(provider, [['INCR', seqKey], ['EXPIRE', seqKey, 86400]]);
+      const seqOffset = Array.isArray(incrRes) && incrRes[0]?.result ? Number(incrRes[0].result) : 0;
+      const ts = Math.max(Date.now(), (fallbackTs || 0)) * 1000 + (seqOffset % 1000);
+      const entry = JSON.stringify({ fromId: uid, signal: signal || {}, timestamp: ts });
+      await upstashPipeline(provider, [
+        ['RPUSH', lKey, entry],
+        ['LTRIM', lKey, -200, -1],
+        ['EXPIRE', lKey, 86400]
+      ]);
+      return ts;
+    }
+
+    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function' && typeof vercelBlob.put === 'function') {
+      const sigPath = `room-rt/${key}/sig-${uid}.json`;
+      const listed = await vercelBlob.list({ prefix: sigPath, token: provider.token, limit: 5 }).catch(() => null);
+      const existing = Array.isArray(listed?.blobs) ? listed.blobs.find(b => b.pathname === sigPath) : null;
+      let items = [];
+      if (existing?.url) {
+        const resp = await fetch(`${existing.url}?cb=${Date.now()}`, { cache: 'no-store' }).catch(() => null);
+        if (resp && resp.ok) {
+          const parsed = await resp.json().catch(() => null);
+          if (Array.isArray(parsed)) items = parsed;
+        }
+      }
+      const prevMax = items.length > 0 ? Number(items[items.length - 1].timestamp || 0) : 0;
+      const ts = Math.max(Date.now(), prevMax + 1, fallbackTs || 0);
+      items.push({ fromId: uid, signal: signal || {}, timestamp: ts });
+      if (items.length > 140) items = items.slice(-140);
+      await vercelBlob.put(sigPath, JSON.stringify(items), {
+        access: 'public',
+        token: provider.token,
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        cacheControlMaxAge: 0
+      });
+      return ts;
+    }
+  } catch (e) {}
+  return fallbackTs;
+}
+
+async function fetchRemoteRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
+  if (!isRemoteDbSyncConfigured()) return null;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return null;
+  const key = String(roomKey);
+  const uid = Number(viewerUserId);
+  const cutoff = Number(sinceMs) || 0;
+
+  try {
+    if (provider.type === 'upstash') {
+      const res = await upstashPipeline(provider, [['LRANGE', `aviora:vroom:${key}:sigs`, 0, -1]]);
+      const list = Array.isArray(res) && Array.isArray(res[0]?.result) ? res[0].result : [];
+      const out = [];
+      for (const raw of list) {
+        try {
+          const item = JSON.parse(raw);
+          if (item && Number(item.fromId) !== uid && Number(item.timestamp) > cutoff) {
+            out.push(item);
+          }
+        } catch (e) {}
+      }
+      out.sort((a, b) => a.timestamp - b.timestamp);
+      return out;
+    }
+
+    if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function') {
+      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/sig-`, token: provider.token, limit: 20 }).catch(() => null);
+      const blobs = (Array.isArray(listed?.blobs) ? listed.blobs : []).filter(b => b.pathname !== `room-rt/${key}/sig-${uid}.json`);
+      if (blobs.length === 0) return [];
+      const batches = await Promise.all(blobs.map(async (b) => {
+        try {
+          const resp = await fetch(`${b.url}?cb=${Date.now()}`, { cache: 'no-store' });
+          if (!resp.ok) return [];
+          const arr = await resp.json();
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+      }));
+      return batches
+        .flat()
+        .filter(item => item && Number(item.fromId) !== uid && Number(item.timestamp) > cutoff)
+        .sort((a, b) => a.timestamp - b.timestamp);
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function clearRemoteRoomRealtimeState(roomKey) {
+  if (!isRemoteDbSyncConfigured()) return;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return;
+  const key = String(roomKey);
+  try {
+    if (provider.type === 'upstash') {
+      await upstashPipeline(provider, [[
+        'DEL',
+        `aviora:vroom:${key}:sigs`,
+        `aviora:vroom:${key}:parts`,
+        `aviora:vroom:${key}:seq`,
+        `aviora:vroom:${key}:started_at`
+      ]]);
+    } else if (provider.type === 'blob' && vercelBlob && typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
+      const listed = await vercelBlob.list({ prefix: `room-rt/${key}/`, token: provider.token, limit: 50 }).catch(() => null);
+      const urls = (listed?.blobs || []).map(b => b.url).filter(Boolean);
+      if (urls.length > 0) await vercelBlob.del(urls, { token: provider.token }).catch(() => {});
+    }
+  } catch (e) {}
+}
+
 async function fetchRemoteSnapshotRevision(provider) {
   if (!provider || typeof fetch !== 'function') return null;
   if (provider.type === 'upstash') {
@@ -4192,6 +4485,13 @@ module.exports = {
   isBlobStorageConfigured,
   isRemoteDbSyncConfigured,
   ensureRemoteDbHydrated,
-  flushRemoteDbSnapshot
+  flushRemoteDbSnapshot,
+  syncRemoteRoomStartTimestamp,
+  syncRemoteRoomParticipant,
+  fetchRemoteRoomParticipants,
+  deleteRemoteRoomParticipant,
+  pushRemoteRoomSignal,
+  fetchRemoteRoomSignalsSince,
+  clearRemoteRoomRealtimeState
 };
 

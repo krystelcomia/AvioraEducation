@@ -31,7 +31,14 @@ const {
   isBlobStorageConfigured,
   isRemoteDbSyncConfigured,
   ensureRemoteDbHydrated,
-  flushRemoteDbSnapshot
+  flushRemoteDbSnapshot,
+  syncRemoteRoomStartTimestamp,
+  syncRemoteRoomParticipant,
+  fetchRemoteRoomParticipants,
+  deleteRemoteRoomParticipant,
+  pushRemoteRoomSignal,
+  fetchRemoteRoomSignalsSince,
+  clearRemoteRoomRealtimeState
 } = require('./database/db');
 const { inspectDocument } = require('./utils/documentDetector');
 const { BUDDY_QUESTION_CATEGORIES } = require('./utils/buddyQuestions');
@@ -221,11 +228,12 @@ app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 // On Vercel serverless runtimes, hydrate remote snapshot (when configured) and flush background tasks on mutations
 app.use(async (req, res, next) => {
   const skipHydration = req.path === '/api/health' || req.path === '/api/auth/persistence-status';
-  if (req.path.startsWith('/api') && !skipHydration) {
+  const isHighFreqRoomRt = /\/room\/(signal|heartbeat)$/.test(req.path);
+  if (req.path.startsWith('/api') && !skipHydration && !isHighFreqRoomRt) {
     try {
       const isAuthPath = req.path.startsWith('/api/auth/');
-      const isRoomSyncPath = req.path.includes('/room');
-      await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomSyncPath });
+      const isRoomMetaPath = req.path.includes('/room') && !isHighFreqRoomRt;
+      await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomMetaPath });
     } catch (e) { }
   }
   if (!isVercel && !isRemoteDbSyncConfigured()) {
@@ -234,7 +242,8 @@ app.use(async (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return next();
   }
-  const skipSnapshotFlush = req.path === '/api/user/heartbeat'
+  const skipSnapshotFlush = isHighFreqRoomRt
+    || req.path === '/api/user/heartbeat'
     || req.path === '/api/user/offline'
     || req.path === '/api/public/chatbot/message'
     || req.path === '/api/auth/logout';
@@ -11537,7 +11546,7 @@ function checkAndAutoEndElapsedRooms() {
 
     for (const r of openRooms) {
       if (r.duration_limit_notified_at) continue;
-      const timerInfo = syncRoomTimerState(r.id);
+      const timerInfo = syncRoomTimerStateLocal(r.id);
       if (!timerInfo) continue;
       const durationMinutes = (r.duration_hours === 0.5 || r.payment_method === 'free_trial') ? 30 : 50;
       const totalDurationSeconds = durationMinutes * 60;
@@ -13162,9 +13171,45 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
 // ==========================================
 
 // ==========================================
-// SQLite-Backed WebRTC Signaling & Room Participant Sync
+// SQLite + Serverless Atomic WebRTC Signaling & Room Participant Sync
 // ==========================================
-function pushRoomSignal(roomKey, fromUserId, signal) {
+function buildRtcIceServers() {
+  const rawJson = (process.env.WEBRTC_ICE_SERVERS || '').trim();
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch (e) {}
+  }
+
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+
+  const turnUrlsRaw = (process.env.TURN_URLS || process.env.TURN_URL || '').trim();
+  if (turnUrlsRaw) {
+    const urls = turnUrlsRaw.split(',').map(s => s.trim()).filter(Boolean);
+    if (urls.length > 0) {
+      const entry = { urls: urls.length === 1 ? urls[0] : urls };
+      if (process.env.TURN_USERNAME) entry.username = String(process.env.TURN_USERNAME).trim();
+      if (process.env.TURN_CREDENTIAL) entry.credential = String(process.env.TURN_CREDENTIAL).trim();
+      iceServers.push(entry);
+    }
+  }
+  return iceServers;
+}
+
+app.get('/api/webrtc/ice-servers', authenticateToken, (req, res) => {
+  res.json({
+    iceServers: buildRtcIceServers(),
+    iceCandidatePoolSize: 4
+  });
+});
+
+function pushRoomSignalLocal(roomKey, fromUserId, signal) {
   const key = String(roomKey);
   const uid = Number(fromUserId);
   const maxRow = db.prepare('SELECT MAX(ts_ms) AS max_ts FROM virtual_room_signals WHERE room_key = ?').get(key);
@@ -13188,7 +13233,19 @@ function pushRoomSignal(roomKey, fromUserId, signal) {
   return monotonicTs;
 }
 
-function getRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
+async function pushRoomSignal(roomKey, fromUserId, signal) {
+  const localTs = pushRoomSignalLocal(roomKey, fromUserId, signal);
+  if (isRemoteDbSyncConfigured()) {
+    return await pushRemoteRoomSignal(roomKey, fromUserId, signal, localTs);
+  }
+  return localTs;
+}
+
+async function getRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
+  if (isRemoteDbSyncConfigured()) {
+    const remoteSignals = await fetchRemoteRoomSignalsSince(roomKey, viewerUserId, sinceMs);
+    if (Array.isArray(remoteSignals)) return remoteSignals;
+  }
   const key = String(roomKey);
   const uid = Number(viewerUserId);
   const cutoff = Number(sinceMs) || 0;
@@ -13209,7 +13266,7 @@ function getRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
   });
 }
 
-function upsertRoomParticipant(roomKey, user, state = {}) {
+async function upsertRoomParticipant(roomKey, user, state = {}) {
   const key = String(roomKey);
   const uid = Number(user.id);
   const now = Date.now();
@@ -13220,6 +13277,11 @@ function upsertRoomParticipant(roomKey, user, state = {}) {
   const screenStreamId = state.screenStreamId ? String(state.screenStreamId) : null;
   const isPresentationPinned = state.isPresentationPinned ? 1 : 0;
   const role = state.role || user.role || '';
+
+  const prevRow = db.prepare(`
+    SELECT mic_active, camera_active, is_screen_sharing, is_presentation_pinned
+    FROM virtual_room_participants WHERE room_key = ? AND user_id = ?
+  `).get(key, uid);
 
   db.prepare(`
     INSERT INTO virtual_room_participants (
@@ -13243,14 +13305,43 @@ function upsertRoomParticipant(roomKey, user, state = {}) {
     key, uid, role, user.name || '', user.avatar_url || null,
     micActive, cameraActive, isScreenSharing, screenTrackId, screenStreamId, isPresentationPinned, now
   );
+
+  const participantObj = {
+    userId: uid,
+    role,
+    name: user.name || '',
+    avatar: user.avatar_url || null,
+    micActive: micActive !== 0,
+    cameraActive: cameraActive !== 0,
+    isScreenSharing: isScreenSharing === 1,
+    screenTrackId,
+    screenStreamId,
+    isPresentationPinned: isPresentationPinned === 1,
+    lastSeen: now
+  };
+
+  if (isRemoteDbSyncConfigured()) {
+    await syncRemoteRoomParticipant(key, participantObj);
+  }
+
+  const changed = !prevRow
+    || Number(prevRow.mic_active) !== micActive
+    || Number(prevRow.camera_active) !== cameraActive
+    || Number(prevRow.is_screen_sharing) !== isScreenSharing
+    || Number(prevRow.is_presentation_pinned) !== isPresentationPinned;
+
+  return { participant: participantObj, changed };
 }
 
-function removeRoomParticipant(roomKey, userId) {
+async function removeRoomParticipant(roomKey, userId) {
   db.prepare('DELETE FROM virtual_room_participants WHERE room_key = ? AND user_id = ?')
     .run(String(roomKey), Number(userId));
+  if (isRemoteDbSyncConfigured()) {
+    await deleteRemoteRoomParticipant(roomKey, userId);
+  }
 }
 
-function getActiveRoomParticipants(roomKey, ttlMs = 15000) {
+function getActiveRoomParticipantsLocal(roomKey, ttlMs = 15000) {
   const key = String(roomKey);
   const cutoff = Date.now() - ttlMs;
   db.prepare('DELETE FROM virtual_room_participants WHERE room_key = ? AND last_seen_ms < ?').run(key, cutoff);
@@ -13275,10 +13366,21 @@ function getActiveRoomParticipants(roomKey, ttlMs = 15000) {
   }));
 }
 
-function clearRoomRealtimeState(roomKey) {
+async function getActiveRoomParticipants(roomKey, ttlMs = 15000) {
+  if (isRemoteDbSyncConfigured()) {
+    const remoteParts = await fetchRemoteRoomParticipants(roomKey, ttlMs);
+    if (Array.isArray(remoteParts)) return remoteParts;
+  }
+  return getActiveRoomParticipantsLocal(roomKey, ttlMs);
+}
+
+async function clearRoomRealtimeState(roomKey) {
   const key = String(roomKey);
   db.prepare('DELETE FROM virtual_room_signals WHERE room_key = ?').run(key);
   db.prepare('DELETE FROM virtual_room_participants WHERE room_key = ?').run(key);
+  if (isRemoteDbSyncConfigured()) {
+    await clearRemoteRoomRealtimeState(key);
+  }
 }
 
 /**
@@ -13288,7 +13390,7 @@ function clearRoomRealtimeState(roomKey) {
  *   temporarily leaves, refreshes, or disconnects, and continues past 50:00 until
  *   explicitly ended via End Call.
  */
-function syncRoomTimerState(requestId) {
+function syncRoomTimerStateLocal(requestId, activePartsOverride = null, remoteStartedIso = null) {
   const key = String(requestId);
   const reqRow = db.prepare(`
     SELECT id, tutor_id, student_id, room_status, room_started_at, room_ended_at,
@@ -13304,12 +13406,24 @@ function syncRoomTimerState(requestId) {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
 
-  const activeParts = getActiveRoomParticipants(key, 15000);
+  const activeParts = Array.isArray(activePartsOverride)
+    ? activePartsOverride
+    : getActiveRoomParticipantsLocal(key, 15000);
   const tutorConnected = activeParts.some(p => Number(p.userId) === Number(reqRow.tutor_id));
   const studentConnected = activeParts.some(p => Number(p.userId) === Number(reqRow.student_id));
   const bothConnected = tutorConnected && studentConnected;
 
   let roomStartedAt = reqRow.room_started_at || null;
+  if (remoteStartedIso && (!roomStartedAt || (parseSqlUtcMs(remoteStartedIso) || Infinity) < (parseSqlUtcMs(roomStartedAt) || Infinity))) {
+    roomStartedAt = remoteStartedIso;
+    if (reqRow.room_status === 'open') {
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET room_started_at = ?, timer_last_resumed_at = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND room_started_at IS NULL
+      `).run(roomStartedAt, roomStartedAt, key);
+    }
+  }
   let accumulated = Number(reqRow.timer_accumulated_seconds || 0);
 
   if (reqRow.room_status === 'open') {
@@ -13324,12 +13438,17 @@ function syncRoomTimerState(requestId) {
   }
 
   let elapsedSeconds = 0;
+  let roomStartedAtMs = null;
   if (reqRow.room_status === 'ended') {
     elapsedSeconds = Number(reqRow.actual_duration_seconds || accumulated || 0);
+    roomStartedAtMs = roomStartedAt ? (parseSqlUtcMs(roomStartedAt) || new Date(roomStartedAt).getTime()) : null;
   } else if (roomStartedAt) {
     const startedMs = parseSqlUtcMs(roomStartedAt) || new Date(roomStartedAt).getTime();
-    const continuousSec = (startedMs && !Number.isNaN(startedMs)) ? Math.max(0, Math.floor((now - startedMs) / 1000)) : 0;
-    elapsedSeconds = Math.max(accumulated, continuousSec);
+    if (startedMs && !Number.isNaN(startedMs)) {
+      roomStartedAtMs = startedMs;
+      const continuousSec = Math.max(0, Math.floor((now - startedMs) / 1000));
+      elapsedSeconds = Math.max(accumulated, continuousSec);
+    }
   }
 
   const remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
@@ -13349,6 +13468,8 @@ function syncRoomTimerState(requestId) {
     durationMinutes,
     totalDurationSeconds,
     roomStartedAt,
+    roomStartedAtMs,
+    serverNowMs: now,
     roomEndedAt: reqRow.room_ended_at || null,
     tutorConnected,
     studentConnected,
@@ -13358,8 +13479,25 @@ function syncRoomTimerState(requestId) {
   };
 }
 
+async function syncRoomTimerState(requestId) {
+  const key = String(requestId);
+  if (!isRemoteDbSyncConfigured()) {
+    return syncRoomTimerStateLocal(key);
+  }
+  const activeParts = await getActiveRoomParticipants(key, 15000);
+  const initialLocal = syncRoomTimerStateLocal(key, activeParts, null);
+  if (!initialLocal) return null;
+  if (initialLocal.roomStatus === 'open') {
+    const canonicalIso = await syncRemoteRoomStartTimestamp(key, initialLocal.roomStartedAt || null);
+    if (canonicalIso && canonicalIso !== initialLocal.roomStartedAt) {
+      return syncRoomTimerStateLocal(key, activeParts, canonicalIso);
+    }
+  }
+  return initialLocal;
+}
+
 // Get Virtual Room Details & Access State
-app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
+app.get('/api/sessions/:id/room', authenticateToken, async (req, res) => {
   try {
     checkAndAutoEndElapsedRooms();
     const requestId = req.params.id;
@@ -13397,7 +13535,7 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'You do not have access to this virtual room.' });
     }
 
-    const timerInfo = syncRoomTimerState(requestId);
+    const timerInfo = await syncRoomTimerState(requestId);
     const durationMinutes = timerInfo ? timerInfo.durationMinutes : ((request.duration_hours === 0.5 || request.payment_method === 'free_trial') ? 30 : 50);
     const totalDurationSeconds = durationMinutes * 60;
 
@@ -13442,6 +13580,8 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
       transcript_entries: transcriptEntries,
       room_status: roomStatus,
       room_started_at: timerInfo ? timerInfo.roomStartedAt : request.room_started_at,
+      room_started_at_ms: timerInfo ? timerInfo.roomStartedAtMs : null,
+      server_now_ms: timerInfo ? timerInfo.serverNowMs : Date.now(),
       room_ended_at: timerInfo ? timerInfo.roomEndedAt : request.room_ended_at,
       actual_duration_seconds: elapsedSeconds,
       timer_state: timerInfo ? timerInfo.timerState : 'waiting',
@@ -13467,7 +13607,7 @@ app.get('/api/sessions/:id/room', authenticateToken, (req, res) => {
 });
 
 // Tutor Opens Virtual Room (Begins Class)
-app.post('/api/sessions/:id/room/open', authenticateToken, (req, res) => {
+app.post('/api/sessions/:id/room/open', authenticateToken, async (req, res) => {
   try {
     const requestId = req.params.id;
     const userId = req.user.id;
@@ -13521,7 +13661,7 @@ app.post('/api/sessions/:id/room/open', authenticateToken, (req, res) => {
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(requestId);
-      clearRoomRealtimeState(String(requestId));
+      await clearRoomRealtimeState(String(requestId));
 
       sendNotification(
         request.student_id,
@@ -13547,7 +13687,7 @@ app.post('/api/sessions/:id/room/open', authenticateToken, (req, res) => {
 });
 
 // End Virtual Room (Call concludes)
-app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
+app.post('/api/sessions/:id/room/end', authenticateToken, async (req, res) => {
   try {
     const requestId = req.params.id;
     const userId = req.user.id;
@@ -13562,7 +13702,7 @@ app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
       return res.status(403).json({ error: 'Only the assigned tutor can manually end the class.' });
     }
 
-    const finalTimer = syncRoomTimerState(requestId);
+    const finalTimer = await syncRoomTimerState(requestId);
     const actualDurationSeconds = finalTimer ? finalTimer.elapsedSeconds : Number(request.actual_duration_seconds || request.timer_accumulated_seconds || 0);
     const roomEndedAt = new Date().toISOString();
 
@@ -13597,7 +13737,7 @@ app.post('/api/sessions/:id/room/end', authenticateToken, (req, res) => {
       } catch (tErr) { }
     }
 
-    clearRoomRealtimeState(String(requestId));
+    await clearRoomRealtimeState(String(requestId));
 
     if (typeof emitRealtimeMessage === 'function') {
       emitRealtimeMessage([request.student_id, request.tutor_id], {
@@ -13714,25 +13854,54 @@ app.post('/api/sessions/:id/room/messages', authenticateToken, (req, res) => {
   }
 });
 
-// In-Room WebRTC Signals
-app.post('/api/sessions/:id/room/signal', authenticateToken, (req, res) => {
+// In-Room WebRTC Signals (Supports single signal or batched signals + instant SSE push)
+app.post('/api/sessions/:id/room/signal', authenticateToken, async (req, res) => {
   try {
     const requestId = String(req.params.id);
-    const userId = req.user.id;
-    const { signal } = req.body || {};
-    const timestamp = pushRoomSignal(requestId, userId, signal);
-    res.json({ success: true, timestamp });
+    const userId = Number(req.user.id);
+    const request = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
+    if (!request || (userId !== Number(request.student_id) && userId !== Number(request.tutor_id) && req.user.role !== 'admin')) {
+      return res.status(403).json({ error: 'Unauthorized.' });
+    }
+
+    const body = req.body || {};
+    const list = Array.isArray(body.signals)
+      ? body.signals.filter(Boolean)
+      : (body.signal ? [body.signal] : []);
+    if (list.length === 0) {
+      return res.status(400).json({ error: 'Signal payload required.' });
+    }
+
+    const pushed = [];
+    let lastTimestamp = 0;
+    for (const sig of list) {
+      const ts = await pushRoomSignal(requestId, userId, sig);
+      lastTimestamp = ts;
+      pushed.push({ fromId: userId, signal: sig, timestamp: ts });
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, request.tutor_id], {
+        type: 'room_signal',
+        is_interview: false,
+        request_id: Number(requestId),
+        fromId: userId,
+        signals: pushed
+      });
+    }
+
+    res.json({ success: true, timestamp: lastTimestamp, timestamps: pushed.map(p => p.timestamp) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to publish room signal.' });
   }
 });
 
-app.get('/api/sessions/:id/room/signal', authenticateToken, (req, res) => {
+app.get('/api/sessions/:id/room/signal', authenticateToken, async (req, res) => {
   try {
     const requestId = String(req.params.id);
     const userId = req.user.id;
     const since = parseInt(req.query.since || '0', 10);
-    const signals = getRoomSignalsSince(requestId, userId, since);
+    const signals = await getRoomSignalsSince(requestId, userId, since);
     res.json({ signals });
   } catch (err) {
     res.status(500).json({ error: 'Failed to retrieve room signals.' });
@@ -13740,19 +13909,23 @@ app.get('/api/sessions/:id/room/signal', authenticateToken, (req, res) => {
 });
 
 // Room Presence Heartbeat
-app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
+app.post('/api/sessions/:id/room/heartbeat', authenticateToken, async (req, res) => {
   try {
     const requestId = String(req.params.id);
-    const userId = req.user.id;
+    const userId = Number(req.user.id);
     const body = req.body || {};
 
-    upsertRoomParticipant(requestId, req.user, body);
+    const reqRow = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
+    if (!reqRow || (userId !== Number(reqRow.student_id) && userId !== Number(reqRow.tutor_id) && req.user.role !== 'admin')) {
+      return res.status(403).json({ error: 'Unauthorized.' });
+    }
 
-    const timerInfo = syncRoomTimerState(requestId);
-    const participants = timerInfo ? timerInfo.participants : getActiveRoomParticipants(requestId, 15000);
-    const peer = participants.find(p => Number(p.userId) !== Number(userId));
+    const upsertRes = await upsertRoomParticipant(requestId, req.user, body);
+    const timerInfo = await syncRoomTimerState(requestId);
+    const participants = timerInfo ? timerInfo.participants : await getActiveRoomParticipants(requestId, 15000);
+    const peer = participants.find(p => Number(p.userId) !== userId);
 
-    res.json({
+    const payload = {
       success: true,
       participants,
       peerOnline: !!peer,
@@ -13766,8 +13939,28 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
       student_connected: timerInfo ? timerInfo.studentConnected : false,
       both_connected: timerInfo ? timerInfo.bothConnected : false,
       tutor_presentation_pinned: timerInfo ? timerInfo.tutorPresentationPinned : false,
-      room_started_at: timerInfo ? timerInfo.roomStartedAt : null
-    });
+      room_started_at: timerInfo ? timerInfo.roomStartedAt : null,
+      room_started_at_ms: timerInfo ? timerInfo.roomStartedAtMs : null,
+      server_now_ms: timerInfo ? timerInfo.serverNowMs : Date.now()
+    };
+
+    if (upsertRes.changed && typeof emitRealtimeMessage === 'function') {
+      const peerId = (userId === Number(reqRow.tutor_id)) ? reqRow.student_id : reqRow.tutor_id;
+      emitRealtimeMessage([peerId], {
+        type: 'room_state_sync',
+        request_id: Number(requestId),
+        fromId: userId,
+        peer: upsertRes.participant,
+        timer_state: payload.timer_state,
+        elapsed_seconds: payload.elapsed_seconds,
+        duration_minutes: payload.duration_minutes,
+        room_started_at_ms: payload.room_started_at_ms,
+        server_now_ms: payload.server_now_ms,
+        tutor_presentation_pinned: payload.tutor_presentation_pinned
+      });
+    }
+
+    res.json(payload);
   } catch (err) {
     console.error('Room heartbeat error:', err);
     res.status(500).json({ error: 'Failed to record heartbeat.' });
@@ -13775,18 +13968,33 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, (req, res) => {
 });
 
 // Leave Virtual Room Presence (Temporary Leave — session stays active and timer keeps running)
-app.post('/api/sessions/:id/room/leave', authenticateToken, (req, res) => {
+app.post('/api/sessions/:id/room/leave', authenticateToken, async (req, res) => {
   try {
     const requestId = String(req.params.id);
-    const userId = req.user.id;
-    removeRoomParticipant(requestId, userId);
-    pushRoomSignal(requestId, userId, { type: 'peer-left', role: req.user.role, userId: Number(userId) });
-    const timerInfo = syncRoomTimerState(requestId);
+    const userId = Number(req.user.id);
+    await removeRoomParticipant(requestId, userId);
+    const leaveSig = { type: 'peer-left', role: req.user.role, userId };
+    const ts = await pushRoomSignal(requestId, userId, leaveSig);
+    const timerInfo = await syncRoomTimerState(requestId);
+
+    const reqRow = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
+    if (reqRow && typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([reqRow.student_id, reqRow.tutor_id], {
+        type: 'room_signal',
+        is_interview: false,
+        request_id: Number(requestId),
+        fromId: userId,
+        signals: [{ fromId: userId, signal: leaveSig, timestamp: ts }]
+      });
+    }
+
     res.json({
       success: true,
       room_status: timerInfo ? timerInfo.roomStatus : 'open',
       timer_state: timerInfo ? timerInfo.timerState : 'waiting',
-      elapsed_seconds: timerInfo ? timerInfo.elapsedSeconds : 0
+      elapsed_seconds: timerInfo ? timerInfo.elapsedSeconds : 0,
+      room_started_at_ms: timerInfo ? timerInfo.roomStartedAtMs : null,
+      server_now_ms: timerInfo ? timerInfo.serverNowMs : Date.now()
     });
   } catch (e) {
     res.status(500).json({ error: 'Failed to leave room.' });
@@ -13888,7 +14096,7 @@ function loadAuthorizedInterviewApp(appId, req) {
   return { appRow, isAdmin, isApplicant };
 }
 
-app.get('/api/interviews/:appId/room', authenticateToken, (req, res) => {
+app.get('/api/interviews/:appId/room', authenticateToken, async (req, res) => {
   try {
     const appId = Number(req.params.appId);
     const auth = loadAuthorizedInterviewApp(appId, req);
@@ -13903,10 +14111,7 @@ app.get('/api/interviews/:appId/room', authenticateToken, (req, res) => {
     const roomStatus = appRow.interview_room_status || 'closed';
     const isOpen = roomStatus === 'open';
     const userId = req.user.id;
-    const participantMap = roomParticipants.get(roomKey);
-    const activeParts = participantMap
-      ? Array.from(participantMap.values()).filter(p => Date.now() - p.lastSeen <= 8000)
-      : [];
+    const activeParts = await getActiveRoomParticipants(roomKey, 15000);
 
     res.json({
       isInterviewRoom: true,
@@ -13945,7 +14150,7 @@ app.get('/api/interviews/:appId/room', authenticateToken, (req, res) => {
   }
 });
 
-app.post('/api/interviews/:appId/room/open', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/interviews/:appId/room/open', authenticateToken, requireRole('admin'), async (req, res) => {
   try {
     const appId = Number(req.params.appId);
     const auth = loadAuthorizedInterviewApp(appId, req);
@@ -13966,7 +14171,7 @@ app.post('/api/interviews/:appId/room/open', authenticateToken, requireRole('adm
       WHERE id = ?
     `).run(startedAt, req.user.id, appId);
 
-    clearRoomRealtimeState(`interview-${appId}`);
+    await clearRoomRealtimeState(`interview-${appId}`);
 
     sendNotification(
       appRow.user_id,
@@ -13997,7 +14202,7 @@ app.post('/api/interviews/:appId/room/open', authenticateToken, requireRole('adm
   }
 });
 
-app.post('/api/interviews/:appId/room/end', authenticateToken, (req, res) => {
+app.post('/api/interviews/:appId/room/end', authenticateToken, async (req, res) => {
   try {
     const appId = Number(req.params.appId);
     const auth = loadAuthorizedInterviewApp(appId, req);
@@ -14010,7 +14215,7 @@ app.post('/api/interviews/:appId/room/end', authenticateToken, (req, res) => {
       WHERE id = ?
     `).run(appId);
 
-    clearRoomRealtimeState(`interview-${appId}`);
+    await clearRoomRealtimeState(`interview-${appId}`);
 
     if (typeof emitRealtimeMessage === 'function') {
       emitRealtimeMessage([appRow.user_id, req.user.id], {
@@ -14085,31 +14290,50 @@ app.post('/api/interviews/:appId/room/messages', authenticateToken, (req, res) =
   }
 });
 
-app.post('/api/interviews/:appId/room/signal', authenticateToken, (req, res) => {
+app.post('/api/interviews/:appId/room/signal', authenticateToken, async (req, res) => {
   const appId = Number(req.params.appId);
   const auth = loadAuthorizedInterviewApp(appId, req);
   if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
-  const timestamp = pushRoomSignal(`interview-${appId}`, req.user.id, req.body?.signal);
-  res.json({ success: true, timestamp });
+  const list = Array.isArray(req.body?.signals)
+    ? req.body.signals.filter(Boolean)
+    : (req.body?.signal ? [req.body.signal] : []);
+  if (list.length === 0) return res.status(400).json({ error: 'Signal payload required.' });
+  const roomKey = `interview-${appId}`;
+  const pushed = [];
+  let lastTs = 0;
+  for (const sig of list) {
+    lastTs = await pushRoomSignal(roomKey, req.user.id, sig);
+    pushed.push({ fromId: Number(req.user.id), signal: sig, timestamp: lastTs });
+  }
+  if (typeof emitRealtimeMessage === 'function') {
+    emitRealtimeMessage([auth.appRow.user_id, req.user.id], {
+      type: 'room_signal',
+      is_interview: true,
+      application_id: appId,
+      fromId: Number(req.user.id),
+      signals: pushed
+    }, { includeAdminStaff: true });
+  }
+  res.json({ success: true, timestamp: lastTs, timestamps: pushed.map(p => p.timestamp) });
 });
 
-app.get('/api/interviews/:appId/room/signal', authenticateToken, (req, res) => {
+app.get('/api/interviews/:appId/room/signal', authenticateToken, async (req, res) => {
   const appId = Number(req.params.appId);
   const auth = loadAuthorizedInterviewApp(appId, req);
   if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
   const since = parseInt(req.query.since || '0', 10);
-  const signals = getRoomSignalsSince(`interview-${appId}`, req.user.id, since);
+  const signals = await getRoomSignalsSince(`interview-${appId}`, req.user.id, since);
   res.json({ signals });
 });
 
-app.post('/api/interviews/:appId/room/heartbeat', authenticateToken, (req, res) => {
+app.post('/api/interviews/:appId/room/heartbeat', authenticateToken, async (req, res) => {
   try {
     const appId = Number(req.params.appId);
     const auth = loadAuthorizedInterviewApp(appId, req);
     if (auth.error) return res.status(auth.errorStatus).json({ error: auth.error });
     const roomKey = `interview-${appId}`;
-    upsertRoomParticipant(roomKey, req.user, req.body || {});
-    const participants = getActiveRoomParticipants(roomKey, 12000);
+    await upsertRoomParticipant(roomKey, req.user, req.body || {});
+    const participants = await getActiveRoomParticipants(roomKey, 15000);
     const peer = participants.find(p => Number(p.userId) !== Number(req.user.id));
     res.json({ success: true, participants, peerOnline: !!peer, peer: peer || null });
   } catch (err) {
@@ -14117,12 +14341,12 @@ app.post('/api/interviews/:appId/room/heartbeat', authenticateToken, (req, res) 
   }
 });
 
-app.post('/api/interviews/:appId/room/leave', authenticateToken, (req, res) => {
+app.post('/api/interviews/:appId/room/leave', authenticateToken, async (req, res) => {
   try {
     const appId = Number(req.params.appId);
     const roomKey = `interview-${appId}`;
-    removeRoomParticipant(roomKey, req.user.id);
-    pushRoomSignal(roomKey, req.user.id, { type: 'peer-left', role: req.user.role, userId: Number(req.user.id) });
+    await removeRoomParticipant(roomKey, req.user.id);
+    await pushRoomSignal(roomKey, req.user.id, { type: 'peer-left', role: req.user.role, userId: Number(req.user.id) });
     res.json({ success: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to leave interview room.' });

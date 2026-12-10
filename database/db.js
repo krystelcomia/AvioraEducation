@@ -364,6 +364,33 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS virtual_room_signals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_key TEXT NOT NULL,
+      from_user_id INTEGER NOT NULL,
+      signal_json TEXT NOT NULL,
+      ts_ms INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_vroom_signals_key_ts ON virtual_room_signals(room_key, ts_ms);
+
+    CREATE TABLE IF NOT EXISTS virtual_room_participants (
+      room_key TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      role TEXT,
+      name TEXT,
+      avatar_url TEXT,
+      mic_active INTEGER DEFAULT 1,
+      camera_active INTEGER DEFAULT 1,
+      is_screen_sharing INTEGER DEFAULT 0,
+      screen_track_id TEXT,
+      screen_stream_id TEXT,
+      is_presentation_pinned INTEGER DEFAULT 0,
+      last_seen_ms INTEGER NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (room_key, user_id)
+    );
+
     CREATE TABLE IF NOT EXISTS buddy_sessions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       session_code TEXT UNIQUE NOT NULL,
@@ -3112,7 +3139,7 @@ function ensureKrystelAssignedClass() {
           1.0, ?, ?, 'accepted', 'card',
           'Quadratic functions, factoring polynomials, and graphing parabolas.',
           'Confirmed! Your live Mathematics virtual classroom is open and ready for your session.',
-          'open', CURRENT_TIMESTAMP, 0
+          'open', NULL, 0
         )
       `).run(krystel.id, tutor.id, tutor.rate, tutor.rate);
       classRow = { id: Number(ins.lastInsertRowid) };

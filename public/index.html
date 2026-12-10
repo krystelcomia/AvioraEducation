@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/variables.css?v=3.1" />
   <link rel="stylesheet" href="/css/style.css?v=3.3" />
   <link rel="stylesheet" href="/css/components.css?v=4.2" />
-  <link rel="stylesheet" href="/css/student.css?v=3.6" />
+  <link rel="stylesheet" href="/css/student.css?v=3.8" />
   <link rel="stylesheet" href="/css/teacher.css?v=2.12" />
   <link rel="stylesheet" href="/css/admin.css?v=3.3" />
   <link rel="stylesheet" href="/css/buddy.css?v=2.6" />
@@ -10703,6 +10703,7 @@
                   <!-- Peer Tile (Tutor or Student) -->
                   <div class="vroom-video-card" id="vroom-peer-card">
                     <video id="vroom-peer-video" autoplay playsinline style="display: none;"></video>
+                    <audio id="vroom-peer-audio" autoplay playsinline style="display: none;"></audio>
                     <div class="vroom-avatar-fallback" id="vroom-peer-fallback">
                       <img id="vroom-peer-avatar" src="/assets/favicon.png" alt="Peer Avatar" />
                       <div style="text-align: center;">
@@ -11002,6 +11003,33 @@
                 </svg>
                 <span>End Call</span>
               </button>
+            </div>
+
+            <!-- Tutor End Call / Leave Temporarily Choice Overlay -->
+            <div class="vroom-ended-overlay" id="vroom-end-choice-modal" style="display: none;">
+              <div class="vroom-rating-box" style="max-width: 440px; width: 94%; text-align: center;">
+                <h3 style="font-family: var(--font-heading); color: #14171E; font-size: 1.2rem; font-weight: 800; margin: 0 0 0.4rem;">
+                  Leave or End Class?
+                </h3>
+                <p style="color: #6B7280; font-size: 0.78rem; margin: 0 0 1.15rem; line-height: 1.45;">
+                  You can step out temporarily while keeping the class session open and timer running so both you and your student can rejoin anytime, or permanently end the class.
+                </p>
+                <div style="display: flex; flex-direction: column; gap: 0.55rem;">
+                  <button type="button" class="btn btn-primary" id="vroom-choice-leave-btn"
+                    onclick="VirtualRoom.handleEndChoice('leave')">
+                    Leave Call (Keep Session Open to Rejoin)
+                  </button>
+                  <button type="button" class="btn" id="vroom-choice-end-btn"
+                    style="background: #DC2626; color: #FFFFFF; border-color: #DC2626;"
+                    onclick="VirtualRoom.handleEndChoice('end')">
+                    End Call Permanently for Everyone
+                  </button>
+                  <button type="button" class="btn btn-outline-gold" id="vroom-choice-cancel-btn"
+                    onclick="VirtualRoom.handleEndChoice('cancel')">
+                    Stay in Call
+                  </button>
+                </div>
+              </div>
             </div>
 
             <!-- Post-Class Summary & Feedback Overlay (Light Mode) -->
@@ -11980,7 +12008,7 @@
       <script src="/js/admin.js?v=3.7"></script>
       <script src="/js/admin-modules.js?v=1.4"></script>
       <script src="/js/buddy.js?v=2.9"></script>
-      <script src="/js/virtual-room.js?v=3.0"></script>
+      <script src="/js/virtual-room.js?v=3.2"></script>
       <script src="/js/payments.js?v=1.6"></script>
       <script src="/js/chatbot.js?v=1.2"></script>
       <script src="/js/main.js?v=4.0"></script>

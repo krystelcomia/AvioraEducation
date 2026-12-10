@@ -3591,11 +3591,12 @@
 /* ========================================================
    VIRTUAL CLASSROOM: CAMERA ORIENTATION & BACKGROUND EFFECTS
    ======================================================== */
-#vroom-local-video,
+#vroom-local-video:not(.vroom-no-mirror),
 #vroom-bg-preview-canvas {
   transform: scaleX(-1) !important;
 }
 
+#vroom-local-video.vroom-no-mirror,
 #vroom-peer-video {
   transform: none !important;
 }

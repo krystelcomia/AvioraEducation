@@ -235,12 +235,25 @@ const Student = {
         Auth.updateWalletBalance(data.wallet_balance, data.wallet_tutor || null, data.wallet_details || null);
       }
 
-      // Update Header info
+      // Update Header info using authoritative DB avatar URL
+      const latestStudentAvatar = data.student_avatar_url || user.avatar_url || '/assets/favicon.png';
+      if (data.student_avatar_url && user.avatar_url !== data.student_avatar_url) {
+        user.avatar_url = data.student_avatar_url;
+        try {
+          if (typeof Storage !== 'undefined' && Storage.setUser) Storage.setUser(user);
+        } catch (e) {}
+      }
       const studentNameElem = document.getElementById('student-display-name');
       const studentAvatarElem = document.getElementById('student-display-avatar');
       const gradeBadge = document.getElementById('student-grade-badge');
       if (studentNameElem) studentNameElem.textContent = user.name;
-      if (studentAvatarElem) studentAvatarElem.src = user.avatar_url || '/assets/favicon.png';
+      if (studentAvatarElem) {
+        studentAvatarElem.onerror = () => { studentAvatarElem.onerror = null; studentAvatarElem.src = '/assets/favicon.png'; };
+        studentAvatarElem.src = latestStudentAvatar;
+      }
+      if (data.student_avatar_url && typeof Profile !== 'undefined' && typeof Profile.updateAllAvatars === 'function' && (!Profile.hasPendingAvatar || !Profile.hasPendingAvatar('student'))) {
+        Profile.updateAllAvatars(data.student_avatar_url);
+      }
       const resolvedGrade = (typeof Profile !== 'undefined' && Profile.studentProfile?.grade_level)
         || data.studentProfile?.grade_level
         || user.grade_level;

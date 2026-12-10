@@ -4234,6 +4234,9 @@
   height: 34px;
   border-radius: 50%;
   object-fit: cover;
+  object-position: center 22%;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   border: 2px solid var(--gold-500, #C68A28);
   box-shadow: 0 2px 6px rgba(198, 138, 40, 0.2);
   display: block;

@@ -95,16 +95,19 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 .badge-gold {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.95rem;
+  gap: 0.45rem;
+  padding: 0.3rem 0.78rem;
   background: linear-gradient(135deg, rgba(251, 244, 226, 0.95) 0%, rgba(246, 242, 233, 0.95) 100%);
   border: 1px solid rgba(198, 138, 40, 0.35);
   border-radius: var(--radius-full);
   color: var(--gold-900);
   font-size: 0.6966rem;
   font-weight: 700;
+  line-height: 1.25;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 2px 8px rgba(198, 138, 40, 0.12);
 }
 

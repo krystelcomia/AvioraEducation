@@ -2956,6 +2956,12 @@ body.student-live-bar-active #view-home .hero-section {
   text-overflow: ellipsis;
 }
 
+body:not(.student-live-bar-active) #student-live-bar-wrapper,
+body:not(.student-live-bar-active) #student-global-live-bar,
+body:not(.student-live-bar-active) #student-live-join-btn {
+  display: none !important;
+}
+
 .btn-student-live-join {
   background: linear-gradient(135deg, #10B981 0%, #059669 100%) !important;
   color: #FFFFFF !important;
@@ -2964,7 +2970,7 @@ body.student-live-bar-active #view-home .hero-section {
   font-size: 0.7666rem !important;
   font-weight: 700 !important;
   border-radius: 8px !important;
-  display: inline-flex !important;
+  display: inline-flex;
   align-items: center !important;
   gap: 0.5rem !important;
   cursor: pointer !important;

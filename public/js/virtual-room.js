@@ -691,6 +691,9 @@ const VirtualRoom = {
       Auth.connectRealtimeMessages();
     }
 
+    const launchSessionId = data.session.id;
+    this._inLiveCall = false;
+
     // Start presence & timer synchronization immediately in parallel with media & ICE config
     this.startHeartbeat();
 
@@ -709,7 +712,12 @@ const VirtualRoom = {
       this.initLocalMedia()
     ]);
 
+    if (String(this.activeSessionId) !== String(launchSessionId)) return;
     await this.initWebRTC();
+    if (String(this.activeSessionId) !== String(launchSessionId)) return;
+
+    this._inLiveCall = true;
+    await this.pushImmediateSyncHeartbeat();
   },
 
   handleRealtimeEvent(ev) {
@@ -1010,17 +1018,18 @@ const VirtualRoom = {
   },
 
   pushImmediateSyncHeartbeat() {
-    if (!this.activeSessionId) return;
+    if (!this.activeSessionId) return Promise.resolve(null);
     const screenTrack = this.screenStream?.getVideoTracks?.()[0];
-    this.getRoomApi().sendHeartbeat(this.activeSessionId, {
+    return this.getRoomApi().sendHeartbeat(this.activeSessionId, {
       role: this.currentUserRole,
       cameraActive: !this.isVideoOff,
       micActive: !this.isMicMuted,
       isScreenSharing: this.isScreenSharing,
       screenTrackId: screenTrack ? screenTrack.id : null,
       screenStreamId: this.screenStream ? this.screenStream.id : null,
-      isPresentationPinned: this.isPresentationPinned
-    }).catch(() => {});
+      isPresentationPinned: this.isPresentationPinned,
+      inCall: Boolean(this._inLiveCall && this.activeSessionId)
+    }).catch(() => null);
   },
 
   startHeartbeat() {
@@ -1038,7 +1047,8 @@ const VirtualRoom = {
           isScreenSharing: this.isScreenSharing,
           screenTrackId: screenTrack ? screenTrack.id : null,
           screenStreamId: this.screenStream ? this.screenStream.id : null,
-          isPresentationPinned: this.isPresentationPinned
+          isPresentationPinned: this.isPresentationPinned,
+          inCall: Boolean(this._inLiveCall && this.activeSessionId)
         });
         const respMs = Date.now();
 
@@ -3912,6 +3922,7 @@ const VirtualRoom = {
 
   async leaveRoom() {
     const wasInterview = !!this.isInterviewMode;
+    this._inLiveCall = false;
     this.stopAutoTranscription(!wasInterview);
     this.clearActiveSessionMarker();
     const leavingId = this.activeSessionId;
@@ -3966,6 +3977,7 @@ const VirtualRoom = {
   async executePermanentEndClass() {
     if (this.currentUserRole !== 'tutor') return;
     try {
+      this._inLiveCall = false;
       this.stopAutoTranscription(true);
       this.clearActiveSessionMarker();
       await this.flushOfflineQueues();
@@ -3992,6 +4004,7 @@ const VirtualRoom = {
   },
 
   stopAllMediaTracks() {
+    this._inLiveCall = false;
     this.stopAutoTranscription(false);
 
     this.stopBgVideoProcessing();

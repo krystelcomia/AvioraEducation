@@ -386,6 +386,7 @@ function initSchema() {
       screen_track_id TEXT,
       screen_stream_id TEXT,
       is_presentation_pinned INTEGER DEFAULT 0,
+      in_call INTEGER DEFAULT 0,
       last_seen_ms INTEGER NOT NULL,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (room_key, user_id)
@@ -2013,6 +2014,10 @@ function initSchema() {
     const avCols = db.prepare("PRAGMA table_info(user_avatars)").all();
     if (avCols && avCols.length > 0 && !avCols.some(c => c.name === 'blob_url')) {
       db.prepare("ALTER TABLE user_avatars ADD COLUMN blob_url TEXT").run();
+    }
+    const vrpCols = db.prepare("PRAGMA table_info(virtual_room_participants)").all();
+    if (vrpCols && vrpCols.length > 0 && !vrpCols.some(c => c.name === 'in_call')) {
+      db.prepare("ALTER TABLE virtual_room_participants ADD COLUMN in_call INTEGER DEFAULT 0").run();
     }
   } catch (e) {}
 

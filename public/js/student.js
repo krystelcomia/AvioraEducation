@@ -2713,10 +2713,13 @@ const Student = {
   setLiveBarVisibility(isVisible) {
     const wrapper = document.getElementById('student-live-bar-wrapper');
     const bar = document.getElementById('student-global-live-bar');
-    if (wrapper) wrapper.style.display = isVisible ? 'block' : 'none';
-    if (bar) bar.style.display = isVisible ? 'flex' : 'none';
-    document.body.classList.toggle('student-live-bar-active', Boolean(isVisible));
-    if (isVisible) {
+    const joinBtn = document.getElementById('student-live-join-btn');
+    const show = Boolean(isVisible);
+    if (wrapper) wrapper.style.display = show ? 'block' : 'none';
+    if (bar) bar.style.display = show ? 'flex' : 'none';
+    if (joinBtn) joinBtn.style.display = show ? 'inline-flex' : 'none';
+    document.body.classList.toggle('student-live-bar-active', show);
+    if (show) {
       this.syncLiveBarHeaderOffset();
       if (!this._liveBarResizeBound) {
         this._liveBarResizeBound = true;
@@ -2731,70 +2734,141 @@ const Student = {
     }
   },
 
-  setupRealTimeRoomPolling() {
+  applyLiveSessionState(live) {
+    const subjEl = document.getElementById('student-live-subject');
+    const tutorEl = document.getElementById('student-live-tutor');
+    const prevId = this.activeLiveSessionId;
+
+    if (live && live.id) {
+      this.activeLiveSessionId = live.id;
+      if (subjEl) subjEl.textContent = `${live.subject || 'Live'} Virtual Classroom is Live!`;
+      if (tutorEl) tutorEl.textContent = `Educator ${live.tutor_name || 'your tutor'} is in the classroom waiting for you. (50-Min Session)`;
+      this.setLiveBarVisibility(true);
+
+      const alertKey = `live_alerted_session_${live.id}`;
+      if (!sessionStorage.getItem(alertKey)) {
+        sessionStorage.setItem(alertKey, 'true');
+        showToast(`🔴 Virtual Classroom Open! ${live.tutor_name || 'Your tutor'} is in the live call for ${live.subject || 'your lesson'}. Click "Join Live Call Now" to enter.`, 'success');
+        if (typeof Auth !== 'undefined' && Auth.loadNotifications) {
+          Auth.loadNotifications();
+        }
+      }
+
+      if (this.requests) {
+        let changed = false;
+        this.requests.forEach(r => {
+          if (Number(r.id) === Number(live.id) && r.room_status !== 'open') {
+            r.room_status = 'open';
+            changed = true;
+          }
+        });
+        if (changed) {
+          this.renderSpotlightSession();
+          this.renderSchedule();
+          this.renderRequestsList();
+        }
+      }
+    } else {
+      if (prevId) {
+        try { sessionStorage.removeItem(`live_alerted_session_${prevId}`); } catch (e) {}
+      }
+      this.activeLiveSessionId = null;
+      this.setLiveBarVisibility(false);
+    }
+  },
+
+  async checkLiveClassNow() {
+    const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+    if (!user || user.role !== 'student') {
+      this.applyLiveSessionState(null);
+      return null;
+    }
+    try {
+      const res = await API.getStudentLiveClass();
+      const live = res ? res.liveSession : null;
+      this.applyLiveSessionState(live);
+      return live;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  handleRealtimeEvent(ev) {
+    if (!ev) return;
+    const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+    if (!user || user.role !== 'student') return;
+
+    if (ev.type === 'live_class_status') {
+      if (ev.active) {
+        this.applyLiveSessionState({
+          id: ev.request_id,
+          subject: ev.subject,
+          tutor_id: ev.tutor_id,
+          tutor_name: ev.tutor_name,
+          room_status: ev.room_status || 'open'
+        });
+      } else {
+        if (!this.activeLiveSessionId || Number(this.activeLiveSessionId) === Number(ev.request_id)) {
+          this.applyLiveSessionState(null);
+        }
+        this.checkLiveClassNow();
+      }
+      return;
+    }
+
+    if (ev.type === 'room_call_ended' && ev.request_id) {
+      if (this.requests) {
+        let changed = false;
+        this.requests.forEach(r => {
+          if (Number(r.id) === Number(ev.request_id)) {
+            r.room_status = 'ended';
+            r.status = 'completed';
+            changed = true;
+          }
+        });
+        if (changed) {
+          this.renderSpotlightSession();
+          this.renderSchedule();
+          this.renderRequestsList();
+        }
+      }
+      if (!this.activeLiveSessionId || Number(this.activeLiveSessionId) === Number(ev.request_id)) {
+        this.applyLiveSessionState(null);
+      }
+      this.checkLiveClassNow();
+    }
+  },
+
+  stopRealTimeRoomPolling() {
     if (this.roomStatusPollTimer) {
       clearInterval(this.roomStatusPollTimer);
       this.roomStatusPollTimer = null;
     }
+    this._pollingUserId = null;
+    this.applyLiveSessionState(null);
+  },
 
-    const checkLiveClass = async () => {
-      const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
-      if (!user || user.role !== 'student') {
-        this.setLiveBarVisibility(false);
-        return;
-      }
-
-      try {
-        const res = await API.getStudentLiveClass();
-        const live = res ? res.liveSession : null;
-        const subjEl = document.getElementById('student-live-subject');
-        const tutorEl = document.getElementById('student-live-tutor');
-
-        if (live) {
-          this.activeLiveSessionId = live.id;
-          if (subjEl) subjEl.textContent = `${live.subject} Virtual Classroom is Live!`;
-          if (tutorEl) tutorEl.textContent = `Educator ${live.tutor_name} is in the classroom waiting for you. (50-Min Session)`;
-          this.setLiveBarVisibility(true);
-
-          // Trigger high-priority alert on first detection
-          const alertKey = `live_alerted_session_${live.id}`;
-          if (!sessionStorage.getItem(alertKey)) {
-            sessionStorage.setItem(alertKey, 'true');
-            showToast(`🔴 Virtual Classroom Open! ${live.tutor_name} is waiting for you in ${live.subject}. Click "Join Live Call Now" to enter.`, 'success');
-            if (typeof Auth !== 'undefined' && Auth.loadNotifications) {
-              Auth.loadNotifications();
-            }
-          }
-
-          // Update requests list if cached
-          if (this.requests) {
-            let changed = false;
-            this.requests.forEach(r => {
-              if (r.id === live.id && r.room_status !== 'open') {
-                r.room_status = 'open';
-                changed = true;
-              }
-            });
-            if (changed) {
-              this.renderSpotlightSession();
-              this.renderSchedule();
-              this.renderRequestsList();
-            }
-          }
-        } else {
-          this.activeLiveSessionId = null;
-          this.setLiveBarVisibility(false);
-        }
-      } catch (e) {
-        // Silently catch background poll issues
-      }
-    };
+  setupRealTimeRoomPolling() {
+    const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+    if (!user || user.role !== 'student') {
+      this.stopRealTimeRoomPolling();
+      return;
+    }
+    if (this.roomStatusPollTimer && Number(this._pollingUserId) === Number(user.id)) {
+      this.checkLiveClassNow();
+      return;
+    }
+    if (this.roomStatusPollTimer) {
+      clearInterval(this.roomStatusPollTimer);
+      this.roomStatusPollTimer = null;
+    }
+    this._pollingUserId = user.id;
 
     // Immediate check + recurring poll every 2.5s (with subscription status sync every ~5s)
     this._pollTickCount = 0;
     const syncStudentSubState = async () => {
-      const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
-      if (!user || user.role !== 'student' || typeof API === 'undefined' || !API.syncStudentSubscription) return;
+      const curr = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
+      if (!curr || curr.role !== 'student' || typeof API === 'undefined' || !API.syncStudentSubscription) return;
       try {
         const sync = await API.syncStudentSubscription();
         if (!sync || !sync.subscriptionStatusSummary) return;
@@ -2805,7 +2879,7 @@ const Student = {
         this._lastSubSyncSignature = nextSig;
 
         if (typeof sync.trialUsed === 'boolean') {
-          user.trial_used = sync.trialUsed;
+          curr.trial_used = sync.trialUsed;
           if (typeof StudentSub !== 'undefined' && StudentSub.syncTrialVisibility) {
             StudentSub.syncTrialVisibility(sync.trialUsed);
           }
@@ -2835,9 +2909,9 @@ const Student = {
       } catch (e) { }
     };
 
-    checkLiveClass();
+    this.checkLiveClassNow();
     this.roomStatusPollTimer = setInterval(() => {
-      checkLiveClass();
+      this.checkLiveClassNow();
       this._pollTickCount = (this._pollTickCount || 0) + 1;
       if (this._pollTickCount % 2 === 0) {
         syncStudentSubState();
@@ -2845,23 +2919,13 @@ const Student = {
     }, 2500);
   },
 
-  joinCurrentLiveClass() {
-    if (this.activeLiveSessionId && typeof VirtualRoom !== 'undefined') {
-      VirtualRoom.joinRoom(this.activeLiveSessionId, 'student');
+  async joinCurrentLiveClass() {
+    const live = await this.checkLiveClassNow();
+    const targetId = live?.id || this.activeLiveSessionId;
+    if (targetId && typeof VirtualRoom !== 'undefined') {
+      VirtualRoom.joinRoom(targetId, 'student');
     } else {
-      const nextAccepted = (this.requests || []).find(r => r.room_status === 'open');
-      if (nextAccepted && typeof VirtualRoom !== 'undefined') {
-        VirtualRoom.joinRoom(nextAccepted.id, 'student');
-      } else {
-        showToast('Checking for active virtual classroom session...', 'info');
-        API.getStudentLiveClass().then(res => {
-          if (res && res.liveSession) {
-            VirtualRoom.joinRoom(res.liveSession.id, 'student');
-          } else {
-            showToast('No active class session is currently open.', 'info');
-          }
-        }).catch(() => { });
-      }
+      showToast('No tutor is currently inside an active live classroom session.', 'info');
     }
   },
 

@@ -290,6 +290,9 @@ const Auth = {
         if (typeof VirtualRoom !== 'undefined' && typeof VirtualRoom.handleRealtimeEvent === 'function') {
           VirtualRoom.handleRealtimeEvent(ev);
         }
+        if (typeof Student !== 'undefined' && typeof Student.handleRealtimeEvent === 'function') {
+          Student.handleRealtimeEvent(ev);
+        }
         if ((ev.type === 'message_new' || ev.type === 'interview_call_started') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
           NotificationsUI.fetchNotifications();
         }
@@ -3129,8 +3132,12 @@ const Auth = {
       AvioraBuddy.resetQuestionState();
     }
 
-    if (typeof Student !== 'undefined' && Student.setLiveBarVisibility) {
-      Student.setLiveBarVisibility(false);
+    if (typeof Student !== 'undefined') {
+      if (typeof Student.stopRealTimeRoomPolling === 'function') {
+        Student.stopRealTimeRoomPolling();
+      } else if (typeof Student.setLiveBarVisibility === 'function') {
+        Student.setLiveBarVisibility(false);
+      }
     }
 
     showToast('You have been securely logged out.', 'info');
@@ -3830,6 +3837,15 @@ const Auth = {
       if (typeof StudentSub !== 'undefined' && typeof StudentSub.syncTrialVisibility === 'function') {
         StudentSub.syncTrialVisibility(user.trial_used ? true : null);
       }
+      if (typeof Student !== 'undefined') {
+        if (user.role === 'student' && typeof Student.setupRealTimeRoomPolling === 'function') {
+          Student.setupRealTimeRoomPolling();
+        } else if (typeof Student.stopRealTimeRoomPolling === 'function') {
+          Student.stopRealTimeRoomPolling();
+        } else if (typeof Student.setLiveBarVisibility === 'function') {
+          Student.setLiveBarVisibility(false);
+        }
+      }
     } else {
       this.stopHeartbeat();
       this.disconnectRealtimeMessages();
@@ -3838,6 +3854,13 @@ const Auth = {
       }
       if (typeof StudentSub !== 'undefined' && typeof StudentSub.syncTrialVisibility === 'function') {
         StudentSub.syncTrialVisibility(false);
+      }
+      if (typeof Student !== 'undefined') {
+        if (typeof Student.stopRealTimeRoomPolling === 'function') {
+          Student.stopRealTimeRoomPolling();
+        } else if (typeof Student.setLiveBarVisibility === 'function') {
+          Student.setLiveBarVisibility(false);
+        }
       }
     }
 

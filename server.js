@@ -13276,10 +13276,11 @@ async function upsertRoomParticipant(roomKey, user, state = {}) {
   const screenTrackId = state.screenTrackId ? String(state.screenTrackId) : null;
   const screenStreamId = state.screenStreamId ? String(state.screenStreamId) : null;
   const isPresentationPinned = state.isPresentationPinned ? 1 : 0;
+  const inCall = state.inCall ? 1 : 0;
   const role = state.role || user.role || '';
 
   const prevRow = db.prepare(`
-    SELECT mic_active, camera_active, is_screen_sharing, is_presentation_pinned
+    SELECT mic_active, camera_active, is_screen_sharing, is_presentation_pinned, in_call
     FROM virtual_room_participants WHERE room_key = ? AND user_id = ?
   `).get(key, uid);
 
@@ -13287,8 +13288,8 @@ async function upsertRoomParticipant(roomKey, user, state = {}) {
     INSERT INTO virtual_room_participants (
       room_key, user_id, role, name, avatar_url,
       mic_active, camera_active, is_screen_sharing,
-      screen_track_id, screen_stream_id, is_presentation_pinned, last_seen_ms, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      screen_track_id, screen_stream_id, is_presentation_pinned, in_call, last_seen_ms, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT(room_key, user_id) DO UPDATE SET
       role = excluded.role,
       name = excluded.name,
@@ -13299,11 +13300,12 @@ async function upsertRoomParticipant(roomKey, user, state = {}) {
       screen_track_id = excluded.screen_track_id,
       screen_stream_id = excluded.screen_stream_id,
       is_presentation_pinned = excluded.is_presentation_pinned,
+      in_call = excluded.in_call,
       last_seen_ms = excluded.last_seen_ms,
       updated_at = CURRENT_TIMESTAMP
   `).run(
     key, uid, role, user.name || '', user.avatar_url || null,
-    micActive, cameraActive, isScreenSharing, screenTrackId, screenStreamId, isPresentationPinned, now
+    micActive, cameraActive, isScreenSharing, screenTrackId, screenStreamId, isPresentationPinned, inCall, now
   );
 
   const participantObj = {
@@ -13317,6 +13319,7 @@ async function upsertRoomParticipant(roomKey, user, state = {}) {
     screenTrackId,
     screenStreamId,
     isPresentationPinned: isPresentationPinned === 1,
+    inCall: inCall === 1,
     lastSeen: now
   };
 
@@ -13324,13 +13327,15 @@ async function upsertRoomParticipant(roomKey, user, state = {}) {
     await syncRemoteRoomParticipant(key, participantObj);
   }
 
+  const inCallChanged = !prevRow || Number(prevRow.in_call || 0) !== inCall;
   const changed = !prevRow
+    || inCallChanged
     || Number(prevRow.mic_active) !== micActive
     || Number(prevRow.camera_active) !== cameraActive
     || Number(prevRow.is_screen_sharing) !== isScreenSharing
     || Number(prevRow.is_presentation_pinned) !== isPresentationPinned;
 
-  return { participant: participantObj, changed };
+  return { participant: participantObj, changed, inCallChanged };
 }
 
 async function removeRoomParticipant(roomKey, userId) {
@@ -13347,7 +13352,7 @@ function getActiveRoomParticipantsLocal(roomKey, ttlMs = 15000) {
   db.prepare('DELETE FROM virtual_room_participants WHERE room_key = ? AND last_seen_ms < ?').run(key, cutoff);
   const rows = db.prepare(`
     SELECT user_id, role, name, avatar_url, mic_active, camera_active,
-           is_screen_sharing, screen_track_id, screen_stream_id, is_presentation_pinned, last_seen_ms
+           is_screen_sharing, screen_track_id, screen_stream_id, is_presentation_pinned, in_call, last_seen_ms
     FROM virtual_room_participants
     WHERE room_key = ?
   `).all(key);
@@ -13362,6 +13367,7 @@ function getActiveRoomParticipantsLocal(roomKey, ttlMs = 15000) {
     screenTrackId: r.screen_track_id || null,
     screenStreamId: r.screen_stream_id || null,
     isPresentationPinned: Number(r.is_presentation_pinned) === 1,
+    inCall: Number(r.in_call) === 1,
     lastSeen: Number(r.last_seen_ms)
   }));
 }
@@ -13747,6 +13753,14 @@ app.post('/api/sessions/:id/room/end', authenticateToken, async (req, res) => {
         room_ended_at: roomEndedAt,
         actual_duration_seconds: actualDurationSeconds
       });
+      emitRealtimeMessage([request.student_id], {
+        type: 'live_class_status',
+        active: false,
+        request_id: Number(requestId),
+        subject: request.subject,
+        tutor_id: Number(request.tutor_id),
+        room_status: 'ended'
+      });
     }
 
     res.json({
@@ -13915,7 +13929,7 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, async (req, res)
     const userId = Number(req.user.id);
     const body = req.body || {};
 
-    const reqRow = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
+    const reqRow = db.prepare('SELECT student_id, tutor_id, subject, room_status FROM tutoring_requests WHERE id = ?').get(requestId);
     if (!reqRow || (userId !== Number(reqRow.student_id) && userId !== Number(reqRow.tutor_id) && req.user.role !== 'admin')) {
       return res.status(403).json({ error: 'Unauthorized.' });
     }
@@ -13958,6 +13972,18 @@ app.post('/api/sessions/:id/room/heartbeat', authenticateToken, async (req, res)
         server_now_ms: payload.server_now_ms,
         tutor_presentation_pinned: payload.tutor_presentation_pinned
       });
+
+      if (userId === Number(reqRow.tutor_id) && upsertRes.inCallChanged) {
+        emitRealtimeMessage([reqRow.student_id], {
+          type: 'live_class_status',
+          active: Boolean(upsertRes.participant.inCall && reqRow.room_status === 'open'),
+          request_id: Number(requestId),
+          subject: reqRow.subject,
+          tutor_id: Number(reqRow.tutor_id),
+          tutor_name: req.user.name || 'Educator',
+          room_status: reqRow.room_status
+        });
+      }
     }
 
     res.json(payload);
@@ -13977,8 +14003,18 @@ app.post('/api/sessions/:id/room/leave', authenticateToken, async (req, res) => 
     const ts = await pushRoomSignal(requestId, userId, leaveSig);
     const timerInfo = await syncRoomTimerState(requestId);
 
-    const reqRow = db.prepare('SELECT student_id, tutor_id FROM tutoring_requests WHERE id = ?').get(requestId);
+    const reqRow = db.prepare('SELECT student_id, tutor_id, subject, room_status FROM tutoring_requests WHERE id = ?').get(requestId);
     if (reqRow && typeof emitRealtimeMessage === 'function') {
+      if (userId === Number(reqRow.tutor_id)) {
+        emitRealtimeMessage([reqRow.student_id], {
+          type: 'live_class_status',
+          active: false,
+          request_id: Number(requestId),
+          subject: reqRow.subject,
+          tutor_id: Number(reqRow.tutor_id),
+          room_status: reqRow.room_status || 'open'
+        });
+      }
       emitRealtimeMessage([reqRow.student_id, reqRow.tutor_id], {
         type: 'room_signal',
         is_interview: false,
@@ -14049,12 +14085,12 @@ app.post('/api/sessions/:id/room/notify-join', authenticateToken, (req, res) => 
   }
 });
 
-// Student Live Class Check (Lightweight real-time poll)
-app.get('/api/student/live-class', authenticateToken, requireRole('student'), (req, res) => {
+// Student Live Class Check (Lightweight real-time poll — requires tutor to actually be active in video call)
+app.get('/api/student/live-class', authenticateToken, requireRole('student'), async (req, res) => {
   try {
     checkAndAutoEndElapsedRooms();
     const studentId = req.user.id;
-    const liveSession = db.prepare(`
+    const candidates = db.prepare(`
       SELECT 
         tr.*,
         u.name as tutor_name,
@@ -14065,10 +14101,21 @@ app.get('/api/student/live-class', authenticateToken, requireRole('student'), (r
       LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
       WHERE tr.student_id = ? 
         AND tr.room_status = 'open' 
-        AND tr.status != 'cancelled'
-      ORDER BY tr.room_started_at DESC
-      LIMIT 1
-    `).get(studentId);
+        AND tr.status = 'accepted'
+      ORDER BY tr.room_started_at DESC, tr.updated_at DESC, tr.id DESC
+    `).all(studentId);
+
+    let liveSession = null;
+    for (const cand of candidates) {
+      const activeParts = await getActiveRoomParticipants(String(cand.id), 15000);
+      const activeTutor = activeParts.find(
+        p => Number(p.userId) === Number(cand.tutor_id) && p.inCall === true
+      );
+      if (activeTutor) {
+        liveSession = { ...cand, tutor_in_call: true };
+        break;
+      }
+    }
 
     res.json({ liveSession: liveSession || null });
   } catch (error) {

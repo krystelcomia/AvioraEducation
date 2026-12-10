@@ -14115,7 +14115,7 @@ app.post('/api/sessions/:id/transcript/entries', authenticateToken, (req, res) =
     const requestId = req.params.id;
     const userId = req.user.id;
     const { text, spoken_at_display } = req.body || {};
-    const cleanText = String(text || '').trim();
+    const cleanText = String(text || '').replace(/\s+/g, ' ').trim();
     if (!cleanText) {
       return res.status(400).json({ error: 'Spoken transcript text cannot be empty.' });
     }
@@ -14129,25 +14129,53 @@ app.post('/api/sessions/:id/transcript/entries', authenticateToken, (req, res) =
     const speakerRole = (Number(userId) === Number(request.tutor_id)) ? 'tutor' : ((Number(userId) === Number(request.student_id)) ? 'student' : req.user.role);
     const timeLabel = String(spoken_at_display || '').trim() || new Date().toLocaleTimeString('en-US', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+    const stripForCompare = (s) => String(s || '')
+      .toLowerCase()
+      .replace(/[^\w\s']/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
     const lastEntry = db.prepare(`
       SELECT * FROM virtual_room_transcripts
       WHERE request_id = ?
       ORDER BY id DESC
       LIMIT 1
     `).get(requestId);
-    if (lastEntry && Number(lastEntry.speaker_id) === Number(userId) && String(lastEntry.spoken_text || '').trim().toLowerCase() === cleanText.toLowerCase()) {
+
+    let entry = null;
+    let statusCode = 201;
+
+    if (lastEntry && Number(lastEntry.speaker_id) === Number(userId)) {
+      const prevNorm = stripForCompare(lastEntry.spoken_text);
+      const nextNorm = stripForCompare(cleanText);
       const lastMs = parseSqlUtcMs(lastEntry.created_at) || 0;
-      if (lastMs && Date.now() - lastMs < 3500) {
+      const elapsedMs = lastMs ? (Date.now() - lastMs) : Infinity;
+
+      if (prevNorm && nextNorm === prevNorm && elapsedMs < 4000) {
         return res.status(200).json({ success: true, entry: lastEntry, deduplicated: true });
+      }
+
+      // If the same speaker's recognizer emitted a revised full-prefix extension right after an incomplete chunk,
+      // refine the existing entry in place so repeated prefix words do not accumulate in the transcript.
+      if (prevNorm && nextNorm.startsWith(prevNorm + ' ') && elapsedMs < 4500) {
+        db.prepare(`
+          UPDATE virtual_room_transcripts
+          SET spoken_text = ?, created_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(cleanText, lastEntry.id);
+        entry = db.prepare('SELECT * FROM virtual_room_transcripts WHERE id = ?').get(lastEntry.id);
+        statusCode = 200;
       }
     }
 
-    const ins = db.prepare(`
-      INSERT INTO virtual_room_transcripts (request_id, speaker_id, speaker_name, speaker_role, spoken_text, spoken_at_display)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(requestId, userId, req.user.name, speakerRole, cleanText, timeLabel);
+    if (!entry) {
+      const ins = db.prepare(`
+        INSERT INTO virtual_room_transcripts (request_id, speaker_id, speaker_name, speaker_role, spoken_text, spoken_at_display)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(requestId, userId, req.user.name, speakerRole, cleanText, timeLabel);
+      entry = db.prepare('SELECT * FROM virtual_room_transcripts WHERE id = ?').get(ins.lastInsertRowid);
+    }
 
-    const entry = db.prepare('SELECT * FROM virtual_room_transcripts WHERE id = ?').get(ins.lastInsertRowid);
     const allEntries = db.prepare('SELECT * FROM virtual_room_transcripts WHERE request_id = ? ORDER BY id ASC').all(requestId);
     const compiled = formatEntriesAsText(allEntries);
 
@@ -14165,7 +14193,7 @@ app.post('/api/sessions/:id/transcript/entries', authenticateToken, (req, res) =
       });
     }
 
-    res.status(201).json({ success: true, entry });
+    res.status(statusCode).json({ success: true, entry });
   } catch (error) {
     console.error('Add transcript entry error:', error);
     res.status(500).json({ error: 'Failed to save spoken transcript entry.' });

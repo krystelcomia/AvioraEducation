@@ -908,31 +908,81 @@ const VirtualRoom = {
       if (audioTracks.length === 0) return;
 
       const audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+        audioCtx.resume().catch(() => {});
+      }
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.45;
       source.connect(analyser);
 
       const bufferLength = analyser.frequencyBinCount;
-      const dataArray = new Uint8Array(bufferLength);
+      const freqData = new Uint8Array(bufferLength);
+      const timeData = new Uint8Array(analyser.fftSize);
+      const sampleRate = audioCtx.sampleRate || 48000;
+      const binHz = sampleRate / analyser.fftSize;
+      const minSpeechBin = Math.max(1, Math.floor(250 / binHz));
+      const maxSpeechBin = Math.min(bufferLength - 1, Math.ceil(3500 / binHz));
+
+      let holdUntilMs = 0;
+      let activeStartMs = 0;
 
       const checkVolume = () => {
         if (!this.activeSessionId) {
           try { audioCtx.close(); } catch (e) {}
           return;
         }
-        analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < bufferLength; i++) sum += dataArray[i];
-        const avg = sum / bufferLength;
-        const isSpeaking = avg > 20;
+        analyser.getByteFrequencyData(freqData);
+        analyser.getByteTimeDomainData(timeData);
 
+        let speechSum = 0;
+        let speechCount = 0;
+        for (let i = minSpeechBin; i <= maxSpeechBin; i++) {
+          speechSum += freqData[i];
+          speechCount++;
+        }
+        const speechAvg = speechCount > 0 ? (speechSum / speechCount) : 0;
+
+        let sqSum = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const centered = (timeData[i] - 128) / 128;
+          sqSum += centered * centered;
+        }
+        const rms = Math.sqrt(sqSum / timeData.length);
+
+        const nowMs = Date.now();
+        const muted = isLocal ? this.isMicMuted : this.peerMicMuted;
+        const energyDetected = !muted && (speechAvg > 12 || rms > 0.018);
+
+        if (energyDetected) {
+          if (!activeStartMs) activeStartMs = nowMs;
+          holdUntilMs = nowMs + 220;
+          if (isLocal) {
+            this._lastLocalSpeechEnergyAt = nowMs;
+            this._localAudioEnergyObserved = true;
+          } else {
+            this._lastPeerSpeechEnergyAt = nowMs;
+            // Sustained peer voice (> 220ms) cleanly commits a genuine speaker turn change without breaking on clicks
+            if ((nowMs - activeStartMs) >= 220) {
+              const wasPeerTurn = !this._peerActivelySpeaking;
+              this._peerActivelySpeaking = true;
+              if (wasPeerTurn && this._speechBufferText) {
+                this.flushBufferedSpeechUtterance();
+              }
+            }
+          }
+        } else if (nowMs >= holdUntilMs) {
+          activeStartMs = 0;
+          if (!isLocal) this._peerActivelySpeaking = false;
+        }
+
+        const isSpeaking = !muted && nowMs < holdUntilMs;
         const card = document.getElementById(isLocal ? 'vroom-local-card' : 'vroom-peer-card');
         const avatar = document.getElementById(isLocal ? 'vroom-local-avatar' : 'vroom-peer-avatar');
-        const muted = isLocal ? this.isMicMuted : this.peerMicMuted;
 
         if (card) {
-          if (isSpeaking && !muted) {
+          if (isSpeaking) {
             card.classList.add('vroom-speaking');
             if (avatar) avatar.classList.add('vroom-speaking-avatar');
           } else {
@@ -968,16 +1018,34 @@ const VirtualRoom = {
       badge.style.color = this.isMicMuted ? '#DC2626' : '#059669';
     }
 
-    if (this.speechRecognition && !this.isInterviewMode) {
+    if (!this.isInterviewMode) {
       if (this.isMicMuted) {
-        try { this.speechRecognition.stop(); } catch (e) {}
+        if (this._unflushedInterimText) {
+          this.queueFinalSpeechChunk(this._unflushedInterimText);
+          this._unflushedInterimText = '';
+        }
+        this.flushBufferedSpeechUtterance();
+        if (this.speechRecognition) {
+          this._speechStopRequested = true;
+          try { this.speechRecognition.stop(); } catch (e) {}
+        }
         const tag = document.getElementById('vroom-transcript-status-tag');
         if (tag) {
           tag.textContent = '⏸️ Mic Muted';
           tag.style.color = '#D97706';
         }
       } else {
-        try { this.speechRecognition.start(); } catch (e) {}
+        this._speechStopRequested = false;
+        if (this.speechRecognition) {
+          try {
+            this._speechProcessedResults = new Map();
+            this.speechRecognition.start();
+          } catch (e) {
+            this.initAutoTranscription();
+          }
+        } else {
+          this.initAutoTranscription();
+        }
       }
     }
 
@@ -1121,6 +1189,11 @@ const VirtualRoom = {
       pinBtn.setAttribute('aria-label', label);
       pinBtn.setAttribute('aria-pressed', this.isPresentationPinned ? 'true' : 'false');
     }
+
+    // When the tutor explicitly clicks the pin icon, rearrange the presentation/video layout for the class
+    if (forcedState === null && this.isHostRole()) {
+      this.sendRoomSignal({ type: 'pin-status', isPinned: this.isPresentationPinned });
+    }
   },
 
   /**
@@ -1158,8 +1231,224 @@ const VirtualRoom = {
     }, 2000);
   },
 
+  stopAutoTranscription(flushPending = true) {
+    this._speechStopRequested = true;
+    this._speechSessionToken = (this._speechSessionToken || 0) + 1;
+    if (flushPending) {
+      if (this._unflushedInterimText) {
+        this.queueFinalSpeechChunk(this._unflushedInterimText);
+        this._unflushedInterimText = '';
+      }
+      this.flushBufferedSpeechUtterance();
+    } else {
+      if (this._speechFlushTimer) {
+        clearTimeout(this._speechFlushTimer);
+        this._speechFlushTimer = null;
+      }
+      this._speechBufferText = '';
+      this._unflushedInterimText = '';
+    }
+
+    if (this.speechRecognition) {
+      const oldRec = this.speechRecognition;
+      this.speechRecognition = null;
+      try {
+        oldRec.onstart = null;
+        oldRec.onresult = null;
+        oldRec.onerror = null;
+        oldRec.onend = null;
+        oldRec.stop();
+      } catch (e) {}
+    }
+    this.isTranscribing = false;
+  },
+
+  pickBestSpeechAlternative(resultList) {
+    if (!resultList || !resultList.length) return { transcript: '', confidence: 0 };
+    let best = resultList[0];
+    let bestScore = -Infinity;
+    for (let j = 0; j < resultList.length; j++) {
+      const alt = resultList[j];
+      const text = String(alt?.transcript || '').trim();
+      if (!text) continue;
+      let score = (typeof alt.confidence === 'number' && alt.confidence > 0) ? alt.confidence : 0.72;
+      if (/[a-zA-Z]{2,}/.test(text)) score += 0.05;
+      if (/['.?,-]/.test(text)) score += 0.04;
+      if (j === 0) score += 0.02;
+      if (score > bestScore) {
+        bestScore = score;
+        best = alt;
+      }
+    }
+    return {
+      transcript: String(best?.transcript || '').trim(),
+      confidence: typeof best?.confidence === 'number' ? best.confidence : 0
+    };
+  },
+
+  stripOverlapBetweenChunks(baseText, nextText, minOverlapWords = 1) {
+    const cleanBase = String(baseText || '').trim();
+    const cleanNext = String(nextText || '').trim();
+    if (!cleanBase || !cleanNext) return cleanNext;
+
+    const toWordNorm = (w) => w.toLowerCase().replace(/^[^\w']+|[^\w']+$/g, '');
+    const baseTokens = cleanBase.split(/\s+/);
+    const nextTokens = cleanNext.split(/\s+/);
+    const baseNorm = baseTokens.map(toWordNorm);
+    const nextNorm = nextTokens.map(toWordNorm);
+
+    const maxK = Math.min(8, baseNorm.length, nextNorm.length);
+    for (let k = maxK; k >= minOverlapWords; k--) {
+      let match = true;
+      for (let idx = 0; idx < k; idx++) {
+        if (!baseNorm[baseNorm.length - k + idx] || baseNorm[baseNorm.length - k + idx] !== nextNorm[idx]) {
+          match = false;
+          break;
+        }
+      }
+      if (match) {
+        return nextTokens.slice(k).join(' ').trim();
+      }
+    }
+    return cleanNext;
+  },
+
+  normalizeSpokenText(rawText, prevSavedText = '', options = {}) {
+    let text = String(rawText || '').replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+
+    const { allowSuffixOverlapTrim = false } = options;
+
+    // 1. Restore natural English contractions and standalone 'I'
+    const contractions = {
+      dont: "don't", didnt: "didn't", doesnt: "doesn't", cant: "can't",
+      wont: "won't", isnt: "isn't", arent: "aren't", wasnt: "wasn't",
+      werent: "weren't", havent: "haven't", hasnt: "hasn't", hadnt: "hadn't",
+      shouldnt: "shouldn't", wouldnt: "wouldn't", couldnt: "couldn't",
+      im: "I'm", ive: "I've", youre: "you're", youve: "you've",
+      youll: "you'll", youd: "you'd", theyre: "they're", theyve: "they've",
+      theyll: "they'll", weve: "we've", thats: "that's", whats: "what's",
+      whos: "who's", wheres: "where's", theres: "there's", heres: "here's",
+      lets: "let's"
+    };
+    text = text.replace(/\b([A-Za-z]+)\b/g, (word) => {
+      const low = word.toLowerCase();
+      if (low === 'i') return 'I';
+      if (contractions[low]) {
+        const rep = contractions[low];
+        if (word[0] === word[0].toUpperCase() && !rep.startsWith('I')) {
+          return rep[0].toUpperCase() + rep.slice(1);
+        }
+        return rep;
+      }
+      return word;
+    });
+
+    // 2. Remove recognizer stutters / unnecessary consecutive duplicate words or short echoed phrases
+    const keepRepeated = new Set(['very', 'really', 'so', 'too', 'many', 'yes', 'no', 'ha', 'oh', 'bye']);
+    for (let pass = 0; pass < 3; pass++) {
+      const before = text;
+      text = text.replace(/\b([A-Za-z']{1,18})\s+\1\b/gi, (m, w) => {
+        if (keepRepeated.has(w.toLowerCase())) return m;
+        return w;
+      });
+      text = text.replace(/\b([A-Za-z0-9']+(?:\s+[A-Za-z0-9']+){1,4})\s+\1\b/gi, '$1');
+      if (text === before) break;
+    }
+
+    // 3. Optionally strip multi-word boundary overlap against an immediately preceding saved chunk
+    if (allowSuffixOverlapTrim && prevSavedText) {
+      const trimmed = this.stripOverlapBetweenChunks(prevSavedText, text, 2);
+      if (!trimmed) return '';
+      text = trimmed;
+    }
+
+    // 4. Clean punctuation spacing & capitalization
+    text = text
+      .replace(/\s+([,.;:?!])/g, '$1')
+      .replace(/([,.;:?!])([^\s"'\)\]])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!text) return '';
+
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+    text = text.replace(/([.?!]\s+)([a-z])/g, (m, sep, ch) => sep + ch.toUpperCase());
+
+    // 5. Append terminal punctuation if missing (question detection vs statement period)
+    if (!/[.?!]$/.test(text)) {
+      const strippedLead = text.replace(/^(?:(?:ok(?:ay)?|got\s+it|alright|right|yes|yeah|no|well|so|wait|sure|thanks|thank\s+you|hi|hello|hey|please|teacher|tutor|student)\s*,?\s*)+/i, '');
+      const qTarget = strippedLead || text;
+      const isQuestion = /^(?:who|what|when|where|why|how|which|whose|whom)\b/i.test(qTarget)
+        || /^(?:is|are|was|were|do|does|did|can|could|would|will|have|has|had|should|shall|may)\s+(?:it|this|that|there|you|we|i|they|he|she|anyone|somebody|the|a|an)\b/i.test(qTarget)
+        || /(?:,\s*(?:right|correct|okay|ok|isn't it|aren't you|don't you|didn't you|won't you|can't you)|(?:\b(?:any questions|make sense|makes sense|got it)\s*))$/i.test(text);
+      text += isQuestion ? '?' : '.';
+    }
+
+    return text;
+  },
+
+  queueFinalSpeechChunk(rawChunk) {
+    const piece = String(rawChunk || '').replace(/\s+/g, ' ').trim();
+    if (!piece) return;
+
+    if (this._speechBufferText) {
+      const dedupedTail = this.stripOverlapBetweenChunks(this._speechBufferText, piece, 1);
+      if (dedupedTail) {
+        this._speechBufferText = `${this._speechBufferText} ${dedupedTail}`.replace(/\s+/g, ' ').trim();
+      }
+    } else {
+      this._speechBufferText = piece;
+    }
+
+    if (this._speechFlushTimer) clearTimeout(this._speechFlushTimer);
+
+    const wordsCount = this._speechBufferText.split(/\s+/).length;
+    const hasTerminal = /[.?!]$/.test(piece);
+    if ((hasTerminal && wordsCount >= 7) || wordsCount >= 26 || this._speechBufferText.length >= 175) {
+      this.flushBufferedSpeechUtterance();
+      return;
+    }
+
+    // Pause-aware debounce (~850ms) handles slow speaking and mid-sentence breathing pauses without splitting phrases
+    this._speechFlushTimer = setTimeout(() => {
+      this._speechFlushTimer = null;
+      this.flushBufferedSpeechUtterance();
+    }, 850);
+  },
+
+  flushBufferedSpeechUtterance() {
+    if (this._speechFlushTimer) {
+      clearTimeout(this._speechFlushTimer);
+      this._speechFlushTimer = null;
+    }
+    const pending = String(this._speechBufferText || '').trim();
+    this._speechBufferText = '';
+    if (!pending) return;
+
+    const myId = Auth?.currentUser?.id || 0;
+    const lastMine = [...this.transcriptItems].reverse().find(x => Number(x.speaker_id) === Number(myId));
+    const prevMineText = lastMine ? String(lastMine.spoken_text || lastMine.text || '') : '';
+    const isExtendingPrev = prevMineText &&
+      pending.toLowerCase().startsWith(prevMineText.toLowerCase().replace(/[.?!]+$/, '') + ' ');
+
+    const normalized = this.normalizeSpokenText(pending, prevMineText, {
+      allowSuffixOverlapTrim: !isExtendingPrev
+    });
+    if (normalized) {
+      this.submitTranscriptUtterance(normalized);
+    }
+
+    const captionBar = document.getElementById('vroom-live-caption-bar');
+    if (captionBar && !this._peerCaptionTimer && !this._unflushedInterimText) {
+      captionBar.style.display = 'none';
+    }
+  },
+
   initAutoTranscription() {
     if (this.isInterviewMode) return;
+    this.stopAutoTranscription(false);
+
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     const tag = document.getElementById('vroom-transcript-status-tag');
     if (this.isMicDenied) {
@@ -1177,14 +1466,21 @@ const VirtualRoom = {
       return;
     }
 
-    let stopAutoRestart = false;
-    try {
-      this.speechRecognition = new SpeechRec();
-      this.speechRecognition.continuous = true;
-      this.speechRecognition.interimResults = true;
-      this.speechRecognition.lang = 'en-US';
+    this._speechStopRequested = false;
+    this._speechProcessedResults = new Map();
+    this._unflushedInterimText = '';
+    const sessionToken = ++this._speechSessionToken;
 
-      this.speechRecognition.onstart = () => {
+    try {
+      const rec = new SpeechRec();
+      this.speechRecognition = rec;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+      rec.lang = 'en-US';
+
+      rec.onstart = () => {
+        if (sessionToken !== this._speechSessionToken) return;
         this.isTranscribing = true;
         const recDot = document.getElementById('vroom-transcript-rec-dot');
         if (recDot) recDot.style.display = 'block';
@@ -1194,34 +1490,57 @@ const VirtualRoom = {
         }
       };
 
-      this.speechRecognition.onresult = (event) => {
+      rec.onresult = (event) => {
+        if (sessionToken !== this._speechSessionToken || this.isMicMuted) return;
+        for (const key of this._speechProcessedResults.keys()) {
+          if (key >= event.results.length) this._speechProcessedResults.delete(key);
+        }
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const res = event.results[i];
-          const text = res[0].transcript.trim();
+          const bestAlt = this.pickBestSpeechAlternative(res);
+          const text = bestAlt.transcript;
+          if (!text) continue;
+
           if (res.isFinal) {
-            if (text) this.submitTranscriptUtterance(text);
+            const fp = text.toLowerCase();
+            if (this._speechProcessedResults.get(i) === fp) continue;
+            this._speechProcessedResults.set(i, fp);
+
+            // Reject extreme static noise low-confidence 1-2 word artifacts
+            const wordCount = text.split(/\s+/).length;
+            if (bestAlt.confidence > 0 && bestAlt.confidence < 0.24 && wordCount <= 2) {
+              continue;
+            }
+            this._unflushedInterimText = '';
+            this.queueFinalSpeechChunk(text);
           } else {
-            interim += ' ' + text;
+            interim += (interim ? ' ' : '') + text;
           }
         }
+
+        const cleanInterim = interim.trim();
+        this._unflushedInterimText = cleanInterim;
 
         const captionBar = document.getElementById('vroom-live-caption-bar');
         const captionSpeaker = document.getElementById('vroom-live-caption-speaker');
         const captionText = document.getElementById('vroom-live-caption-text');
-        if (interim.trim() && !this.isMicMuted) {
+        const livePreview = [this._speechBufferText, cleanInterim].filter(Boolean).join(' ').trim();
+
+        if (livePreview && !this.isMicMuted) {
           const speakerLabel = Auth?.currentUser?.name || (this.currentUserRole === 'tutor' ? 'Tutor' : 'Student');
           if (captionSpeaker) captionSpeaker.textContent = `🎙️ ${speakerLabel}`;
-          if (captionText) captionText.textContent = interim.trim();
+          if (captionText) captionText.textContent = livePreview;
           if (captionBar) captionBar.style.display = 'flex';
-        } else if (captionBar && !this._peerCaptionTimer) {
+        } else if (captionBar && !this._peerCaptionTimer && !livePreview) {
           captionBar.style.display = 'none';
         }
       };
 
-      this.speechRecognition.onerror = (event) => {
+      rec.onerror = (event) => {
+        if (sessionToken !== this._speechSessionToken) return;
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          stopAutoRestart = true;
+          this._speechStopRequested = true;
           this.isMicDenied = true;
           if (tag) {
             tag.textContent = '⚠️ Mic Permission Denied';
@@ -1231,7 +1550,7 @@ const VirtualRoom = {
           return;
         }
         if (event.error === 'audio-capture') {
-          stopAutoRestart = true;
+          this._speechStopRequested = true;
           if (tag) {
             tag.textContent = '⚠️ No Microphone Detected';
             tag.style.color = '#D97706';
@@ -1243,14 +1562,22 @@ const VirtualRoom = {
         }
       };
 
-      this.speechRecognition.onend = () => {
-        if (!stopAutoRestart && this.activeSessionId && !this.isMicMuted && !this.isInterviewMode) {
+      rec.onend = () => {
+        if (sessionToken !== this._speechSessionToken) return;
+        // Preserve any trailing spoken interim words before session restart so nothing gets dropped on boundary pauses
+        if (this._unflushedInterimText) {
+          this.queueFinalSpeechChunk(this._unflushedInterimText);
+          this._unflushedInterimText = '';
+        }
+        if (!this._speechStopRequested && this.activeSessionId && !this.isMicMuted && !this.isInterviewMode) {
           setTimeout(() => {
-            if (!stopAutoRestart && this.activeSessionId && !this.isMicMuted && this.speechRecognition) {
+            if (sessionToken === this._speechSessionToken && !this._speechStopRequested && this.activeSessionId && !this.isMicMuted && this.speechRecognition) {
+              this._speechProcessedResults = new Map();
               try { this.speechRecognition.start(); } catch (e) {}
             }
-          }, 250);
+          }, 50);
         } else {
+          this.flushBufferedSpeechUtterance();
           this.isTranscribing = false;
           if (tag && !this.isMicDenied) {
             tag.textContent = this.isMicMuted ? '⏸️ Paused (Mic Muted)' : '● Paused';
@@ -1259,21 +1586,25 @@ const VirtualRoom = {
         }
       };
 
-      this.speechRecognition.start();
+      rec.start();
     } catch (e) {
       console.warn('Failed to start speech recognition:', e);
     }
   },
 
   async submitTranscriptUtterance(text) {
-    const cleanText = String(text || '').trim();
+    const cleanText = this.normalizeSpokenText(text);
     if (!cleanText || !this.activeSessionId) return;
 
+    const stripNorm = (s) => String(s || '').toLowerCase().replace(/[^\w\s']/g, '').replace(/\s+/g, ' ').trim();
+    const nextNorm = stripNorm(cleanText);
+    if (!nextNorm) return;
+
     const nowMs = Date.now();
-    if (this._lastUtteranceText === cleanText.toLowerCase() && (nowMs - (this._lastUtteranceAt || 0)) < 2500) {
+    if (this._lastUtteranceText === nextNorm && (nowMs - (this._lastUtteranceAt || 0)) < 3500) {
       return;
     }
-    this._lastUtteranceText = cleanText.toLowerCase();
+    this._lastUtteranceText = nextNorm;
     this._lastUtteranceAt = nowMs;
 
     const now = new Date();
@@ -1302,7 +1633,11 @@ const VirtualRoom = {
       });
       if (res && res.entry) {
         const idx = this.transcriptItems.findIndex(t => t.id === localKey);
-        if (idx >= 0) {
+        const existingServerIdx = this.transcriptItems.findIndex(t => String(t.id) === String(res.entry.id));
+        if (existingServerIdx >= 0) {
+          this.transcriptItems[existingServerIdx] = res.entry;
+          if (idx >= 0 && idx !== existingServerIdx) this.transcriptItems.splice(idx, 1);
+        } else if (idx >= 0) {
           this.transcriptItems[idx] = res.entry;
         }
         const numId = Number(res.entry.id);
@@ -1317,20 +1652,16 @@ const VirtualRoom = {
   },
 
   dedupeTranscriptItems() {
-    const seenIds = new Set();
-    const deduped = [];
+    const byId = new Map();
     for (const item of this.transcriptItems) {
-      const idStr = String(item.id);
-      if (seenIds.has(idStr)) continue;
-      seenIds.add(idStr);
-      deduped.push(item);
+      byId.set(String(item.id), item);
     }
-    this.transcriptItems = deduped;
+    this.transcriptItems = Array.from(byId.values());
   },
 
   mergeTranscriptEntries(entries = [], flashCaption = false) {
     if (!Array.isArray(entries) || entries.length === 0) return;
-    let added = false;
+    let changed = false;
     let latestPeerEntry = null;
     const myId = Auth?.currentUser?.id;
 
@@ -1338,7 +1669,16 @@ const VirtualRoom = {
       const numId = Number(e.id);
       if (numId && numId > this.lastTranscriptId) this.lastTranscriptId = numId;
       const alreadyIdx = this.transcriptItems.findIndex(x => String(x.id) === String(e.id));
-      if (alreadyIdx >= 0) continue;
+      if (alreadyIdx >= 0) {
+        if (this.transcriptItems[alreadyIdx].spoken_text !== e.spoken_text) {
+          this.transcriptItems[alreadyIdx] = e;
+          changed = true;
+          if (Number(e.speaker_id) !== Number(myId)) {
+            latestPeerEntry = e;
+          }
+        }
+        continue;
+      }
 
       // Replace optimistic temp entry if text & speaker match cleanly
       const pendingIdx = this.transcriptItems.findIndex(x =>
@@ -1346,16 +1686,17 @@ const VirtualRoom = {
       );
       if (pendingIdx >= 0) {
         this.transcriptItems[pendingIdx] = e;
+        changed = true;
       } else {
         this.transcriptItems.push(e);
-        added = true;
+        changed = true;
         if (Number(e.speaker_id) !== Number(myId)) {
           latestPeerEntry = e;
         }
       }
     }
 
-    if (added || entries.length > 0) {
+    if (changed) {
       this.dedupeTranscriptItems();
       this.renderTranscriptList();
     }
@@ -1897,7 +2238,15 @@ const VirtualRoom = {
           if (signal.type === 'peer-joined') {
             this.peerInRoom = true;
             this.updatePeerPresenceUI(true);
-            if (isHost) await this.renegotiateOffer();
+            if (isHost) {
+              await this.renegotiateOffer();
+              if (this.isScreenSharing) {
+                this.sendRoomSignal({ type: 'screen-status', active: true });
+                if (this.isPresentationPinned) {
+                  this.sendRoomSignal({ type: 'pin-status', isPinned: true });
+                }
+              }
+            }
           } else if (signal.type === 'offer' && !isHost) {
             await this.peerConnection.setRemoteDescription(new RTCSessionDescription(signal.sdp));
             await this.flushPendingIceCandidates();
@@ -1929,6 +2278,11 @@ const VirtualRoom = {
             } else if (this.peerConnected && remoteVideo && remoteVideo.srcObject) {
               if (remoteVideo) remoteVideo.style.display = 'block';
               if (remoteFallback) remoteFallback.style.display = 'none';
+            }
+          } else if (signal.type === 'pin-status') {
+            const grid = document.querySelector('.vroom-video-grid');
+            if (!isHost && grid && grid.classList.contains('has-screen-share')) {
+              this.togglePinPresentation(Boolean(signal.isPinned));
             }
           } else if (signal.type === 'screen-status') {
             const screenContainer = document.getElementById('vroom-screen-share-container');
@@ -2454,6 +2808,7 @@ const VirtualRoom = {
 
   leaveRoom() {
     const wasInterview = !!this.isInterviewMode;
+    this.stopAutoTranscription(!wasInterview);
     this.clearActiveSessionMarker();
     if (this.activeSessionId) {
       this.getRoomApi().leave(this.activeSessionId).catch(() => {});
@@ -2482,6 +2837,7 @@ const VirtualRoom = {
     }
 
     try {
+      this.stopAutoTranscription(true);
       this.clearActiveSessionMarker();
       await this.flushOfflineQueues();
       await this.saveTranscriptSilently();
@@ -2507,11 +2863,7 @@ const VirtualRoom = {
   },
 
   stopAllMediaTracks() {
-    if (this.speechRecognition) {
-      try { this.speechRecognition.stop(); } catch (e) {}
-      this.speechRecognition = null;
-    }
-    this.isTranscribing = false;
+    this.stopAutoTranscription(false);
 
     this.stopBgVideoProcessing();
     this.stopBgPreviewLoop();

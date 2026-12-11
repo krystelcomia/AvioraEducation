@@ -4335,6 +4335,7 @@
                 </p>
                 <div id="profile-avatar-pending-bar" style="display: none; margin-top: 0.65rem; padding: 0.5rem 0.85rem; background: rgba(198, 138, 40, 0.12); border: 1px solid rgba(198, 138, 40, 0.38); border-radius: 8px; font-size: 0.7166rem; color: var(--charcoal-900); align-items: center; gap: 0.6rem; flex-wrap: wrap;">
                   <span id="profile-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> to apply permanently.</span>
+                  <button type="button" id="btn-save-pending-avatar-student" class="btn btn-primary btn-sm" onclick="Profile.savePendingAvatar('student', this)" style="font-size: 0.6666rem; padding: 0.28rem 0.8rem;">Save Changes</button>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="Profile.discardPendingAvatar()" style="font-size: 0.6666rem; padding: 0.25rem 0.65rem;">Cancel</button>
                 </div>
               </div>
@@ -6819,7 +6820,8 @@
                   Educator Account
                 </p>
                 <div id="teacher-avatar-pending-bar" style="display: none; margin-top: 0.55rem; padding: 0.5rem 0.85rem; background: rgba(198, 138, 40, 0.12); border: 1px solid rgba(198, 138, 40, 0.38); border-radius: 8px; font-size: 0.7166rem; color: var(--charcoal-900); align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-                  <span id="teacher-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> below to apply permanently.</span>
+                  <span id="teacher-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> to apply permanently.</span>
+                  <button type="button" id="btn-save-pending-avatar-teacher" class="btn btn-primary btn-sm" onclick="Profile.savePendingAvatar('teacher', this)" style="font-size: 0.6666rem; padding: 0.28rem 0.8rem;">Save Changes</button>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="Profile.discardPendingAvatar()" style="font-size: 0.6666rem; padding: 0.25rem 0.65rem;">Cancel</button>
                 </div>
               </div>
@@ -7408,7 +7410,8 @@
                   Verified Primary Administrator
                 </p>
                 <div id="admin-avatar-pending-bar" style="display: none; margin-top: 0.65rem; padding: 0.5rem 0.85rem; background: rgba(198, 138, 40, 0.12); border: 1px solid rgba(198, 138, 40, 0.38); border-radius: 8px; font-size: 0.7166rem; color: var(--charcoal-900); align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-                  <span id="admin-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> below to apply permanently.</span>
+                  <span id="admin-avatar-pending-text" style="font-weight: 600;">New photo selected — click <strong>Save Changes</strong> to apply permanently.</span>
+                  <button type="button" id="btn-save-pending-avatar-admin" class="btn btn-primary btn-sm" onclick="Profile.savePendingAvatar('admin', this)" style="font-size: 0.6666rem; padding: 0.28rem 0.8rem;">Save Changes</button>
                   <button type="button" class="btn btn-secondary btn-sm" onclick="Profile.discardPendingAvatar()" style="font-size: 0.6666rem; padding: 0.25rem 0.65rem;">Cancel</button>
                 </div>
               </div>
@@ -8312,19 +8315,6 @@
             <span>Payment Settings</span>
           </div>
           <div class="admin-nav-item" data-section="achievements" id="admin-nav-achievements">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <polygon
-                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-              </polygon>
-            </svg>
-            <span>Students Achievements</span>
-            <span class="admin-nav-badge" id="admin-achievements-badge"
-              style="background: #F59E0B; display: none;">0</span>
-          </div>
-
-          <div class="admin-nav-item" data-section="setup" id="admin-nav-setup">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path
@@ -12006,7 +11996,7 @@
       <script src="/js/student.js?v=3.6"></script>
       <script src="/js/book-lesson.js?v=2.8"></script>
       <script src="/js/subscription.js?v=3.2"></script>
-      <script src="/js/profile.js?v=3.3"></script>
+      <script src="/js/profile.js?v=3.4"></script>
       <script src="/js/spin-wheel.js?v=2.6"></script>
       <script src="/js/teacher.js?v=3.6"></script>
       <script src="/js/admin.js?v=3.7"></script>

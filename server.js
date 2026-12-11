@@ -29,9 +29,12 @@ const {
   getUserPreferences,
   saveUserPreferences,
   isBlobStorageConfigured,
+  handleBlobFailure,
   isRemoteDbSyncConfigured,
   ensureRemoteDbHydrated,
   flushRemoteDbSnapshot,
+  syncRemoteUserAvatar,
+  fetchRemoteUserAvatar,
   syncRemoteRoomStartTimestamp,
   syncRemoteRoomParticipant,
   fetchRemoteRoomParticipants,
@@ -3940,7 +3943,7 @@ function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, data
         image_data = excluded.image_data,
         file_size = excluded.file_size,
         version_tag = excluded.version_tag,
-        blob_url = COALESCE(excluded.blob_url, user_avatars.blob_url),
+        blob_url = excluded.blob_url,
         updated_at = CURRENT_TIMESTAMP
     `).run(uid, finalMime, finalB64, finalSize, resolvedVersion, cleanBlobUrl);
 
@@ -3953,7 +3956,7 @@ function saveUserAvatarToDatabase(userId, { buffer = null, mimeType = null, data
     } catch (e) { }
   })();
 
-  return { avatarUrl: canonicalUrl, blobUrl: cleanBlobUrl, versionTag: resolvedVersion, mimeType: finalMime, fileSize: finalSize };
+  return { avatarUrl: canonicalUrl, blobUrl: cleanBlobUrl, versionTag: resolvedVersion, mimeType: finalMime, fileSize: finalSize, base64Data: finalB64 };
 }
 
 async function saveUserAvatarPermanently(userId, { buffer = null, mimeType = null, dataUri = null } = {}) {
@@ -3981,51 +3984,65 @@ async function saveUserAvatarPermanently(userId, { buffer = null, mimeType = nul
   let uploadedPathname = null;
 
   if (isBlobStorageConfigured() && vercelBlob && typeof vercelBlob.put === 'function') {
-    const token = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
-    const ext = finalMime === 'image/png' ? 'png' : (finalMime === 'image/webp' ? 'webp' : (finalMime === 'image/gif' ? 'gif' : 'jpg'));
-    uploadedPathname = `avatars/user-${uid}-${versionTag}.${ext}`;
-    const putRes = await vercelBlob.put(uploadedPathname, imageBuf, {
-      access: 'public',
-      token,
-      contentType: finalMime,
-      addRandomSuffix: false
-    });
-    if (!putRes || !putRes.url) {
-      throw new Error('Permanent image storage upload did not return a URL.');
-    }
-    uploadedBlobUrl = putRes.url;
-
-    // Clean up older Blob files belonging solely to this user after replacement succeeds
     try {
-      if (typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
-        const listed = await vercelBlob.list({ prefix: `avatars/user-${uid}-`, token, limit: 25 });
-        const staleUrls = (Array.isArray(listed?.blobs) ? listed.blobs : [])
-          .filter(b => b.pathname && b.pathname !== uploadedPathname && b.url !== uploadedBlobUrl)
-          .map(b => b.url)
-          .filter(Boolean);
-        if (staleUrls.length > 0) {
-          await vercelBlob.del(staleUrls, { token }).catch(() => {});
-        }
+      const token = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
+      const ext = finalMime === 'image/png' ? 'png' : (finalMime === 'image/webp' ? 'webp' : (finalMime === 'image/gif' ? 'gif' : 'jpg'));
+      uploadedPathname = `avatars/user-${uid}-${versionTag}.${ext}`;
+      const putRes = await vercelBlob.put(uploadedPathname, imageBuf, {
+        access: 'public',
+        token,
+        contentType: finalMime,
+        addRandomSuffix: false
+      });
+      if (putRes && putRes.url) {
+        uploadedBlobUrl = putRes.url;
+
+        // Clean up older Blob files belonging solely to this user after replacement succeeds
+        try {
+          if (typeof vercelBlob.list === 'function' && typeof vercelBlob.del === 'function') {
+            const listed = await vercelBlob.list({ prefix: `avatars/user-${uid}-`, token, limit: 25 }).catch(() => null);
+            const staleUrls = (Array.isArray(listed?.blobs) ? listed.blobs : [])
+              .filter(b => b.pathname && b.pathname !== uploadedPathname && b.url !== uploadedBlobUrl)
+              .map(b => b.url)
+              .filter(Boolean);
+            if (staleUrls.length > 0) {
+              await vercelBlob.del(staleUrls, { token }).catch(() => {});
+            }
+          }
+        } catch (e) {}
       }
-    } catch (e) {}
+    } catch (blobErr) {
+      if (typeof handleBlobFailure === 'function') {
+        handleBlobFailure(blobErr, 'saveUserAvatarPermanently');
+      }
+      console.warn('[Avatar Storage] External blob upload failed; falling back to permanent database avatar storage:', blobErr?.message || blobErr);
+      uploadedBlobUrl = null;
+    }
   }
 
-  return saveUserAvatarToDatabase(uid, {
+  const saved = saveUserAvatarToDatabase(uid, {
     buffer: imageBuf,
     mimeType: finalMime,
     blobUrl: uploadedBlobUrl,
     versionTag
   });
+
+  if (typeof syncRemoteUserAvatar === 'function' && isRemoteDbSyncConfigured()) {
+    await syncRemoteUserAvatar(uid, saved).catch(() => {});
+  }
+
+  return saved;
 }
 
 function resolveEffectiveUserAvatarUrl(userRow) {
   if (!userRow) return null;
   try {
-    const avRow = db.prepare('SELECT version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(userRow.id);
+    const avRow = db.prepare('SELECT version_tag, blob_url, image_data FROM user_avatars WHERE user_id = ?').get(userRow.id);
     if (avRow && (avRow.blob_url || avRow.version_tag)) {
-      const expectedUrl = avRow.blob_url
+      const canUseBlobUrl = Boolean(avRow.blob_url && String(avRow.blob_url).trim() && (isBlobStorageConfigured() || !avRow.image_data));
+      const expectedUrl = canUseBlobUrl
         ? String(avRow.blob_url).trim()
-        : `/api/auth/avatar/${userRow.id}?v=${avRow.version_tag}`;
+        : `/api/auth/avatar/${userRow.id}?v=${avRow.version_tag || Date.now()}`;
       if (userRow.avatar_url !== expectedUrl) {
         try {
           db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(expectedUrl, userRow.id);
@@ -4051,7 +4068,25 @@ function applyResolvedAvatarOnRows(rows, idKey = 'student_id', avatarKey = 'stud
 
 async function resolveEffectiveUserAvatarPermanent(userRow) {
   if (!userRow) return null;
-  const localResolved = resolveEffectiveUserAvatarUrl(userRow);
+  let localResolved = resolveEffectiveUserAvatarUrl(userRow);
+  const localAvRow = db.prepare('SELECT version_tag, blob_url, image_data FROM user_avatars WHERE user_id = ?').get(userRow.id);
+
+  if (typeof fetchRemoteUserAvatar === 'function' && isRemoteDbSyncConfigured() && (!localAvRow || !localAvRow.image_data)) {
+    try {
+      const remoteAv = await fetchRemoteUserAvatar(userRow.id);
+      if (remoteAv && remoteAv.image_data && (!localAvRow || String(remoteAv.version_tag || '') >= String(localAvRow.version_tag || ''))) {
+        const hydrated = saveUserAvatarToDatabase(userRow.id, {
+          dataUri: null,
+          buffer: Buffer.from(remoteAv.image_data, 'base64'),
+          mimeType: remoteAv.mime_type || 'image/jpeg',
+          blobUrl: remoteAv.blob_url || null,
+          versionTag: remoteAv.version_tag || String(Date.now())
+        });
+        localResolved = hydrated.avatarUrl;
+      }
+    } catch (e) {}
+  }
+
   const token = (process.env.BLOB_READ_WRITE_TOKEN || '').trim();
   if (!isBlobStorageConfigured() || !token || !vercelBlob || typeof vercelBlob.list !== 'function') {
     return localResolved;
@@ -4062,7 +4097,10 @@ async function resolveEffectiveUserAvatarPermanent(userRow) {
     const hasBlobBackedLocal = Boolean((avRow && avRow.blob_url) || (localResolved && localResolved.includes('.blob.vercel-storage.com/')));
     if (hasBlobBackedLocal) return localResolved;
 
-    const listed = await vercelBlob.list({ prefix: `avatars/user-${userRow.id}-`, token, limit: 25 }).catch(() => null);
+    const listed = await vercelBlob.list({ prefix: `avatars/user-${userRow.id}-`, token, limit: 25 }).catch((err) => {
+      if (typeof handleBlobFailure === 'function') handleBlobFailure(err, 'resolveEffectiveUserAvatarPermanent');
+      return null;
+    });
     const blobs = Array.isArray(listed?.blobs) ? listed.blobs : [];
     if (blobs.length === 0) return localResolved;
 
@@ -4087,6 +4125,7 @@ async function resolveEffectiveUserAvatarPermanent(userRow) {
     try { db.prepare('UPDATE oauth_linked_accounts SET avatar_url = ? WHERE user_id = ?').run(latest.url, userRow.id); } catch (e) { }
     return latest.url;
   } catch (e) {
+    if (typeof handleBlobFailure === 'function') handleBlobFailure(e, 'resolveEffectiveUserAvatarPermanent');
     return localResolved;
   }
 }
@@ -6702,6 +6741,7 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
     const resolvedGeo = getCountryDefaults(updatedUser?.country || updatedPrefs?.country || 'United States');
     const sanitizedUpdatedUser = updatedUser ? {
       ...updatedUser,
+      avatar_url: resolveEffectiveUserAvatarUrl(updatedUser),
       country: updatedUser.country || updatedPrefs?.country || 'United States',
       timezone: updatedPrefs?.timezone || resolvedGeo.timezone || 'America/New_York',
       language: updatedPrefs?.language || resolvedGeo.language || 'en-US'
@@ -6737,14 +6777,28 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
     let avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
     const reqVersion = req.query && req.query.v ? String(req.query.v).trim() : '';
 
-    if (isRemoteDbSyncConfigured() && (!avRow || (reqVersion && avRow.version_tag !== reqVersion))) {
+    if (isRemoteDbSyncConfigured() && (!avRow || !avRow.image_data || (reqVersion && avRow.version_tag !== reqVersion))) {
       try {
         await ensureRemoteDbHydrated({ forceCheck: true });
         avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
       } catch (e) { }
+      if ((!avRow || !avRow.image_data || (reqVersion && avRow.version_tag !== reqVersion)) && typeof fetchRemoteUserAvatar === 'function') {
+        try {
+          const remoteAv = await fetchRemoteUserAvatar(uid);
+          if (remoteAv && remoteAv.image_data) {
+            saveUserAvatarToDatabase(uid, {
+              buffer: Buffer.from(remoteAv.image_data, 'base64'),
+              mimeType: remoteAv.mime_type || 'image/jpeg',
+              blobUrl: remoteAv.blob_url || null,
+              versionTag: remoteAv.version_tag || String(Date.now())
+            });
+            avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
+          }
+        } catch (e) { }
+      }
     }
 
-    if (avRow && avRow.blob_url && String(avRow.blob_url).startsWith('http')) {
+    if (avRow && avRow.blob_url && String(avRow.blob_url).startsWith('http') && (isBlobStorageConfigured() || !avRow.image_data)) {
       return res.redirect(avRow.blob_url);
     }
 

@@ -896,6 +896,64 @@ const Profile = {
     }
   },
 
+  _savingPendingAvatar: false,
+
+  async savePendingAvatar(roleContext = null, triggerBtn = null) {
+    if (this._savingPendingAvatar) return null;
+    const effectiveRole = roleContext || this.pendingAvatar?.roleContext || 'student';
+    if (!this.hasPendingAvatar(effectiveRole)) {
+      this.hidePendingAvatarBars();
+      return null;
+    }
+
+    const barMap = {
+      student: 'profile-avatar-pending-bar',
+      teacher: 'teacher-avatar-pending-bar',
+      admin: 'admin-avatar-pending-bar'
+    };
+    const barEl = document.getElementById(barMap[effectiveRole] || 'profile-avatar-pending-bar');
+    const saveBtn = triggerBtn || (barEl ? barEl.querySelector('.btn-primary') : null);
+    const cancelBtn = barEl ? barEl.querySelector('.btn-secondary') : null;
+    const origLabel = saveBtn ? saveBtn.textContent : 'Save Changes';
+
+    this._savingPendingAvatar = true;
+    try {
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+      }
+      if (cancelBtn) cancelBtn.disabled = true;
+      this.setSaveStatus('saving', 'Saving...');
+
+      const result = await this.commitPendingAvatar(effectiveRole);
+      if (result && result.avatar_url) {
+        if (typeof Auth !== 'undefined' && typeof Auth.saveCreatedAccount === 'function' && Auth.currentUser?.email) {
+          Auth.saveCreatedAccount({
+            name: Auth.currentUser.name,
+            email: Auth.currentUser.email,
+            avatar_url: result.avatar_url
+          });
+        }
+        this.updateAllAvatars(result.avatar_url);
+      }
+
+      this.setSaveStatus('saved', 'Saved to Account');
+      showToast('Profile picture permanently saved to your account!', 'success');
+      return result;
+    } catch (err) {
+      this.setSaveStatus('error', 'Save Failed');
+      showToast(err.message || 'Failed to save profile picture. Your previous saved picture was preserved.', 'error');
+      return null;
+    } finally {
+      this._savingPendingAvatar = false;
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = origLabel;
+      }
+      if (cancelBtn) cancelBtn.disabled = false;
+    }
+  },
+
   async stageAvatarPreview(file, roleContext = 'student') {
     if (!file) return;
     const okMime = file.type && file.type.startsWith('image/');

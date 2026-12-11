@@ -3302,7 +3302,6 @@ function saveUserPreferences(userId, prefs = {}) {
             updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?
       `).run(
-        prefs.theme !== undefined ? prefs.theme : null,
         prefs.language !== undefined ? prefs.language : null,
         prefs.country !== undefined ? prefs.country : null,
         prefs.timezone !== undefined ? prefs.timezone : null,
@@ -3933,6 +3932,15 @@ async function ensurePgRemoteSchema(connStr) {
           ts_ms BIGINT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_pg_vroom_sig_room_ts ON aviora_vroom_signals(room_key, ts_ms, id);
+        CREATE TABLE IF NOT EXISTS aviora_user_avatars (
+          user_id BIGINT PRIMARY KEY,
+          mime_type TEXT NOT NULL,
+          image_data TEXT NOT NULL,
+          file_size INTEGER NOT NULL,
+          version_tag TEXT NOT NULL,
+          blob_url TEXT,
+          updated_at BIGINT NOT NULL
+        );
       `);
       return pool;
     })().catch((err) => {
@@ -4758,6 +4766,97 @@ async function flushRemoteDbSnapshot() {
   return _remoteFlushInFlight;
 }
 
+async function syncRemoteUserAvatar(userId, avatarMeta = {}) {
+  const uid = Number(userId);
+  if (!uid || !avatarMeta || !avatarMeta.base64Data) return false;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return false;
+  const mimeType = String(avatarMeta.mimeType || 'image/jpeg');
+  const base64Data = String(avatarMeta.base64Data || '');
+  const fileSize = Number(avatarMeta.fileSize || 0);
+  const versionTag = String(avatarMeta.versionTag || Date.now());
+  const blobUrl = avatarMeta.blobUrl ? String(avatarMeta.blobUrl).trim() : null;
+  const updatedAt = Date.now();
+
+  try {
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      await pool.query(
+        `INSERT INTO aviora_user_avatars (user_id, mime_type, image_data, file_size, version_tag, blob_url, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (user_id) DO UPDATE SET
+           mime_type = EXCLUDED.mime_type,
+           image_data = EXCLUDED.image_data,
+           file_size = EXCLUDED.file_size,
+           version_tag = EXCLUDED.version_tag,
+           blob_url = EXCLUDED.blob_url,
+           updated_at = EXCLUDED.updated_at`,
+        [uid, mimeType, base64Data, fileSize, versionTag, blobUrl, updatedAt]
+      );
+      return true;
+    }
+    if (provider.type === 'upstash' && typeof fetch === 'function') {
+      const payload = JSON.stringify({
+        user_id: uid,
+        mime_type: mimeType,
+        image_data: base64Data,
+        file_size: fileSize,
+        version_tag: versionTag,
+        blob_url: blobUrl,
+        updated_at: updatedAt
+      });
+      const res = await fetch(provider.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${provider.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(['SET', `aviora:user_avatar:${uid}`, payload])
+      });
+      return res.ok;
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] syncRemoteUserAvatar notice:', err.message);
+  }
+  return false;
+}
+
+async function fetchRemoteUserAvatar(userId) {
+  const uid = Number(userId);
+  if (!uid) return null;
+  const provider = getRemoteSyncProvider();
+  if (!provider) return null;
+
+  try {
+    if (provider.type === 'postgres') {
+      const pool = await ensurePgRemoteSchema(provider.connectionString);
+      const r = await pool.query(
+        'SELECT user_id, mime_type, image_data, file_size, version_tag, blob_url, updated_at FROM aviora_user_avatars WHERE user_id = $1 LIMIT 1',
+        [uid]
+      );
+      return r.rows?.[0] || null;
+    }
+    if (provider.type === 'upstash' && typeof fetch === 'function') {
+      const res = await fetch(provider.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${provider.token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(['GET', `aviora:user_avatar:${uid}`])
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (data && data.result && typeof data.result === 'string') {
+        return JSON.parse(data.result);
+      }
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] fetchRemoteUserAvatar notice:', err.message);
+  }
+  return null;
+}
+
 function checkpointDb() {
   try {
     if (_db) {
@@ -4784,9 +4883,12 @@ module.exports = {
   getUserPreferences,
   saveUserPreferences,
   isBlobStorageConfigured,
+  handleBlobFailure,
   isRemoteDbSyncConfigured,
   ensureRemoteDbHydrated,
   flushRemoteDbSnapshot,
+  syncRemoteUserAvatar,
+  fetchRemoteUserAvatar,
   syncRemoteRoomStartTimestamp,
   syncRemoteRoomParticipant,
   fetchRemoteRoomParticipants,

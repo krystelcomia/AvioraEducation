@@ -12,3 +12,7 @@ database/aviora.db-shm
 database.sqlite
 *.traineddata
 scratch/
+.vercel
+
+.vercel
+.env*

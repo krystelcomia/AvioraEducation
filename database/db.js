@@ -3895,6 +3895,9 @@ function getPgPool(connStr) {
     connectionTimeoutMillis: 6000,
     ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {})
   });
+  _pgPool.on('error', (err) => {
+    console.warn('[Aviora PG Pool] Idle client error notice:', err?.message || err);
+  });
   _pgPoolConnStr = connStr;
   _pgSchemaPromise = null;
   return _pgPool;
@@ -4709,9 +4712,13 @@ async function ensureRemoteDbHydrated(options = {}) {
         _db = openSqliteHandle(dbPath);
         // Upgrade schema additively ONLY without overwriting existing user state
         runAdditiveSchemaAndPreserveSeeds();
+        await reconcilePgAvatarsIntoSqlite(provider).catch(() => {});
         _localSnapshotDigest = incomingDigest;
         _localSyncedRevision = fetched.revision || incomingDigest;
         return true;
+      }
+      if (provider && provider.type === 'postgres' && (!_remoteHydrateCompleted || forceCheck)) {
+        await reconcilePgAvatarsIntoSqlite(provider).catch(() => {});
       }
       return false;
     } catch (err) {
@@ -4726,11 +4733,49 @@ async function ensureRemoteDbHydrated(options = {}) {
   return _remoteHydratePromise;
 }
 
+async function reconcilePgAvatarsIntoSqlite(provider) {
+  if (!provider || provider.type !== 'postgres') return;
+  try {
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    const r = await pool.query('SELECT user_id, mime_type, image_data, file_size, version_tag, blob_url FROM aviora_user_avatars');
+    const rows = Array.isArray(r.rows) ? r.rows : [];
+    for (const row of rows) {
+      const uid = Number(row.user_id);
+      if (!uid || !row.image_data) continue;
+      const localAv = _db.prepare('SELECT version_tag, image_data FROM user_avatars WHERE user_id = ?').get(uid);
+      const remoteVer = Number(row.version_tag || 0);
+      const localVer = Number(localAv?.version_tag || 0);
+      if (!localAv || !localAv.image_data || remoteVer > localVer || (remoteVer === localVer && !localAv.image_data)) {
+        const cleanBlobUrl = row.blob_url && String(row.blob_url).trim() && !String(row.blob_url).includes('.blob.vercel-storage.com')
+          ? String(row.blob_url).trim()
+          : null;
+        const canonicalUrl = cleanBlobUrl || `/api/auth/avatar/${uid}?v=${row.version_tag || Date.now()}`;
+        _db.prepare(`
+          INSERT INTO user_avatars (user_id, mime_type, image_data, file_size, version_tag, blob_url, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(user_id) DO UPDATE SET
+            mime_type = excluded.mime_type,
+            image_data = excluded.image_data,
+            file_size = excluded.file_size,
+            version_tag = excluded.version_tag,
+            blob_url = excluded.blob_url,
+            updated_at = CURRENT_TIMESTAMP
+        `).run(uid, row.mime_type || 'image/jpeg', row.image_data, Number(row.file_size || 0), String(row.version_tag || Date.now()), cleanBlobUrl);
+        _db.prepare('UPDATE users SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(canonicalUrl, uid);
+        try { _db.prepare('UPDATE tutor_profiles SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(canonicalUrl, uid); } catch (e) {}
+      }
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] reconcilePgAvatarsIntoSqlite notice:', err.message);
+  }
+}
+
 async function flushRemoteDbSnapshot() {
   if (!isRemoteDbSyncConfigured()) return false;
   if (_remoteFlushInFlight) {
     _remoteFlushQueued = true;
-    return _remoteFlushInFlight;
+    await _remoteFlushInFlight.catch(() => {});
+    if (_remoteFlushInFlight) return _remoteFlushInFlight;
   }
   const provider = getRemoteSyncProvider();
   if (!provider) return false;

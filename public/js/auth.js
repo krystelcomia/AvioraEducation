@@ -3993,7 +3993,7 @@ const Auth = {
           <div class="nav-profile-logout-group" id="nav-profile-logout-group">
             ${this.getAccountStatusMeta(user.status) ? `<span class="nav-suspended-pill" id="nav-suspended-pill" title="Account Status: ${this.getAccountStatusMeta(user.status).pill}">${this.getAccountStatusMeta(user.status).pill}</span>` : ''}
             <a href="${profileHash}" class="nav-user-profile-link" id="nav-user-profile-btn" aria-label="View Profile" title="View Profile">
-              <img src="${userAvatarUrl}" alt="${safeUserName}" class="nav-header-profile-avatar nav-user-avatar" id="nav-user-profile-avatar" onerror="this.onerror=null; this.src='${defaultAvatar}';" />
+              <img src="${userAvatarUrl}" alt="${safeUserName}" class="nav-header-profile-avatar nav-user-avatar" id="nav-user-profile-avatar" />
             </a>
             <!-- Log Out Popover Prompt Container (Icon Trigger) -->
             <div class="nav-logout-container" id="nav-logout-container" style="position: relative;">

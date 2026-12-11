@@ -248,8 +248,12 @@ const Student = {
       const gradeBadge = document.getElementById('student-grade-badge');
       if (studentNameElem) studentNameElem.textContent = user.name;
       if (studentAvatarElem) {
-        studentAvatarElem.onerror = () => { studentAvatarElem.onerror = null; studentAvatarElem.src = '/assets/favicon.png'; };
-        studentAvatarElem.src = latestStudentAvatar;
+        if (typeof Profile !== 'undefined' && Profile.applyImageWithFallback) {
+          Profile.applyImageWithFallback(studentAvatarElem, latestStudentAvatar, '/assets/favicon.png');
+        } else {
+          studentAvatarElem.onerror = () => { studentAvatarElem.onerror = null; studentAvatarElem.src = '/assets/favicon.png'; };
+          studentAvatarElem.src = latestStudentAvatar;
+        }
       }
       if (data.student_avatar_url && typeof Profile !== 'undefined' && typeof Profile.updateAllAvatars === 'function' && (!Profile.hasPendingAvatar || !Profile.hasPendingAvatar('student'))) {
         Profile.updateAllAvatars(data.student_avatar_url);
@@ -2676,7 +2680,12 @@ const Student = {
       }
 
       if (res && res.user && typeof Auth !== 'undefined' && Auth.currentUser) {
-        Auth.currentUser = { ...Auth.currentUser, ...res.user };
+        const prevAv = Auth.currentUser.avatar_url;
+        const nextAv = (!Auth.isDefaultAvatarUrl?.(res.user.avatar_url) ? res.user.avatar_url : null)
+          || (!Auth.isDefaultAvatarUrl?.(prevAv) ? prevAv : null)
+          || res.user.avatar_url
+          || prevAv;
+        Auth.currentUser = { ...Auth.currentUser, ...res.user, avatar_url: nextAv };
         Storage.setUser(Auth.currentUser);
       }
       if (typeof Profile !== 'undefined') {

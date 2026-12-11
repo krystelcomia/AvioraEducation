@@ -4071,15 +4071,17 @@ async function resolveEffectiveUserAvatarPermanent(userRow) {
   let localResolved = resolveEffectiveUserAvatarUrl(userRow);
   const localAvRow = db.prepare('SELECT version_tag, blob_url, image_data FROM user_avatars WHERE user_id = ?').get(userRow.id);
 
-  if (typeof fetchRemoteUserAvatar === 'function' && isRemoteDbSyncConfigured() && (!localAvRow || !localAvRow.image_data)) {
+  if (typeof fetchRemoteUserAvatar === 'function' && isRemoteDbSyncConfigured()) {
     try {
       const remoteAv = await fetchRemoteUserAvatar(userRow.id);
-      if (remoteAv && remoteAv.image_data && (!localAvRow || String(remoteAv.version_tag || '') >= String(localAvRow.version_tag || ''))) {
+      const remoteVer = Number(remoteAv?.version_tag || 0);
+      const localVer = Number(localAvRow?.version_tag || 0);
+      if (remoteAv && remoteAv.image_data && (!localAvRow || !localAvRow.image_data || remoteVer > localVer)) {
         const hydrated = saveUserAvatarToDatabase(userRow.id, {
           dataUri: null,
           buffer: Buffer.from(remoteAv.image_data, 'base64'),
           mimeType: remoteAv.mime_type || 'image/jpeg',
-          blobUrl: remoteAv.blob_url || null,
+          blobUrl: (remoteAv.blob_url && isBlobStorageConfigured()) ? remoteAv.blob_url : null,
           versionTag: remoteAv.version_tag || String(Date.now())
         });
         localResolved = hydrated.avatarUrl;
@@ -4126,6 +4128,16 @@ async function resolveEffectiveUserAvatarPermanent(userRow) {
     return latest.url;
   } catch (e) {
     if (typeof handleBlobFailure === 'function') handleBlobFailure(e, 'resolveEffectiveUserAvatarPermanent');
+    if (localAvRow && localAvRow.image_data && localAvRow.blob_url) {
+      try {
+        const safeVer = localAvRow.version_tag || String(Date.now());
+        const canonicalFallback = `/api/auth/avatar/${userRow.id}?v=${safeVer}`;
+        db.prepare('UPDATE user_avatars SET blob_url = NULL WHERE user_id = ?').run(userRow.id);
+        db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(canonicalFallback, userRow.id);
+        try { db.prepare('UPDATE tutor_profiles SET avatar_url = ? WHERE user_id = ?').run(canonicalFallback, userRow.id); } catch (ex) {}
+        return canonicalFallback;
+      } catch (ex) {}
+    }
     return localResolved;
   }
 }
@@ -6777,35 +6789,33 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
     let avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
     const reqVersion = req.query && req.query.v ? String(req.query.v).trim() : '';
 
-    if (isRemoteDbSyncConfigured() && (!avRow || !avRow.image_data || (reqVersion && avRow.version_tag !== reqVersion))) {
-      try {
-        await ensureRemoteDbHydrated({ forceCheck: true });
-        avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
-      } catch (e) { }
-      if ((!avRow || !avRow.image_data || (reqVersion && avRow.version_tag !== reqVersion)) && typeof fetchRemoteUserAvatar === 'function') {
+    if (isRemoteDbSyncConfigured() && (!avRow || !avRow.image_data || (reqVersion && String(avRow.version_tag || '') !== reqVersion))) {
+      if (typeof fetchRemoteUserAvatar === 'function') {
         try {
           const remoteAv = await fetchRemoteUserAvatar(uid);
           if (remoteAv && remoteAv.image_data) {
             saveUserAvatarToDatabase(uid, {
               buffer: Buffer.from(remoteAv.image_data, 'base64'),
               mimeType: remoteAv.mime_type || 'image/jpeg',
-              blobUrl: remoteAv.blob_url || null,
+              blobUrl: null,
               versionTag: remoteAv.version_tag || String(Date.now())
             });
             avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
           }
         } catch (e) { }
       }
-    }
-
-    if (avRow && avRow.blob_url && String(avRow.blob_url).startsWith('http') && (isBlobStorageConfigured() || !avRow.image_data)) {
-      return res.redirect(avRow.blob_url);
+      if (!avRow || !avRow.image_data || (reqVersion && String(avRow.version_tag || '') !== reqVersion)) {
+        try {
+          await ensureRemoteDbHydrated({ forceCheck: true });
+          avRow = db.prepare('SELECT mime_type, image_data, version_tag, blob_url FROM user_avatars WHERE user_id = ?').get(uid);
+        } catch (e) { }
+      }
     }
 
     if (avRow && avRow.image_data) {
       const buf = Buffer.from(avRow.image_data, 'base64');
       res.setHeader('Content-Type', avRow.mime_type || 'image/jpeg');
-      if (reqVersion && avRow.version_tag && reqVersion === avRow.version_tag) {
+      if (reqVersion && avRow.version_tag && reqVersion === String(avRow.version_tag)) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       } else {
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
@@ -6813,10 +6823,16 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
       return res.send(buf);
     }
 
+    if (avRow && avRow.blob_url && String(avRow.blob_url).startsWith('http') && isBlobStorageConfigured()) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      return res.redirect(avRow.blob_url);
+    }
+
     const uRow = db.prepare('SELECT id, avatar_url FROM users WHERE id = ?').get(uid);
     if (uRow) {
       const healed = await resolveEffectiveUserAvatarPermanent(uRow);
       if (healed && !healed.startsWith(`/api/auth/avatar/${uid}`)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         return res.redirect(healed);
       }
     }
@@ -6828,13 +6844,16 @@ app.get('/api/auth/avatar/:userId', async (req, res) => {
         return res.send(parsed.buffer);
       }
       if (!uRow.avatar_url.startsWith('/api/auth/avatar/')) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         return res.redirect(uRow.avatar_url);
       }
     }
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     return res.redirect('/assets/favicon.png');
   } catch (err) {
     console.error('Serve avatar error:', err);
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     return res.redirect('/assets/favicon.png');
   }
 });
@@ -8431,7 +8450,7 @@ app.post('/api/tutors/:id/messages', (req, res) => {
 // ==========================================
 
 // Student Dashboard stats & requests
-app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (req, res) => {
+app.get('/api/student/dashboard', authenticateToken, requireRole('student'), async (req, res) => {
   try {
     const studentId = req.user.id;
     dispatchClassAboutToBeginReminders(studentId);
@@ -8522,7 +8541,7 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), (re
       `).all(studentId);
     } catch (e) {}
 
-    const latestStudentAvatar = resolveEffectiveUserAvatarUrl(req.user) || req.user?.avatar_url || null;
+    const latestStudentAvatar = (await resolveEffectiveUserAvatarPermanent(req.user)) || resolveEffectiveUserAvatarUrl(req.user) || req.user?.avatar_url || null;
 
     res.json({
       student_avatar_url: latestStudentAvatar,
@@ -11284,16 +11303,18 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
 });
 
 // Teacher Dashboard (Monthly Earnings, Student Revenue & Platform Commission / Cut)
-app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), (req, res) => {
+app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), async (req, res) => {
   try {
     const teacherId = req.user.id;
 
     const application = db.prepare('SELECT status, admin_notes, subjects, subject_rates, hourly_rate FROM teacher_applications WHERE user_id = ?').get(teacherId);
     const tutorProfile = db.prepare('SELECT * FROM tutor_profiles WHERE user_id = ?').get(teacherId);
+    const resolvedTeacherAvatar = await resolveEffectiveUserAvatarPermanent(req.user).catch(() => null);
     if (tutorProfile) {
       const normProf = normalizeSubjectRates(tutorProfile.subjects, tutorProfile.subject_rates || application?.subject_rates, tutorProfile.hourly_rate);
       tutorProfile.subjects = normProf.subjects;
       tutorProfile.subject_rates = normProf.subject_rates;
+      if (resolvedTeacherAvatar) tutorProfile.avatar_url = resolvedTeacherAvatar;
     }
 
     const rawRequests = db.prepare(`

@@ -627,10 +627,13 @@ const Teacher = {
     const heroStatusBadge = document.getElementById('teacher-dashboard-status-badge');
 
     const defaultEducatorAvatar = 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80';
+    const isDefaultAv = (url) => typeof Auth !== 'undefined' && Auth.isDefaultAvatarUrl ? Auth.isDefaultAvatarUrl(url) : (!url);
     const resolvedName = user?.name || 'Educator';
     const resolvedBio = this.tutorProfile?.bio || this.application?.bio || draft.bio || user?.bio || 'Dedicated educator on Aviora Education guiding students toward academic mastery.';
     const resolvedTag = this.tutorProfile?.headline || this.application?.headline || draft.headline || user?.headline || 'Educator & Academic Specialist';
-    const resolvedAvatar = this.tutorProfile?.avatar_url || user?.avatar_url || user?.avatar || this.tutorProfile?.avatar || defaultEducatorAvatar;
+    const resolvedAvatar = (!isDefaultAv(user?.avatar_url) ? user.avatar_url : null)
+      || (!isDefaultAv(this.tutorProfile?.avatar_url) ? this.tutorProfile.avatar_url : null)
+      || this.tutorProfile?.avatar_url || user?.avatar_url || user?.avatar || this.tutorProfile?.avatar || defaultEducatorAvatar;
 
     if (heroName) heroName.textContent = resolvedName;
     if (heroBio) heroBio.textContent = resolvedBio;
@@ -644,6 +647,8 @@ const Teacher = {
     if (heroAvatar) {
       if (typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('teacher')) {
         heroAvatar.src = Profile.pendingAvatar.dataUrl;
+      } else if (typeof Profile !== 'undefined' && Profile.applyImageWithFallback) {
+        Profile.applyImageWithFallback(heroAvatar, resolvedAvatar, defaultEducatorAvatar);
       } else {
         heroAvatar.src = resolvedAvatar;
         heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
@@ -651,8 +656,12 @@ const Teacher = {
     }
     const navAvatar = document.getElementById('nav-user-profile-avatar');
     if (navAvatar) {
-      navAvatar.src = resolvedAvatar;
-      navAvatar.onerror = () => { navAvatar.src = defaultEducatorAvatar; };
+      if (typeof Profile !== 'undefined' && Profile.applyImageWithFallback) {
+        Profile.applyImageWithFallback(navAvatar, resolvedAvatar, defaultEducatorAvatar);
+      } else {
+        navAvatar.src = resolvedAvatar;
+        navAvatar.onerror = () => { navAvatar.src = defaultEducatorAvatar; };
+      }
     }
 
     const uidKey = user && user.id ? `_${user.id}` : '';
@@ -5869,16 +5878,24 @@ const Teacher = {
           heroAvatar.src = Profile.pendingAvatar.dataUrl;
           if (Profile.showPendingAvatarBar) Profile.showPendingAvatarBar('teacher');
         } else {
-          heroAvatar.src = avatarSrc;
-          heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
+          if (typeof Profile !== 'undefined' && Profile.applyImageWithFallback) {
+            Profile.applyImageWithFallback(heroAvatar, avatarSrc, defaultEducatorAvatar);
+          } else {
+            heroAvatar.src = avatarSrc;
+            heroAvatar.onerror = () => { heroAvatar.src = defaultEducatorAvatar; };
+          }
           if (typeof Profile !== 'undefined' && Profile.updateAllAvatars) {
             Profile.updateAllAvatars(avatarSrc);
           }
         }
         const navAvatar = document.getElementById('nav-user-profile-avatar');
         if (navAvatar) {
-          navAvatar.src = avatarSrc;
-          navAvatar.onerror = () => { navAvatar.src = defaultEducatorAvatar; };
+          if (typeof Profile !== 'undefined' && Profile.applyImageWithFallback) {
+            Profile.applyImageWithFallback(navAvatar, avatarSrc, defaultEducatorAvatar);
+          } else {
+            navAvatar.src = avatarSrc;
+            navAvatar.onerror = () => { navAvatar.src = defaultEducatorAvatar; };
+          }
         }
       }
 
@@ -6048,8 +6065,13 @@ const Teacher = {
       }
 
       if (res && res.user && typeof Auth !== 'undefined') {
-        Auth.currentUser = res.user;
-        if (typeof Storage !== 'undefined') Storage.setUser(res.user);
+        const prevAv = Auth.currentUser?.avatar_url;
+        const nextAv = (!Auth.isDefaultAvatarUrl?.(res.user.avatar_url) ? res.user.avatar_url : null)
+          || (!Auth.isDefaultAvatarUrl?.(prevAv) ? prevAv : null)
+          || res.user.avatar_url
+          || prevAv;
+        Auth.currentUser = { ...res.user, avatar_url: nextAv };
+        if (typeof Storage !== 'undefined') Storage.setUser(Auth.currentUser);
         if (typeof Auth.saveProfileBackup === 'function' && res.user.email) {
           Auth.saveProfileBackup(res.user.email, {
             ...(phoneEl && !phoneEl.disabled ? { phone: res.user.phone || phone, explicitPhoneClear: allowEmptyPhone } : {})

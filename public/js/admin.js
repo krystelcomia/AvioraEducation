@@ -2471,8 +2471,13 @@ const Admin = {
         Storage.setToken(res.token);
       }
       if (res && res.user && typeof Auth !== 'undefined') {
-        Auth.currentUser = res.user;
-        if (typeof Storage !== 'undefined') Storage.setUser(res.user);
+        const prevAv = Auth.currentUser?.avatar_url;
+        const nextAv = (!Auth.isDefaultAvatarUrl?.(res.user.avatar_url) ? res.user.avatar_url : null)
+          || (!Auth.isDefaultAvatarUrl?.(prevAv) ? prevAv : null)
+          || res.user.avatar_url
+          || prevAv;
+        Auth.currentUser = { ...res.user, avatar_url: nextAv };
+        if (typeof Storage !== 'undefined') Storage.setUser(Auth.currentUser);
         if (typeof Auth.saveProfileBackup === 'function' && res.user.email) {
           Auth.saveProfileBackup(res.user.email, {
             phone: res.user.phone,

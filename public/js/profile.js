@@ -792,38 +792,153 @@ const Profile = {
   },
 
   compressImage(file, maxDimension = 512, quality = 0.86) {
-    return new Promise((resolve) => {
+    const drawToDataUrl = (sourceImg, width, height) => {
+      let w = width;
+      let h = height;
+      if (!w || !h) return null;
+      if (w > maxDimension || h > maxDimension) {
+        if (w > h) {
+          h = Math.max(1, Math.round((h * maxDimension) / w));
+          w = maxDimension;
+        } else {
+          w = Math.max(1, Math.round((w * maxDimension) / h));
+          h = maxDimension;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(sourceImg, 0, 0, w, h);
+      let out = canvas.toDataURL('image/jpeg', quality);
+      if (out && out.length > 260000) {
+        out = canvas.toDataURL('image/jpeg', 0.74);
+      }
+      if (out && out.length > 260000) {
+        out = canvas.toDataURL('image/jpeg', 0.6);
+      }
+      return (out && out.startsWith('data:image/') && out.length > 100) ? out : null;
+    };
+
+    return new Promise(async (resolve) => {
+      try {
+        if (typeof createImageBitmap === 'function') {
+          const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+          if (bitmap) {
+            try {
+              const out = drawToDataUrl(bitmap, bitmap.width, bitmap.height);
+              if (out) {
+                resolve(out);
+                return;
+              }
+            } finally {
+              if (typeof bitmap.close === 'function') bitmap.close();
+            }
+          }
+        }
+      } catch (e) {}
+
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          let { width, height } = img;
-          if (width > maxDimension || height > maxDimension) {
-            if (width > height) {
-              height = Math.round((height * maxDimension) / width);
-              width = maxDimension;
-            } else {
-              width = Math.round((width * maxDimension) / height);
-              height = maxDimension;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          let out = canvas.toDataURL('image/jpeg', quality);
-          if (out && out.length > 260000) {
-            out = canvas.toDataURL('image/jpeg', 0.74);
-          }
-          resolve(out);
+          const out = drawToDataUrl(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+          resolve(out || (String(e.target.result || '').startsWith('data:image/') ? e.target.result : null));
         };
-        img.onerror = () => resolve(e.target.result);
+        img.onerror = () => resolve(null);
         img.src = e.target.result;
       };
       reader.onerror = () => resolve(null);
       reader.readAsDataURL(file);
     });
+  },
+
+  verifyImageRenderable(url, timeoutMs = 6000) {
+    return new Promise((resolve) => {
+      if (!url || typeof url !== 'string') {
+        resolve(false);
+        return;
+      }
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      const attemptLoad = (src, allowRetry) => {
+        const probe = new Image();
+        const timer = setTimeout(() => {
+          if (allowRetry) {
+            const sep = url.includes('?') ? '&' : '?';
+            attemptLoad(`${url}${sep}_chk=${Date.now()}`, false);
+          } else {
+            finish(false);
+          }
+        }, Math.max(1500, Math.floor(timeoutMs / (allowRetry ? 2 : 1))));
+        probe.onload = () => {
+          clearTimeout(timer);
+          if (probe.naturalWidth > 0) {
+            finish(true);
+          } else if (allowRetry) {
+            const sep = url.includes('?') ? '&' : '?';
+            attemptLoad(`${url}${sep}_chk=${Date.now()}`, false);
+          } else {
+            finish(false);
+          }
+        };
+        probe.onerror = () => {
+          clearTimeout(timer);
+          if (allowRetry && url.startsWith('/api/auth/avatar/')) {
+            setTimeout(() => {
+              const sep = url.includes('?') ? '&' : '?';
+              attemptLoad(`${url}${sep}_chk=${Date.now()}`, false);
+            }, 450);
+          } else {
+            finish(false);
+          }
+        };
+        probe.src = src;
+      };
+      attemptLoad(url, url.startsWith('/api/auth/avatar/'));
+    });
+  },
+
+  applyImageWithFallback(imgEl, url, fallbackUrl = '/assets/favicon.png') {
+    if (!imgEl) return;
+    const targetUrl = String(url || '').trim() || fallbackUrl;
+    const resolvedFallback = fallbackUrl || '/assets/favicon.png';
+    if (imgEl.dataset.intendedAvatarSrc !== targetUrl) {
+      delete imgEl.dataset.avatarRetry;
+    }
+    imgEl.dataset.intendedAvatarSrc = targetUrl;
+    imgEl.onload = () => {
+      delete imgEl.dataset.avatarRetry;
+    };
+    imgEl.onerror = () => {
+      if (imgEl.dataset.intendedAvatarSrc !== targetUrl) return;
+      const retries = Number(imgEl.dataset.avatarRetry || 0);
+      if (targetUrl.startsWith('/api/auth/avatar/') && retries < 2) {
+        const nextTry = retries + 1;
+        imgEl.dataset.avatarRetry = String(nextTry);
+        const sep = targetUrl.includes('?') ? '&' : '?';
+        setTimeout(() => {
+          if (imgEl.dataset.intendedAvatarSrc === targetUrl) {
+            imgEl.src = `${targetUrl}${sep}_r=${nextTry}&_t=${Date.now()}`;
+          }
+        }, 550 * nextTry);
+        return;
+      }
+      imgEl.onerror = null;
+      if (imgEl.src !== resolvedFallback && !imgEl.src.endsWith(resolvedFallback)) {
+        imgEl.src = resolvedFallback;
+      }
+    };
+    if (imgEl.getAttribute('src') !== targetUrl && imgEl.src !== targetUrl) {
+      imgEl.src = targetUrl;
+    }
   },
 
   async dataUrlToBlob(dataUrl) {
@@ -897,6 +1012,7 @@ const Profile = {
   },
 
   _savingPendingAvatar: false,
+  _avatarCommitEpoch: 0,
 
   async savePendingAvatar(roleContext = null, triggerBtn = null) {
     if (this._savingPendingAvatar) return null;
@@ -911,9 +1027,15 @@ const Profile = {
       teacher: 'teacher-avatar-pending-bar',
       admin: 'admin-avatar-pending-bar'
     };
+    const formSaveBtnMap = {
+      student: 'btn-save-student-profile',
+      teacher: 'btn-save-teacher-profile',
+      admin: 'btn-save-admin-profile'
+    };
     const barEl = document.getElementById(barMap[effectiveRole] || 'profile-avatar-pending-bar');
     const saveBtn = triggerBtn || (barEl ? barEl.querySelector('.btn-primary') : null);
     const cancelBtn = barEl ? barEl.querySelector('.btn-secondary') : null;
+    const formSaveBtn = document.getElementById(formSaveBtnMap[effectiveRole] || '');
     const origLabel = saveBtn ? saveBtn.textContent : 'Save Changes';
 
     this._savingPendingAvatar = true;
@@ -923,17 +1045,11 @@ const Profile = {
         saveBtn.textContent = 'Saving...';
       }
       if (cancelBtn) cancelBtn.disabled = true;
+      if (formSaveBtn) formSaveBtn.disabled = true;
       this.setSaveStatus('saving', 'Saving...');
 
       const result = await this.commitPendingAvatar(effectiveRole);
       if (result && result.avatar_url) {
-        if (typeof Auth !== 'undefined' && typeof Auth.saveCreatedAccount === 'function' && Auth.currentUser?.email) {
-          Auth.saveCreatedAccount({
-            name: Auth.currentUser.name,
-            email: Auth.currentUser.email,
-            avatar_url: result.avatar_url
-          });
-        }
         this.updateAllAvatars(result.avatar_url);
       }
 
@@ -951,6 +1067,7 @@ const Profile = {
         saveBtn.textContent = origLabel;
       }
       if (cancelBtn) cancelBtn.disabled = false;
+      if (formSaveBtn) formSaveBtn.disabled = false;
     }
   },
 
@@ -969,19 +1086,24 @@ const Profile = {
 
     try {
       const compressedData = await this.compressImage(file, 512, 0.86);
-      const dataUrl = compressedData || await new Promise((resolve) => {
-        const fr = new FileReader();
-        fr.onload = ev => resolve(ev.target.result);
-        fr.readAsDataURL(file);
-      });
-      if (!dataUrl) throw new Error('Could not read selected image file.');
+      if (!compressedData || !String(compressedData).startsWith('data:image/')) {
+        throw new Error('Could not decode selected image file. Please choose a valid PNG, JPG, JPEG, WebP, or GIF image.');
+      }
 
-      const blob = await this.dataUrlToBlob(dataUrl);
+      const renderable = await this.verifyImageRenderable(compressedData, 4000);
+      if (!renderable) {
+        throw new Error('The selected image could not be rendered cleanly. Please try another photo.');
+      }
+
+      const blob = await this.dataUrlToBlob(compressedData);
+      if (!blob || blob.size === 0) {
+        throw new Error('Could not prepare image payload for upload.');
+      }
       const activeUser = (typeof Auth !== 'undefined' && Auth.currentUser) || this.currentUser || {};
       this.pendingAvatar = {
         file,
         blob,
-        dataUrl,
+        dataUrl: compressedData,
         roleContext,
         userId: activeUser.id || null,
         filename: (file.name || 'avatar').replace(/\.[^.]+$/, '') + '.jpg'
@@ -994,7 +1116,12 @@ const Profile = {
         admin: 'admin-profile-hero-avatar'
       };
       const previewEl = document.getElementById(heroMap[roleContext] || 'profile-hero-avatar');
-      if (previewEl) previewEl.src = dataUrl;
+      if (previewEl) {
+        delete previewEl.dataset.intendedAvatarSrc;
+        delete previewEl.dataset.avatarRetry;
+        previewEl.onerror = null;
+        previewEl.src = compressedData;
+      }
 
       this.showPendingAvatarBar(roleContext);
       showToast('Photo ready! Click "Save Changes" to confirm and save it permanently.', 'info');
@@ -1006,6 +1133,11 @@ const Profile = {
 
   async commitPendingAvatar(roleContext = null) {
     if (!this.hasPendingAvatar(roleContext)) return null;
+    if (this.autoSaveDebounceTimer) {
+      clearTimeout(this.autoSaveDebounceTimer);
+      this.autoSaveDebounceTimer = null;
+    }
+    this._avatarCommitEpoch = (this._avatarCommitEpoch || 0) + 1;
     const staged = this.pendingAvatar;
     let finalUrl = null;
     let savedUser = null;
@@ -1052,6 +1184,9 @@ const Profile = {
       Storage.setToken(savedToken);
     }
 
+    // Ensure the permanently saved image URL decodes cleanly before replacing the hero preview
+    await this.verifyImageRenderable(finalUrl, 6000);
+
     const activeEmail = (this.currentUser?.email || (typeof Auth !== 'undefined' && Auth.currentUser?.email) || savedUser?.email || '').toLowerCase().trim();
     if (activeEmail) {
       try { localStorage.removeItem(`aviora_avatar_email_${activeEmail}`); } catch (e) {}
@@ -1086,6 +1221,7 @@ const Profile = {
   },
 
   async handleStudentSaveChanges() {
+    if (this._savingPendingAvatar) return;
     const submitBtn = document.getElementById('btn-save-student-profile');
     const origText = submitBtn ? submitBtn.textContent : 'Save Changes';
     const hadAvatarChange = this.hasPendingAvatar('student');
@@ -1098,12 +1234,16 @@ const Profile = {
 
       let avatarResult = null;
       if (hadAvatarChange) {
-        avatarResult = await this.commitPendingAvatar('student');
+        this._savingPendingAvatar = true;
+        try {
+          avatarResult = await this.commitPendingAvatar('student');
+        } finally {
+          this._savingPendingAvatar = false;
+        }
       }
 
       const fieldsResult = await this.performAutoSaveProfile(true, this._userEditedPhone);
       if (!fieldsResult && !hadAvatarChange) {
-        // Ensure UI reflects saved DB state even if no editable text fields changed
         this.setSaveStatus('saved', 'Saved to Account');
       }
 
@@ -1135,33 +1275,27 @@ const Profile = {
 
   updateAllAvatars(url) {
     if (!url) return;
-    const defaultAvatar = this.getDefaultAvatarForRole();
+    const activeRole = String(this.currentUser?.role || (typeof Auth !== 'undefined' && Auth.currentUser?.role) || '').toLowerCase();
+    const defaultAvatar = this.getDefaultAvatarForRole(activeRole);
 
-    const ids = [
-      'profile-hero-avatar',
-      'student-display-avatar',
-      'student-sub-avatar',
-      'teacher-profile-hero-avatar',
-      'teacher-hero-avatar',
-      'admin-profile-hero-avatar',
-      'nav-user-profile-avatar'
-    ];
-    ids.forEach(id => {
+    const targetIds = ['nav-user-profile-avatar'];
+    if (!activeRole || activeRole === 'student') {
+      targetIds.push('profile-hero-avatar', 'student-display-avatar', 'student-sub-avatar');
+    }
+    if (!activeRole || activeRole === 'teacher' || activeRole === 'tutor') {
+      targetIds.push('teacher-profile-hero-avatar', 'teacher-hero-avatar');
+    }
+    if (!activeRole || activeRole === 'admin' || activeRole === 'employee') {
+      targetIds.push('admin-profile-hero-avatar');
+    }
+
+    targetIds.forEach(id => {
       const el = document.getElementById(id);
-      if (!el) return;
-      el.onerror = () => {
-        el.onerror = null;
-        el.src = defaultAvatar;
-      };
-      el.src = url;
+      if (el) this.applyImageWithFallback(el, url, defaultAvatar);
     });
 
-    document.querySelectorAll('.portal-avatar-lg, .nav-user-avatar, .teacher-hero-avatar').forEach(img => {
-      img.onerror = () => {
-        img.onerror = null;
-        img.src = defaultAvatar;
-      };
-      img.src = url;
+    document.querySelectorAll('.nav-user-avatar').forEach(img => {
+      this.applyImageWithFallback(img, url, defaultAvatar);
     });
   },
 
@@ -1503,19 +1637,25 @@ const Profile = {
 
     try {
       this.setSaveStatus('saving', typeof I18n !== 'undefined' ? I18n.t('common.saving', 'Saving...') : 'Saving...');
+      const avatarEpochBefore = this._avatarCommitEpoch || 0;
       const res = await API.updateProfile(payload);
       if (res && res.token && typeof Storage !== 'undefined' && Storage.setToken) {
         Storage.setToken(res.token);
       }
 
+      const epochChanged = (this._avatarCommitEpoch || 0) !== avatarEpochBefore;
       const prevAvatar = this.currentUser?.avatar_url || (typeof Auth !== 'undefined' && Auth.currentUser?.avatar_url);
       if (res && res.user) {
+        const incomingAvatar = res.user.avatar_url;
+        const resolvedAvatar = epochChanged
+          ? prevAvatar
+          : ((incomingAvatar && (!Auth?.isDefaultAvatarUrl?.(incomingAvatar) || !prevAvatar || Auth?.isDefaultAvatarUrl?.(prevAvatar)))
+            ? incomingAvatar
+            : prevAvatar);
         this.currentUser = {
           ...(this.currentUser || {}),
           ...res.user,
-          avatar_url: (res.user.avatar_url && (!Auth?.isDefaultAvatarUrl?.(res.user.avatar_url) || !prevAvatar || Auth?.isDefaultAvatarUrl?.(prevAvatar)))
-            ? res.user.avatar_url
-            : prevAvatar
+          avatar_url: resolvedAvatar
         };
       } else if (this.currentUser && phoneEl && !phoneEl.disabled && payload.phone !== undefined) {
         this.currentUser.phone = payload.phone || null;

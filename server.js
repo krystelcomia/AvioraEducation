@@ -6935,7 +6935,7 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
     const userId = req.user.id;
     const isAdmin = req.user.role === 'admin';
     const {
-      theme, language, font_size, timezone, country,
+      theme, language, font_size, timezone, country, preferred_currency,
       notif_website, notif_gmail, notif_security_emails, notif_announcements, notif_transactions,
       notif_lessons, notif_calendar, notif_messages, notif_reports, linked_gmail
     } = req.body;
@@ -6947,16 +6947,6 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
       if (language !== undefined && normStr(language) !== normStr(currentPrefs.language || 'en-US')) {
         return res.status(403).json({
           error: 'Language preference set during account creation is immutable and cannot be changed.'
-        });
-      }
-      if (country !== undefined && normStr(country) !== normStr(currentPrefs.country || 'United States')) {
-        return res.status(403).json({
-          error: 'Country / location set during account creation is immutable and cannot be changed.'
-        });
-      }
-      if (timezone !== undefined && normStr(timezone) !== normStr(currentPrefs.timezone || 'America/New_York')) {
-        return res.status(403).json({
-          error: 'Time zone preference set during account creation is immutable and cannot be changed.'
         });
       }
     }
@@ -6978,18 +6968,25 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
       updates.push('font_size = ?');
       params.push(sanitizedSize);
     }
-    if (isAdmin && timezone !== undefined) {
+    if (timezone !== undefined && normStr(timezone)) {
+      const cleanTz = normStr(timezone);
       updates.push('timezone = ?');
-      params.push(timezone);
-      db.prepare('UPDATE tutor_profiles SET timezone = ? WHERE user_id = ?').run(timezone, userId);
-      db.prepare('UPDATE teacher_applications SET timezone = ? WHERE user_id = ?').run(timezone, userId);
+      params.push(cleanTz);
+      try { db.prepare('UPDATE users SET timezone = ? WHERE id = ?').run(cleanTz, userId); } catch (e) {}
+      try { db.prepare('UPDATE tutor_profiles SET timezone = ? WHERE user_id = ?').run(cleanTz, userId); } catch (e) {}
+      try { db.prepare('UPDATE teacher_applications SET timezone = ? WHERE user_id = ?').run(cleanTz, userId); } catch (e) {}
     }
-    if (isAdmin && country !== undefined) {
+    if (country !== undefined && normStr(country)) {
+      const cleanCountry = normStr(country);
       updates.push('country = ?');
-      params.push(country);
-      db.prepare('UPDATE users SET country = ? WHERE id = ?').run(country, userId);
-      db.prepare('UPDATE tutor_profiles SET country = ? WHERE user_id = ?').run(country, userId);
-      db.prepare('UPDATE teacher_applications SET country = ? WHERE user_id = ?').run(country, userId);
+      params.push(cleanCountry);
+      try { db.prepare('UPDATE users SET country = ? WHERE id = ?').run(cleanCountry, userId); } catch (e) {}
+      try { db.prepare('UPDATE tutor_profiles SET country = ? WHERE user_id = ?').run(cleanCountry, userId); } catch (e) {}
+      try { db.prepare('UPDATE teacher_applications SET country = ? WHERE user_id = ?').run(cleanCountry, userId); } catch (e) {}
+    }
+    if (preferred_currency !== undefined) {
+      const cleanCurr = normStr(preferred_currency).toUpperCase() || null;
+      try { db.prepare('UPDATE users SET preferred_currency = ? WHERE id = ?').run(cleanCurr, userId); } catch (e) {}
     }
     const parseBool = (val) => {
       if (val === true || val === 1 || val === '1' || val === 'true') return 1;
@@ -18269,6 +18266,127 @@ const CURRENCY_RATE_BY_CODE = {
   NZD: { code: 'NZD', symbol: 'NZ$', rate: 1.64, zeroDecimal: false }
 };
 
+let _liveRatesCache = {
+  rates: null,
+  provider: 'cached_defaults',
+  fetched_at: null,
+  expires_at: 0,
+  inFlight: null
+};
+
+function getCachedRatesFromDb() {
+  try {
+    const row = db.prepare('SELECT * FROM exchange_rates_cache WHERE id = 1').get();
+    if (row && row.rates_json) {
+      const parsed = JSON.parse(row.rates_json);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          rates: parsed,
+          provider: row.provider || 'db_cache',
+          fetched_at: row.fetched_at,
+          expires_at: row.expires_at ? Date.parse(row.expires_at) : 0
+        };
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function applyRatesToCurrencyMap(rates) {
+  if (!rates || typeof rates !== 'object') return;
+  for (const code of Object.keys(CURRENCY_RATE_BY_CODE)) {
+    const val = Number(rates[code]);
+    if (Number.isFinite(val) && val > 0) {
+      CURRENCY_RATE_BY_CODE[code].rate = val;
+    }
+  }
+}
+
+async function refreshLiveExchangeRates(force = false) {
+  const now = Date.now();
+  if (!force && _liveRatesCache.rates && _liveRatesCache.expires_at > now) {
+    return _liveRatesCache;
+  }
+  if (!force && !_liveRatesCache.rates) {
+    const dbCached = getCachedRatesFromDb();
+    if (dbCached && dbCached.rates) {
+      _liveRatesCache.rates = dbCached.rates;
+      _liveRatesCache.provider = dbCached.provider;
+      _liveRatesCache.fetched_at = dbCached.fetched_at;
+      _liveRatesCache.expires_at = dbCached.expires_at;
+      applyRatesToCurrencyMap(dbCached.rates);
+      if (dbCached.expires_at > now) return _liveRatesCache;
+    }
+  }
+  if (_liveRatesCache.inFlight) return _liveRatesCache.inFlight;
+
+  _liveRatesCache.inFlight = (async () => {
+    const providers = [
+      {
+        name: 'open.er-api.com',
+        url: 'https://open.er-api.com/v6/latest/USD',
+        extract: (j) => (j && j.result === 'success' && j.rates) ? j.rates : null
+      },
+      {
+        name: 'frankfurter.app',
+        url: 'https://api.frankfurter.app/latest?from=USD',
+        extract: (j) => (j && j.rates) ? { USD: 1, ...j.rates } : null
+      }
+    ];
+    for (const p of providers) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        const resp = await fetch(p.url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!resp.ok) continue;
+        const json = await resp.json();
+        const extracted = p.extract(json);
+        if (extracted && Object.keys(extracted).length > 5) {
+          const fetchedAtIso = new Date().toISOString();
+          const expiresAtIso = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+          applyRatesToCurrencyMap(extracted);
+          _liveRatesCache.rates = extracted;
+          _liveRatesCache.provider = p.name;
+          _liveRatesCache.fetched_at = fetchedAtIso;
+          _liveRatesCache.expires_at = Date.parse(expiresAtIso);
+          try {
+            db.prepare(`
+              INSERT INTO exchange_rates_cache (id, base_currency, rates_json, provider, fetched_at, expires_at)
+              VALUES (1, 'USD', ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                rates_json = excluded.rates_json,
+                provider = excluded.provider,
+                fetched_at = excluded.fetched_at,
+                expires_at = excluded.expires_at
+            `).run(JSON.stringify(extracted), p.name, fetchedAtIso, expiresAtIso);
+          } catch (e) {}
+          return _liveRatesCache;
+        }
+      } catch (e) {}
+    }
+    return _liveRatesCache;
+  })();
+
+  try {
+    return await _liveRatesCache.inFlight;
+  } finally {
+    _liveRatesCache.inFlight = null;
+  }
+}
+
+// Hydrate cached rates on startup and refresh in background
+try {
+  const dbCached = getCachedRatesFromDb();
+  if (dbCached && dbCached.rates) {
+    _liveRatesCache.rates = dbCached.rates;
+    _liveRatesCache.provider = dbCached.provider;
+    _liveRatesCache.fetched_at = dbCached.fetched_at;
+    _liveRatesCache.expires_at = dbCached.expires_at;
+    applyRatesToCurrencyMap(dbCached.rates);
+  }
+} catch (e) {}
+
 function getCurrencyMeta(codeOrCountry, isCountry = false) {
   let code = String(codeOrCountry || 'USD').trim();
   if (isCountry) {
@@ -18276,6 +18394,19 @@ function getCurrencyMeta(codeOrCountry, isCountry = false) {
   }
   const upper = code.toUpperCase();
   return CURRENCY_RATE_BY_CODE[upper] || CURRENCY_RATE_BY_CODE.USD;
+}
+
+function getExchangeRateInfo(fromCode = 'USD', toCode = 'USD') {
+  const src = getCurrencyMeta(fromCode);
+  const dst = getCurrencyMeta(toCode);
+  const rate = src.code === dst.code ? 1.0 : ((dst.rate || 1.0) / (src.rate || 1.0));
+  return {
+    from: src.code,
+    to: dst.code,
+    rate: Math.round(rate * 1000000) / 1000000,
+    provider: _liveRatesCache.provider || 'cached_defaults',
+    timestamp: _liveRatesCache.fetched_at || new Date().toISOString()
+  };
 }
 
 function convertCurrencyAmount(amount, fromCode = 'USD', toCode = 'USD') {
@@ -18295,11 +18426,100 @@ function convertCurrencyAmount(amount, fromCode = 'USD', toCode = 'USD') {
 }
 
 function getStudentBillingCurrency(userId) {
-  const userRow = db.prepare('SELECT country FROM users WHERE id = ?').get(userId);
+  const userRow = db.prepare('SELECT country, preferred_currency FROM users WHERE id = ?').get(userId);
+  if (userRow && userRow.preferred_currency) {
+    return getCurrencyMeta(userRow.preferred_currency, false);
+  }
   const prefs = getUserPreferences(userId);
   const country = (userRow && userRow.country) || (prefs && prefs.country) || 'United States';
   return getCurrencyMeta(country, true);
 }
+
+function localDateTimeToUtcIso(dateStr, timeStr, timeZone = 'UTC') {
+  try {
+    if (!dateStr || !timeStr) return null;
+    const cleanTime = String(timeStr).split('-')[0].trim();
+    const [hRaw, mRaw] = cleanTime.split(':').map(Number);
+    const [y, mo, d] = String(dateStr).split('-').map(Number);
+    if (!y || !mo || !d || isNaN(hRaw)) return null;
+    const approxUtc = new Date(Date.UTC(y, mo - 1, d, hRaw, isNaN(mRaw) ? 0 : mRaw, 0));
+    const getOffsetMins = (tz, dt) => {
+      const utcD = new Date(dt.toLocaleString('en-US', { timeZone: 'UTC' }));
+      const tzD = new Date(dt.toLocaleString('en-US', { timeZone: tz }));
+      return Math.round((tzD - utcD) / 60000);
+    };
+    const off1 = getOffsetMins(timeZone, approxUtc);
+    const pass1 = new Date(approxUtc.getTime() - off1 * 60000);
+    const off2 = getOffsetMins(timeZone, pass1);
+    return new Date(approxUtc.getTime() - off2 * 60000).toISOString();
+  } catch (e) {
+    return null;
+  }
+}
+
+// Public: Live exchange rates endpoint
+app.get('/api/currency/rates', async (req, res) => {
+  try {
+    const cache = await refreshLiveExchangeRates(false);
+    const rates = {};
+    for (const [k, v] of Object.entries(CURRENCY_RATE_BY_CODE)) {
+      rates[k] = v.rate;
+    }
+    res.json({
+      base: 'USD',
+      rates,
+      provider: cache.provider || 'cached_defaults',
+      fetched_at: cache.fetched_at || new Date().toISOString(),
+      expires_at: cache.expires_at ? new Date(cache.expires_at).toISOString() : null
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch currency rates.' });
+  }
+});
+
+// Public: Privacy-safe Geo/Country/Currency/Timezone suggestion (never exposes IP address)
+app.get('/api/geo/detect', (req, res) => {
+  const isoCountry = String(req.headers['x-vercel-ip-country'] || req.headers['cf-ipcountry'] || '').trim().toUpperCase();
+  const ISO_TO_COUNTRY = {
+    US: 'United States', GB: 'United Kingdom', CA: 'Canada', AU: 'Australia',
+    PH: 'Philippines', SG: 'Singapore', JP: 'Japan', KR: 'South Korea',
+    CN: 'China', IN: 'India', FR: 'France', DE: 'Germany', ES: 'Spain',
+    IT: 'Italy', BR: 'Brazil', MX: 'Mexico', AE: 'United Arab Emirates',
+    SA: 'Saudi Arabia', ID: 'Indonesia', VN: 'Vietnam', TR: 'Turkey',
+    NL: 'Netherlands', PL: 'Poland', SE: 'Sweden', TH: 'Thailand',
+    CH: 'Switzerland', ZA: 'South Africa', NZ: 'New Zealand'
+  };
+  const country = ISO_TO_COUNTRY[isoCountry] || null;
+  const defaults = country ? getCountryDefaults(country) : null;
+  res.json({
+    detected: Boolean(country),
+    country: country || null,
+    timezone: defaults ? defaults.timezone : null,
+    currency: country ? getCurrencyForCountry(country) : null
+  });
+});
+
+// Admin: View and refresh live exchange-rate cache
+app.get('/api/admin/exchange-rates', authenticateToken, requireRole('admin'), async (req, res) => {
+  const cache = await refreshLiveExchangeRates(false);
+  res.json({
+    base: 'USD',
+    provider: cache.provider,
+    fetched_at: cache.fetched_at,
+    expires_at: cache.expires_at ? new Date(cache.expires_at).toISOString() : null,
+    currencies: Object.values(CURRENCY_RATE_BY_CODE)
+  });
+});
+
+app.post('/api/admin/exchange-rates/refresh', authenticateToken, requireRole('admin'), async (req, res) => {
+  const cache = await refreshLiveExchangeRates(true);
+  res.json({
+    message: `Exchange rates refreshed from ${cache.provider}.`,
+    provider: cache.provider,
+    fetched_at: cache.fetched_at,
+    currencies: Object.values(CURRENCY_RATE_BY_CODE)
+  });
+});
 
 function formatExactMoney(amount, currencyCode = 'USD', currencySymbol = '$') {
   const meta = getCurrencyMeta(currencyCode);
@@ -19088,12 +19308,14 @@ app.post('/api/student/invoices', authenticateToken, requireRole('student'), (re
     }
     const invoiceNumber = generateUniquePaymentCode('INV', 'invoices', 'invoice_number');
 
+    const rateInfo = getExchangeRateInfo('USD', computed.currencyCode);
     const ins = db.prepare(`
       INSERT INTO invoices (
         invoice_number, student_id, item_type, title, description,
         currency_code, currency_symbol, amount, base_amount_usd,
+        original_amount, original_currency, exchange_rate_used, exchange_rate_timestamp,
         voucher_code, discount_percent, discount_amount, metadata_json, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid')
     `).run(
       invoiceNumber,
       studentId,
@@ -19104,6 +19326,10 @@ app.post('/api/student/invoices', authenticateToken, requireRole('student'), (re
       computed.currencySymbol,
       computed.amount,
       computed.baseAmountUsd,
+      computed.baseAmountUsd,
+      'USD',
+      rateInfo.rate,
+      rateInfo.timestamp,
       computed.voucherCode,
       computed.discountPercent,
       computed.discountAmount,

@@ -2073,6 +2073,41 @@ function initSchema() {
         `).run();
       } catch (e) {}
     }
+
+    // Global Timezone & Multi-Currency Audit Columns
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS exchange_rates_cache (
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        base_currency TEXT NOT NULL DEFAULT 'USD',
+        rates_json TEXT NOT NULL,
+        provider TEXT DEFAULT 'open.er-api.com',
+        fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        expires_at DATETIME
+      );
+    `);
+
+    const addColIfMissing = (tableName, colName, colDef) => {
+      try {
+        const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+        if (cols && cols.length > 0 && !cols.some(c => c.name === colName)) {
+          db.prepare(`ALTER TABLE ${tableName} ADD COLUMN ${colName} ${colDef}`).run();
+        }
+      } catch (e) {}
+    };
+
+    addColIfMissing('users', 'preferred_currency', 'TEXT');
+    addColIfMissing('users', 'timezone', 'TEXT');
+    addColIfMissing('tutoring_requests', 'scheduled_utc', 'TEXT');
+    addColIfMissing('tutoring_requests', 'tutor_timezone', 'TEXT');
+    addColIfMissing('tutoring_requests', 'student_timezone', 'TEXT');
+    addColIfMissing('invoices', 'original_amount', 'REAL');
+    addColIfMissing('invoices', 'original_currency', 'TEXT');
+    addColIfMissing('invoices', 'exchange_rate_used', 'REAL');
+    addColIfMissing('invoices', 'exchange_rate_timestamp', 'DATETIME');
+    addColIfMissing('paypal_payments', 'original_amount', 'REAL');
+    addColIfMissing('paypal_payments', 'original_currency', 'TEXT');
+    addColIfMissing('paypal_payments', 'exchange_rate_used', 'REAL');
+    addColIfMissing('paypal_payments', 'exchange_rate_timestamp', 'DATETIME');
   } catch (e) {}
 
   // Safe idempotent backfill of existing subscriptions into subscription_schedules

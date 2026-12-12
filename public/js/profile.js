@@ -185,18 +185,6 @@ const Profile = {
 
   applyCountry(country, notify = true, persistToServer = true) {
     const u = (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
-    if (persistToServer && u && u.id && u.role !== 'admin') {
-      const lockedCountry = this.userPreferences?.country || u.country || localStorage.getItem(`aviora_country_${u.id}`) || 'United States';
-      ['profile-country-select', 'teacher-country-select', 'teacher-profile-country'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = lockedCountry;
-      });
-      if (notify) {
-        showToast('Country / location set during account creation is immutable and cannot be changed.', 'info');
-      }
-      return;
-    }
-
     const activeCountry = country || 'United States';
     ['profile-country-select', 'teacher-country-select', 'teacher-profile-country', 'admin-country-select', 'app-country'].forEach(id => {
       const el = document.getElementById(id);
@@ -313,18 +301,6 @@ const Profile = {
 
   applyTimezone(tz, notify = true, persistToServer = true) {
     const u = (typeof Auth !== 'undefined' && Auth.currentUser) || (typeof Storage !== 'undefined' ? Storage.getUser() : null);
-    if (persistToServer && u && u.id && u.role !== 'admin') {
-      const lockedTz = this.userPreferences?.timezone || u.timezone || localStorage.getItem(`aviora_timezone_${u.id}`) || 'America/New_York';
-      ['profile-timezone-select', 'teacher-timezone-select', 'teacher-profile-timezone'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = lockedTz;
-      });
-      if (notify) {
-        showToast('Time zone preference set during account creation is immutable and cannot be changed.', 'info');
-      }
-      return;
-    }
-
     const activeTz = tz || 'America/New_York';
     const tzAbbrLabel = (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.getTimezoneAbbr === 'function')
       ? AvioraGeo.getTimezoneAbbr(activeTz)
@@ -544,6 +520,32 @@ const Profile = {
         window.location.hash = '#student-profile';
       });
     }
+
+    // Preferred Display Currency selectors
+    ['profile-currency-select', 'teacher-currency-select'].forEach(id => {
+      const sel = document.getElementById(id);
+      if (sel) {
+        if (typeof AvioraCurrency !== 'undefined' && AvioraCurrency.getPreferredCurrencyCode) {
+          sel.value = AvioraCurrency.getPreferredCurrencyCode() || '';
+        }
+        sel.addEventListener('change', async (e) => {
+          const code = e.target.value || '';
+          if (typeof AvioraCurrency !== 'undefined' && AvioraCurrency.setPreferredCurrency) {
+            AvioraCurrency.setPreferredCurrency(code);
+          }
+          ['profile-currency-select', 'teacher-currency-select'].forEach(otherId => {
+            const other = document.getElementById(otherId);
+            if (other && other !== sel) other.value = code;
+          });
+          if (typeof Auth !== 'undefined' && Auth.currentUser && typeof API !== 'undefined' && API.updateUserPreferences) {
+            try {
+              await API.updateUserPreferences({ preferred_currency: code });
+              showToast(code ? `Display currency set to ${code}.` : 'Display currency set to match your country.', 'success');
+            } catch (err) {}
+          }
+        });
+      }
+    });
 
     // Country / Region selector
     const countrySelect = document.getElementById('profile-country-select');
@@ -1416,10 +1418,8 @@ const Profile = {
       el.dataset.registrationLocked = '1';
     };
 
-    // Regional & language preferences chosen during registration are always immutable
-    ['profile-country-select', 'profile-language-select', 'profile-timezone-select',
-      'teacher-country-select', 'teacher-language-select', 'teacher-timezone-select',
-      'teacher-profile-country', 'teacher-profile-timezone'].forEach(id => {
+    // Language preference chosen during registration remains immutable
+    ['profile-language-select', 'teacher-language-select'].forEach(id => {
       lockElement(id, 'Configured during account creation — cannot be modified');
     });
 

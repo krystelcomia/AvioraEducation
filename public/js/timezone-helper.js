@@ -237,8 +237,10 @@
         const [year, month, day] = dateStr.split('-').map(Number);
         const approxUtc = new Date(Date.UTC(year, month - 1, day, isNaN(h) ? 9 : h, isNaN(m) ? 0 : m, 0));
         
-        const offsetFrom = getTimezoneOffsetMinutes(fromTz, approxUtc);
-        const exactUtcMs = approxUtc.getTime() - (offsetFrom * 60 * 1000);
+        const offset1 = getTimezoneOffsetMinutes(fromTz, approxUtc);
+        const pass1Ms = approxUtc.getTime() - (offset1 * 60 * 1000);
+        const offset2 = getTimezoneOffsetMinutes(fromTz, new Date(pass1Ms));
+        const exactUtcMs = approxUtc.getTime() - (offset2 * 60 * 1000);
         const targetDateObj = new Date(exactUtcMs);
         
         const toDateParts = new Intl.DateTimeFormat('en-US', {
@@ -543,8 +545,67 @@
       return AvioraGeo.getViewerCountry();
     },
 
+    getPreferredCurrencyCode() {
+      if (typeof localStorage !== 'undefined') {
+        const stored = localStorage.getItem('aviora_preferred_currency');
+        if (stored && stored.trim()) return stored.trim().toUpperCase();
+      }
+      return null;
+    },
+
+    setPreferredCurrency(code) {
+      if (typeof localStorage !== 'undefined') {
+        if (code && String(code).trim()) {
+          localStorage.setItem('aviora_preferred_currency', String(code).trim().toUpperCase());
+        } else {
+          localStorage.removeItem('aviora_preferred_currency');
+        }
+        this.updateDOM();
+      }
+    },
+
     getActiveCurrency() {
+      const prefCode = this.getPreferredCurrencyCode();
+      if (prefCode) return this.getCurrencyByCode(prefCode);
       return this.getCurrencyForCountry(this.getActiveCountry());
+    },
+
+    applyLiveRates(ratesMap, meta = {}) {
+      if (!ratesMap || typeof ratesMap !== 'object') return;
+      COUNTRIES.forEach(c => {
+        const live = Number(ratesMap[c.currency]);
+        if (Number.isFinite(live) && live > 0) {
+          c.rate = live;
+        }
+      });
+      this._liveRatesMeta = meta;
+      this.updateDOM();
+    },
+
+    async hydrateLiveRates() {
+      try {
+        const resp = await fetch('/api/currency/rates');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.rates) {
+          this.applyLiveRates(data.rates, { provider: data.provider, fetched_at: data.fetched_at });
+        }
+      } catch (e) {}
+    },
+
+    async suggestGeoPreferences() {
+      try {
+        const hasManualCountry = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('aviora_user_country'));
+        if (hasManualCountry) return;
+        const resp = await fetch('/api/geo/detect');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.detected && data.country && typeof localStorage !== 'undefined') {
+          if (!localStorage.getItem('aviora_geo_suggested_country')) {
+            localStorage.setItem('aviora_geo_suggested_country', data.country);
+          }
+        }
+      } catch (e) {}
     },
 
     getTutorCurrency(tutor) {
@@ -799,10 +860,14 @@
       document.addEventListener('DOMContentLoaded', () => {
         AvioraGeo.startLiveClocks();
         AvioraCurrency.updateDOM();
+        AvioraCurrency.hydrateLiveRates();
+        AvioraCurrency.suggestGeoPreferences();
       });
     } else {
       AvioraGeo.startLiveClocks();
       AvioraCurrency.updateDOM();
+      AvioraCurrency.hydrateLiveRates();
+      AvioraCurrency.suggestGeoPreferences();
     }
   }
 

@@ -1448,11 +1448,21 @@ const Tutors = {
 
   getTutorSlotOccupancyState(tutor, dateStr, dayOfWeekName, slotHour) {
     if (!tutor) return { occupied: false, booked: false };
+    const parseTimeHour24 = (rawTime) => {
+      const m = String(rawTime || '').match(/(\d{1,2}):\d{2}(?:\s*-\s*\d{1,2}:\d{2})?\s*(AM|PM)?/i);
+      if (!m) return null;
+      let h = parseInt(m[1], 10);
+      const ampm = m[2] ? m[2].toUpperCase() : null;
+      if (ampm === 'PM' && h < 12) h += 12;
+      if (ampm === 'AM' && h === 12) h = 0;
+      return h;
+    };
     const bookedSlots = Array.isArray(tutor.booked_slots) ? tutor.booked_slots : [];
     const isBooked = bookedSlots.some(b => {
-      if (b.scheduled_date !== dateStr) return false;
-      const m = String(b.scheduled_time || '').match(/(\d{1,2}):\d{2}/);
-      return m && parseInt(m[1], 10) === slotHour;
+      const bDate = b.date || b.scheduled_date;
+      if (bDate !== dateStr) return false;
+      const bHour = parseTimeHour24(b.time || b.scheduled_time);
+      return bHour !== null && bHour === slotHour;
     });
     if (isBooked) return { occupied: true, booked: true, reason: 'Booked' };
 
@@ -1461,13 +1471,8 @@ const Tutors = {
       const matchesDay = (o.date && o.date === dateStr) || (!o.date && o.day_of_week === dayOfWeekName);
       if (!matchesDay) return false;
       if (o.time_slot === 'ALL_DAY') return true;
-      const m = String(o.time_slot || '').match(/(\d{1,2}):\d{2}\s*(AM|PM)?/i);
-      if (!m) return false;
-      let h = parseInt(m[1], 10);
-      const ampm = m[2] ? m[2].toUpperCase() : null;
-      if (ampm === 'PM' && h < 12) h += 12;
-      if (ampm === 'AM' && h === 12) h = 0;
-      return h === slotHour;
+      const h = parseTimeHour24(o.time_slot);
+      return h !== null && h === slotHour;
     });
     if (isOccupied) return { occupied: true, booked: false, reason: 'Occupied' };
     return { occupied: false, booked: false, reason: null };

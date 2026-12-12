@@ -2029,6 +2029,14 @@ const StudentSub = {
         const aDate = a.date || a.requested_date;
         if (aDate !== dateStr) return false;
         const aTime = a.time || a.requested_time || '';
+        const m = String(aTime).match(/(\d{1,2}):\d{2}(?:\s*-\s*\d{1,2}:\d{2})?\s*(AM|PM)?/i);
+        if (m) {
+          let ah = parseInt(m[1], 10);
+          const ampm = m[2] ? m[2].toUpperCase() : null;
+          if (ampm === 'PM' && ah < 12) ah += 12;
+          if (ampm === 'AM' && ah === 12) ah = 0;
+          return ah === slot.hour;
+        }
         return aTime.includes(slot.start) || aTime.startsWith(String(slot.hour).padStart(2, '0'));
       });
 

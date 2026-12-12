@@ -4285,7 +4285,10 @@ const Teacher = {
       this.isEditingWeekly = false;
       this.focusedWeeklyDay = null;
       this.renderSchedule();
-      showToast('Weekly availability successfully updated! Operating hours are now live.', 'success');
+      if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+        Tutors.fetchTutors().catch(() => { });
+      }
+      showToast(res?.message || 'Weekly availability successfully updated! Operating hours are now live.', 'success');
     } catch (err) {
       console.error('Failed to save weekly availability:', err);
       showToast(err.message || 'Failed to save weekly schedule.', 'error');

@@ -1094,6 +1094,29 @@ function checkScheduleConflict({ studentId = null, tutorUserId = null, requested
         error: `Schedule Conflict: ${tutorName} already has another class scheduled on ${cleanDate} at ${reqTimeClean}. Please choose a different time.`
       };
     }
+
+    if (!excludeRequestId && reqHour !== null && dayName) {
+      const sched = live.availability_schedule || {};
+      const hasDateOverride = Array.isArray(sched.date_hours?.[cleanDate]);
+      const dateMode = sched.date_modes?.[cleanDate];
+      const dayMode = sched.day_modes?.[dayName];
+      if (dateMode === 'unavailable' || (!hasDateOverride && dayMode === 'unavailable')) {
+        return {
+          bookable: false,
+          hasConflict: true,
+          error: `Schedule Conflict: ${tutorName} is not available on ${cleanDate} based on their updated schedule.`
+        };
+      }
+      const activeBlocks = hasDateOverride ? sched.date_hours[cleanDate] : (sched[dayName] || []);
+      const allowedHours = expandRangesToHours(activeBlocks);
+      if (allowedHours.length === 0 || !allowedHours.includes(reqHour)) {
+        return {
+          bookable: false,
+          hasConflict: true,
+          error: `Schedule Conflict: ${tutorName} is not available at ${reqTimeClean} on ${cleanDate} based on their updated schedule.`
+        };
+      }
+    }
   }
 
   // 2. STUDENT CONFLICT CHECKS
@@ -13027,7 +13050,23 @@ app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('te
         INSERT OR REPLACE INTO tutor_occupied_slots (tutor_id, day_of_week, time_slot, date, reason)
         VALUES (?, ?, ?, ?, ?)
       `).run(teacherId, dayName, time_slot, date || null, reason || 'Occupied / Unavailable');
-      res.json({ message: `${time_slot} is now marked as Occupied (Unavailable).`, isOccupied: true });
+      const slotHour = parseHour24(time_slot);
+      const existingBookingsOnDate = date ? db.prepare(`
+        SELECT requested_time FROM tutoring_requests
+        WHERE tutor_id = ? AND requested_date = ? AND status IN ('accepted', 'pending') AND (room_status IS NULL OR room_status != 'ended')
+      `).all(teacherId, date) : [];
+      const matchingBookings = existingBookingsOnDate.filter(b => {
+        const bHour = parseHour24(b.requested_time);
+        return slotHour !== null && bHour !== null ? bHour === slotHour : String(b.requested_time || '').trim() === String(time_slot).trim();
+      }).length;
+      const preservedNote = matchingBookings > 0
+        ? ` Note: ${matchingBookings} existing confirmed/scheduled booking(s) for this slot remain preserved.`
+        : '';
+      res.json({
+        message: `${time_slot} is now marked as Occupied (Unavailable).${preservedNote}`,
+        isOccupied: true,
+        preservedBookingsCount: matchingBookings
+      });
     }
   } catch (error) {
     console.error('Toggle occupied slot error:', error);
@@ -13111,9 +13150,16 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
       }
       saveTutorAvailabilitySchedule(teacherId, schedule);
       const live = getTutorLiveAvailability(teacherId, schedule);
+      const preservedCount = date
+        ? (live.booked_slots || []).filter(b => b.date === date).length
+        : (live.booked_slots || []).length;
+      const preservedNote = preservedCount > 0
+        ? ` ${preservedCount} existing confirmed/scheduled booking(s) remain preserved and will proceed as scheduled.`
+        : '';
       return res.json({
-        message: `${date || dayName} is now marked as Not Available / Date Occupied. Students will see that this date is unavailable.`,
+        message: `${date || dayName} is now marked as Not Available / Date Occupied. Students will see that this date is unavailable.${preservedNote}`,
         isDateOccupied: true,
+        preservedBookingsCount: preservedCount,
         availabilitySchedule: live.availability_schedule,
         unavailableDates: live.unavailable_dates
       });
@@ -13188,9 +13234,16 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
       const live = getTutorLiveAvailability(teacherId, schedule);
       const modeDesc = chosenMode === 'all_day' ? 'Available All Day (08:00 AM – 08:00 PM)' : `Specific Time Slots (${blocks.join(', ')})`;
       const scopeDesc = scope === 'date' ? `${date}` : (scope === 'all_days' ? 'all days' : `every ${dayName}${date ? ` (including ${date})` : ''}`);
+      const preservedCount = date
+        ? (live.booked_slots || []).filter(b => b.date === date).length
+        : (live.booked_slots || []).length;
+      const preservedNote = preservedCount > 0
+        ? ` ${preservedCount} existing confirmed/scheduled booking(s) remain preserved.`
+        : '';
 
       return res.json({
-        message: `Time Slot Availability updated: ${modeDesc} applied to ${scopeDesc}! Reflected live for students.`,
+        message: `Time Slot Availability updated: ${modeDesc} applied to ${scopeDesc}! Reflected live for students.${preservedNote}`,
+        preservedBookingsCount: preservedCount,
         availabilitySchedule: live.availability_schedule,
         unavailableDates: live.unavailable_dates
       });
@@ -13242,8 +13295,13 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
       }
       saveTutorAvailabilitySchedule(teacherId, schedule);
       const live = getTutorLiveAvailability(teacherId, schedule);
+      const preservedCount = (live.booked_slots || []).length;
+      const preservedNote = preservedCount > 0
+        ? ` ${preservedCount} existing confirmed/scheduled booking(s) remain preserved.`
+        : '';
       return res.json({
-        message: 'Weekly availability successfully updated! Operating hours are now live.',
+        message: `Weekly availability successfully updated! Operating hours are now live.${preservedNote}`,
+        preservedBookingsCount: preservedCount,
         availabilitySchedule: live.availability_schedule,
         unavailableDates: live.unavailable_dates
       });

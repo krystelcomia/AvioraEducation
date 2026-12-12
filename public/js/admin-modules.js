@@ -2317,7 +2317,7 @@ const AdminModules = {
           <div id="admin-achievements-list" style="display:flex;flex-direction:column;gap:1rem;">
             ${list.length === 0 ? `<div class="admin-module-card" style="text-align:center;color:var(--text-secondary);">No achievements match your filter.</div>` : list.map(a => `
               <div class="admin-module-card" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start;">
-                ${a.image_data ? `<img src="${this.esc(a.image_data)}" style="width:120px;height:95px;object-fit:cover;border-radius:8px;border:1px solid var(--border-light);" />` : ''}
+                ${a.image_data ? `<img src="${this.esc(a.image_data)}" alt="${this.esc(a.title)}" title="Click to enlarge photo" onclick="if(typeof AvioraPayments!=='undefined'&&AvioraPayments.openImageModal){AvioraPayments.openImageModal(this.src, '${this.esc(a.title)} — ${this.esc(a.student_name)}');}" style="width:120px;height:95px;object-fit:cover;border-radius:8px;border:1px solid var(--border-light);cursor:zoom-in;" />` : ''}
                 <div style="flex:1;min-width:240px;">
                   <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
                     <strong style="font-size:0.9166rem;">${this.esc(a.title)}</strong>
@@ -2329,6 +2329,9 @@ const AdminModules = {
                     Student: <strong>${this.esc(a.student_name)}</strong> (${this.esc(a.student_grade)}) • Award: <strong>${this.esc(a.award)}</strong> • Mentor: ${this.esc(a.mentor_name)}
                   </div>
                   <p style="font-size:0.7766rem;margin:0.35rem 0;">${this.esc(a.summary)}</p>
+                  ${a.reflection ? `<div style="font-size:0.7166rem;color:var(--text-secondary);margin:0.2rem 0;"><strong>Reflection:</strong> ${this.esc(a.reflection)}</div>` : ''}
+                  ${a.materials ? `<div style="font-size:0.7166rem;color:var(--text-secondary);margin:0.2rem 0;"><strong>Materials / Medium:</strong> ${this.esc(a.materials)}</div>` : ''}
+                  ${a.admin_notes ? `<div style="font-size:0.7166rem;color:var(--gold-800);margin:0.2rem 0;"><strong>Admin Note:</strong> ${this.esc(a.admin_notes)}</div>` : ''}
                   ${a.supporting_doc_url ? `<div style="font-size:0.7166rem;"><a href="${this.esc(a.supporting_doc_url)}" target="_blank" style="color:var(--gold-800);text-decoration:underline;">📎 ${this.esc(a.supporting_doc_name || 'Supporting Document')}</a></div>` : ''}
                 </div>
                 <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
@@ -2509,6 +2512,7 @@ const AdminModules = {
       const res = await API.reviewAdminAchievement(id, { action });
       showToast(res.message, action === 'approve' ? 'success' : 'info');
       await this.loadAchievementsModule();
+      if (typeof refreshStudentWorkShowcase === 'function') refreshStudentWorkShowcase();
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -2520,6 +2524,7 @@ const AdminModules = {
         const res = await API.deleteAdminAchievement(id);
         showToast(res.message, 'info');
         await this.loadAchievementsModule();
+        if (typeof refreshStudentWorkShowcase === 'function') refreshStudentWorkShowcase();
       } catch (err) {
         showToast(err.message, 'error');
       }

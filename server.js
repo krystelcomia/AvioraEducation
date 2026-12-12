@@ -12771,14 +12771,11 @@ app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'),
       }
 
       const rawBody = req.body || {};
-      const category = String(rawBody.category || '').trim().toLowerCase();
-      if (!['drawing', 'craft'].includes(category)) {
-        return res.status(400).json({ error: 'Please select a valid category (Drawing or Handmade Craft).' });
-      }
+      const category = String(rawBody.category || '').trim().toLowerCase() || 'academic';
 
       const title = String(rawBody.title || '').trim();
       const categoryLabel = String(rawBody.category_label || '').trim()
-        || (category === 'drawing' ? 'Fine Art & Drawing' : 'Handmade Craft & Model');
+        || (category === 'drawing' ? 'Fine Art & Drawing' : (category === 'craft' ? 'Handmade Craft & Model' : category.charAt(0).toUpperCase() + category.slice(1)));
       const award = String(rawBody.award || '').trim() || 'Aviora Student Showcase';
       const studentName = String(rawBody.student_name || '').trim();
       const studentGrade = String(rawBody.student_grade || '').trim();
@@ -12810,14 +12807,17 @@ app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'),
 
       const imageDataUrl = `data:${imgCheck.mimeType};base64,${req.file.buffer.toString('base64')}`;
       const imageFilename = String(req.file.originalname || 'student-achievement.png').slice(0, 180);
+      const supportingDocUrl = rawBody.supporting_doc_url ? String(rawBody.supporting_doc_url).trim() : null;
+      const supportingDocName = rawBody.supporting_doc_name ? String(rawBody.supporting_doc_name).trim() : null;
 
       const result = db.prepare(`
         INSERT INTO student_achievements (
           tutor_id, student_id, title, category, category_label, award,
           student_name, student_grade, student_avatar, mentor_name, mentor_specialty,
-          summary, reflection, materials, image_data, image_mime, image_filename, status
+          summary, reflection, materials, image_data, image_mime, image_filename,
+          supporting_doc_url, supporting_doc_name, status
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
       `).run(
         teacherId,
         studentId,
@@ -12835,7 +12835,9 @@ app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'),
         materials.slice(0, 400),
         imageDataUrl,
         imgCheck.mimeType,
-        imageFilename
+        imageFilename,
+        supportingDocUrl,
+        supportingDocName
       );
 
       const created = db.prepare('SELECT * FROM student_achievements WHERE id = ?').get(result.lastInsertRowid);
@@ -12847,9 +12849,19 @@ app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'),
           "New Student's Achievement Request",
           `${mentorName} requested to upload "${title}" by ${studentName} (${studentGrade}) to the Homepage.`,
           'info',
-          '#admin-portal?section=achievements'
+          '#admin-portal?section=achievements',
+          { baseUrl: getPublicAppBaseUrl(req), forceInApp: true }
         );
       });
+
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([], {
+          type: 'achievement_updated',
+          achievement_id: Number(result.lastInsertRowid),
+          status: 'pending',
+          tutor_id: Number(teacherId)
+        }, { includeAdminStaff: true });
+      }
 
       res.status(201).json({
         message: "Student's Achievement request submitted to the Administrator for homepage approval!",
@@ -21091,7 +21103,7 @@ app.get('/api/admin/achievements', authenticateToken, requireAdminOrPermission('
 });
 
 // Admin: Approve or Decline a Tutor's Student's Achievement Showcase Request
-app.post('/api/admin/achievements/:id/review', authenticateToken, requireAdminOrPermission('achievements'), (req, res) => {
+app.post('/api/admin/achievements/:id/review', authenticateToken, requireAdminOrPermission('achievements'), async (req, res) => {
   try {
     const achievementId = req.params.id;
     const rawAction = String(req.body?.action || req.body?.status || '').trim().toLowerCase();
@@ -21113,12 +21125,13 @@ app.post('/api/admin/achievements/:id/review', authenticateToken, requireAdminOr
     db.prepare(`
       UPDATE student_achievements
       SET status = ?,
+          is_featured = CASE WHEN ? = 'approved' THEN 1 ELSE COALESCE(is_featured, 0) END,
           admin_notes = ?,
           reviewed_by = ?,
           reviewed_at = CURRENT_TIMESTAMP,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(newStatus, adminNotes, req.user.id, achievementId);
+    `).run(newStatus, newStatus, adminNotes, req.user.id, achievementId);
 
     const updated = db.prepare(`
       SELECT
@@ -21132,31 +21145,51 @@ app.post('/api/admin/achievements/:id/review', authenticateToken, requireAdminOr
       WHERE sa.id = ?
     `).get(achievementId);
 
+    const baseUrl = getPublicAppBaseUrl(req);
     if (newStatus === 'approved') {
-      sendNotification(
-        existing.tutor_id,
-        "Student's Achievement Approved!",
-        `Your homepage showcase request "${existing.title}" (${existing.student_name}) has been approved and is now live under Student's Achievement.${adminNotes ? ' Admin Note: ' + adminNotes : ''}`,
-        'success',
-        '#teacher-achievements'
-      );
+      if (existing.tutor_id) {
+        sendNotification(
+          existing.tutor_id,
+          "Student's Achievement Approved!",
+          `Your homepage showcase request "${existing.title}" (${existing.student_name}) has been approved and is now live under Student's Achievement.${adminNotes ? ' Admin Note: ' + adminNotes : ''}`,
+          'success',
+          '#teacher-achievements',
+          { baseUrl, forceEmail: true, forceInApp: true }
+        );
+      }
       if (existing.student_id) {
         sendNotification(
           existing.student_id,
           "Your Work Is Featured on Aviora!",
           `Congratulations ${existing.student_name}! Your piece "${existing.title}" mentored by ${existing.mentor_name} is now showcased on the Aviora Homepage.`,
           'success',
-          '#home'
+          '#home',
+          { baseUrl, forceEmail: true, forceInApp: true }
         );
       }
-    } else {
+    } else if (existing.tutor_id) {
       sendNotification(
         existing.tutor_id,
         "Student's Achievement Request Declined",
         `Your homepage showcase request "${existing.title}" (${existing.student_name}) was not approved.${adminNotes ? ' Admin Feedback: ' + adminNotes : ''}`,
         'warning',
-        '#teacher-achievements'
+        '#teacher-achievements',
+        { baseUrl, forceEmail: true, forceInApp: true }
       );
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([existing.tutor_id, existing.student_id].filter(Boolean), {
+        type: 'achievement_updated',
+        achievement_id: Number(achievementId),
+        status: newStatus,
+        tutor_id: existing.tutor_id ? Number(existing.tutor_id) : null,
+        student_id: existing.student_id ? Number(existing.student_id) : null
+      }, { includeAllConnected: true });
+    }
+
+    if (isVercel && typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(1500); } catch (e) {}
     }
 
     res.json({

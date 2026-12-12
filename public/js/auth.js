@@ -300,6 +300,17 @@ const Auth = {
         if (typeof Student !== 'undefined' && typeof Student.handleRealtimeEvent === 'function') {
           Student.handleRealtimeEvent(ev);
         }
+        if (ev.type === 'achievement_updated') {
+          if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-achievements')?.style.display !== 'none' && typeof AdminModules.loadAchievementsModule === 'function') {
+            AdminModules.loadAchievementsModule().catch(() => {});
+          }
+          if (typeof Teacher !== 'undefined' && document.getElementById('view-teacher-achievements')?.style.display !== 'none' && typeof Teacher.loadAchievementsPage === 'function') {
+            Teacher.loadAchievementsPage().catch(() => {});
+          }
+          if (typeof refreshStudentWorkShowcase === 'function') {
+            refreshStudentWorkShowcase();
+          }
+        }
         if (ev.type === 'payment_settings_updated' && typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.handleRealtimeSettingsUpdate === 'function') {
           AvioraPayments.handleRealtimeSettingsUpdate(ev);
         }

@@ -2070,11 +2070,13 @@ const Teacher = {
       this.tutorProfile.subjects = this.subjects;
       this.tutorProfile.subject_rates = this.subjectRates;
       if (res.hourly_rate) this.tutorProfile.hourly_rate = res.hourly_rate;
+      if (res.rate_currency) this.tutorProfile.rate_currency = res.rate_currency;
     }
     if (this.application) {
       this.application.subjects = this.subjects;
       this.application.subject_rates = this.subjectRates;
       if (res.hourly_rate) this.application.hourly_rate = res.hourly_rate;
+      if (res.rate_currency) this.application.rate_currency = res.rate_currency;
     }
 
     if (typeof Auth !== 'undefined' && Auth.currentUser) {
@@ -2094,6 +2096,9 @@ const Teacher = {
       if (typeof Tutors.loadTutors === 'function') {
         Tutors.loadTutors().catch(() => { });
       }
+    }
+    if (typeof Admin !== 'undefined' && typeof Admin.loadTutors === 'function') {
+      Admin.loadTutors().catch(() => { });
     }
   },
 

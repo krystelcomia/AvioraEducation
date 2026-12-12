@@ -6737,8 +6737,8 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
     }
 
     if ((req.user.role === 'teacher' || req.user.role === 'tutor') && tutorData) {
-      const existingProf = db.prepare('SELECT headline, bio, institution, highest_degree, subjects, subject_rates, hourly_rate, rate_currency, country, timezone FROM tutor_profiles WHERE user_id = ?').get(userId) || {};
-      const existingApp = db.prepare('SELECT headline, bio, institution, highest_degree, subjects FROM teacher_applications WHERE user_id = ?').get(userId) || {};
+      const existingProf = db.prepare('SELECT headline, bio, institution, highest_degree, years_experience, subjects, subject_rates, grade_levels, hourly_rate, rate_currency, country, timezone FROM tutor_profiles WHERE user_id = ?').get(userId) || {};
+      const existingApp = db.prepare('SELECT headline, bio, institution, highest_degree, years_experience, subjects, subject_rates, grade_levels, hourly_rate, rate_currency FROM teacher_applications WHERE user_id = ?').get(userId) || {};
       const draftProf = safeParseObject(currentPrefs.tutor_signup_profile) || {};
 
       const effectiveCountry = incomingCountry || existingProf.country || currentPrefs.country || req.user.country || 'United States';
@@ -6752,19 +6752,54 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
         return res.status(403).json({ error: 'Biography provided during account creation is immutable and cannot be modified.' });
       }
 
-      const newBaseRate = parseFloat(tutorData.hourly_rate) || existingProf.hourly_rate || 45;
-      const newRateCurr = tutorData.rate_currency || getCurrencyForCountry(effectiveCountry) || existingProf.rate_currency || 'USD';
+      const prevBaseRate = parseFloat(existingProf.hourly_rate || existingApp.hourly_rate) || 45;
+      const incomingRate = parseFloat(tutorData.hourly_rate);
+      const hasIncomingRate = tutorData.hourly_rate !== undefined && tutorData.hourly_rate !== null && tutorData.hourly_rate !== '' && !isNaN(incomingRate) && incomingRate > 0;
+      const newBaseRate = hasIncomingRate ? Math.round(incomingRate * 100) / 100 : prevBaseRate;
+      const newRateCurr = tutorData.rate_currency || existingProf.rate_currency || existingApp.rate_currency || getCurrencyForCountry(effectiveCountry) || 'USD';
       const finalHeadline = lockedFields.headline ? existingHeadline : (tutorData.headline || existingHeadline || null);
       const finalBio = lockedFields.bio ? existingBio : (tutorData.bio || existingBio || null);
+      const finalInstitution = tutorData.institution !== undefined ? (tutorData.institution || existingProf.institution || existingApp.institution || null) : (existingProf.institution || existingApp.institution || null);
+      const finalHighestDegree = tutorData.highest_degree !== undefined ? (tutorData.highest_degree || existingProf.highest_degree || existingApp.highest_degree || null) : (existingProf.highest_degree || existingApp.highest_degree || null);
+      const finalYearsExp = (tutorData.years_experience !== undefined && tutorData.years_experience !== null && tutorData.years_experience !== '') ? parseInt(tutorData.years_experience, 10) : (existingProf.years_experience ?? existingApp.years_experience ?? 0);
+
+      let rawSubjectRates = tutorData.subject_rates !== undefined ? tutorData.subject_rates : (existingProf.subject_rates || existingApp.subject_rates);
+      if (tutorData.subject_rates === undefined && hasIncomingRate && newBaseRate !== prevBaseRate) {
+        const parsedOldRates = safeParseObject(rawSubjectRates) || {};
+        const updatedRates = { ...parsedOldRates };
+        for (const [subjKey, subjRate] of Object.entries(updatedRates)) {
+          if (Math.abs((parseFloat(subjRate) || 0) - prevBaseRate) < 0.01) {
+            updatedRates[subjKey] = newBaseRate;
+          }
+        }
+        rawSubjectRates = updatedRates;
+      }
+      const rawSubjects = tutorData.subjects !== undefined ? tutorData.subjects : (existingProf.subjects || existingApp.subjects);
+      const normProfileRates = normalizeSubjectRates(rawSubjects, rawSubjectRates, newBaseRate);
+      const syncedSubjectsJson = JSON.stringify(normProfileRates.subjects);
+      const syncedSubjectRatesJson = JSON.stringify(normProfileRates.subject_rates);
+      const syncedBaseRate = tutorData.subject_rates !== undefined ? normProfileRates.hourly_rate : newBaseRate;
+      const finalGradeLevels = tutorData.grade_levels !== undefined
+        ? (typeof tutorData.grade_levels === 'string' ? tutorData.grade_levels : JSON.stringify(tutorData.grade_levels || []))
+        : (existingProf.grade_levels || existingApp.grade_levels || null);
 
       db.prepare(`
         UPDATE tutor_profiles
-        SET headline = ?, bio = ?, hourly_rate = ?, rate_currency = ?, country = ?, timezone = ?, availability_schedule = COALESCE(?, availability_schedule), updated_at = CURRENT_TIMESTAMP
+        SET headline = ?, bio = ?, institution = COALESCE(?, institution), highest_degree = COALESCE(?, highest_degree),
+            years_experience = COALESCE(?, years_experience), subjects = ?, subject_rates = ?, grade_levels = COALESCE(?, grade_levels),
+            hourly_rate = ?, rate_currency = ?, country = ?, timezone = ?,
+            availability_schedule = COALESCE(?, availability_schedule), updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?
       `).run(
         finalHeadline,
         finalBio,
-        newBaseRate,
+        finalInstitution,
+        finalHighestDegree,
+        isNaN(finalYearsExp) ? null : finalYearsExp,
+        syncedSubjectsJson,
+        syncedSubjectRatesJson,
+        finalGradeLevels,
+        syncedBaseRate,
         newRateCurr,
         effectiveCountry,
         effectiveTimezone,
@@ -6773,12 +6808,21 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
       );
       db.prepare(`
         UPDATE teacher_applications
-        SET headline = COALESCE(?, headline), bio = COALESCE(?, bio), hourly_rate = ?, rate_currency = ?, country = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP
+        SET headline = COALESCE(?, headline), bio = COALESCE(?, bio), institution = COALESCE(?, institution),
+            highest_degree = COALESCE(?, highest_degree), years_experience = COALESCE(?, years_experience),
+            subjects = ?, subject_rates = ?, grade_levels = COALESCE(?, grade_levels),
+            hourly_rate = ?, rate_currency = ?, country = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?
       `).run(
         finalHeadline,
         finalBio,
-        newBaseRate,
+        finalInstitution,
+        finalHighestDegree,
+        isNaN(finalYearsExp) ? null : finalYearsExp,
+        syncedSubjectsJson,
+        syncedSubjectRatesJson,
+        finalGradeLevels,
+        syncedBaseRate,
         newRateCurr,
         effectiveCountry,
         effectiveTimezone,
@@ -7998,9 +8042,12 @@ app.get('/api/tutors', (req, res) => {
     const rows = db.prepare(query).all(...params);
 
     let formattedTutors = rows.map(r => {
-      const norm = normalizeSubjectRates(r.subjects, r.subject_rates || r.app_subject_rates, r.hourly_rate);
+      const parsedTpRates = safeParseObject(r.subject_rates);
+      const effectiveRawRates = (parsedTpRates && Object.keys(parsedTpRates).length > 0) ? r.subject_rates : r.app_subject_rates;
+      const norm = normalizeSubjectRates(r.subjects, effectiveRawRates, r.hourly_rate);
       return {
         ...r,
+        hourly_rate: norm.hourly_rate,
         rate_currency: r.rate_currency || getCurrencyForCountry(r.country),
         is_online: isUserOnline(r.user_id) ? 1 : 0,
         subjects: norm.subjects,
@@ -8094,6 +8141,7 @@ app.get('/api/tutors/:id', (req, res) => {
     const normTutor = normalizeSubjectRates(tutor.subjects, tutor.subject_rates, tutor.hourly_rate);
     tutor.subjects = normTutor.subjects;
     tutor.subject_rates = normTutor.subject_rates;
+    tutor.hourly_rate = normTutor.hourly_rate;
     tutor.rate_currency = tutor.rate_currency || getCurrencyForCountry(tutor.country);
     tutor.grade_levels = safeParseArray(tutor.grade_levels);
     const liveAvail = getTutorLiveAvailability(tutor.user_id, tutor.availability_schedule);
@@ -11890,10 +11938,8 @@ Include:
 **Instructor:** ${tutorName}
 **Session Focus:** "${cleanTopic}"
 
----
 #### 1. 🎯 Core Concepts Mastered
-• Detailed conceptual breakdown of ${cleanTopic}, focusing on rigorous theoretical foundations.
-• Clarified prerequisite mechanics and mapped standard analytical techniques.
+• Reviewed foundational principles of ${cleanSubject} tailored to ${studentName}'s current curriculum.
 • Guided through step-by-step verification methods to avoid common exam pitfalls.
 
 #### 2. 💡 Problem-Solving & Discussion Highlights

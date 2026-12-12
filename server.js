@@ -8150,9 +8150,12 @@ app.post('/api/user/offline', (req, res) => {
 app.get('/api/tutors/:id/messages', (req, res) => {
   try {
     const tutorProfileId = req.params.id;
-    let tutor = db.prepare('SELECT id, user_id, headline FROM tutor_profiles WHERE id = ?').get(tutorProfileId);
+    let tutor = db.prepare('SELECT id, user_id, headline, is_active FROM tutor_profiles WHERE id = ?').get(tutorProfileId);
     if (!tutor) {
-      tutor = db.prepare('SELECT id, user_id, headline FROM tutor_profiles WHERE user_id = ?').get(tutorProfileId);
+      tutor = db.prepare('SELECT id, user_id, headline, is_active FROM tutor_profiles WHERE user_id = ?').get(tutorProfileId);
+    }
+    if (tutor && Number(tutor.is_active) === 0) {
+      return res.status(404).json({ error: 'Tutor is currently unavailable.' });
     }
     if (!tutor) {
       const admUser = db.prepare("SELECT id, name, role FROM users WHERE id = ? AND role IN ('admin', 'employee', 'teacher', 'tutor')").get(tutorProfileId);
@@ -8317,9 +8320,12 @@ app.post('/api/tutors/:id/messages', (req, res) => {
       return res.status(400).json({ error: 'Message content cannot be empty.' });
     }
 
-    let tutor = db.prepare('SELECT id, user_id, headline FROM tutor_profiles WHERE id = ?').get(tutorId);
+    let tutor = db.prepare('SELECT id, user_id, headline, is_active FROM tutor_profiles WHERE id = ?').get(tutorId);
     if (!tutor) {
-      tutor = db.prepare('SELECT id, user_id, headline FROM tutor_profiles WHERE user_id = ?').get(tutorId);
+      tutor = db.prepare('SELECT id, user_id, headline, is_active FROM tutor_profiles WHERE user_id = ?').get(tutorId);
+    }
+    if (tutor && Number(tutor.is_active) === 0) {
+      return res.status(404).json({ error: 'Tutor is currently unavailable.' });
     }
     if (!tutor) {
       const u = db.prepare("SELECT id, name, role FROM users WHERE id = ? AND role IN ('teacher', 'tutor', 'admin', 'employee')").get(tutorId);

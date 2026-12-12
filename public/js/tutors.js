@@ -195,16 +195,16 @@ const Tutors = {
       // Dynamically sync all qualified subjects to the subject filter dropdown
       const subjectFilterEl = document.getElementById('tutor-subject-filter');
       if (subjectFilterEl) {
+        const prevSelected = subjectFilterEl.value || 'all';
         const uniqueSubjects = [...new Set(this.allTutors.flatMap(t => t.subjects || []))].filter(Boolean);
+        subjectFilterEl.innerHTML = '<option value="all">All Subjects</option>';
         uniqueSubjects.forEach(s => {
-          const exists = Array.from(subjectFilterEl.options).some(o => o.value.toLowerCase() === s.toLowerCase());
-          if (!exists) {
-            const opt = document.createElement('option');
-            opt.value = s;
-            opt.textContent = s;
-            subjectFilterEl.appendChild(opt);
-          }
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          subjectFilterEl.appendChild(opt);
         });
+        subjectFilterEl.value = Array.from(subjectFilterEl.options).some(o => o.value === prevSelected) ? prevSelected : 'all';
       }
 
       this.renderFeaturedTutors();

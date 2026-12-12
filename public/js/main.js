@@ -293,6 +293,9 @@ const Router = {
     if ((hash === '#home' || hash === '') && typeof refreshStudentWorkShowcase === 'function') {
       refreshStudentWorkShowcase();
     }
+    if ((hash === '#home' || hash === '') && typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+      Tutors.fetchTutors().catch(() => {});
+    }
 
     // Show appropriate page view directly
     if (hash === '#about') {

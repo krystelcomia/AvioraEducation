@@ -2123,7 +2123,11 @@ function emitRealtimeMessage(targetUserIds, payload = {}, opts = {}) {
         .map(v => Number(v))
         .filter(Boolean)
     );
-    if (opts && opts.includeAdminStaff) {
+    if (opts && opts.includeAllConnected) {
+      for (const [uid] of realtimeMessageSubscribers.entries()) {
+        ids.add(uid);
+      }
+    } else if (opts && opts.includeAdminStaff) {
       for (const [uid, clients] of realtimeMessageSubscribers.entries()) {
         for (const entry of clients) {
           if (entry.role === 'admin' || entry.role === 'employee') {
@@ -19061,7 +19065,7 @@ function getSafePaymentSettings() {
   const bankAccountNumber = String(row.bank_account_number || '').trim();
   const bankRoutingInfo = String(row.bank_routing_info || '').trim();
   const bankInstructions = String(row.bank_instructions || '').trim();
-  const hasBankDetails = Boolean(bankName && bankAccountName && bankAccountNumber);
+  const hasBankDetails = Boolean(bankName || bankAccountName || bankAccountNumber);
 
   return {
     paypal_holder_name: row.paypal_holder_name || 'Stephanie Nicole Debo Manalo',
@@ -20893,9 +20897,17 @@ app.put('/api/admin/payment-settings', authenticateToken, requireAdminOrPermissi
       bankInstructions
     );
 
+    const freshSettings = getSafePaymentSettings();
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([], {
+        type: 'payment_settings_updated',
+        settings: freshSettings
+      }, { includeAllConnected: true });
+    }
+
     return res.json({
       message: 'Admin payment recipient & bank details saved successfully.',
-      settings: getSafePaymentSettings()
+      settings: freshSettings
     });
   } catch (err) {
     console.error('Update payment settings error:', err);
@@ -20955,11 +20967,18 @@ app.post('/api/admin/payment-settings/qr', authenticateToken, requireAdminOrPerm
         `).run(dataUrl, filename, check.mimeType, req.user.id);
       }
 
+      const freshSettings = getSafePaymentSettings();
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([], {
+          type: 'payment_settings_updated',
+          settings: freshSettings
+        }, { includeAllConnected: true });
+      }
       const channelTitle = channel === 'bank' ? 'Bank Transfer' : (channel === 'gcash' ? 'GCash' : 'PayPal');
       return res.json({
         message: `Official Admin ${channelTitle} QR code uploaded and saved to database.`,
         channel,
-        settings: getSafePaymentSettings()
+        settings: freshSettings
       });
     } catch (err) {
       console.error('Upload Admin QR error:', err);
@@ -20998,9 +21017,16 @@ app.delete('/api/admin/payment-settings/qr/:channel', authenticateToken, require
         WHERE id = 1
       `).run();
     }
+    const freshSettings = getSafePaymentSettings();
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([], {
+        type: 'payment_settings_updated',
+        settings: freshSettings
+      }, { includeAllConnected: true });
+    }
     return res.json({
       message: channel === 'bank' ? 'Bank QR code removed.' : `Custom ${channel.toUpperCase()} QR removed (reverted to default).`,
-      settings: getSafePaymentSettings()
+      settings: freshSettings
     });
   } catch (err) {
     return res.status(500).json({ error: 'Failed to remove QR code.' });

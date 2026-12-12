@@ -1357,6 +1357,27 @@ const AvioraPayments = {
     }
   },
 
+  async handleRealtimeSettingsUpdate(ev) {
+    try {
+      if (ev && ev.settings) {
+        this.paymentSettings = ev.settings;
+      } else {
+        const ps = await API.getPaymentSettings();
+        if (ps && ps.settings) this.paymentSettings = ps.settings;
+      }
+      if (this.activeMountContainerId && this.activeInvoiceId) {
+        const container = document.getElementById(this.activeMountContainerId);
+        if (container && container.offsetParent !== null) {
+          this.renderStudentCheckout(this.activeMountContainerId);
+        }
+      }
+      const payView = document.getElementById('view-student-payments');
+      if (payView && payView.style.display !== 'none' && typeof this.loadStudentPayments === 'function') {
+        this.loadStudentPayments().catch(() => {});
+      }
+    } catch (e) {}
+  },
+
   async loadAdminPaymentSettings() {
     try {
       const data = await API.getPaymentSettings();

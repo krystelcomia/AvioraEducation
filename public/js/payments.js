@@ -92,7 +92,7 @@ const AvioraPayments = {
 
   statusMeta(status) {
     const s = String(status || 'unpaid').toLowerCase();
-    if (s === 'accepted' || s === 'active') return { label: 'Approved • Active', cls: 'paypal-status-accepted' };
+    if (s === 'accepted' || s === 'active') return { label: 'Approved', cls: 'paypal-status-accepted' };
     if (s === 'pending' || s === 'pending_verification') return { label: 'Pending Verification', cls: 'paypal-status-pending' };
     if (s === 'pending_approval') return { label: 'Pending Approval', cls: 'paypal-status-pending' };
     if (s === 'not_received' || s === 'rejected') return { label: 'Rejected / Not Received', cls: 'paypal-status-rejected' };
@@ -1240,6 +1240,7 @@ const AvioraPayments = {
     const s = this.paymentSettings || {};
     const dest = recipientContact || (isBank ? `${s.bank_name || 'Bank'} • ${s.bank_account_number || ''}` : (isGcash ? `${s.gcash_number || '09945586658'} (${s.gcash_holder_name || 'Admin'})` : (s.paypal_email || 'snmanalo26@gmail.com')));
     showConfirm(
+      `Approve ${appName} Payment`,
       `Confirm that actual ${appName} funds of ${amtStr} for ${invoiceNum} have been received in ${dest}? Approving will activate the student's subscription or lesson starting today (exact Admin approval date).`,
       async () => {
         try {
@@ -1247,6 +1248,14 @@ const AvioraPayments = {
             admin_notes: `Funds (${amtStr}) verified received via ${appName} (${dest}).`
           });
           showToast(res.message || 'Payment approved & activated!', 'success');
+          if (Array.isArray(this.adminPayments)) {
+            const target = this.adminPayments.find(item => Number(item.id) === Number(paymentId));
+            if (target) {
+              target.status = 'accepted';
+              target.verified_at = new Date().toISOString();
+              target.verified_by_name = (typeof Auth !== 'undefined' && Auth.currentUser?.name) || 'Admin';
+            }
+          }
           await this.loadAdminPayments(this.adminFilter || 'all');
           if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
           if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
@@ -1254,7 +1263,7 @@ const AvioraPayments = {
           showToast(err.message || 'Failed to approve payment.', 'error');
         }
       },
-      { title: `Approve ${appName} Payment`, confirmText: 'Approve & Activate', cancelText: 'Cancel' }
+      { confirmText: 'Approve & Activate', cancelText: 'Cancel' }
     );
   },
 

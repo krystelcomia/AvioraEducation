@@ -20461,6 +20461,7 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
 // Admin: Get all PayPal payments for verification + audit logs
 app.get('/api/admin/paypal-payments', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const statusFilter = String(req.query.status || 'all').toLowerCase();
     const search = String(req.query.search || '').trim().toLowerCase();
 

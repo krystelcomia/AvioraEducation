@@ -8932,42 +8932,136 @@ app.get('/api/student/subscriptions/previous-schedule', authenticateToken, requi
   }
 });
 
-function lookupValidVoucher(rawCode) {
+function validateVoucherForStudent(rawCode, studentId = null) {
   const clean = String(rawCode || '').trim();
-  if (!clean) return null;
+  if (!clean) {
+    return { valid: false, status: 400, reason: 'empty', error: 'Please enter a voucher code.' };
+  }
   const row = db.prepare(`
-    SELECT id, code, discount_percent, description
+    SELECT id, code, discount_type, discount_amount, discount_percent, currency_code,
+           description, is_active, status, max_uses, used_count, expires_at, assigned_student_id
     FROM vouchers
     WHERE UPPER(code) = UPPER(?)
-      AND is_active = 1
-      AND COALESCE(discount_percent, 0) > 0
-      AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
-      AND (max_uses IS NULL OR COALESCE(used_count, 0) < max_uses)
     LIMIT 1
   `).get(clean);
-  if (!row) return null;
-  const pct = Math.max(0, Math.min(100, Number(row.discount_percent) || 0));
-  if (pct <= 0) return null;
-  return { ...row, discount_percent: pct };
+
+  if (!row) {
+    return { valid: false, status: 404, reason: 'not_found', error: 'This voucher code does not exist.' };
+  }
+
+  const effectiveStatus = String(row.status || '').toLowerCase();
+  if (effectiveStatus === 'disabled' || Number(row.is_active) === 0) {
+    return { valid: false, status: 400, reason: 'disabled', error: 'This voucher code is currently unavailable.' };
+  }
+
+  if (effectiveStatus === 'expired' || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) {
+    try {
+      if (effectiveStatus !== 'expired') {
+        db.prepare("UPDATE vouchers SET status = 'expired', is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(row.id);
+      }
+    } catch (e) {}
+    return { valid: false, status: 400, reason: 'expired', error: 'This voucher code has expired.' };
+  }
+
+  if (row.assigned_student_id != null && studentId != null && Number(row.assigned_student_id) !== Number(studentId)) {
+    return { valid: false, status: 403, reason: 'ineligible', error: 'You are not eligible to use this voucher.' };
+  }
+
+  if (studentId != null) {
+    const alreadyUsed = db.prepare(`
+      SELECT id FROM voucher_redemptions
+      WHERE voucher_id = ? AND student_id = ? AND status = 'completed'
+      LIMIT 1
+    `).get(row.id, studentId);
+    if (alreadyUsed) {
+      return { valid: false, status: 400, reason: 'already_redeemed', error: 'You have already used this voucher.' };
+    }
+  }
+
+  if (row.max_uses != null && Number(row.max_uses) > 0 && Number(row.used_count || 0) >= Number(row.max_uses)) {
+    return { valid: false, status: 400, reason: 'limit_reached', error: 'This voucher code has reached its redemption limit.' };
+  }
+
+  const discAmt = Math.max(0, Number(row.discount_amount) || 0);
+  const discPct = Math.max(0, Math.min(100, Number(row.discount_percent) || 0));
+  const discType = (row.discount_type === 'percent' || (discAmt <= 0 && discPct > 0)) ? 'percent' : 'fixed';
+
+  if ((discType === 'fixed' && discAmt <= 0) || (discType === 'percent' && discPct <= 0)) {
+    return { valid: false, status: 400, reason: 'disabled', error: 'This voucher code is currently unavailable.' };
+  }
+
+  return {
+    valid: true,
+    voucher: {
+      ...row,
+      discount_type: discType,
+      discount_amount: discAmt,
+      discount_percent: discPct,
+      currency_code: row.currency_code || 'PHP'
+    }
+  };
 }
 
-// Validate Voucher Code (discount rate determined dynamically from the entered code)
+function lookupValidVoucher(rawCode, studentId = null) {
+  const result = validateVoucherForStudent(rawCode, studentId);
+  return result.valid ? result.voucher : null;
+}
+
+function computeVoucherDiscountForSubtotal(voucher, subtotalInBilling, billingCurrency, subtotalUsd = null) {
+  if (!voucher) {
+    return { discountPercent: 0, discountInBilling: 0, discountUsd: 0 };
+  }
+  const isZeroDec = Boolean(billingCurrency?.zeroDecimal || billingCurrency?.code === 'PHP');
+  if (voucher.discount_type === 'percent') {
+    const pct = Math.max(0, Math.min(100, Number(voucher.discount_percent) || 0));
+    const discBilling = pct > 0
+      ? (isZeroDec ? Math.round(subtotalInBilling * (pct / 100)) : Math.round(subtotalInBilling * (pct / 100) * 100) / 100)
+      : 0;
+    const clampedBilling = Math.min(subtotalInBilling, Math.max(0, discBilling));
+    const discUsd = subtotalUsd != null ? Math.min(subtotalUsd, Math.round(subtotalUsd * (pct / 100) * 100) / 100) : 0;
+    return { discountPercent: pct, discountInBilling: clampedBilling, discountUsd: discUsd };
+  }
+  const voucherCurr = voucher.currency_code || 'PHP';
+  const rawDiscBilling = convertCurrencyAmount(Number(voucher.discount_amount) || 0, voucherCurr, billingCurrency?.code || 'USD');
+  const clampedBilling = Math.min(subtotalInBilling, Math.max(0, isZeroDec ? Math.round(rawDiscBilling) : Math.round(rawDiscBilling * 100) / 100));
+  const rawDiscUsd = convertCurrencyAmount(Number(voucher.discount_amount) || 0, voucherCurr, 'USD');
+  const clampedUsd = subtotalUsd != null ? Math.min(subtotalUsd, Math.max(0, Math.round(rawDiscUsd * 100) / 100)) : rawDiscUsd;
+  const approxPct = subtotalInBilling > 0 ? Math.round((clampedBilling / subtotalInBilling) * 10000) / 100 : 0;
+  return { discountPercent: approxPct, discountInBilling: clampedBilling, discountUsd: clampedUsd };
+}
+
+// Validate Voucher Code (discount determined dynamically from the database)
 app.post('/api/student/vouchers/validate', authenticateToken, requireRole('student'), (req, res) => {
   try {
     const cleanCode = String(req.body?.code || '').trim();
-    if (!cleanCode) {
-      return res.status(400).json({ valid: false, error: 'Please enter a voucher code.' });
+    const check = validateVoucherForStudent(cleanCode, req.user.id);
+    if (!check.valid) {
+      return res.status(check.status || 400).json({ valid: false, reason: check.reason, error: check.error });
     }
-    const voucher = lookupValidVoucher(cleanCode);
-    if (!voucher) {
-      return res.status(404).json({ valid: false, error: 'Incorrect or expired voucher code. No discount applied.' });
-    }
-    const pct = Math.max(0, Math.min(100, Number(voucher.discount_percent) || 0));
+    const voucher = check.voucher;
+    const billingCurrency = getStudentBillingCurrency(req.user.id);
+    const voucherCurrMeta = getCurrencyMeta(voucher.currency_code || 'PHP');
+    const convertedDiscount = voucher.discount_type === 'fixed'
+      ? convertCurrencyAmount(voucher.discount_amount, voucher.currency_code || 'PHP', billingCurrency.code)
+      : 0;
+
     res.json({
       valid: true,
       code: voucher.code,
-      discount_percent: pct,
-      description: voucher.description || `${pct}% Discount Voucher`
+      discount_type: voucher.discount_type,
+      discount_amount: voucher.discount_amount,
+      converted_discount_amount: convertedDiscount,
+      discount_percent: voucher.discount_percent,
+      currency_code: voucher.currency_code || 'PHP',
+      currency_symbol: voucherCurrMeta.symbol || '₱',
+      billing_currency_code: billingCurrency.code,
+      billing_currency_symbol: billingCurrency.symbol,
+      description: voucher.description || (
+        voucher.discount_type === 'fixed'
+          ? `${formatExactMoney(voucher.discount_amount, voucher.currency_code || 'PHP', voucherCurrMeta.symbol || '₱')} Discount Voucher`
+          : `${voucher.discount_percent}% Discount Voucher`
+      ),
+      message: 'Voucher successfully applied! Your billing has been discounted.'
     });
   } catch (error) {
     console.error('Validate voucher error:', error);
@@ -8986,12 +9080,11 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
     let appliedVoucher = null;
     const cleanVoucherInput = String(voucher_code || '').trim();
     if (cleanVoucherInput) {
-      appliedVoucher = lookupValidVoucher(cleanVoucherInput);
-      if (!appliedVoucher) {
-        return res.status(400).json({
-          error: 'Incorrect or expired voucher code. Please enter a valid code or clear the voucher field.'
-        });
+      const vCheck = validateVoucherForStudent(cleanVoucherInput, studentId);
+      if (!vCheck.valid) {
+        return res.status(vCheck.status || 400).json({ error: vCheck.error });
       }
+      appliedVoucher = vCheck.voucher;
     }
 
     const packageMap = {
@@ -9159,10 +9252,12 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
       }
 
       const subtotalCalculatedPrice = Math.round(totalCalculatedPrice * 100) / 100;
-      const discountPercent = appliedVoucher ? Math.max(0, Math.min(100, Number(appliedVoucher.discount_percent) || 0)) : 0;
-      const discountAmount = appliedVoucher
-        ? Math.round((subtotalCalculatedPrice * (discountPercent / 100)) * 100) / 100
-        : 0;
+      const { discountPercent, discountUsd: discountAmount } = computeVoucherDiscountForSubtotal(
+        appliedVoucher,
+        subtotalCalculatedPrice,
+        { code: 'USD', zeroDecimal: false },
+        subtotalCalculatedPrice
+      );
       const finalCalculatedPrice = Math.max(0, Math.round((subtotalCalculatedPrice - discountAmount) * 100) / 100);
 
       if (finalCalculatedPrice > 0) {
@@ -18476,10 +18571,11 @@ function computeInvoiceDetails(studentId, body = {}) {
 
     let appliedVoucher = null;
     if (voucher_code && String(voucher_code).trim()) {
-      appliedVoucher = lookupValidVoucher(String(voucher_code).trim());
-      if (!appliedVoucher) {
-        throw Object.assign(new Error('Incorrect or expired voucher code.'), { statusCode: 400 });
+      const vCheck = validateVoucherForStudent(String(voucher_code).trim(), studentId);
+      if (!vCheck.valid) {
+        throw Object.assign(new Error(vCheck.error || 'Incorrect or expired voucher code.'), { statusCode: vCheck.status || 400 });
       }
+      appliedVoucher = vCheck.voucher;
     }
 
     const batchSlots = new Map();
@@ -18528,16 +18624,14 @@ function computeInvoiceDetails(studentId, body = {}) {
       });
     }
 
-    const discountPercent = appliedVoucher ? Math.max(0, Math.min(100, Number(appliedVoucher.discount_percent) || 0)) : 0;
-    const discountInBilling = discountPercent > 0
-      ? (billingCurrency.zeroDecimal || billingCurrency.code === 'PHP'
-        ? Math.round(subtotalInBilling * (discountPercent / 100))
-        : Math.round(subtotalInBilling * (discountPercent / 100) * 100) / 100)
-      : 0;
+    const {
+      discountPercent,
+      discountInBilling,
+      discountUsd
+    } = computeVoucherDiscountForSubtotal(appliedVoucher, subtotalInBilling, billingCurrency, subtotalUsd);
     const finalAmount = Math.max(0, billingCurrency.zeroDecimal || billingCurrency.code === 'PHP'
       ? Math.round(subtotalInBilling - discountInBilling)
       : Math.round((subtotalInBilling - discountInBilling) * 100) / 100);
-    const discountUsd = Math.round(subtotalUsd * (discountPercent / 100) * 100) / 100;
     const finalUsd = Math.max(0, Math.round((subtotalUsd - discountUsd) * 100) / 100);
 
     return {
@@ -18589,6 +18683,43 @@ function computeInvoiceDetails(studentId, body = {}) {
   }
 
   throw Object.assign(new Error('Unsupported invoice item type.'), { statusCode: 400 });
+}
+
+function recordVoucherRedemptionForInvoice(invoice, { paymentId = null, subscriptionId = null } = {}) {
+  if (!invoice || !invoice.voucher_code) return;
+  try {
+    const voucher = db.prepare('SELECT id, code, discount_type, discount_amount, currency_code, max_uses, used_count FROM vouchers WHERE LOWER(code) = LOWER(?) LIMIT 1').get(invoice.voucher_code);
+    if (!voucher) return;
+    const originalAmt = Math.max(0, (Number(invoice.amount) || 0) + (Number(invoice.discount_amount) || 0));
+    const ins = db.prepare(`
+      INSERT OR IGNORE INTO voucher_redemptions (
+        voucher_id, voucher_code, student_id, invoice_id, payment_id, subscription_id,
+        discount_amount, currency_code, original_amount, final_amount, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed')
+    `).run(
+      voucher.id,
+      voucher.code,
+      invoice.student_id,
+      invoice.id,
+      paymentId || null,
+      subscriptionId || null,
+      Number(invoice.discount_amount) || 0,
+      invoice.currency_code || voucher.currency_code || 'PHP',
+      originalAmt,
+      Number(invoice.amount) || 0
+    );
+    if (ins && ins.changes > 0) {
+      db.prepare(`
+        UPDATE vouchers
+        SET used_count = COALESCE(used_count, 0) + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+          AND (max_uses IS NULL OR max_uses <= 0 OR COALESCE(used_count, 0) < max_uses)
+      `).run(voucher.id);
+    }
+  } catch (e) {
+    console.error('Record voucher redemption error:', e);
+  }
 }
 
 function fulfillAcceptedInvoice(invoice, adminActor = null) {
@@ -18783,7 +18914,10 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
     }
 
     if (invoice.voucher_code) {
-      try { db.prepare('UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1 WHERE LOWER(code) = LOWER(?)').run(invoice.voucher_code); } catch (e) { }
+      recordVoucherRedemptionForInvoice(invoice, {
+        paymentId: adminActor?.paymentId || null,
+        subscriptionId: subId
+      });
     }
     db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(subId, invoice.id);
     return subId;

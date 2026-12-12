@@ -128,16 +128,16 @@
 }
 
 [data-theme="dark"] .admin-sidebar {
-  background: #0f1219;
-  border-right-color: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EE 100%);
+  border-right-color: rgba(176, 122, 18, 0.2);
 }
 
 [data-theme="dark"] .admin-sidebar-header {
-  border-bottom-color: rgba(255, 255, 255, 0.1);
+  border-bottom-color: rgba(176, 122, 18, 0.16);
 }
 
 [data-theme="dark"] .admin-sidebar-title {
-  color: #FFFFFF;
+  color: var(--charcoal-900);
 }
 
 #view-admin-portal .admin-section-header {

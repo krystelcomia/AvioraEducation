@@ -1841,49 +1841,53 @@ select:focus {
 }
 
 .admin-sidebar {
-  background: linear-gradient(180deg, #111726 0%, #0B0F19 100%) !important;
-  border-right: 1px solid rgba(230, 184, 77, 0.22) !important;
-  color: #CBD5E1;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF6EE 100%) !important;
+  border-right: 1px solid rgba(176, 122, 18, 0.2) !important;
+  color: var(--text-primary);
+  box-shadow: 2px 0 12px rgba(44, 38, 33, 0.03);
 }
 
 .admin-sidebar-header {
-  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+  border-bottom-color: rgba(176, 122, 18, 0.16) !important;
 }
 
 .admin-sidebar-title {
-  color: #F8FAFC !important;
+  color: var(--charcoal-900) !important;
 }
 
 .admin-nav-item {
   border-radius: var(--radius-md);
-  color: #CBD5E1 !important;
+  color: var(--text-secondary) !important;
   border: 1px solid transparent;
   transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .admin-nav-item svg {
-  color: #94A3B8;
+  color: #7C6F5B;
   transition: color var(--transition-fast);
 }
 
 .admin-nav-item:hover {
-  background: rgba(255, 255, 255, 0.08) !important;
-  color: #FFFFFF !important;
+  background: #FBF6EA !important;
+  color: var(--charcoal-950) !important;
+  border-color: rgba(198, 138, 40, 0.22) !important;
   transform: translateX(2px);
 }
 
 .admin-nav-item:hover svg {
-  color: #E5A93C;
+  color: var(--gold-700);
 }
 
 .admin-nav-item.active {
-  background: linear-gradient(135deg, rgba(229, 169, 60, 0.22) 0%, rgba(198, 138, 40, 0.1) 100%) !important;
-  color: #FDE68A !important;
-  border: 1px solid rgba(230, 184, 77, 0.38) !important;
+  background: linear-gradient(135deg, rgba(216, 170, 60, 0.20) 0%, rgba(198, 138, 40, 0.08) 100%) !important;
+  color: var(--gold-800) !important;
+  border: 1px solid rgba(198, 138, 40, 0.38) !important;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(176, 122, 18, 0.08);
 }
 
 .admin-nav-item.active svg {
-  color: #FDE68A !important;
+  color: var(--gold-700) !important;
 }
 
 .admin-broadcast-card {
@@ -1891,20 +1895,7 @@ select:focus {
   box-shadow: var(--shadow-sm);
 }
 
-[data-theme="dark"] .admin-broadcast-card {
-  background: linear-gradient(135deg, #141926 0%, #0F131D 100%) !important;
-  border-color: rgba(230, 184, 77, 0.28) !important;
-}
-
-[data-theme="dark"] .admin-broadcast-card h4 {
-  color: #FDE68A !important;
-}
-
 .admin-main-content {
-  background: var(--bg-main);
-}
-
-[data-theme="dark"] .admin-main-content {
   background: var(--bg-main) !important;
 }
 

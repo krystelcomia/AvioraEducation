@@ -2014,6 +2014,24 @@ function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_vroom_transcripts_req ON virtual_room_transcripts(request_id, id);
     CREATE INDEX IF NOT EXISTS idx_vroom_messages_req ON virtual_room_messages(request_id, id);
+    CREATE TABLE IF NOT EXISTS voucher_redemptions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      voucher_id INTEGER NOT NULL REFERENCES vouchers(id) ON DELETE RESTRICT,
+      voucher_code TEXT NOT NULL,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+      payment_id INTEGER REFERENCES paypal_payments(id) ON DELETE SET NULL,
+      subscription_id INTEGER REFERENCES student_subscriptions(id) ON DELETE SET NULL,
+      discount_amount REAL NOT NULL DEFAULT 0,
+      currency_code TEXT DEFAULT 'PHP',
+      original_amount REAL DEFAULT 0,
+      final_amount REAL DEFAULT 0,
+      status TEXT DEFAULT 'completed',
+      redeemed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_voucher_redemptions_voucher ON voucher_redemptions(voucher_id);
+    CREATE INDEX IF NOT EXISTS idx_voucher_redemptions_student ON voucher_redemptions(student_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_voucher_redemptions_invoice ON voucher_redemptions(voucher_id, invoice_id) WHERE invoice_id IS NOT NULL;
   `);
 
   try {
@@ -2024,6 +2042,36 @@ function initSchema() {
     const vrpCols = db.prepare("PRAGMA table_info(virtual_room_participants)").all();
     if (vrpCols && vrpCols.length > 0 && !vrpCols.some(c => c.name === 'in_call')) {
       db.prepare("ALTER TABLE virtual_room_participants ADD COLUMN in_call INTEGER DEFAULT 0").run();
+    }
+    const vCols = db.prepare("PRAGMA table_info(vouchers)").all();
+    if (vCols && vCols.length > 0) {
+      const addVCol = (name, def) => {
+        if (!vCols.some(c => c.name === name)) {
+          db.prepare(`ALTER TABLE vouchers ADD COLUMN ${name} ${def}`).run();
+        }
+      };
+      addVCol('discount_type', "TEXT DEFAULT 'fixed'");
+      addVCol('discount_amount', 'REAL NOT NULL DEFAULT 0');
+      addVCol('currency_code', "TEXT DEFAULT 'PHP'");
+      addVCol('assigned_student_id', 'INTEGER REFERENCES users(id)');
+      addVCol('status', "TEXT DEFAULT 'active'");
+      addVCol('created_by', 'INTEGER REFERENCES users(id)');
+      addVCol('notified_at', 'DATETIME');
+      addVCol('updated_at', 'DATETIME');
+      try {
+        db.prepare(`
+          UPDATE vouchers
+          SET discount_type = 'percent'
+          WHERE COALESCE(discount_percent, 0) > 0
+            AND COALESCE(discount_amount, 0) <= 0
+            AND (discount_type IS NULL OR discount_type = 'fixed')
+        `).run();
+        db.prepare(`
+          UPDATE vouchers
+          SET status = CASE WHEN COALESCE(is_active, 1) = 1 THEN 'active' ELSE 'disabled' END
+          WHERE status IS NULL
+        `).run();
+      } catch (e) {}
     }
   } catch (e) {}
 

@@ -8796,6 +8796,7 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), asy
     const studentId = req.user.id;
     dispatchClassAboutToBeginReminders(studentId);
 
+    const currentStudentTz = resolveEffectiveTimezone(null, studentId);
     const requests = db.prepare(`
       SELECT 
         tr.*,
@@ -8815,13 +8816,14 @@ app.get('/api/student/dashboard', authenticateToken, requireRole('student'), asy
       LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
       WHERE tr.student_id = ?
       ORDER BY tr.created_at DESC
-    `).all(studentId).map(r => {
+    `).all(studentId).map(rawRow => {
+      const r = localizeAppointmentForViewer(rawRow, currentStudentTz);
       const cPolicy = computeSessionCancellationPolicy({
         entityType: 'lesson',
         status: r.status,
         scheduledDate: r.requested_date,
         scheduledTime: r.requested_time,
-        timezone: r.student_timezone,
+        timezone: currentStudentTz,
         userId: studentId,
         cancelledAt: r.cancelled_at,
         cancelledBy: r.cancelled_by,
@@ -19557,7 +19559,7 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
       INSERT INTO tutoring_requests (
         student_id, tutor_id, subject, grade_level, requested_date,
         requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method, student_timezone
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'paypal', ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'accepted', ?, 'paypal', ?)
     `).run(
       invoice.student_id,
       meta.tutor_user_id,
@@ -19573,12 +19575,18 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
     );
     db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(ins.lastInsertRowid, invoice.id);
     if (meta.tutor_user_id) {
+      const tutorView = localizeAppointmentForViewer({
+        requested_date: meta.requested_date,
+        requested_time: meta.requested_time,
+        student_timezone: singleStudentTz
+      }, resolveTutorTimezone(meta.tutor_user_id));
       sendNotification(
         meta.tutor_user_id,
-        'New Verified Tutoring Request Received',
-        `${student?.name || 'A student'} booked a ${meta.subject} session on ${meta.requested_date} (${meta.requested_time}). Payment verified on ${approvalDateStr} (${invoice.invoice_number}).`,
-        'request',
-        '/#teacher-requests'
+        'New Payment-Verified Session Confirmed',
+        `${student?.name || 'A student'} booked a ${meta.subject} session on ${tutorView.requested_date} (${tutorView.requested_time}). Payment verified on ${approvalDateStr} (${invoice.invoice_number}).`,
+        'booking',
+        '/#teacher-schedule',
+        { baseUrl: adminActor?.baseUrl, forceEmail: true, forceInApp: true }
       );
     }
     return ins.lastInsertRowid;
@@ -20560,7 +20568,8 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '', baseUrl 
       notes: noteStr,
       paymentId: payment.id,
       channel: payment.payment_channel,
-      appLabel
+      appLabel,
+      baseUrl
     });
 
     logPaymentAudit({
@@ -20591,14 +20600,39 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '', baseUrl 
     ? ` Activated Date: ${activatedSub.formatted_start_date} • Expires: ${activatedSub.formatted_expires_at} (${activatedSub.duration_days}-day window).`
     : ` Activation Date: ${approvalDateIso}.`;
 
+  const metaForSummary = safeParseObject(invoice.metadata_json) || {};
+  const studentTz = resolveEffectiveTimezone(metaForSummary.student_timezone || null, payment.student_id);
+  let scheduleSummary = '';
+  if (Array.isArray(metaForSummary.lessons) && metaForSummary.lessons.length > 0) {
+    const previewLines = metaForSummary.lessons.slice(0, 4).map((l, idx) => {
+      const loc = localizeAppointmentForViewer({
+        requested_date: l.scheduled_date,
+        requested_time: l.scheduled_time,
+        student_timezone: studentTz
+      }, studentTz);
+      return `Lesson ${l.index || (idx + 1)}: ${l.subject || 'Session'} on ${loc.requested_date} (${loc.requested_time})`;
+    });
+    if (metaForSummary.lessons.length > 4) {
+      previewLines.push(`+${metaForSummary.lessons.length - 4} more session(s)`);
+    }
+    scheduleSummary = ` Confirmed Schedule (${studentTz}): ${previewLines.join('; ')}.`;
+  } else if (metaForSummary.requested_date && metaForSummary.requested_time) {
+    const loc = localizeAppointmentForViewer({
+      requested_date: metaForSummary.requested_date,
+      requested_time: metaForSummary.requested_time,
+      student_timezone: studentTz
+    }, studentTz);
+    scheduleSummary = ` Confirmed Schedule (${studentTz}): ${loc.requested_date} (${loc.requested_time}).`;
+  }
+
   sendNotification(
     payment.student_id,
     activatedSub ? 'Payment Approved & Subscription Activated' : `${appLabel} Payment Approved`,
     activatedSub
-      ? `Great news! Your ${activatedSub.plan_name} payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was verified and APPROVED by Administrator.${dateDetail}`
-      : `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and APPROVED by the Administrator.${dateDetail} Your lesson is now active!`,
+      ? `Great news! Your ${activatedSub.plan_name} payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was verified and APPROVED by Administrator.${dateDetail}${scheduleSummary}`
+      : `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and APPROVED by the Administrator.${dateDetail}${scheduleSummary} Your lesson is now active!`,
     activatedSub ? 'subscription' : 'payment',
-    activatedSub ? '#student-subscriptions' : '#student-payments',
+    '#student-schedule',
     { baseUrl, forceEmail: true, forceInApp: true }
   );
 
@@ -20896,8 +20930,8 @@ app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireAdmi
       adminNotes: req.body?.admin_notes,
       baseUrl: getPublicAppBaseUrl(req)
     });
-    if (isVercel && typeof flushPendingEmails === 'function') {
-      try { await flushPendingEmails(1500); } catch (e) {}
+    if (typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(2500); } catch (e) {}
     }
     return res.json({
       message: result.subscription

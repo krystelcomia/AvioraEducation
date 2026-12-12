@@ -2085,12 +2085,12 @@ body {
 }
 
 .paypal-admin-kv-key {
-  color: #94A3B8;
+  color: #6b7280;
 }
 
 .paypal-admin-kv-val {
-  color: #F8FAFC;
-  text-align: right;
+  color: #1f2937;
+  text-align: left;
 }
 
 [data-theme="dark"] .paypal-process-step {

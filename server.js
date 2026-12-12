@@ -11082,7 +11082,6 @@ app.put('/api/contacts/:contactId', authenticateToken, (req, res) => {
 // Get teacher application details
 app.get('/api/teacher/application-status', authenticateToken, requireRole('teacher'), (req, res) => {
   try {
-    dispatchUpcomingInterviewReminders();
     const userId = req.user.id;
     const user = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, status, wallet_balance FROM users WHERE id = ?').get(userId);
     const application = db.prepare('SELECT * FROM teacher_applications WHERE user_id = ?').get(userId);
@@ -11261,9 +11260,9 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
       }
     }
 
-    // Step 4 Requirement: Resume, diploma, and 3-minute intro video are required
-    if (!resumeFile || !diplomaFile) {
-      return res.status(400).json({ error: 'Applicants are required to upload both a Resume (CV) and a Degree Diploma before submitting for review.' });
+    // Step 4 Requirement: Resume and 3-minute intro video are required (diploma is not required)
+    if (!resumeFile) {
+      return res.status(400).json({ error: 'Applicants are required to upload a Resume (CV) before submitting for review.' });
     }
     if (!introVideoFile) {
       return res.status(400).json({ error: 'Applicants are required to upload a 3-minute introductory video stating their full name and credentials before submitting for review.' });
@@ -11358,8 +11357,8 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
     // Send notification to applicant
     sendNotification(
       userId,
-      'Application Under Review - Virtual Interview Pending',
-      'Your resume, diploma, and 3-minute introductory video have been received and are undergoing review by the Academic Board. You will be notified once a schedule for your virtual interview is set. In the meantime, you may explore your dashboard in view mode.',
+      'Application Under Review',
+      'Your resume and 3-minute introductory video have been received and are undergoing review by the Academic Board. You will be notified once an administrator completes your review. In the meantime, you may explore your dashboard in view mode.',
       'application',
       '#teacher-portal'
     );
@@ -16357,7 +16356,6 @@ app.post('/api/admin/users', authenticateToken, requireRole('admin'), (req, res)
 // Admin: Get Teacher Applications with filtering
 app.get('/api/admin/teacher-applications', authenticateToken, requireRole('admin'), (req, res) => {
   try {
-    dispatchUpcomingInterviewReminders();
     const { status } = req.query;
     let query = `
       SELECT 
@@ -16410,14 +16408,14 @@ function formatInterviewDateTime(value) {
   return `${datePart} at ${timePart}`;
 }
 
-// Admin: Review Teacher Application (Schedule Interview / Approve / Reject)
+// Admin: Review Teacher Application (Direct Requirements Review: Approve / Reject / Under Review)
 app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requireRole('admin'), async (req, res) => {
   try {
     const appId = req.params.id;
-    const { status, admin_notes, interview_scheduled_at, interview_scheduled_iso } = req.body;
+    const { status, admin_notes } = req.body;
     const adminId = req.user.id;
 
-    if (!['approved', 'rejected', 'pending', 'interview'].includes(status)) {
+    if (!['approved', 'rejected', 'pending', 'under_review'].includes(status)) {
       return res.status(400).json({ error: 'Invalid application status.' });
     }
 
@@ -16426,89 +16424,7 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
       return res.status(404).json({ error: 'Application not found.' });
     }
 
-    // Stage 2: Documents approved -> virtual interview scheduled (operations remain locked)
-    if (status === 'interview') {
-      if (!interview_scheduled_at || !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(String(interview_scheduled_at))) {
-        return res.status(400).json({ error: 'Please set a valid interview date and time.' });
-      }
-
-      let canonicalIso = null;
-      if (interview_scheduled_iso && !isNaN(Date.parse(String(interview_scheduled_iso)))) {
-        canonicalIso = new Date(String(interview_scheduled_iso)).toISOString();
-      } else {
-        const parsedFallback = new Date(String(interview_scheduled_at));
-        if (!isNaN(parsedFallback.getTime())) {
-          canonicalIso = parsedFallback.toISOString();
-        }
-      }
-
-      db.prepare(`
-        UPDATE teacher_applications
-        SET status = 'pending',
-            interview_status = 'scheduled',
-            interview_scheduled_at = ?,
-            interview_scheduled_iso = ?,
-            interview_notes = ?,
-            admin_notes = ?,
-            interview_room_status = 'closed',
-            interview_room_started_at = NULL,
-            interview_reminder_24h_sent_at = NULL,
-            interview_reminder_1h_sent_at = NULL,
-            reviewed_by = ?,
-            reviewed_at = CURRENT_TIMESTAMP,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-      `).run(interview_scheduled_at, canonicalIso, admin_notes || null, admin_notes || null, adminId, appId);
-
-      const when = formatInterviewDateTime(interview_scheduled_at);
-      const baseUrl = typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined;
-      const applicantUser = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(application.user_id);
-
-      // Notify & email the tutor applicant
-      sendNotification(
-        application.user_id,
-        'Application Approved • Virtual Interview Scheduled',
-        `Your application has been approved! Your virtual interview with Aviora Administration is scheduled for ${when}.${admin_notes ? ' Note from Administrator: ' + admin_notes : ''} You will also receive reminder notifications as your interview approaches. Note that live operations remain locked during the interview phase until final approval.`,
-        'calendar',
-        `#interview-room?app=${appId}`,
-        { baseUrl }
-      );
-
-      // Notify & email the administrator(s)
-      const adminRecipients = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all().map(a => Number(a.id));
-      if (!adminRecipients.includes(Number(adminId))) adminRecipients.push(Number(adminId));
-      for (const aId of adminRecipients) {
-        sendNotification(
-          aId,
-          `Tutor Interview Scheduled: ${applicantUser ? applicantUser.name : 'Applicant'}`,
-          `Virtual interview scheduled with ${applicantUser ? applicantUser.name : 'tutor applicant'} (${applicantUser ? applicantUser.email : ''}) for ${when}.${admin_notes ? ' Notes: ' + admin_notes : ''} Open Teacher Applications in your Admin Console when ready to click Call.`,
-          'calendar',
-          '#admin-portal?section=applications',
-          { baseUrl }
-        );
-      }
-
-      // Immediately dispatch an approaching reminder if scheduled within 24h / 1h
-      dispatchUpcomingInterviewReminders(Number(appId));
-
-      if (isVercel && typeof flushPendingEmails === 'function') {
-        try { await flushPendingEmails(1500); } catch (e) { }
-      }
-
-      return res.json({
-        message: `Application approved. Virtual interview scheduled for ${when}.`,
-        interview_scheduled_at,
-        interview_status: 'scheduled'
-      });
-    }
-
-    // Stage 3: Final approval requires the interview stage first
-    if (status === 'approved' && application.status !== 'approved' &&
-      !['scheduled', 'completed', 'waived'].includes(application.interview_status)) {
-      return res.status(400).json({ error: 'Please approve the application and schedule a virtual interview before giving final approval.' });
-    }
-
-    // Update application
+    // Update application directly (no interview scheduling requirement)
     db.prepare(`
       UPDATE teacher_applications
       SET status = ?, admin_notes = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
@@ -16516,7 +16432,9 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
     `).run(status, admin_notes || null, adminId, appId);
 
     if (status === 'approved') {
-      db.prepare(`UPDATE teacher_applications SET interview_status = 'completed' WHERE id = ? AND interview_status = 'scheduled'`).run(appId);
+      try {
+        db.prepare("UPDATE users SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(application.user_id);
+      } catch (e) { }
       // Upsert into tutor_profiles so they immediately appear in the public directory!
       const normApp = normalizeSubjectRates(application.subjects, application.subject_rates, application.hourly_rate);
       const appUserRow = db.prepare('SELECT country FROM users WHERE id = ?').get(application.user_id) || {};
@@ -16584,7 +16502,7 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
       sendNotification(
         application.user_id,
         'Application Approved! Welcome to Aviora Education',
-        'Congratulations! Following your virtual interview, your tutor application has been marked as approved. All features are now accessible: you can begin operations, accept student bookings, and conduct classes. Your tutor profile is now live in the Aviora directory.',
+        'Congratulations! Your tutor application has been reviewed and approved. All features are now accessible: you can begin operations, accept student bookings, and conduct classes. Your tutor profile is now live in the Aviora directory.',
         'approval',
         '#teacher-dashboard'
       );
@@ -18153,7 +18071,11 @@ function resolveInterviewTimestampMs(app) {
 }
 
 // Email & In-App Reminders for Approaching Tutor Interviews (sent to BOTH Admin and Tutor)
-function dispatchUpcomingInterviewReminders(targetAppId = null) {
+function dispatchUpcomingInterviewReminders() {
+  // Interview scheduling workflow removed; no-op.
+  return;
+}
+function _unusedDispatchUpcomingInterviewReminders(targetAppId = null) {
   try {
     let sql = `
       SELECT ta.*, u.name as applicant_name, u.email as applicant_email

@@ -956,7 +956,7 @@ const Admin = {
 
         <div class="app-breakdown-footer">
           <div style="font-size: 0.7166rem; color: var(--charcoal-600);">
-            <strong style="color: var(--charcoal-900);">${pending} Pending Verification</strong> &mdash; Candidates awaiting interview decision.
+            <strong style="color: var(--charcoal-900);">${pending} Pending Verification</strong> &mdash; Candidates awaiting requirements review.
           </div>
           <button type="button" class="app-review-action-btn" onclick="Admin.switchSection('applications')">
             Review Applications (${pending}) &rarr;
@@ -1179,19 +1179,19 @@ const Admin = {
     }
   },
 
-  // Derive the application review stage: under_review -> interview -> approved (or rejected)
+  // Derive the application review stage: pending -> under_review -> approved (or rejected)
   getAppStage(app) {
-    if (!app) return 'under_review';
+    if (!app) return 'pending';
     if (app.status === 'approved') return 'approved';
     if (app.status === 'rejected') return 'rejected';
-    if (app.interview_status === 'scheduled') return 'interview';
-    return 'under_review';
+    if (app.status === 'under_review') return 'under_review';
+    return 'pending';
   },
 
   getAppStageLabel(stage) {
     return {
+      pending: 'Pending',
       under_review: 'Under Review',
-      interview: 'Interview Scheduled',
       approved: 'Approved',
       rejected: 'Rejected'
     }[stage] || stage;
@@ -1259,22 +1259,15 @@ const Admin = {
           <span style="font-weight: 700; color: var(--charcoal-900);">${rateDisplay}</span>
         </td>
         <td>
-          <span class="status-pill ${this.getAppStage(app) === 'interview' ? 'accepted' : app.status}">${this.getAppStageLabel(this.getAppStage(app))}</span>
-          ${this.getAppStage(app) === 'interview' && app.interview_scheduled_at ? `<div style="font-size: 0.6366rem; color: var(--text-secondary); margin-top: 0.25rem;">${this.formatInterviewDate(app.interview_scheduled_at)}</div>` : ''}
+          <span class="status-pill ${app.status === 'under_review' ? 'pending' : app.status}">${this.getAppStageLabel(this.getAppStage(app))}</span>
         </td>
         <td>
           <div style="display: flex; gap: 0.4rem; justify-content: flex-end; flex-wrap: wrap;">
             <button class="btn btn-secondary btn-sm" onclick="Admin.inspectApplication(${app.id})">Review &amp; Verify</button>
-            ${this.getAppStage(app) === 'under_review' ? `
-              <button class="btn btn-primary btn-sm" onclick="Admin.openScheduleInterviewModal(${app.id})">Approve (Schedule Interview)</button>
-            ` : this.getAppStage(app) === 'interview' ? `
-              <button class="btn btn-primary btn-sm" onclick="Admin.startInterviewCall(${app.id})" style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.phone(14)} Call</button>
-              <button class="btn btn-outline-gold btn-sm" onclick="Admin.quickApprove(${app.id})">Mark Approved</button>
+            ${(this.getAppStage(app) === 'pending' || this.getAppStage(app) === 'under_review') ? `
+              <button class="btn btn-primary btn-sm" onclick="Admin.quickApprove(${app.id})">Approve Application</button>
             ` : ''}
           </div>
-          ${this.getAppStage(app) === 'interview' && app.interview_scheduled_at ? `
-            <div class="admin-app-call-meta">Scheduled: ${this.formatInterviewDate(app.interview_scheduled_at)}</div>
-          ` : ''}
         </td>
       </tr>
     `;
@@ -1314,11 +1307,8 @@ const Admin = {
     if (notesInput) notesInput.value = app.admin_notes || '';
 
     const stage = this.getAppStage(app);
-    const diplomaUrl = app.diploma_file || app.credentials_file || '';
-    const diplomaName = app.diploma_filename || app.credentials_filename || 'Degree_Diploma.pdf';
-    const isDiplomaImg = /\.(png|jpg|jpeg|gif|webp)$/i.test(diplomaUrl);
-    const isDiplomaPdf = /\.pdf$/i.test(diplomaUrl);
     const isResumeImg = /\.(png|jpg|jpeg|gif|webp)$/i.test(app.resume_file || '');
+    const isResumePdf = /\.pdf$/i.test(app.resume_file || '');
     const videoDurLabel = app.intro_video_duration
       ? `${Math.floor(app.intro_video_duration / 60)}:${String(app.intro_video_duration % 60).padStart(2, '0')} / 3:00 max`
       : 'Up to 3:00';
@@ -1333,7 +1323,7 @@ const Admin = {
             <h3 style="color: var(--charcoal-900); font-size: 1.1666rem; margin: 0;">${app.name}</h3>
             <p style="color: var(--text-secondary); font-size: 0.7666rem; margin: 0.2rem 0;">${app.email} • ${app.phone || 'No phone provided'}</p>
             <p style="color: var(--text-secondary); font-size: 0.7166rem; margin: 0.15rem 0 0.45rem;">Location: <strong>${appCountry}</strong> • Timezone: <strong>${appTimezone}</strong></p>
-            <span class="status-pill ${stage === 'interview' ? 'accepted' : app.status}">${this.getAppStageLabel(stage)}</span>
+            <span class="status-pill ${app.status === 'under_review' ? 'pending' : app.status}">${this.getAppStageLabel(stage)}</span>
             ${app.created_at ? `<span style="font-size: 0.6666rem; color: var(--text-secondary); margin-left: 0.5rem;">Applied ${new Date(app.created_at).toLocaleDateString()}</span>` : ''}
           </div>
         </div>
@@ -1378,7 +1368,7 @@ const Admin = {
         </div>
 
         <div style="margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.55rem; font-size: 0.8366rem;">Submitted Credentials, Diplomas &amp; 3-Minute Intro Video</h4>
+          <h4 style="color: var(--charcoal-900); margin-bottom: 0.55rem; font-size: 0.8366rem;">Submitted Supporting Documents &amp; 3-Minute Intro Video</h4>
           <div style="display: flex; flex-direction: column; gap: 0.75rem;">
             <!-- Resume Document -->
             ${(app.resume_file || app.resume_filename) ? `
@@ -1391,27 +1381,10 @@ const Admin = {
                   </div>
                   ${app.resume_file ? `<a href="${app.resume_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Resume</a>` : ''}
                 </div>
-                ${isResumeImg && app.resume_file ? `<div style="margin-top: 0.65rem;"><img src="${app.resume_file}" alt="Applicant Resume" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : ''}
+                ${isResumeImg && app.resume_file ? `<div style="margin-top: 0.65rem;"><img src="${app.resume_file}" alt="Applicant Resume" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isResumePdf && app.resume_file ? `<div style="margin-top: 0.65rem;"><iframe src="${app.resume_file}" title="Applicant Resume PDF" style="width: 100%; height: 240px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
               </div>
             ` : `
-              <div style="font-size: 0.7366rem; color: var(--text-muted); font-style: italic;">No separate resume uploaded (legacy application).</div>
-            `}
-
-            <!-- Diploma Document -->
-            ${diplomaUrl ? `
-              <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.28); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
-                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                  <span style="display: inline-flex; align-items: center; justify-content: center; color: #10B981;">${Icons.award(22)}</span>
-                  <div style="flex: 1;">
-                    <div style="font-size: 0.7666rem; font-weight: 600; color: #047857;">${diplomaName}</div>
-                    <div style="font-size: 0.6666rem; color: var(--text-secondary);">2. Official Degree Diploma / Academic Certificate</div>
-                  </div>
-                  <a href="${diplomaUrl}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Diploma</a>
-                </div>
-                ${isDiplomaImg ? `<div style="margin-top: 0.65rem;"><img src="${diplomaUrl}" alt="Applicant Diploma" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isDiplomaPdf ? `<div style="margin-top: 0.65rem;"><iframe src="${diplomaUrl}" title="Applicant Diploma PDF" style="width: 100%; height: 240px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
-              </div>
-            ` : `
-              <p style="color: var(--text-secondary); font-size: 0.7566rem; margin: 0;">Standard verified document cleared via institutional portal.</p>
+              <div style="font-size: 0.7366rem; color: var(--text-muted); font-style: italic;">No separate resume uploaded.</div>
             `}
 
             <!-- 3-Minute Introductory Video -->
@@ -1422,7 +1395,7 @@ const Admin = {
                     <span style="display: inline-flex; align-items: center; justify-content: center; color: var(--gold-700);">${Icons.video(22)}</span>
                     <div>
                       <div style="font-size: 0.7666rem; font-weight: 700; color: var(--charcoal-900);">${app.intro_video_filename || 'Introductory_Video.mp4'}</div>
-                      <div style="font-size: 0.6666rem; color: var(--text-secondary);">3. Candidate Introductory Video (${videoDurLabel}) — Verify name &amp; credentials stated</div>
+                      <div style="font-size: 0.6666rem; color: var(--text-secondary);">2. Candidate Introductory Video (${videoDurLabel}) — Verify name &amp; credentials stated</div>
                     </div>
                   </div>
                   <a href="${app.intro_video_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open Video</a>
@@ -1431,44 +1404,19 @@ const Admin = {
               </div>
             ` : `
               <div style="background: rgba(0,0,0,0.03); border: 1px dashed rgba(0,0,0,0.15); border-radius: var(--radius-md); padding: 0.75rem 1rem; font-size: 0.7366rem; color: var(--text-secondary);">
-                ${Icons.video(16)} <strong>3-Minute Introductory Video:</strong> No introductory video attached (submitted prior to video requirement).
+                ${Icons.video(16)} <strong>3-Minute Introductory Video:</strong> No introductory video attached.
               </div>
             `}
           </div>
         </div>
-
-        ${stage === 'under_review' ? `
-          <div style="background: rgba(198, 138, 40, 0.06); border: 1px solid rgba(198, 138, 40, 0.35); border-radius: var(--radius-md); padding: 0.9rem 1.15rem; margin-bottom: 0.5rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.8366rem;">Step 2: Approve (Schedule Interview)</h4>
-            <p style="color: var(--text-secondary); font-size: 0.7166rem; margin-bottom: 0.55rem;">
-              Once documents and intro video are verified, schedule a virtual interview below or via the "Approve (Schedule Interview)" button. Email &amp; portal notifications will be sent to both you and the applicant.
-            </p>
-            <label class="form-label" for="admin-interview-datetime">Interview Date &amp; Time *</label>
-            <input type="datetime-local" id="admin-interview-datetime" class="form-control" />
-          </div>
-        ` : stage === 'interview' ? `
-          <div style="background: rgba(16, 185, 129, 0.06); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-md); padding: 0.9rem 1.15rem; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
-            <div>
-              <h4 style="color: var(--charcoal-900); margin-bottom: 0.25rem; font-size: 0.8366rem;">Scheduled Virtual Interview</h4>
-              <p style="color: var(--text-secondary); font-size: 0.7466rem; margin: 0;">
-                Scheduled for <strong>${this.formatInterviewDate(app.interview_scheduled_at)}</strong>. Launch the Call or grant final approval below.
-              </p>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="Admin.closeReviewModal(); Admin.startInterviewCall(${app.id});" style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.phone(14)} Call</button>
-          </div>
-        ` : ''}
       `;
     }
 
     const approveBtn = document.getElementById('admin-action-approve-btn');
     if (approveBtn) {
-      if (stage === 'under_review' || stage === 'rejected') {
-        approveBtn.dataset.action = 'interview';
-        approveBtn.textContent = 'Approve (Schedule Interview)';
-        approveBtn.style.display = '';
-      } else if (stage === 'interview') {
+      if (stage !== 'approved') {
         approveBtn.dataset.action = 'approved';
-        approveBtn.textContent = 'Mark Application as "Approved"';
+        approveBtn.textContent = 'Approve Application';
         approveBtn.style.display = '';
       } else {
         approveBtn.dataset.action = 'approved';
@@ -1593,13 +1541,13 @@ const Admin = {
 
   async quickApprove(appId) {
     showConfirm(
-      'Mark Application as Approved',
-      'Mark this application as approved? All features will become accessible to the tutor, allowing them to begin operations, accept student bookings, and conduct classes.',
+      'Approve Application',
+      'Approve this tutor application? All features will become accessible to the tutor, allowing them to begin operations, accept student bookings, and conduct classes.',
       async () => {
         try {
           const res = await API.reviewApplication(appId, {
             status: 'approved',
-            admin_notes: 'Virtual interview completed. Approved by Aviora Academic Director.'
+            admin_notes: 'Requirements verified. Approved by Aviora Academic Director.'
           });
           showToast(res.message, 'success');
           await this.loadApplications(this.currentAppFilter || 'all');
@@ -1618,21 +1566,8 @@ const Admin = {
     const notes = document.getElementById('admin-review-notes')?.value.trim();
     const payload = {
       status,
-      admin_notes: notes || (status === 'approved' ? 'Approved by Academic Director.' : status === 'interview' ? '' : 'Credentials could not be verified.')
+      admin_notes: notes || (status === 'approved' ? 'Approved by Academic Director.' : 'Credentials could not be verified.')
     };
-
-    if (status === 'interview') {
-      const when = document.getElementById('admin-interview-datetime')?.value;
-      if (!when) {
-        showToast('Please set the interview date and time before scheduling.', 'warning');
-        return;
-      }
-      payload.interview_scheduled_at = when;
-      const parsedDt = new Date(when);
-      if (!isNaN(parsedDt.getTime())) {
-        payload.interview_scheduled_iso = parsedDt.toISOString();
-      }
-    }
 
     try {
       const res = await API.reviewApplication(this.selectedApp.id, payload);

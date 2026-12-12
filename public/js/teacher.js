@@ -312,20 +312,19 @@ const Teacher = {
 
   hasSubmittedApplication() {
     if (!this.application) return false;
-    if (this.application.status === 'approved' || this.application.status === 'pending' || this.application.status === 'rejected') {
+    if (this.application.status === 'approved' || this.application.status === 'pending' || this.application.status === 'under_review' || this.application.status === 'rejected') {
       return true;
     }
-    return !!(this.application.id || this.application.resume_file || this.application.diploma_file || this.application.credentials_file);
+    return !!(this.application.id || this.application.resume_file);
   },
 
-  // Application stage for the tutor: not_submitted -> under_review -> interview -> approved (or rejected)
+  // Application stage for the tutor: not_submitted -> under_review -> approved (or rejected)
   getApplicationStage() {
     const app = this.application;
     if (!app) return 'not_submitted';
     if (app.status === 'approved') return 'approved';
     if (app.status === 'rejected') return 'rejected';
     if (!this.hasSubmittedApplication()) return 'not_submitted';
-    if (app.interview_status === 'scheduled') return 'interview';
     return 'under_review';
   },
 
@@ -362,7 +361,7 @@ const Teacher = {
               Welcome to Your Tutor Dashboard
             </h3>
             <p style="color: var(--text-secondary); margin: 0.45rem 0 0.85rem; font-size: 0.7966rem; line-height: 1.5;">
-              Your tutor account is ready in view mode. Submit your resume, diploma, and qualifications to complete onboarding and unlock student bookings, live virtual sessions, and public rate management after administrator review.
+              Your tutor account is ready in view mode. Submit your resume, intro video, and qualifications to complete onboarding and unlock student bookings, live virtual sessions, and public rate management after administrator review.
             </p>
             <a href="#teacher-application" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 0.4rem; text-decoration: none;">
               <span>Complete Credential Application</span>
@@ -412,7 +411,7 @@ const Teacher = {
               </div>
               <div style="display: flex; align-items: center; gap: 0.45rem; flex: 1;">
                 <span style="width: 22px; height: 22px; border-radius: 50%; background: #10B981; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.6366rem; font-weight: 700;">✓</span>
-                <span style="font-size: 0.7166rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;">2. Virtual Interview</span>
+                <span style="font-size: 0.7166rem; font-weight: 700; color: var(--text-primary); white-space: nowrap;">2. Requirements Review</span>
                 <span style="flex: 1; height: 2px; min-width: 16px; background: #10B981; margin: 0 0.35rem;"></span>
               </div>
               <div style="display: flex; align-items: center; gap: 0.45rem; flex: 0 0 auto;">
@@ -448,18 +447,17 @@ const Teacher = {
       return;
     }
 
-    // Under review or interview stage: operations remain locked
-    const isInterview = stage === 'interview';
-    const accent = isInterview ? '#3B82F6' : '#F59E0B';
-    const accentBg = isInterview ? 'rgba(59, 130, 246, 0.08)' : 'rgba(245, 158, 11, 0.08)';
-    const accentBorder = isInterview ? 'rgba(59, 130, 246, 0.35)' : 'rgba(245, 158, 11, 0.35)';
+    // Under review stage: operations remain locked
+    const accent = '#F59E0B';
+    const accentBg = 'rgba(245, 158, 11, 0.08)';
+    const accentBorder = 'rgba(245, 158, 11, 0.35)';
 
     const steps = [
-      { key: 'under_review', label: '1. Under Review' },
-      { key: 'interview', label: '2. Virtual Interview' },
-      { key: 'approved', label: '3. Final Approval' }
+      { key: 'submitted', label: '1. Application Submitted' },
+      { key: 'under_review', label: '2. Requirements Review' },
+      { key: 'approved', label: '3. Approved' }
     ];
-    const currentIndex = isInterview ? 1 : 0;
+    const currentIndex = 1;
 
     const tracker = steps.map((s, i) => {
       const done = i < currentIndex;
@@ -475,26 +473,15 @@ const Teacher = {
       `;
     }).join('');
 
-    const title = isInterview
-      ? 'Application Approved • Next Step: Virtual Interview'
-      : 'Application Under Review • Pending Admin Approval';
-
-    const statusPill = isInterview
-      ? '<span class="status-pill accepted" style="font-size: 0.6666rem;">Status: Virtual Interview Scheduled</span>'
-      : '<span class="status-pill pending" style="font-size: 0.6666rem;">Status: Under Review</span>';
-
-    const message = isInterview
-      ? `Your application has been approved by the Administrator! The next step is your virtual interview, scheduled for <strong>${this.formatInterviewDate(this.application.interview_scheduled_at)}</strong>. Check your <strong>notification bell</strong> in the top header to see the date and time set by the admin for your interview.`
-      : `The submitted application is currently under review under the name of the applicant (<strong>${applicantName}</strong>). You will be notified once a schedule for your virtual interview is set.`;
-
-    const operationalNotice = isInterview
-      ? `<strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(14, 'color: #D97706;')} Operational Notice:</strong> You still cannot begin operations during the interview phase. Once the administrator marks your application as "Approved" following your interview, all features become accessible to begin operations, accept student bookings, and conduct classes.`
-      : `<strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(14, 'color: #D97706;')} Operational Notice:</strong> While your application is under review or pending approval, you cannot yet begin operations, though you can still view the website's content through your account.`;
+    const title = 'Application Under Review • Pending Admin Approval';
+    const statusPill = '<span class="status-pill pending" style="font-size: 0.6666rem;">Status: Under Review</span>';
+    const message = `The submitted application is currently under review under the name of the applicant (<strong>${applicantName}</strong>). You will be notified once an administrator completes your requirements review.`;
+    const operationalNotice = `<strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(14, 'color: #D97706;')} Operational Notice:</strong> While your application is under review or pending approval, you cannot yet begin operations, though you can still view the website's content through your account.`;
 
     bannerContainer.innerHTML = `
       <div class="app-status-banner pending-dashboard" style="margin-bottom: 1.5rem; background: ${accentBg}; border: 1px solid ${accentBorder}; border-radius: var(--radius-md); padding: 1.25rem; display: flex; gap: 1rem; align-items: flex-start;">
         <div class="status-icon-circle" style="background: ${accentBg}; color: ${accent}; width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-          ${isInterview ? Icons.calendar(22) : Icons.hourglass(22)}
+          ${Icons.hourglass(22)}
         </div>
         <div class="status-banner-content" style="flex: 1;">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
@@ -5757,15 +5744,13 @@ const Teacher = {
     const submitBtn = form.querySelector('button[type="submit"]');
 
     const resumeInput = document.getElementById('resume-file-input');
-    const diplomaInput = document.getElementById('diploma-file-input');
     const introInput = document.getElementById('intro-video-file-input');
 
     const hasResume = (resumeInput && resumeInput.files && resumeInput.files.length > 0) || (this.application && this.application.resume_file);
-    const hasDiploma = (diplomaInput && diplomaInput.files && diplomaInput.files.length > 0) || (this.application && (this.application.diploma_file || this.application.credentials_file));
     const hasIntroVideo = (introInput && introInput.files && introInput.files.length > 0) || (this.application && this.application.intro_video_file);
 
-    if (!hasResume || !hasDiploma) {
-      showToast('Applicants are required to upload both a Resume (CV) and a Degree Diploma.', 'warning');
+    if (!hasResume) {
+      showToast('Applicants are required to upload a Resume (CV).', 'warning');
       return;
     }
 
@@ -5781,10 +5766,6 @@ const Teacher = {
       showToast('Please wait while your Applicant Resume is being verified...', 'info');
       return;
     }
-    if (this.uploadValidation.diploma && this.uploadValidation.diploma.checking) {
-      showToast('Please wait while your Degree Diploma is being verified...', 'info');
-      return;
-    }
     if (this.uploadValidation.introVideo && this.uploadValidation.introVideo.checking) {
       showToast('Please wait while your introductory video is being checked...', 'info');
       return;
@@ -5794,12 +5775,6 @@ const Teacher = {
       showToast(this.uploadValidation.resume.error || 'Your uploaded Resume does not meet the specified criteria.', 'error');
       const rZone = document.getElementById('resume-upload-zone');
       if (rZone) rZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
-    if (this.uploadValidation.diploma && this.uploadValidation.diploma.valid === false) {
-      showToast(this.uploadValidation.diploma.error || 'Your uploaded Degree Diploma does not meet the specified criteria.', 'error');
-      const dZone = document.getElementById('diploma-upload-zone');
-      if (dZone) dZone.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (this.uploadValidation.introVideo && this.uploadValidation.introVideo.valid === false) {
@@ -5816,7 +5791,7 @@ const Teacher = {
       submitBtn.textContent = 'Uploading & Submitting...';
 
       const res = await API.submitTeacherApplication(formData);
-      showToast('Application submitted! Your documents are undergoing review and you will be notified once a virtual interview schedule is set. You can now explore the platform.', 'success');
+      showToast('Application submitted! Your documents are undergoing review and you will be notified once an administrator completes your review. You can now explore the platform.', 'success');
 
       // Update application state
       await this.ensureTeacherStatus();

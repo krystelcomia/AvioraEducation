@@ -5137,10 +5137,6 @@ function findUserByEmailOrLinkedGoogle(rawEmail) {
     ensureAdminAccount();
     user = db.prepare('SELECT id, name, email, role FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
   }
-  if (!user && cleanEmail === 'joshuagarcia@gmail.com') {
-    ensureJoshuaAccount();
-    user = db.prepare('SELECT id, name, email, role FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
-  }
   if (!user && cleanEmail === 'comiakrystel65@gmail.com') {
     ensureKrystelAccount();
     user = db.prepare('SELECT id, name, email, role FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
@@ -8051,39 +8047,8 @@ app.get('/api/public/student-work', (req, res) => {
       }
     ];
 
-    let approvedSubmissions = [];
-    try {
-      const rows = db.prepare(`
-        SELECT *
-        FROM student_achievements
-        WHERE status = 'approved'
-          AND COALESCE(image_data, '') != ''
-          AND (COALESCE(source_type, 'tutor_showcase') = 'tutor_showcase' OR COALESCE(is_featured, 0) = 1)
-        ORDER BY COALESCE(reviewed_at, updated_at, created_at) DESC, id DESC
-      `).all();
-      approvedSubmissions = rows.map(r => ({
-        id: `sw-db-${r.id}`,
-        dbId: r.id,
-        title: r.title,
-        category: r.category,
-        categoryLabel: r.category_label,
-        studentName: r.student_name,
-        studentGrade: r.student_grade,
-        studentAvatar: r.student_avatar,
-        mentorName: r.mentor_name,
-        mentorSpecialty: r.mentor_specialty,
-        image: r.image_data,
-        summary: r.summary,
-        reflection: r.reflection,
-        materials: r.materials,
-        award: r.award || 'Aviora Student Showcase',
-        isSubmitted: true
-      }));
-    } catch (dbErr) {
-      console.warn('Could not load approved student achievements:', dbErr.message);
-    }
-
-    res.json([...approvedSubmissions, ...works]);
+    // Keep Homepage Students' Achievements section as demo content only for the meantime
+    res.json(works);
   } catch (error) {
     console.error('Student work error:', error);
     res.status(500).json({ error: 'Failed to fetch student showcase' });

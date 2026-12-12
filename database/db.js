@@ -3853,12 +3853,9 @@ function ensureAdminModulesSeedData() {
 // Automatically ensure account and seed data on startup
 ensureAdminAccount();
 ensureKrystelAccount();
-ensureJoshuaAccount();
 ensureKrystelAssignedClass();
 ensureKrystelCurrentTimeClass();
-ensureBuddySeedData();
 ensureInquirySeedData();
-ensureTutorSeedData();
 ensureTutorLocations();
 ensurePaymentSettings();
 ensureAdminModulesSeedData();
@@ -4817,20 +4814,86 @@ function ensureStephanieManaloApproved() {
   }
 }
 
+function pruneAccountsExceptKrystelAndStephanie() {
+  try {
+    _db.exec(`
+      CREATE TABLE IF NOT EXISTS system_migrations (
+        key TEXT PRIMARY KEY,
+        applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    const migrationKey = 'prune_to_krystel_and_stephanie_v1';
+    const alreadyApplied = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migrationKey);
+    if (alreadyApplied) return;
+
+    const toRemove = _db.prepare(`
+      SELECT id, role, name, email FROM users
+      WHERE (role = 'student' AND LOWER(TRIM(name)) != 'krystel comia' AND LOWER(TRIM(email)) != 'comiakrystel65@gmail.com')
+         OR (role IN ('tutor', 'teacher') AND LOWER(TRIM(name)) NOT LIKE '%stephanie manalo%' AND LOWER(TRIM(email)) != 'snmanalo26@gmail.com')
+    `).all();
+
+    if (toRemove.length > 0) {
+      const ids = toRemove.map(u => Number(u.id)).filter(Boolean);
+      const ph = ids.map(() => '?').join(', ');
+
+      _db.pragma('foreign_keys = OFF');
+      try {
+        _db.transaction(() => {
+          const safeRun = (sql, params) => {
+            try { _db.prepare(sql).run(...params); } catch (e) {}
+          };
+          safeRun(`DELETE FROM student_profiles WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM tutor_profiles WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM teacher_applications WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM tutoring_requests WHERE student_id IN (${ph}) OR tutor_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM student_subscriptions WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM paypal_payments WHERE student_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM invoices WHERE student_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM messages WHERE sender_id IN (${ph}) OR receiver_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM notifications WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM voucher_redemptions WHERE student_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM tutor_occupied_slots WHERE tutor_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM student_occupied_slots WHERE student_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM tutor_date_notes WHERE tutor_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM buddy_messages WHERE sender_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM buddy_sessions WHERE student1_id IN (${ph}) OR student2_id IN (${ph}) OR tutor_id IN (${ph})`, [...ids, ...ids, ...ids]);
+          safeRun(`DELETE FROM oauth_linked_accounts WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM user_preferences WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM reviews WHERE student_id IN (${ph}) OR tutor_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM user_avatars WHERE user_id IN (${ph})`, ids);
+          safeRun(`DELETE FROM tutor_tasks WHERE tutor_id IN (${ph}) OR student_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM student_certifications WHERE student_id IN (${ph}) OR tutor_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM student_achievements WHERE student_id IN (${ph}) OR tutor_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM cancellation_records WHERE cancelled_by IN (${ph})`, ids);
+          safeRun(`DELETE FROM wallet_transactions WHERE student_id IN (${ph}) OR tutor_id IN (${ph})`, [...ids, ...ids]);
+          safeRun(`DELETE FROM admin_conversation_states WHERE peer_user_id IN (${ph})`, ids);
+          _db.prepare(`DELETE FROM users WHERE id IN (${ph})`).run(...ids);
+        })();
+      } finally {
+        _db.pragma('foreign_keys = ON');
+      }
+    }
+
+    _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migrationKey);
+  } catch (err) {
+    console.warn('[Aviora DB] pruneAccountsExceptKrystelAndStephanie notice:', err.message);
+  }
+}
+
+pruneAccountsExceptKrystelAndStephanie();
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
   ensureKrystelAccount();
-  ensureJoshuaAccount();
   ensureKrystelAssignedClass();
   ensureKrystelCurrentTimeClass();
-  ensureBuddySeedData();
   ensureInquirySeedData();
-  ensureTutorSeedData();
   ensureTutorLocations();
   ensurePaymentSettings();
   ensureAdminModulesSeedData();
   ensureStephanieManaloApproved();
+  pruneAccountsExceptKrystelAndStephanie();
   try {
     _db.pragma('wal_checkpoint(TRUNCATE)');
   } catch (e) {}

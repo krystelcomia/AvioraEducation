@@ -614,9 +614,6 @@
       if (tutor.rate_currency) {
         return this.getCurrencyByCode(tutor.rate_currency);
       }
-      if (tutor.country && String(tutor.country).trim().toLowerCase() === 'philippines') {
-        return this.getCurrencyForCountry('Philippines');
-      }
       return this.DEFAULT_CURRENCY;
     },
 

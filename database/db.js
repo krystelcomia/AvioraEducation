@@ -4880,7 +4880,61 @@ function pruneAccountsExceptKrystelAndStephanie() {
   }
 }
 
+function fixStephanieManaloUsdRate() {
+  try {
+    const migKey = 'fix_stephanie_manalo_usd_rate_v1';
+    const done = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (done) return;
+
+    const stephanieUsers = _db.prepare(`
+      SELECT id FROM users
+      WHERE LOWER(TRIM(email)) = 'snmanalo26@gmail.com'
+         OR (role IN ('tutor', 'teacher') AND LOWER(TRIM(name)) LIKE '%stephanie manalo%')
+    `).all();
+
+    for (const u of stephanieUsers) {
+      const tp = _db.prepare('SELECT id, subjects, subject_rates, hourly_rate FROM tutor_profiles WHERE user_id = ?').get(u.id);
+      const ta = _db.prepare('SELECT id, subjects, subject_rates, hourly_rate FROM teacher_applications WHERE user_id = ?').get(u.id);
+      const targetRate = 4;
+      const subjRaw = tp?.subjects || ta?.subjects || '[]';
+      let subjArr = [];
+      try { subjArr = JSON.parse(subjRaw); } catch (e) { subjArr = []; }
+      const rateMap = {};
+      if (Array.isArray(subjArr)) {
+        for (const s of subjArr) {
+          if (s && String(s).trim()) rateMap[String(s).trim()] = targetRate;
+        }
+      }
+      const rateMapJson = JSON.stringify(rateMap);
+
+      if (tp) {
+        _db.prepare(`
+          UPDATE tutor_profiles
+          SET hourly_rate = ?, rate_currency = 'USD',
+              subject_rates = CASE WHEN ? != '{}' THEN ? ELSE subject_rates END,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ?
+        `).run(targetRate, rateMapJson, rateMapJson, u.id);
+      }
+      if (ta) {
+        _db.prepare(`
+          UPDATE teacher_applications
+          SET hourly_rate = ?, rate_currency = 'USD',
+              subject_rates = CASE WHEN ? != '{}' THEN ? ELSE subject_rates END,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ?
+        `).run(targetRate, rateMapJson, rateMapJson, u.id);
+      }
+    }
+
+    _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+  } catch (err) {
+    console.warn('[Aviora DB] fixStephanieManaloUsdRate notice:', err.message);
+  }
+}
+
 pruneAccountsExceptKrystelAndStephanie();
+fixStephanieManaloUsdRate();
 
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
@@ -4894,6 +4948,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureAdminModulesSeedData();
   ensureStephanieManaloApproved();
   pruneAccountsExceptKrystelAndStephanie();
+  fixStephanieManaloUsdRate();
   try {
     _db.pragma('wal_checkpoint(TRUNCATE)');
   } catch (e) {}

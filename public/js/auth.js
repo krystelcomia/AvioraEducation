@@ -300,6 +300,14 @@ const Auth = {
         if (typeof Student !== 'undefined' && typeof Student.handleRealtimeEvent === 'function') {
           Student.handleRealtimeEvent(ev);
         }
+        if (ev.type === 'tutor_updated') {
+          if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+            Tutors.fetchTutors().catch(() => {});
+          }
+          if (typeof Admin !== 'undefined' && document.getElementById('admin-panel-tutors')?.style.display !== 'none' && typeof Admin.loadTutors === 'function') {
+            Admin.loadTutors().catch(() => {});
+          }
+        }
         if (ev.type === 'achievement_updated') {
           if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-achievements')?.style.display !== 'none' && typeof AdminModules.loadAchievementsModule === 'function') {
             AdminModules.loadAchievementsModule().catch(() => {});

@@ -6887,7 +6887,7 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
       const incomingRate = parseFloat(tutorData.hourly_rate);
       const hasIncomingRate = tutorData.hourly_rate !== undefined && tutorData.hourly_rate !== null && tutorData.hourly_rate !== '' && !isNaN(incomingRate) && incomingRate > 0;
       const newBaseRate = hasIncomingRate ? Math.round(incomingRate * 100) / 100 : prevBaseRate;
-      const newRateCurr = tutorData.rate_currency || existingProf.rate_currency || existingApp.rate_currency || getCurrencyForCountry(effectiveCountry) || 'USD';
+      const newRateCurr = tutorData.rate_currency || existingProf.rate_currency || existingApp.rate_currency || 'USD';
       const finalHeadline = lockedFields.headline ? existingHeadline : (tutorData.headline || existingHeadline || null);
       const finalBio = lockedFields.bio ? existingBio : (tutorData.bio || existingBio || null);
       const finalInstitution = tutorData.institution !== undefined ? (tutorData.institution || existingProf.institution || existingApp.institution || null) : (existingProf.institution || existingApp.institution || null);
@@ -6959,6 +6959,9 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
         effectiveTimezone,
         userId
       );
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([userId], { type: 'tutor_updated', tutor_user_id: Number(userId) }, { includeAllConnected: true });
+      }
     }
 
     const updatedUser = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, timezone, preferred_currency, status, wallet_balance FROM users WHERE id = ?').get(userId);
@@ -8148,7 +8151,7 @@ app.get('/api/tutors', (req, res) => {
       return {
         ...r,
         hourly_rate: norm.hourly_rate,
-        rate_currency: r.rate_currency || getCurrencyForCountry(r.country),
+        rate_currency: r.rate_currency || 'USD',
         is_online: isUserOnline(r.user_id) ? 1 : 0,
         subjects: norm.subjects,
         subject_rates: norm.subject_rates,
@@ -8242,7 +8245,7 @@ app.get('/api/tutors/:id', (req, res) => {
     tutor.subjects = normTutor.subjects;
     tutor.subject_rates = normTutor.subject_rates;
     tutor.hourly_rate = normTutor.hourly_rate;
-    tutor.rate_currency = tutor.rate_currency || getCurrencyForCountry(tutor.country);
+    tutor.rate_currency = tutor.rate_currency || 'USD';
     tutor.grade_levels = safeParseArray(tutor.grade_levels);
     const liveAvail = getTutorLiveAvailability(tutor.user_id, tutor.availability_schedule);
     tutor.availability_schedule = liveAvail.availability_schedule;
@@ -12349,7 +12352,7 @@ app.put('/api/teacher/subjects', authenticateToken, requireRole('teacher'), (req
     );
 
     const { action, subject, new_subject, rate, rate_currency, category, level, qualification, subjects: fullSubjects, subject_rates: fullSubjectRates } = req.body;
-    const effectiveRateCurr = rate_currency || tutorProfile?.rate_currency || appRecord?.rate_currency || getCurrencyForCountry(tutorProfile?.country || appRecord?.country);
+    const effectiveRateCurr = rate_currency || tutorProfile?.rate_currency || appRecord?.rate_currency || 'USD';
 
     let updatedSubjects = [...currentNorm.subjects];
     let updatedRates = { ...currentNorm.subject_rates };
@@ -12483,6 +12486,10 @@ app.put('/api/teacher/subjects', authenticateToken, requireRole('teacher'), (req
             updated_at = CURRENT_TIMESTAMP
         WHERE tutor_id = ? AND LOWER(subject) = LOWER(?) AND status IN ('pending', 'accepted')
       `).run(subjRate, subjRate, teacherId, subjName);
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
     }
 
     res.json({
@@ -16768,7 +16775,7 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
       const appUserPrefs = getUserPreferences(application.user_id) || {};
       const resolvedCountry = application.country || appUserPrefs.country || appUserRow.country || 'United States';
       const resolvedTimezone = application.timezone || appUserPrefs.timezone || getCountryDefaults(resolvedCountry).timezone || 'America/New_York';
-      const resolvedRateCurrency = application.rate_currency || getCurrencyForCountry(resolvedCountry);
+      const resolvedRateCurrency = application.rate_currency || 'USD';
 
       const existingTutor = db.prepare('SELECT id FROM tutor_profiles WHERE user_id = ?').get(application.user_id);
       if (existingTutor) {
@@ -19152,7 +19159,7 @@ function computeInvoiceDetails(studentId, body = {}) {
 
     const duration = Math.min(parseFloat(duration_hours) || 1.0, 1.0);
     const tutorRate = getRateForTutorSubject(tutorProfile, subject);
-    const tutorCurr = tutorProfile.rate_currency || getCurrencyForCountry(tutorProfile.country || 'United States');
+    const tutorCurr = tutorProfile.rate_currency || 'USD';
     const rawInTutorCurr = Math.round(duration * tutorRate * 100) / 100;
     const baseAmountUsd = convertCurrencyAmount(rawInTutorCurr, tutorCurr, 'USD');
     const exactAmount = convertCurrencyAmount(rawInTutorCurr, tutorCurr, billingCurrency.code);
@@ -19267,7 +19274,7 @@ function computeInvoiceDetails(studentId, body = {}) {
       }
       const subj = String(item.subject || '').trim() || 'General Tutoring';
       const tutorRate = Number(getRateForTutorSubject(tProf, subj)) || Number(tProf.hourly_rate) || 58.0;
-      const tutorCurr = tProf.rate_currency || getCurrencyForCountry(tProf.country || 'United States');
+      const tutorCurr = tProf.rate_currency || 'USD';
       const lessonInBilling = convertCurrencyAmount(tutorRate, tutorCurr, billingCurrency.code);
       const lessonInUsd = convertCurrencyAmount(tutorRate, tutorCurr, 'USD');
 

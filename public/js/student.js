@@ -2808,6 +2808,23 @@ const Student = {
     const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
     if (!user || user.role !== 'student') return;
 
+    if (ev.type === 'subscription_updated' && Number(ev.user_id) === Number(user.id)) {
+      if (typeof this.loadDashboard === 'function') {
+        this.loadDashboard().catch(() => {});
+      }
+      if (typeof StudentSub !== 'undefined' && typeof StudentSub.loadPage === 'function') {
+        const subView = document.getElementById('view-subscriptions');
+        if (subView && subView.style.display !== 'none') {
+          StudentSub.loadPage().catch(() => {});
+        }
+      }
+      if (typeof showToast === 'function') {
+        const actLabel = ev.action === 'renew' ? 'renewed' : (ev.action === 'cancel' ? 'cancelled' : 'updated');
+        showToast(`Your "${ev.plan_name || 'Aviora'}" subscription has been ${actLabel}.`, ev.action === 'cancel' ? 'warning' : 'success');
+      }
+      return;
+    }
+
     if (ev.type === 'message_new' || ev.type === 'messages_read') {
       const myId = Number(user.id);
       const isRelevant = ev.type === 'messages_read'

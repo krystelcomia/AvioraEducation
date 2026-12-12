@@ -2639,7 +2639,7 @@ const AdminModules = {
                           <button type="button" class="btn btn-sm" style="background:#16A34A;color:#FFFFFF;border:none;font-weight:700;" onclick="AdminModules.manageStudentSub(${s.id}, 'approve')">Approve</button>
                           <button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;border-color:rgba(239,68,68,0.45);" onclick="AdminModules.manageStudentSub(${s.id}, 'reject')">Reject</button>
                         ` : `
-                          ${isActive || st === 'expired' || st === 'overdue' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'renew')">Renew +30d</button>` : ''}
+                          ${isActive || st === 'expired' || st === 'overdue' || st === 'cancelled' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'renew')">Renew +30d</button>` : ''}
                           ${isActive ? `<button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'mark_overdue')">Overdue</button>` : ''}
                           ${st !== 'cancelled' && !isRejected ? `<button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;" onclick="AdminModules.manageStudentSub(${s.id}, 'cancel')">Cancel</button>` : ''}
                         `}
@@ -2748,8 +2748,11 @@ const AdminModules = {
         reason,
         admin_notes: reason
       });
-      showToast(res.message, action === 'reject' ? 'warning' : 'success');
+      showToast(res.message, (action === 'reject' || action === 'cancel') ? 'warning' : 'success');
       await this.loadSubscriptionsModule();
+      if (document.getElementById('admin-panel-students')?.style.display !== 'none') {
+        this.loadStudentsModule?.();
+      }
       if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
       if (typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
         AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');

@@ -3244,7 +3244,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.post('/api/admin/modules/subscriptions/student/:id/status', authenticateToken, requireModuleAccess('subscriptions'), (req, res) => {
+  router.post('/api/admin/modules/subscriptions/student/:id/status', authenticateToken, requireModuleAccess('subscriptions'), async (req, res) => {
     try {
       const sub = db.prepare(`
         SELECT ss.*, u.name as student_name
@@ -3303,6 +3303,8 @@ module.exports = function createAdminModulesRouter(deps) {
         });
       }
 
+      const baseUrl = typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined;
+
       if (action === 'cancel') {
         db.prepare(`
           UPDATE student_subscriptions
@@ -3315,27 +3317,45 @@ module.exports = function createAdminModulesRouter(deps) {
           'Subscription Cancelled',
           `Your "${sub.plan_name}" subscription has been cancelled by Administration.${reason ? ' Reason: ' + reason : ''}`,
           'warning',
-          '#student-subscriptions'
+          '#student-subscriptions',
+          { baseUrl, forceEmail: true, forceInApp: true }
         );
       } else if (action === 'renew') {
         if (['pending_approval', 'pending', 'rejected'].includes(String(sub.status || '').toLowerCase())) {
           return res.status(400).json({ error: 'Pending or rejected subscriptions cannot be renewed without payment verification and approval.' });
         }
         const addDays = Math.max(1, parseInt(extend_days, 10) || 30);
-        const baseMs = Math.max(Date.now(), Date.parse(sub.expires_at) || Date.now());
+        const nowMs = Date.now();
+        const prevExpMs = Date.parse(sub.expires_at) || 0;
+        const wasExpiredOrInactive = String(sub.status || '').toLowerCase() !== 'active' || prevExpMs <= nowMs;
+        const baseMs = Math.max(nowMs, prevExpMs);
         const nextExp = new Date(baseMs + addDays * 86400000).toISOString();
+        const nextDurationDays = wasExpiredOrInactive
+          ? addDays
+          : ((parseInt(sub.duration_days, 10) || 30) + addDays);
+
         db.prepare(`
           UPDATE student_subscriptions
-          SET status = 'active', expires_at = ?, updated_at = CURRENT_TIMESTAMP
+          SET status = 'active',
+              start_date = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE COALESCE(start_date, CURRENT_TIMESTAMP) END,
+              approved_at = COALESCE(approved_at, CURRENT_TIMESTAMP),
+              duration_days = ?,
+              expires_at = ?,
+              expired_at = NULL,
+              cancelled_at = NULL,
+              cancelled_by = NULL,
+              cancellation_reason = NULL,
+              updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
-        `).run(nextExp, sub.id);
+        `).run(wasExpiredOrInactive ? 1 : 0, nextDurationDays, nextExp, sub.id);
 
         sendNotification(
           sub.user_id,
           'Subscription Renewed',
-          `Your "${sub.plan_name}" subscription has been extended by ${addDays} day(s) until ${new Date(nextExp).toLocaleDateString()}.`,
+          `Your "${sub.plan_name}" subscription has been renewed and extended by ${addDays} day(s) until ${new Date(nextExp).toLocaleDateString()}.`,
           'success',
-          '#student-subscriptions'
+          '#student-subscriptions',
+          { baseUrl, forceEmail: true, forceInApp: true }
         );
       } else if (action === 'mark_overdue') {
         db.prepare(`UPDATE student_subscriptions SET status = 'overdue', updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(sub.id);
@@ -3344,7 +3364,8 @@ module.exports = function createAdminModulesRouter(deps) {
           'Subscription Renewal Overdue',
           `Your "${sub.plan_name}" subscription is marked overdue.${reason ? ' Note: ' + reason : ''}`,
           'warning',
-          '#student-subscriptions'
+          '#student-subscriptions',
+          { baseUrl, forceEmail: true, forceInApp: true }
         );
       } else if (action === 'mark_expired') {
         db.prepare(`UPDATE student_subscriptions SET status = 'expired', expired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(sub.id);
@@ -3353,8 +3374,26 @@ module.exports = function createAdminModulesRouter(deps) {
           'Subscription Expired',
           `Your "${sub.plan_name}" subscription is now marked expired.`,
           'info',
-          '#student-subscriptions'
+          '#student-subscriptions',
+          { baseUrl, forceEmail: true, forceInApp: true }
         );
+      }
+
+      const updatedSub = db.prepare('SELECT * FROM student_subscriptions WHERE id = ?').get(sub.id);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([sub.user_id], {
+          type: 'subscription_updated',
+          subscription_id: Number(sub.id),
+          user_id: Number(sub.user_id),
+          action,
+          status: updatedSub?.status || action,
+          expires_at: updatedSub?.expires_at || null,
+          plan_name: sub.plan_name
+        }, { includeAdminStaff: true });
+      }
+
+      if (isVercel && typeof flushPendingEmails === 'function') {
+        try { await flushPendingEmails(1500); } catch (e) {}
       }
 
       logAdminActivity(req, {
@@ -3365,7 +3404,15 @@ module.exports = function createAdminModulesRouter(deps) {
         details: `Performed ${action} on "${sub.plan_name}" for ${sub.student_name}`
       });
 
-      res.json({ success: true, message: `Subscription ${action.replace('_', ' ')} applied.` });
+      res.json({
+        success: true,
+        message: action === 'renew'
+          ? `Subscription "${sub.plan_name}" renewed for ${sub.student_name}!`
+          : (action === 'cancel'
+            ? `Subscription "${sub.plan_name}" cancelled for ${sub.student_name}.`
+            : `Subscription ${action.replace('_', ' ')} applied.`),
+        subscription: updatedSub
+      });
     } catch (err) {
       res.status(err.statusCode || 500).json({ error: err.message || 'Failed to update student subscription.' });
     }

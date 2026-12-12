@@ -4455,6 +4455,74 @@ function resolveLocationPreferences(country, timezone, language) {
   };
 }
 
+function isGenericSocialName(val) {
+  const n = String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!n) return true;
+  return [
+    'google scholar',
+    'facebook scholar',
+    'google user',
+    'facebook user',
+    'fb user',
+    'google test user',
+    'facebook test user',
+    'fb test user',
+    'social user'
+  ].includes(n);
+}
+
+function formatNameFromEmailFallback(email, fallbackLabel = 'Aviora Member') {
+  const local = String(email || '').split('@')[0] || '';
+  const cleanedTokens = local
+    .replace(/\d+/g, ' ')
+    .split(/[._-]+/)
+    .map(t => t.trim())
+    .filter(t => t && !['google', 'facebook', 'fb', 'user', 'test', 'scholar', 'trial', 'admin'].includes(t.toLowerCase()));
+  if (cleanedTokens.length > 0) {
+    return cleanedTokens.map(t => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()).join(' ');
+  }
+  return fallbackLabel;
+}
+
+function resolveRegisteredFullName(row) {
+  if (!row) return 'Registered Member';
+  const rawName = String(row.name || '').trim();
+  if (rawName && !isGenericSocialName(rawName)) {
+    return rawName;
+  }
+  if (row.full_name && !isGenericSocialName(row.full_name)) {
+    return String(row.full_name).trim();
+  }
+  const roleLabel = (row.role === 'tutor' || row.role === 'teacher') ? 'Registered Educator' : 'Registered Student';
+  const emailDerived = formatNameFromEmailFallback(row.email, '');
+  if (emailDerived && !isGenericSocialName(emailDerived)) {
+    return emailDerived;
+  }
+  return row.id ? `${roleLabel} #${row.id}` : roleLabel;
+}
+
+function normalizeGenericSocialUserNamesInDb() {
+  try {
+    const rows = db.prepare(`
+      SELECT id, name, email, role
+      FROM users
+    `).all();
+    for (const r of rows) {
+      if (isGenericSocialName(r.name)) {
+        const cleanFullName = resolveRegisteredFullName(r);
+        if (cleanFullName && !isGenericSocialName(cleanFullName)) {
+          db.prepare('UPDATE users SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(cleanFullName, r.id);
+          try { db.prepare('UPDATE oauth_linked_accounts SET name = ? WHERE user_id = ?').run(cleanFullName, r.id); } catch (e) {}
+          try { db.prepare('UPDATE messages SET sender_name = ? WHERE sender_id = ?').run(cleanFullName, r.id); } catch (e) {}
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('Generic social name cleanup skipped:', e.message);
+  }
+}
+normalizeGenericSocialUserNamesInDb();
+
 function buildRegistrationImmutableSnapshot(role, data = {}) {
   const fields = {
     name: true,
@@ -4587,6 +4655,12 @@ app.post('/api/auth/register', async (req, res) => {
     const canonEmail = (dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(cleanEmail);
 
     const regTx = db.transaction(() => {
+      if (isGenericSocialName(cleanName)) {
+        const err = new Error('Please enter your complete registered full name rather than a generic social account label.');
+        err.statusCode = 400;
+        err.field = 'name';
+        throw err;
+      }
       const txConflict = findUsedIdentityConflict({ name: cleanName, email: cleanEmail });
       if (txConflict) {
         const err = new Error(txConflict.error);
@@ -4617,7 +4691,7 @@ app.post('/api/auth/register', async (req, res) => {
       const newUserId = Number(result.lastInsertRowid);
 
       if (oauthSignupMeta) {
-        const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : cleanName;
+        const linkedName = cleanName;
         const providerUserId = String(oauthSignupMeta.oauthId || (oauthSignupMeta.provider === 'facebook' ? `fb_${newUserId}` : cleanEmail));
         db.prepare(`
           INSERT INTO oauth_linked_accounts (user_id, provider, provider_user_id, email, name, avatar_url)
@@ -5816,7 +5890,10 @@ function findRegisteredOAuthUser(provider, profile = {}) {
 
 function linkOrRegisterOAuthUser(provider, profile) {
   const email = profile?.email ? profile.email.toLowerCase().trim() : null;
-  const name = profile?.name ? profile.name.trim() : (provider === 'google' ? 'Google Scholar' : 'Facebook Scholar');
+  const rawProfName = profile?.name ? profile.name.trim() : '';
+  const name = (rawProfName && !isGenericSocialName(rawProfName))
+    ? rawProfName
+    : formatNameFromEmailFallback(email, 'Registered Member');
   const avatar = profile?.avatar || profile?.picture || (provider === 'google'
     ? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80'
     : 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=300&q=80');
@@ -6033,7 +6110,10 @@ app.all('/api/auth/google/callback', async (req, res) => {
     }
 
     const email = (profile?.email || '').toLowerCase().trim();
-    const name = String(profile?.name || '').trim() || (email ? email.split('@')[0] : 'Google Scholar');
+    const rawProfName = String(profile?.name || '').trim();
+    const name = (rawProfName && !isGenericSocialName(rawProfName))
+      ? rawProfName
+      : formatNameFromEmailFallback(email, '');
     const avatar = profile?.picture || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
     const role = parsedState.role || 'student';
     const oauthId = String(profile?.sub || email);
@@ -6724,6 +6804,11 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
     if (updates.length > 0) {
       params.push(userId);
       db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+      if (name && String(name).trim() && !isGenericSocialName(name)) {
+        const syncedName = String(name).trim();
+        try { db.prepare('UPDATE oauth_linked_accounts SET name = ? WHERE user_id = ?').run(syncedName, userId); } catch (e) {}
+        try { db.prepare('UPDATE messages SET sender_name = ? WHERE sender_id = ?').run(syncedName, userId); } catch (e) {}
+      }
     }
 
     if (acceptedAvatarUrl) {
@@ -16887,7 +16972,10 @@ app.get('/api/admin/students', authenticateToken, requireAdminOrPermission('stud
       WHERE u.role = 'student'
       ORDER BY u.created_at DESC
     `).all();
-    const students = applyResolvedAvatarOnRows(rawStudents, 'id', 'avatar_url');
+    const students = applyResolvedAvatarOnRows(rawStudents, 'id', 'avatar_url').map(st => ({
+      ...st,
+      name: resolveRegisteredFullName(st)
+    }));
 
     res.json({ students });
   } catch (error) {

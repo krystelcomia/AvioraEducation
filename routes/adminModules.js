@@ -1526,6 +1526,11 @@ module.exports = function createAdminModulesRouter(deps) {
       `).all();
       const subByUser = new Map(latestSubs.map(s => [Number(s.user_id), s]));
 
+      const isGenericSocial = (val) => {
+        const n = String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        return !n || ['google scholar', 'facebook scholar', 'google user', 'facebook user', 'fb user', 'google test user', 'facebook test user', 'fb test user', 'social user'].includes(n);
+      };
+
       let students = rows.map(s => {
         const sub = subByUser.get(Number(s.id)) || null;
         let subStatus = 'none';
@@ -1533,8 +1538,10 @@ module.exports = function createAdminModulesRouter(deps) {
           const isExp = sub.expires_at && Date.parse(String(sub.expires_at).replace(' ', 'T') + (String(sub.expires_at).includes('T') ? '' : 'Z')) < Date.now();
           subStatus = (sub.status === 'active' && isExp) ? 'expired' : sub.status;
         }
+        const resolvedName = !isGenericSocial(s.name) ? String(s.name).trim() : `Registered Student #${s.id}`;
         return {
           ...s,
+          name: resolvedName,
           account_code: `STU-${String(s.id).padStart(4, '0')}`,
           subscription: sub ? { ...sub, computed_status: subStatus } : null,
           subscription_status: subStatus
@@ -1716,6 +1723,7 @@ module.exports = function createAdminModulesRouter(deps) {
       }
 
       db.transaction(() => {
+        const cleanUpdatedName = name ? String(name).trim().replace(/\s+/g, ' ') : null;
         db.prepare(`
           UPDATE users
           SET name = COALESCE(?, name),
@@ -1725,12 +1733,16 @@ module.exports = function createAdminModulesRouter(deps) {
               updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
         `).run(
-          name ? String(name).trim() : null,
+          cleanUpdatedName,
           email ? String(email).toLowerCase().trim() : null,
           phone !== undefined ? (String(phone).trim() || null) : null,
           country ? String(country).trim() : null,
           studentId
         );
+        if (cleanUpdatedName) {
+          try { db.prepare('UPDATE oauth_linked_accounts SET name = ? WHERE user_id = ?').run(cleanUpdatedName, studentId); } catch (e) {}
+          try { db.prepare('UPDATE messages SET sender_name = ? WHERE sender_id = ?').run(cleanUpdatedName, studentId); } catch (e) {}
+        }
         if (country && String(country).trim()) {
           try { db.prepare('UPDATE user_preferences SET country = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(String(country).trim(), studentId); } catch (e) {}
         }

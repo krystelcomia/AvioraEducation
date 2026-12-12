@@ -1191,7 +1191,8 @@ const Auth = {
       const confirmEl = document.getElementById('page-reg-confirm');
       const bannerEl = document.getElementById('page-signup-oauth-banner');
 
-      if (nameEl) nameEl.value = name;
+      const isGenericLabel = ['google scholar', 'facebook scholar', 'google user', 'facebook user', 'fb user', 'google test user', 'facebook test user', 'fb test user'].includes(name.toLowerCase());
+      if (nameEl) nameEl.value = isGenericLabel ? '' : name;
       if (emailEl) emailEl.value = email;
       if (passEl) {
         passEl.value = '';

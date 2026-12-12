@@ -8946,12 +8946,12 @@ function validateVoucherForStudent(rawCode, studentId = null) {
   `).get(clean);
 
   if (!row) {
-    return { valid: false, status: 404, reason: 'not_found', error: 'This voucher code does not exist.' };
+    return { valid: false, status: 404, reason: 'not_found', error: 'Voucher code does not exist.' };
   }
 
   const effectiveStatus = String(row.status || '').toLowerCase();
   if (effectiveStatus === 'disabled' || Number(row.is_active) === 0) {
-    return { valid: false, status: 400, reason: 'disabled', error: 'This voucher code is currently unavailable.' };
+    return { valid: false, status: 400, reason: 'disabled', error: 'This voucher is currently unavailable.' };
   }
 
   if (effectiveStatus === 'expired' || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) {
@@ -8960,11 +8960,11 @@ function validateVoucherForStudent(rawCode, studentId = null) {
         db.prepare("UPDATE vouchers SET status = 'expired', is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(row.id);
       }
     } catch (e) {}
-    return { valid: false, status: 400, reason: 'expired', error: 'This voucher code has expired.' };
+    return { valid: false, status: 400, reason: 'expired', error: 'This voucher has expired.' };
   }
 
   if (row.assigned_student_id != null && studentId != null && Number(row.assigned_student_id) !== Number(studentId)) {
-    return { valid: false, status: 403, reason: 'ineligible', error: 'You are not eligible to use this voucher.' };
+    return { valid: false, status: 403, reason: 'ineligible', error: 'This voucher is not assigned to your account.' };
   }
 
   if (studentId != null) {
@@ -8979,7 +8979,7 @@ function validateVoucherForStudent(rawCode, studentId = null) {
   }
 
   if (row.max_uses != null && Number(row.max_uses) > 0 && Number(row.used_count || 0) >= Number(row.max_uses)) {
-    return { valid: false, status: 400, reason: 'limit_reached', error: 'This voucher code has reached its redemption limit.' };
+    return { valid: false, status: 400, reason: 'limit_reached', error: 'This voucher has reached its redemption limit.' };
   }
 
   const discAmt = Math.max(0, Number(row.discount_amount) || 0);
@@ -8987,7 +8987,7 @@ function validateVoucherForStudent(rawCode, studentId = null) {
   const discType = (row.discount_type === 'percent' || (discAmt <= 0 && discPct > 0)) ? 'percent' : 'fixed';
 
   if ((discType === 'fixed' && discAmt <= 0) || (discType === 'percent' && discPct <= 0)) {
-    return { valid: false, status: 400, reason: 'disabled', error: 'This voucher code is currently unavailable.' };
+    return { valid: false, status: 400, reason: 'disabled', error: 'This voucher is currently unavailable.' };
   }
 
   return {
@@ -9061,11 +9061,59 @@ app.post('/api/student/vouchers/validate', authenticateToken, requireRole('stude
           ? `${formatExactMoney(voucher.discount_amount, voucher.currency_code || 'PHP', voucherCurrMeta.symbol || '₱')} Discount Voucher`
           : `${voucher.discount_percent}% Discount Voucher`
       ),
-      message: 'Voucher successfully applied! Your billing has been discounted.'
+      message: 'Voucher successfully applied! Your subscription total has been discounted.'
     });
   } catch (error) {
     console.error('Validate voucher error:', error);
     res.status(500).json({ valid: false, error: 'Failed to verify voucher code.' });
+  }
+});
+
+// Student: List vouchers assigned or available to the logged-in student
+app.get('/api/student/vouchers', authenticateToken, requireRole('student'), (req, res) => {
+  try {
+    const studentId = req.user.id;
+    const rows = db.prepare(`
+      SELECT v.*,
+             (SELECT vr.redeemed_at FROM voucher_redemptions vr WHERE vr.voucher_id = v.id AND vr.student_id = ? AND vr.status = 'completed' LIMIT 1) AS student_redeemed_at
+      FROM vouchers v
+      WHERE v.assigned_student_id = ?
+         OR (v.assigned_student_id IS NULL AND COALESCE(v.is_active, 1) = 1 AND COALESCE(v.status, 'active') = 'active')
+      ORDER BY v.id DESC
+    `).all(studentId, studentId);
+
+    const billingCurrency = getStudentBillingCurrency(studentId);
+    const vouchers = rows.map(r => {
+      const isPct = r.discount_type === 'percent' || (Number(r.discount_amount || 0) <= 0 && Number(r.discount_percent || 0) > 0);
+      const currCode = r.currency_code || 'PHP';
+      const currMeta = getCurrencyMeta(currCode);
+      const isExpired = String(r.status || '').toLowerCase() === 'expired' || (r.expires_at && new Date(r.expires_at).getTime() <= Date.now());
+      const isDisabled = String(r.status || '').toLowerCase() === 'disabled' || Number(r.is_active) === 0;
+      const isRedeemed = Boolean(r.student_redeemed_at);
+      const isLimitReached = r.max_uses != null && Number(r.max_uses) > 0 && Number(r.used_count || 0) >= Number(r.max_uses);
+      const studentStatus = isRedeemed ? 'redeemed' : isExpired ? 'expired' : (isDisabled || isLimitReached) ? 'unavailable' : 'available';
+      return {
+        id: r.id,
+        code: r.code,
+        discount_type: isPct ? 'percent' : 'fixed',
+        discount_amount: Number(r.discount_amount) || 0,
+        discount_percent: Number(r.discount_percent) || 0,
+        currency_code: currCode,
+        currency_symbol: currMeta.symbol || '₱',
+        converted_discount_amount: isPct ? 0 : convertCurrencyAmount(Number(r.discount_amount) || 0, currCode, billingCurrency.code),
+        billing_currency_symbol: billingCurrency.symbol,
+        description: r.description || '',
+        expires_at: r.expires_at || null,
+        is_personal: r.assigned_student_id != null && Number(r.assigned_student_id) === Number(studentId),
+        student_status: studentStatus,
+        redeemed_at: r.student_redeemed_at || null
+      };
+    });
+
+    res.json({ vouchers });
+  } catch (error) {
+    console.error('Get student vouchers error:', error);
+    res.status(500).json({ error: 'Failed to load student vouchers.' });
   }
 });
 

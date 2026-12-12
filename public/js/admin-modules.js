@@ -55,6 +55,10 @@ const AdminModules = {
       .replace(/'/g, '&#39;');
   },
 
+  api(endpoint, opts = {}) {
+    return apiRequest(endpoint, opts);
+  },
+
   fmtDate(val, withTime = false) {
     if (!val) return '-';
     const d = new Date(val);

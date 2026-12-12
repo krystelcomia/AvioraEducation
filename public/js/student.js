@@ -223,6 +223,7 @@ const Student = {
           StudentSub.syncTrialVisibility(data.trial_used);
         }
       }
+      this.loadStudentVouchers().catch(() => {});
       if (this.subscriptionSummary) {
         this._lastSubSyncSignature = [
           this.subscriptionSummary.state || 'none',
@@ -4193,6 +4194,68 @@ const Student = {
       }
     } catch (err) {
       console.warn('Student send message warning:', err);
+    }
+  },
+
+  copyStudentVoucher(code, btnEl = null) {
+    if (!code) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    if (btnEl) {
+      const prev = btnEl.textContent;
+      btnEl.textContent = 'Copied!';
+      setTimeout(() => { btnEl.textContent = prev; }, 1600);
+    }
+    if (typeof showToast === 'function') {
+      showToast(`Voucher code "${code}" copied!`, 'success');
+    }
+  },
+
+  async loadStudentVouchers() {
+    const container = document.getElementById('student-vouchers-list');
+    if (!container) return;
+    try {
+      const res = await API.getStudentVouchers();
+      const list = res.vouchers || [];
+      if (list.length === 0) {
+        container.innerHTML = `<p style="font-size:0.78rem;color:var(--text-secondary);margin:0;">You do not have any discount vouchers yet. When an administrator sends you a voucher, it will appear here.</p>`;
+        return;
+      }
+      const badgeStyle = (st) => {
+        if (st === 'available') return 'background:rgba(16,185,129,0.12);color:#059669;border:1px solid rgba(16,185,129,0.28);';
+        if (st === 'redeemed') return 'background:rgba(59,130,246,0.12);color:#2563EB;border:1px solid rgba(59,130,246,0.28);';
+        if (st === 'expired') return 'background:rgba(245,158,11,0.12);color:#D97706;border:1px solid rgba(245,158,11,0.28);';
+        return 'background:rgba(220,38,38,0.10);color:#DC2626;border:1px solid rgba(220,38,38,0.25);';
+      };
+      container.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0.85rem;">
+          ${list.map(v => {
+            const amtLabel = v.discount_type === 'percent'
+              ? `${Number(v.discount_percent || 0)}% OFF`
+              : `${v.currency_symbol || '₱'}${Number(v.discount_amount || 0).toLocaleString()} OFF`;
+            const expLabel = v.expires_at ? `Expires: ${String(v.expires_at).slice(0, 10)}` : 'No Expiration';
+            const stLabel = (v.student_status || 'available').toUpperCase();
+            return `
+              <div style="background:#FAF8F4;border:1px solid rgba(198,138,40,0.28);border-radius:12px;padding:0.9rem 1rem;display:flex;flex-direction:column;gap:0.45rem;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+                  <span style="font-weight:800;color:var(--gold-800);letter-spacing:0.04em;font-size:0.88rem;">${v.code}</span>
+                  <span style="padding:0.15rem 0.5rem;border-radius:999px;font-size:0.62rem;font-weight:700;${badgeStyle(v.student_status)}">${stLabel}</span>
+                </div>
+                <div style="font-size:0.86rem;font-weight:700;color:#059669;">${amtLabel}</div>
+                ${v.description ? `<div style="font-size:0.71rem;color:var(--text-secondary);">${v.description}</div>` : ''}
+                <div style="font-size:0.68rem;color:var(--text-muted);">${expLabel}${v.redeemed_at ? ` • Redeemed ${String(v.redeemed_at).slice(0, 10)}` : ''}</div>
+                <div style="display:flex;gap:0.4rem;margin-top:0.25rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.25rem 0.65rem;font-size:0.68rem;" onclick="Student.copyStudentVoucher('${v.code}', this)">Copy Code</button>
+                  ${v.student_status === 'available' ? `<a href="#student-subscription" class="btn btn-primary btn-sm" style="padding:0.25rem 0.65rem;font-size:0.68rem;text-decoration:none;">Use in Billing</a>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    } catch (err) {
+      container.innerHTML = `<p style="font-size:0.76rem;color:var(--text-secondary);margin:0;">Unable to load vouchers right now.</p>`;
     }
   }
 };

@@ -173,6 +173,7 @@ const API = {
   getStudentSubscription: () => apiRequest('/student/subscription'),
   syncStudentSubscription: () => apiRequest('/student/subscription/sync'),
   validateVoucher: (code) => apiRequest('/student/vouchers/validate', { method: 'POST', body: { code } }),
+  getStudentVouchers: () => apiRequest('/student/vouchers'),
   purchaseSubscription: (payload) => apiRequest('/student/subscription/purchase', { method: 'POST', body: typeof payload === 'string' ? { package_key: payload } : payload }),
   createRequest: (body) => apiRequest('/student/requests', { method: 'POST', body }),
   createBatchWalletRequests: (body) => apiRequest('/student/requests/batch-wallet', { method: 'POST', body }),

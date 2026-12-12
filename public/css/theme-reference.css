@@ -1,0 +1,364 @@
+/* ============================================================================
+   AVIORA EDUCATION — REFERENCE VISUAL DESIGN LAYER
+   Applied across Public Pages, Student Portal, Tutor Portal, and Admin Console.
+   Strictly UI/Visual-only. Does NOT modify logo, content, or functionality.
+   Rollback: Remove <link href="/css/theme-reference.css"> from public/index.html.
+   ============================================================================ */
+
+:root {
+  --bg-main: #FCFBF8;
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #FDF8EC;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-glass: rgba(255, 255, 255, 0.94);
+
+  --border-color: rgba(26, 26, 26, 0.08);
+  --border-color-strong: rgba(26, 26, 26, 0.14);
+  --border-gold: rgba(212, 160, 36, 0.30);
+  --focus-ring: 0 0 0 3px rgba(212, 160, 36, 0.22);
+
+  --gold-50: #FFFDF6;
+  --gold-100: #FDF6E2;
+  --gold-200: #F7E7BA;
+  --gold-300: #EBD082;
+  --gold-400: #E2B13C;
+  --gold-500: #D4A024;
+  --gold-600: #C8941A;
+  --gold-700: #A3740D;
+  --gold-800: #7D5706;
+  --gold-900: #593D03;
+  --gold-primary: #C8941A;
+  --gold-light: #E2B13C;
+  --gold-dark: #8A6008;
+
+  --cream-bg: #FCFBF8;
+  --cream-50: #FFFFFF;
+  --cream-100: #FDF8EC;
+  --cream-200: #F6ECD4;
+
+  --text-primary: #1A1A1A;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
+
+  --gradient-gold: linear-gradient(135deg, #E2B13C 0%, #C8941A 100%);
+  --gradient-gold-hover: linear-gradient(135deg, #EAC052 0%, #B88512 100%);
+  --gradient-gold-btn: linear-gradient(135deg, #DDA82E 0%, #C28D16 100%);
+  --gradient-gold-btn-hover: linear-gradient(135deg, #E6B53D 0%, #B07E0E 100%);
+  --gradient-gold-soft: linear-gradient(135deg, rgba(226, 177, 60, 0.14) 0%, rgba(212, 160, 36, 0.04) 100%);
+
+  --shadow-sm: 0 2px 10px rgba(26, 26, 26, 0.04);
+  --shadow-md: 0 8px 24px rgba(26, 26, 26, 0.06);
+  --shadow-lg: 0 14px 36px rgba(26, 26, 26, 0.09);
+  --shadow-gold: 0 8px 22px rgba(200, 148, 26, 0.22);
+}
+
+/* Global Canvas & Typography */
+body {
+  background-color: #FCFBF8 !important;
+  color: #1A1A1A;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+h1, h2,
+.hero-title,
+.section-title,
+.page-title-duotone,
+.portal-title,
+.admin-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  color: #1A1A1A;
+  letter-spacing: -0.015em;
+}
+
+/* Header & Navigation Bar */
+.site-header {
+  background: rgba(255, 255, 255, 0.97) !important;
+  border-bottom: 1px solid rgba(212, 160, 36, 0.18) !important;
+  box-shadow: 0 2px 14px rgba(26, 26, 26, 0.04) !important;
+  backdrop-filter: blur(10px);
+}
+
+.nav-link {
+  color: #374151 !important;
+  font-weight: 600;
+  border-radius: 9999px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.nav-link:hover {
+  background: #FDF8EC !important;
+  color: #8A6008 !important;
+}
+
+.nav-link.active {
+  background: #FDF5DF !important;
+  color: #8A6008 !important;
+  border-color: rgba(212, 160, 36, 0.35) !important;
+}
+
+/* Buttons */
+.btn {
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.btn-sm {
+  border-radius: 10px;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #E2B13C 0%, #C8941A 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(184, 133, 18, 0.4) !important;
+  box-shadow: 0 4px 14px rgba(200, 148, 26, 0.24) !important;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #EAC052 0%, #B88512 100%) !important;
+  box-shadow: 0 6px 18px rgba(200, 148, 26, 0.32) !important;
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: #FFFFFF !important;
+  color: #1A1A1A !important;
+  border: 1px solid rgba(26, 26, 26, 0.14) !important;
+  box-shadow: 0 1px 4px rgba(26, 26, 26, 0.04);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #FDF8EC !important;
+  border-color: rgba(212, 160, 36, 0.45) !important;
+  color: #7D5706 !important;
+}
+
+.btn-outline-gold {
+  background: #FDF8EC !important;
+  color: #8A6008 !important;
+  border: 1px solid rgba(212, 160, 36, 0.48) !important;
+}
+
+.btn-outline-gold:hover:not(:disabled) {
+  background: linear-gradient(135deg, #E2B13C 0%, #C8941A 100%) !important;
+  color: #FFFFFF !important;
+  border-color: #C8941A !important;
+}
+
+/* Badges & Pills */
+.badge-gold {
+  background: #FDF5DF !important;
+  color: #8A6008 !important;
+  border: 1px solid rgba(212, 160, 36, 0.35) !important;
+  border-radius: 9999px;
+}
+
+/* Form Inputs & Controls */
+.form-control,
+input.form-control,
+select.form-control,
+textarea.form-control {
+  background-color: #FFFFFF !important;
+  color: #1A1A1A !important;
+  border: 1px solid rgba(26, 26, 26, 0.14) !important;
+  border-radius: 10px;
+}
+
+.form-control:focus {
+  border-color: #D4A024 !important;
+  box-shadow: 0 0 0 3px rgba(212, 160, 36, 0.20) !important;
+  outline: none;
+}
+
+/* Public Hero, Cards, Pricing, Tutors, FAQ, Contact */
+.hero-section {
+  background: radial-gradient(circle at 82% 28%, rgba(226, 177, 60, 0.16) 0%, rgba(253, 248, 236, 0.65) 42%, #FCFBF8 78%) !important;
+}
+
+.card,
+.pricing-card,
+.sub-package-card,
+.tutor-card,
+.step-card,
+.pillar-card,
+.simple-login-container,
+.portal-header,
+.stat-widget,
+.teacher-portal-hero,
+.application-form-card,
+.buddy-card,
+.buddy-arena-container,
+.paypal-panel-card,
+.paypal-history-card,
+.pay-details-card {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(26, 26, 26, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 6px 20px rgba(26, 26, 26, 0.045) !important;
+}
+
+.pricing-card.featured,
+.sub-package-card.featured {
+  border: 2px solid #D4A024 !important;
+  box-shadow: 0 10px 28px rgba(200, 148, 26, 0.14) !important;
+}
+
+.step-number-badge,
+.step-num-circle {
+  background: linear-gradient(135deg, #E2B13C 0%, #C8941A 100%) !important;
+  color: #FFFFFF !important;
+}
+
+/* Student & Teacher Portal Highlights */
+.teacher-subnav-deck {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(212, 160, 36, 0.22) !important;
+  border-radius: 14px;
+  padding: 0.4rem;
+  box-shadow: 0 2px 10px rgba(26, 26, 26, 0.04);
+}
+
+.teacher-nav-pill {
+  border-radius: 9999px !important;
+  color: #4B5563 !important;
+}
+
+.teacher-nav-pill.active {
+  background: linear-gradient(135deg, #E2B13C 0%, #C8941A 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(200, 148, 26, 0.24) !important;
+}
+
+.portal-wrapper {
+  background-color: #FCFBF8 !important;
+}
+
+.stat-widget:hover,
+.tutor-card:hover,
+.pricing-card:hover,
+.sub-package-card:hover {
+  border-color: rgba(212, 160, 36, 0.42) !important;
+  box-shadow: 0 10px 26px rgba(200, 148, 26, 0.10) !important;
+}
+
+/* Admin Console — Light Cream, White & Honey-Gold */
+.admin-sidebar {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCF8EE 100%) !important;
+  border-right: 1px solid rgba(212, 160, 36, 0.22) !important;
+}
+
+.admin-sidebar-header {
+  border-bottom-color: rgba(212, 160, 36, 0.18) !important;
+}
+
+.admin-sidebar-title {
+  color: #1A1A1A !important;
+}
+
+.admin-nav-item {
+  border-radius: 10px !important;
+  color: #4B5563 !important;
+}
+
+.admin-nav-item:hover {
+  background: #FDF6E4 !important;
+  color: #1A1A1A !important;
+  border-color: rgba(212, 160, 36, 0.25) !important;
+}
+
+.admin-nav-item.active {
+  background: linear-gradient(135deg, #FDF4DA 0%, #FAF0D0 100%) !important;
+  color: #7D5706 !important;
+  border: 1px solid rgba(212, 160, 36, 0.45) !important;
+  font-weight: 700 !important;
+}
+
+.admin-nav-item.active svg {
+  color: #C8941A !important;
+}
+
+.admin-main-content {
+  background: #FCFBF8 !important;
+}
+
+#view-admin-portal .admin-stat-card,
+#view-admin-portal .chart-card,
+#view-admin-portal .data-table-container,
+.table-toolbar {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(212, 160, 36, 0.22) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 4px 18px rgba(26, 26, 26, 0.04) !important;
+}
+
+#view-admin-portal .admin-table th,
+table thead th {
+  background: #FDF8EC !important;
+  color: #593D03 !important;
+  border-bottom: 1px solid rgba(212, 160, 36, 0.22) !important;
+}
+
+#view-admin-portal .admin-table td {
+  border-bottom: 1px solid rgba(26, 26, 26, 0.06) !important;
+}
+
+/* Modals & Notifications */
+.modal-card {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(212, 160, 36, 0.25) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 20px 50px rgba(26, 26, 26, 0.16) !important;
+}
+
+.modal-header {
+  background: #FCFBF8 !important;
+  border-bottom: 1px solid rgba(212, 160, 36, 0.16) !important;
+}
+
+.notif-dropdown {
+  background: #FFFFFF !important;
+  border: 1px solid rgba(212, 160, 36, 0.25) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 14px 36px rgba(26, 26, 26, 0.12) !important;
+}
+
+.notif-item.unread {
+  background: #FDF8EC !important;
+}
+
+/* Footer — Reference Honey-Gold Banner (Logo Untouched) */
+.site-footer {
+  background: linear-gradient(135deg, #DFAC34 0%, #C48E16 100%) !important;
+  color: #FFFFFF !important;
+  border-top: none !important;
+}
+
+.site-footer p,
+.site-footer a,
+.site-footer li,
+.site-footer h4,
+.site-footer span {
+  color: rgba(255, 255, 255, 0.94) !important;
+}
+
+.site-footer a:hover {
+  color: #FFFFFF !important;
+  text-decoration: underline;
+}
+
+/* Responsive Safeguards */
+@media (max-width: 1024px) {
+  .admin-sidebar {
+    border-right: none !important;
+    border-bottom: 1px solid rgba(212, 160, 36, 0.22) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .card,
+  .pricing-card,
+  .sub-package-card,
+  .modal-card {
+    border-radius: 14px !important;
+  }
+}

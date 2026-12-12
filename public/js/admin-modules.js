@@ -1469,6 +1469,10 @@ const AdminModules = {
       showToast(res.message, 'success');
       this.closeModal();
       await this.loadStudentsModule();
+      if (typeof Admin !== 'undefined') {
+        if (typeof Admin.loadUsers === 'function') Admin.loadUsers(Admin.currentRoleFilter || 'all');
+        if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics();
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }

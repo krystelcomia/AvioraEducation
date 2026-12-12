@@ -5835,6 +5835,10 @@ const Teacher = {
 
       // Update application state
       await this.ensureTeacherStatus();
+      if (typeof Auth !== 'undefined' && typeof Auth.updateUI === 'function') Auth.updateUI();
+      if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+        Tutors.fetchTutors().catch(() => {});
+      }
       this.viewingDashboard = true;
 
       window.location.hash = '#teacher-dashboard';
@@ -6103,6 +6107,10 @@ const Teacher = {
       if (typeof AvioraCurrency !== 'undefined' && AvioraCurrency.updateDOM) AvioraCurrency.updateDOM();
       if (typeof I18n !== 'undefined' && I18n.applyLanguage) I18n.applyLanguage(I18n.currentLanguage, false);
       await this.ensureTeacherStatus();
+      if (typeof Auth !== 'undefined' && typeof Auth.updateUI === 'function') Auth.updateUI();
+      if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+        Tutors.fetchTutors().catch(() => {});
+      }
       if (window.location.hash === '#teacher-profile') {
         await this.loadProfilePage();
       } else {

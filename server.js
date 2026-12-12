@@ -6322,7 +6322,7 @@ app.post('/api/auth/oauth/confirm', (req, res) => {
     } catch (e) { }
 
     if (decoded.provider === 'facebook') {
-      setFacebookAppSession(res, { fbId: user.oauth_id || decoded.userId, name: decoded.providerName || user.name, avatar: user.avatar_url });
+      setFacebookAppSession(res, { fbId: user.oauth_id || decoded.userId, name: user.name || decoded.providerName, avatar: user.avatar_url });
     }
 
     const sanitizedUser = {
@@ -6586,18 +6586,13 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
     const lockedFields = immutableSnapshot.fields || {};
     const normStr = (v) => (v === undefined || v === null) ? '' : String(v).trim();
 
+    const isGenericOAuthPlaceholder = /^(facebook|google|fb)\s+(scholar|test\s+user|user)$/i.test(normStr(req.user.name));
     if (!isAdmin) {
-      if (name !== undefined && name !== null && normStr(name) !== normStr(req.user.name)) {
+      if (name !== undefined && name !== null && normStr(name) !== normStr(req.user.name) && !isGenericOAuthPlaceholder) {
         return res.status(403).json({ error: 'Full name provided during account creation is immutable and cannot be modified.' });
       }
       if (email !== undefined && email !== null && normStr(email).toLowerCase() !== normStr(req.user.email).toLowerCase()) {
         return res.status(403).json({ error: 'Primary email address provided during account creation is immutable and cannot be modified.' });
-      }
-      if (req.body.country !== undefined && normStr(req.body.country) && normStr(req.body.country) !== normStr(currentPrefs.country || req.user.country)) {
-        return res.status(403).json({ error: 'Country provided during account creation is immutable and cannot be modified.' });
-      }
-      if (req.body.timezone !== undefined && normStr(req.body.timezone) && normStr(req.body.timezone) !== normStr(currentPrefs.timezone)) {
-        return res.status(403).json({ error: 'Time zone provided during account creation is immutable and cannot be modified.' });
       }
       if (lockedFields.phone && phone !== undefined && normStr(phone) !== normStr(req.user.phone)) {
         return res.status(403).json({ error: 'Phone number provided during account creation is immutable and cannot be modified.' });
@@ -6606,9 +6601,26 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
 
     const updates = [];
     const params = [];
-    if (isAdmin && name !== undefined && name !== null) {
+    if ((isAdmin || isGenericOAuthPlaceholder) && name !== undefined && name !== null && normStr(name)) {
       updates.push('name = ?');
       params.push(name.trim());
+    }
+    const incomingCountry = normStr(req.body.country || req.body.tutorData?.country || '');
+    const incomingTimezone = normStr(req.body.timezone || req.body.tutorData?.timezone || '');
+    const incomingCurrency = normStr(req.body.preferred_currency || '').toUpperCase();
+    if (incomingCountry) {
+      updates.push('country = ?');
+      params.push(incomingCountry);
+      try { db.prepare('UPDATE user_preferences SET country = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(incomingCountry, userId); } catch (e) {}
+    }
+    if (incomingTimezone) {
+      updates.push('timezone = ?');
+      params.push(incomingTimezone);
+      try { db.prepare('UPDATE user_preferences SET timezone = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(incomingTimezone, userId); } catch (e) {}
+    }
+    if (incomingCurrency) {
+      updates.push('preferred_currency = ?');
+      params.push(incomingCurrency);
     }
     if (isAdmin && email !== undefined && email !== null && String(email).includes('@')) {
       const cleanGmail = String(email).toLowerCase().trim();
@@ -6703,14 +6715,8 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
       const existingApp = db.prepare('SELECT headline, bio, institution, highest_degree, subjects FROM teacher_applications WHERE user_id = ?').get(userId) || {};
       const draftProf = safeParseObject(currentPrefs.tutor_signup_profile) || {};
 
-      const effectiveCountry = existingProf.country || currentPrefs.country || req.user.country || 'United States';
-      const effectiveTimezone = existingProf.timezone || currentPrefs.timezone || 'America/New_York';
-      if (tutorData.country !== undefined && normStr(tutorData.country) && normStr(tutorData.country) !== normStr(effectiveCountry)) {
-        return res.status(403).json({ error: 'Country provided during account creation is immutable and cannot be modified.' });
-      }
-      if (tutorData.timezone !== undefined && normStr(tutorData.timezone) && normStr(tutorData.timezone) !== normStr(effectiveTimezone)) {
-        return res.status(403).json({ error: 'Time zone provided during account creation is immutable and cannot be modified.' });
-      }
+      const effectiveCountry = incomingCountry || existingProf.country || currentPrefs.country || req.user.country || 'United States';
+      const effectiveTimezone = incomingTimezone || existingProf.timezone || currentPrefs.timezone || 'America/New_York';
       const existingHeadline = existingProf.headline || existingApp.headline || draftProf.headline || '';
       const existingBio = existingProf.bio || existingApp.bio || draftProf.bio || '';
       if (lockedFields.headline && tutorData.headline !== undefined && normStr(tutorData.headline) !== normStr(existingHeadline)) {
@@ -6727,37 +6733,42 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
 
       db.prepare(`
         UPDATE tutor_profiles
-        SET headline = ?, bio = ?, hourly_rate = ?, rate_currency = ?, availability_schedule = COALESCE(?, availability_schedule), updated_at = CURRENT_TIMESTAMP
+        SET headline = ?, bio = ?, hourly_rate = ?, rate_currency = ?, country = ?, timezone = ?, availability_schedule = COALESCE(?, availability_schedule), updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?
       `).run(
         finalHeadline,
         finalBio,
         newBaseRate,
         newRateCurr,
+        effectiveCountry,
+        effectiveTimezone,
         tutorData.availability_schedule || null,
         userId
       );
       db.prepare(`
         UPDATE teacher_applications
-        SET headline = COALESCE(?, headline), bio = COALESCE(?, bio), hourly_rate = ?, rate_currency = ?, updated_at = CURRENT_TIMESTAMP
+        SET headline = COALESCE(?, headline), bio = COALESCE(?, bio), hourly_rate = ?, rate_currency = ?, country = ?, timezone = ?, updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?
       `).run(
         finalHeadline,
         finalBio,
         newBaseRate,
         newRateCurr,
+        effectiveCountry,
+        effectiveTimezone,
         userId
       );
     }
 
-    const updatedUser = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, status, wallet_balance FROM users WHERE id = ?').get(userId);
+    const updatedUser = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, timezone, preferred_currency, status, wallet_balance FROM users WHERE id = ?').get(userId);
     const updatedPrefs = getUserPreferences(userId);
     const resolvedGeo = getCountryDefaults(updatedUser?.country || updatedPrefs?.country || 'United States');
     const sanitizedUpdatedUser = updatedUser ? {
       ...updatedUser,
       avatar_url: resolveEffectiveUserAvatarUrl(updatedUser),
       country: updatedUser.country || updatedPrefs?.country || 'United States',
-      timezone: updatedPrefs?.timezone || resolvedGeo.timezone || 'America/New_York',
+      timezone: updatedUser.timezone || updatedPrefs?.timezone || resolvedGeo.timezone || 'America/New_York',
+      preferred_currency: updatedUser.preferred_currency || null,
       language: updatedPrefs?.language || resolvedGeo.language || 'en-US'
     } : updatedUser;
     const refreshedToken = sanitizedUpdatedUser ? signUserToken(sanitizedUpdatedUser, updatedPrefs) : null;

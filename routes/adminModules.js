@@ -1721,7 +1721,8 @@ module.exports = function createAdminModulesRouter(deps) {
           SET name = COALESCE(?, name),
               email = COALESCE(?, email),
               phone = COALESCE(?, phone),
-              country = COALESCE(?, country)
+              country = COALESCE(?, country),
+              updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
         `).run(
           name ? String(name).trim() : null,
@@ -1730,6 +1731,9 @@ module.exports = function createAdminModulesRouter(deps) {
           country ? String(country).trim() : null,
           studentId
         );
+        if (country && String(country).trim()) {
+          try { db.prepare('UPDATE user_preferences SET country = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(String(country).trim(), studentId); } catch (e) {}
+        }
 
         const hasProfile = db.prepare('SELECT id FROM student_profiles WHERE user_id = ?').get(studentId);
         if (hasProfile) {

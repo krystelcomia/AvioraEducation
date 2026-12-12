@@ -103,7 +103,7 @@
   --transition-bounce: 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* Layout - Balanced Wide Desktop Container */
-  --max-width: 1460px;
+  --max-width: 100%;
   --header-height: 82px;
 }
 

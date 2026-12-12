@@ -17251,14 +17251,69 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission
       })
     }));
 
-    // Active students for assignment
+    // Active students for assignment, enriched with Aviora Buddy availment metadata
+    const allBuddyRows = db.prepare(`
+      SELECT id, student1_id, student2_id, subject, scheduled_date, scheduled_time, status
+      FROM buddy_sessions
+      WHERE status != 'cancelled'
+      ORDER BY id DESC
+    `).all();
+    const buddyInvoiceStudentIds = new Set();
+    try {
+      const invRows = db.prepare(`
+        SELECT DISTINCT student_id FROM invoices
+        WHERE item_type = 'buddy_session' AND status IN ('paid', 'verified', 'pending_verification', 'approved')
+      `).all();
+      for (const r of invRows) {
+        if (r.student_id) buddyInvoiceStudentIds.add(Number(r.student_id));
+      }
+    } catch (e) {}
+
+    const buddyStatsByStudent = new Map();
+    for (const b of allBuddyRows) {
+      for (const sid of [b.student1_id, b.student2_id]) {
+        if (!sid) continue;
+        const numSid = Number(sid);
+        if (!buddyStatsByStudent.has(numSid)) {
+          buddyStatsByStudent.set(numSid, {
+            count: 0,
+            pendingCount: 0,
+            latest: b
+          });
+        }
+        const entry = buddyStatsByStudent.get(numSid);
+        entry.count += 1;
+        if (b.status === 'pending') entry.pendingCount += 1;
+      }
+    }
+
     const students = db.prepare(`
       SELECT u.id, u.name, u.email, u.avatar_url, sp.grade_level
       FROM users u
       LEFT JOIN student_profiles sp ON u.id = sp.user_id
       WHERE u.role = 'student' AND u.status = 'active'
       ORDER BY u.name ASC
-    `).all();
+    `).all().map(st => {
+      const stInfo = buddyStatsByStudent.get(Number(st.id));
+      const availed = Boolean(stInfo || buddyInvoiceStudentIds.has(Number(st.id)));
+      return {
+        ...st,
+        availed_buddy: availed,
+        buddy_sessions_count: stInfo ? stInfo.count : 0,
+        pending_buddy_count: stInfo ? stInfo.pendingCount : 0,
+        latest_buddy_session_id: stInfo?.latest?.id || null,
+        latest_buddy_subject: stInfo?.latest?.subject || null,
+        latest_buddy_date: stInfo?.latest?.scheduled_date || null,
+        latest_buddy_time: stInfo?.latest?.scheduled_time || null,
+        latest_buddy_status: stInfo?.latest?.status || null
+      };
+    }).sort((a, b) => {
+      if (a.availed_buddy !== b.availed_buddy) return a.availed_buddy ? -1 : 1;
+      if (a.pending_buddy_count !== b.pending_buddy_count) return b.pending_buddy_count - a.pending_buddy_count;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+    const availedStudents = students.filter(st => st.availed_buddy);
 
     const pendingRow = db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE status = 'pending'").get();
     const cancelledRow = db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE status = 'cancelled'").get();
@@ -17269,6 +17324,7 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission
       success: true,
       sessions,
       students,
+      availedStudents,
       pendingCount,
       cancelledCount
     });
@@ -17334,14 +17390,16 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
     const s1 = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(session.student1_id);
     const s2 = s2Id ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(s2Id) : null;
 
+    const buddyNotifLink = `#aviora-buddy?session=${sessionId}`;
+
     // Send notifications to both students with confirmed date, time, and specific 2-person code
     if (s1) {
       sendNotification(
         s1.id,
         'Aviora Buddy Session Confirmed by Admin',
         `Your Aviora Buddy session for "${session.subject}" has been set up by the Admin! Date: ${scheduled_date.trim()} at ${scheduled_time.trim()}${s2 ? ' with ' + s2.name : ''}. Access Code: ${finalCode}.`,
-        'booking',
-        '#aviora-buddy'
+        'buddy',
+        buddyNotifLink
       );
     }
 
@@ -17350,9 +17408,19 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
         s2.id,
         'Aviora Buddy Session Confirmed by Admin',
         `You have been paired with ${s1 ? s1.name : 'a peer'} for an Aviora Buddy session on ${scheduled_date.trim()} at ${scheduled_time.trim()} ("${session.subject}"). Access Code: ${finalCode}.`,
-        'booking',
-        '#aviora-buddy'
+        'buddy',
+        buddyNotifLink
       );
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([s1?.id, s2?.id].filter(Boolean), {
+        type: 'buddy_schedule_updated',
+        session_id: Number(sessionId),
+        scheduled_date: scheduled_date.trim(),
+        scheduled_time: scheduled_time.trim(),
+        session_code: finalCode
+      });
     }
 
     // Broadcast system message in buddy chat
@@ -17416,13 +17484,14 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
     const s1 = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(student1_id);
     const s2 = student2_id ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(student2_id) : null;
 
+    const createdBuddyLink = `#aviora-buddy?session=${insert.lastInsertRowid}`;
     if (s1) {
       sendNotification(
         s1.id,
         'Aviora Buddy Session Created by Admin',
         `Your Aviora Buddy session for "${finalSubject}" has been set up by the Admin for ${scheduled_date.trim()} at ${scheduled_time.trim()}${s2 ? ' with ' + s2.name : ''}. Access Code: ${code}.`,
-        'booking',
-        '#aviora-buddy'
+        'buddy',
+        createdBuddyLink
       );
     }
     if (s2 && s2.id !== student1_id) {
@@ -17430,9 +17499,19 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
         s2.id,
         'Aviora Buddy Session Created by Admin',
         `You have been paired with ${s1 ? s1.name : 'a peer'} for an Aviora Buddy session on ${scheduled_date.trim()} at ${scheduled_time.trim()} ("${finalSubject}"). Access Code: ${code}.`,
-        'booking',
-        '#aviora-buddy'
+        'buddy',
+        createdBuddyLink
       );
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([s1?.id, s2?.id].filter(Boolean), {
+        type: 'buddy_schedule_updated',
+        session_id: Number(insert.lastInsertRowid),
+        scheduled_date: scheduled_date.trim(),
+        scheduled_time: scheduled_time.trim(),
+        session_code: code
+      });
     }
 
     res.status(201).json({

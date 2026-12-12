@@ -300,8 +300,11 @@ const Auth = {
         if (typeof Student !== 'undefined' && typeof Student.handleRealtimeEvent === 'function') {
           Student.handleRealtimeEvent(ev);
         }
-        if ((ev.type === 'message_new' || ev.type === 'interview_call_started') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
+        if ((ev.type === 'message_new' || ev.type === 'interview_call_started' || ev.type === 'buddy_schedule_updated') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
           NotificationsUI.fetchNotifications();
+        }
+        if (ev.type === 'buddy_schedule_updated' && typeof AvioraBuddy !== 'undefined' && window.location.hash.startsWith('#aviora-buddy') && typeof AvioraBuddy.loadPage === 'function') {
+          AvioraBuddy.loadPage();
         }
       };
       es.onerror = () => {

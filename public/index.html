@@ -8693,8 +8693,15 @@
                   ✕ Cancelled (<span id="admin-buddy-cancelled-count">0</span>)
                 </button>
               </div>
-              <button class="btn btn-outline-gold btn-sm"
-                onclick="Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all')">↻ Refresh Sessions</button>
+              <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary btn-sm"
+                  onclick="Admin.openGlobalBuddySetupModal()"
+                  style="font-weight: 700;">
+                  ⚙️ Setup Students &amp; Schedule
+                </button>
+                <button class="btn btn-outline-gold btn-sm"
+                  onclick="Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all')">↻ Refresh Sessions</button>
+              </div>
             </div>
 
             <!-- Sessions List Container -->
@@ -11483,6 +11490,75 @@
                   onclick="Admin.closeBuddyScheduleModal()">Cancel</button>
                 <button type="submit" class="btn btn-primary" style="font-weight: 700;">
                   Confirm Schedule &amp; Notify Students →
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal 2b: Admin Setup Students and Schedule (Availed Aviora Buddy List) -->
+      <div class="modal-overlay" id="modal-admin-setup-buddy-students">
+        <div class="modal-card" style="max-width: 680px;">
+          <div class="modal-header"
+            style="background: linear-gradient(135deg, #FAF7F2 0%, #F5EFE6 100%); border-bottom: 1px solid rgba(198, 138, 40, 0.2); padding: 1.25rem 1.75rem;">
+            <div>
+              <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">Aviora Buddy Management</span>
+              <h3 class="modal-title text-gold" style="font-size: 1.1666rem; margin-top: 0.25rem;">Setup Students &amp; Schedule</h3>
+            </div>
+            <button type="button" class="modal-close-btn" onclick="Admin.closeGlobalBuddySetupModal()">✕</button>
+          </div>
+          <div class="modal-body" style="padding: 1.5rem 1.75rem; max-height: 80vh; overflow-y: auto;">
+            <form onsubmit="event.preventDefault(); Admin.submitGlobalBuddySetup();">
+              <div style="margin-bottom: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                  <label class="form-label" style="font-weight: 700; margin: 0;">Students Who Availed of Aviora Buddy</label>
+                  <span id="admin-buddy-setup-selected-count" style="font-size: 0.7166rem; font-weight: 700; color: var(--gold-700);">0 selected (select 1 or 2)</span>
+                </div>
+                <input type="text" id="admin-buddy-setup-search" class="form-control" placeholder="Search availed students by name, email, or subject..." oninput="Admin.renderGlobalBuddySetupStudentsList()" style="margin-bottom: 0.65rem;" />
+                <div id="admin-buddy-setup-students-list" style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: 10px; padding: 0.5rem; background: #FAF8F5; display: flex; flex-direction: column; gap: 0.4rem;">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div class="form-group">
+                  <label class="form-label" style="font-weight: 700;">Session Subject</label>
+                  <input type="text" id="admin-buddy-setup-subject" class="form-control" placeholder="e.g. Organic Chemistry &amp; Peer Study" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" style="font-weight: 700;">Access Code (Limited to 2)</label>
+                  <div style="display: flex; gap: 0.45rem;">
+                    <input type="text" id="admin-buddy-setup-code" class="form-control" style="font-family: monospace; font-weight: 800; text-transform: uppercase;" readonly required />
+                    <button type="button" class="btn btn-outline-gold btn-sm" onclick="Admin.regenerateGlobalBuddyCode()">New</button>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                <div class="form-group">
+                  <label class="form-label" style="font-weight: 700;">Confirmed Date</label>
+                  <input type="date" id="admin-buddy-setup-date" class="form-control" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" style="font-weight: 700;">Confirmed Time Slot (30-Min Call)</label>
+                  <input type="text" id="admin-buddy-setup-time" class="form-control" placeholder="e.g. 16:00 - 16:30 (30m)" required />
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label class="form-label" style="font-weight: 700;">Topic / Notes (Optional)</label>
+                <input type="text" id="admin-buddy-setup-topic" class="form-control" placeholder="e.g. Quiz Bee Duel &amp; Concept Review" />
+              </div>
+
+              <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1.25rem; font-size: 0.7166rem; color: #065F46; line-height: 1.45;">
+                <strong>Automatic Notification:</strong> Saving assigns the schedule and automatically sends an in-app notification to each selected student with the full date, time, and session link.
+              </div>
+
+              <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="Admin.closeGlobalBuddySetupModal()">Cancel</button>
+                <button type="submit" id="btn-submit-global-buddy-setup" class="btn btn-primary" style="font-weight: 700;">
+                  Save Schedule &amp; Notify Students →
                 </button>
               </div>
             </form>

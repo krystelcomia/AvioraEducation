@@ -247,6 +247,7 @@ const API = {
   respondToInquiry: (id, body) => apiRequest(`/admin/inquiries/${id}/respond`, { method: 'POST', body }),
   getAdminBuddySessions: (status = 'all') => apiRequest(`/admin/buddy-sessions?status=${status}`),
   scheduleBuddySession: (id, body) => apiRequest(`/admin/buddy-sessions/${id}/schedule`, { method: 'POST', body }),
+  createAdminBuddySession: (body) => apiRequest('/admin/buddy-sessions/create', { method: 'POST', body }),
   sendAdminAnnouncement: (body) => apiRequest('/admin/announcements', { method: 'POST', body }),
   getAdminEmailStatus: () => apiRequest('/admin/email-status'),
   getAdminEmailJSConfig: () => apiRequest('/admin/emailjs-config'),

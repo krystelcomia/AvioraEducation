@@ -2165,6 +2165,7 @@ const Admin = {
       const data = await API.getAdminBuddySessions(status);
       this.buddySessions = data.sessions || [];
       this.buddyStudents = data.students || [];
+      this.availedBuddyStudents = data.availedStudents || (this.buddyStudents || []).filter(st => st.availed_buddy);
 
       const pCountSpan = document.getElementById('admin-buddy-pending-count');
       if (pCountSpan) pCountSpan.textContent = data.pendingCount || 0;
@@ -2354,12 +2355,12 @@ const Admin = {
       codeInput.value = session.session_code || ('BUDDY-' + Math.floor(1000 + Math.random() * 9000));
     }
 
-    // Populate students dropdown (excluding Student 1)
+    // Populate students dropdown (excluding Student 1, prioritizing students who availed of Aviora Buddy)
     if (s2Select) {
       const candidates = this.buddyStudents.filter(st => st.id !== session.student1_id);
       s2Select.innerHTML = candidates.map(st => `
         <option value="${st.id}" ${session.student2_id === st.id ? 'selected' : ''}>
-          ${st.name} — ${st.email} ${st.grade_level ? ' (' + st.grade_level + ')' : ''}
+          ${st.availed_buddy ? '★ [Availed Aviora Buddy] ' : ''}${st.name} — ${st.email}${st.grade_level ? ' (' + st.grade_level + ')' : ''}
         </option>
       `).join('');
 
@@ -2447,6 +2448,202 @@ const Admin = {
       const newCode = 'BUDDY-' + Math.floor(1000 + Math.random() * 9000);
       codeInput.value = newCode;
       showToast('Generated fresh code: ' + newCode + ' (strictly limited to 2 people)', 'info');
+    }
+  },
+
+  async openGlobalBuddySetupModal() {
+    const modal = document.getElementById('modal-admin-setup-buddy-students');
+    if (!modal) return;
+    if (!this.buddyStudents || this.buddyStudents.length === 0) {
+      try {
+        const data = await API.getAdminBuddySessions(this.currentBuddyFilter || 'all');
+        this.buddySessions = data.sessions || [];
+        this.buddyStudents = data.students || [];
+        this.availedBuddyStudents = data.availedStudents || this.buddyStudents.filter(st => st.availed_buddy);
+      } catch (e) {}
+    }
+
+    this.selectedBuddySetupStudentIds = [];
+    const searchEl = document.getElementById('admin-buddy-setup-search');
+    if (searchEl) searchEl.value = '';
+    const dateEl = document.getElementById('admin-buddy-setup-date');
+    if (dateEl) dateEl.value = new Date().toISOString().split('T')[0];
+    const timeEl = document.getElementById('admin-buddy-setup-time');
+    if (timeEl) timeEl.value = '16:00 - 16:30 (30m)';
+    const subjEl = document.getElementById('admin-buddy-setup-subject');
+    if (subjEl) subjEl.value = 'Peer Co-Learning Studio';
+    const topicEl = document.getElementById('admin-buddy-setup-topic');
+    if (topicEl) topicEl.value = '';
+    const codeEl = document.getElementById('admin-buddy-setup-code');
+    if (codeEl) codeEl.value = 'BUDDY-' + Math.floor(1000 + Math.random() * 9000);
+
+    this.renderGlobalBuddySetupStudentsList();
+    modal.classList.add('active');
+  },
+
+  closeGlobalBuddySetupModal() {
+    const modal = document.getElementById('modal-admin-setup-buddy-students');
+    if (modal) modal.classList.remove('active');
+    this.selectedBuddySetupStudentIds = [];
+  },
+
+  regenerateGlobalBuddyCode() {
+    const codeEl = document.getElementById('admin-buddy-setup-code');
+    if (codeEl) {
+      codeEl.value = 'BUDDY-' + Math.floor(1000 + Math.random() * 9000);
+    }
+  },
+
+  renderGlobalBuddySetupStudentsList() {
+    const listEl = document.getElementById('admin-buddy-setup-students-list');
+    const countEl = document.getElementById('admin-buddy-setup-selected-count');
+    if (!listEl) return;
+
+    const selectedIds = Array.isArray(this.selectedBuddySetupStudentIds) ? this.selectedBuddySetupStudentIds : [];
+    if (countEl) {
+      countEl.textContent = `${selectedIds.length} selected (select 1 or 2)`;
+    }
+
+    const q = String(document.getElementById('admin-buddy-setup-search')?.value || '').trim().toLowerCase();
+    const pool = (this.availedBuddyStudents && this.availedBuddyStudents.length > 0)
+      ? this.availedBuddyStudents
+      : (this.buddyStudents || []);
+
+    const filtered = pool.filter(st => {
+      if (!q) return true;
+      return (st.name || '').toLowerCase().includes(q)
+        || (st.email || '').toLowerCase().includes(q)
+        || (st.latest_buddy_subject || '').toLowerCase().includes(q);
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div style="padding: 1.25rem; text-align: center; font-size: 0.7666rem; color: var(--text-secondary);">No students who availed of Aviora Buddy match your search.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(st => {
+      const isChecked = selectedIds.includes(Number(st.id));
+      const statusTag = st.latest_buddy_status === 'pending'
+        ? '<span style="font-size: 0.6233rem; font-weight: 700; color: var(--gold-800); background: rgba(198,138,40,0.16); padding: 0.1rem 0.45rem; border-radius: 999px;">Pending Setup</span>'
+        : (st.availed_buddy
+          ? '<span style="font-size: 0.6233rem; font-weight: 700; color: #047857; background: rgba(16,185,129,0.12); padding: 0.1rem 0.45rem; border-radius: 999px;">Availed Aviora Buddy</span>'
+          : '<span style="font-size: 0.6233rem; font-weight: 600; color: var(--text-secondary); background: rgba(0,0,0,0.06); padding: 0.1rem 0.45rem; border-radius: 999px;">Active Student</span>');
+      const subMeta = st.latest_buddy_subject
+        ? `${this.escapeHtml ? this.escapeHtml(st.latest_buddy_subject) : st.latest_buddy_subject} • ${st.latest_buddy_date || 'Pending Date'}`
+        : (st.grade_level || 'Registered Student');
+
+      return `
+        <label style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid ${isChecked ? 'var(--gold-500)' : 'var(--border-light)'}; background: ${isChecked ? 'rgba(198,138,40,0.08)' : '#FFFFFF'}; cursor: pointer;">
+          <div style="display: flex; align-items: center; gap: 0.65rem; min-width: 0;">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="Admin.toggleBuddySetupStudent(${Number(st.id)})" />
+            <div style="min-width: 0;">
+              <div style="font-weight: 700; font-size: 0.7966rem; color: var(--charcoal-950);">${st.name}</div>
+              <div style="font-size: 0.6766rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${st.email} • ${subMeta}</div>
+            </div>
+          </div>
+          ${statusTag}
+        </label>
+      `;
+    }).join('');
+  },
+
+  toggleBuddySetupStudent(studentId) {
+    const id = Number(studentId);
+    if (!Array.isArray(this.selectedBuddySetupStudentIds)) this.selectedBuddySetupStudentIds = [];
+    const idx = this.selectedBuddySetupStudentIds.indexOf(id);
+    if (idx !== -1) {
+      this.selectedBuddySetupStudentIds.splice(idx, 1);
+    } else {
+      if (this.selectedBuddySetupStudentIds.length >= 2) {
+        showToast('You can select up to 2 students per Aviora Buddy session.', 'warning');
+        this.renderGlobalBuddySetupStudentsList();
+        return;
+      }
+      this.selectedBuddySetupStudentIds.push(id);
+    }
+
+    // Auto-fill subject from the first selected student's pending Buddy session if available
+    if (this.selectedBuddySetupStudentIds.length > 0) {
+      const firstId = this.selectedBuddySetupStudentIds[0];
+      const st = (this.buddyStudents || []).find(x => Number(x.id) === firstId);
+      const subjEl = document.getElementById('admin-buddy-setup-subject');
+      if (st && st.latest_buddy_subject && subjEl) {
+        subjEl.value = st.latest_buddy_subject;
+      }
+    }
+    this.renderGlobalBuddySetupStudentsList();
+  },
+
+  async submitGlobalBuddySetup() {
+    const selectedIds = Array.isArray(this.selectedBuddySetupStudentIds) ? this.selectedBuddySetupStudentIds : [];
+    if (selectedIds.length === 0) {
+      showToast('Please select at least 1 student from the Aviora Buddy list.', 'warning');
+      return;
+    }
+
+    const scheduled_date = document.getElementById('admin-buddy-setup-date')?.value.trim() || '';
+    const scheduled_time = document.getElementById('admin-buddy-setup-time')?.value.trim() || '';
+    const subject = document.getElementById('admin-buddy-setup-subject')?.value.trim() || 'Peer Co-Learning Studio';
+    const topic = document.getElementById('admin-buddy-setup-topic')?.value.trim() || '';
+    const session_code = document.getElementById('admin-buddy-setup-code')?.value.trim().toUpperCase() || '';
+
+    if (!scheduled_date || !scheduled_time) {
+      showToast('Please enter both the confirmed date and time slot.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('btn-submit-global-buddy-setup');
+    const origText = btn ? btn.textContent : '';
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Saving & Notifying...';
+      }
+
+      const tz = (typeof AvioraGeo !== 'undefined' && AvioraGeo.getViewerTimezone)
+        ? AvioraGeo.getViewerTimezone()
+        : Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+      // If any selected student already has a pending buddy session, update & pair it; otherwise create a new active session
+      const pendingSession = (this.buddySessions || []).find(s =>
+        s.status === 'pending' && selectedIds.includes(Number(s.student1_id))
+      );
+
+      let res;
+      if (pendingSession) {
+        const student2Id = selectedIds.find(id => id !== Number(pendingSession.student1_id)) || null;
+        res = await API.scheduleBuddySession(pendingSession.id, {
+          student2_id: student2Id,
+          scheduled_date,
+          scheduled_time,
+          session_code,
+          notes: topic,
+          scheduled_timezone: tz
+        });
+      } else {
+        res = await API.createAdminBuddySession({
+          student1_id: selectedIds[0],
+          student2_id: selectedIds[1] || null,
+          subject,
+          topic,
+          scheduled_date,
+          scheduled_time,
+          session_code,
+          scheduled_timezone: tz
+        });
+      }
+
+      showToast(res?.message || 'Schedule saved and notifications sent to selected students!', 'success');
+      this.closeGlobalBuddySetupModal();
+      await this.loadBuddySessions(this.currentBuddyFilter || 'all');
+      if (typeof this.loadDashboardMetrics === 'function') await this.loadDashboardMetrics();
+    } catch (err) {
+      showToast(err.message || 'Failed to save student schedule.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
     }
   },
 

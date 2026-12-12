@@ -20364,7 +20364,7 @@ app.get('/api/admin/paypal-payments', authenticateToken, requireAdminOrPermissio
 });
 
 // Shared transactional helpers for explicit Admin Approval & Rejection (used by both PayPal Payments & Subscriptions Modules)
-function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
+function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '', baseUrl = undefined }) {
   const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(parseInt(paymentId, 10));
   if (!payment) {
     throw Object.assign(new Error('Payment record not found.'), { statusCode: 404 });
@@ -20449,8 +20449,39 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
       ? `Great news! Your ${activatedSub.plan_name} payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was verified and APPROVED by Administrator.${dateDetail}`
       : `Your ${appLabel} payment (${payment.transaction_code}) of ${formatExactMoney(payment.amount, payment.currency_code, payment.currency_symbol)} for Invoice ${invoice.invoice_number} has been verified and APPROVED by the Administrator.${dateDetail} Your lesson is now active!`,
     activatedSub ? 'subscription' : 'payment',
-    activatedSub ? '#student-subscriptions' : '#student-payments'
+    activatedSub ? '#student-subscriptions' : '#student-payments',
+    { baseUrl, forceEmail: true, forceInApp: true }
   );
+
+  if (typeof emitRealtimeMessage === 'function') {
+    const meta = safeParseObject(invoice.metadata_json) || {};
+    const tutorIds = [];
+    if (meta.tutor_user_id) tutorIds.push(Number(meta.tutor_user_id));
+    if (Array.isArray(meta.lessons)) {
+      for (const l of meta.lessons) {
+        if (l && l.tutor_id) tutorIds.push(Number(l.tutor_id));
+      }
+    }
+    emitRealtimeMessage([payment.student_id, ...tutorIds].filter(Boolean), {
+      type: 'payment_updated',
+      payment_id: Number(payment.id),
+      invoice_id: Number(invoice.id),
+      user_id: Number(payment.student_id),
+      status: 'accepted',
+      plan_name: activatedSub?.plan_name || invoice.title || 'Subscription'
+    }, { includeAdminStaff: true });
+    if (activatedSub) {
+      emitRealtimeMessage([payment.student_id], {
+        type: 'subscription_updated',
+        subscription_id: Number(activatedSub.id),
+        user_id: Number(payment.student_id),
+        action: 'approve',
+        status: 'active',
+        expires_at: activatedSub.expires_at || null,
+        plan_name: activatedSub.plan_name
+      }, { includeAdminStaff: true });
+    }
+  }
 
   return {
     payment,
@@ -20461,7 +20492,7 @@ function approvePaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
   };
 }
 
-function rejectPaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
+function rejectPaymentByAdmin({ paymentId, adminUser, adminNotes = '', baseUrl = undefined }) {
   const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(parseInt(paymentId, 10));
   if (!payment) {
     throw Object.assign(new Error('Payment record not found.'), { statusCode: 404 });
@@ -20563,13 +20594,25 @@ function rejectPaymentByAdmin({ paymentId, adminUser, adminNotes = '' }) {
 
   sendNotification(
     payment.student_id,
-    isSubOrTrial ? 'Subscription Payment Rejected' : 'Payment Marked as Not Received',
+    isSubOrTrial ? 'Subscription Payment Rejected — Correction Needed' : 'Payment Rejected — Correction Needed',
     isSubOrTrial
-      ? `Your subscription payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was REJECTED / Not Received: "${noteText}". Please verify your payment and submit a new proof.`
-      : `Your payment proof (${payment.transaction_code}) for Invoice ${invoice.invoice_number} was marked as Not Received: "${noteText}". Please verify your ${appLabel} transfer and submit a new proof screenshot.`,
+      ? `Your subscription payment (${payment.transaction_code}) for Invoice ${invoice.invoice_number} requires correction: "${noteText}". Please review and submit a corrected proof of payment.`
+      : `Your payment proof (${payment.transaction_code}) for Invoice ${invoice.invoice_number} requires correction: "${noteText}". Please verify your ${appLabel} transfer and submit a corrected proof screenshot.`,
     isSubOrTrial ? 'subscription' : 'payment',
-    isSubOrTrial ? '#student-subscriptions' : `#student-payments?invoice=${encodeURIComponent(invoice.invoice_number)}`
+    isSubOrTrial ? '#student-subscriptions' : `#student-payments?invoice=${encodeURIComponent(invoice.invoice_number)}`,
+    { baseUrl, forceEmail: true, forceInApp: true }
   );
+
+  if (typeof emitRealtimeMessage === 'function') {
+    emitRealtimeMessage([payment.student_id], {
+      type: 'payment_updated',
+      payment_id: Number(payment.id),
+      invoice_id: Number(invoice.id),
+      user_id: Number(payment.student_id),
+      status: 'not_received',
+      admin_notes: noteText
+    }, { includeAdminStaff: true });
+  }
 
   return { payment, invoice, noteText };
 }
@@ -20696,13 +20739,17 @@ function rejectSubscriptionByAdmin({ subscriptionId, adminUser, adminNotes = '' 
 }
 
 // Admin Action A: Accept Payment (only after verifying actual funds received in PayPal/GCash)
-app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
+app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireAdminOrPermission('paypal-payments'), async (req, res) => {
   try {
     const result = approvePaymentByAdmin({
       paymentId: req.params.paymentId,
       adminUser: req.user,
-      adminNotes: req.body?.admin_notes
+      adminNotes: req.body?.admin_notes,
+      baseUrl: getPublicAppBaseUrl(req)
     });
+    if (isVercel && typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(1500); } catch (e) {}
+    }
     return res.json({
       message: result.subscription
         ? `Payment ${result.payment.transaction_code} verified and Subscription ACTIVATED (Start: ${result.subscription.formatted_start_date}, Expires: ${result.subscription.formatted_expires_at}).`
@@ -20717,13 +20764,17 @@ app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireAdmi
 });
 
 // Admin Action B: Reject / Mark as Not Received (student notified and can retry)
-app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
+app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireAdminOrPermission('paypal-payments'), async (req, res) => {
   try {
     const result = rejectPaymentByAdmin({
       paymentId: req.params.paymentId,
       adminUser: req.user,
-      adminNotes: req.body?.admin_notes
+      adminNotes: req.body?.admin_notes,
+      baseUrl: getPublicAppBaseUrl(req)
     });
+    if (isVercel && typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(1500); } catch (e) {}
+    }
     return res.json({
       message: `Payment ${result.payment.transaction_code} rejected / marked as Not Received and student notified.`
     });
@@ -20734,7 +20785,7 @@ app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireAdmi
 });
 
 // Admin Action C: Request Additional Payment Verification (keeps Pending & notifies student)
-app.post('/api/admin/payments/:paymentId/request-verification', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
+app.post('/api/admin/payments/:paymentId/request-verification', authenticateToken, requireAdminOrPermission('paypal-payments'), async (req, res) => {
   try {
     const paymentId = parseInt(req.params.paymentId, 10);
     const { message } = req.body || {};
@@ -20757,12 +20808,26 @@ app.post('/api/admin/payments/:paymentId/request-verification', authenticateToke
     });
     sendNotification(
       payment.student_id,
-      'Additional Payment Verification Required',
-      `Administrator requested additional verification for Invoice ${payment.invoice_number} (${payment.transaction_code}): "${noteText}"`,
+      'Payment Correction / Verification Requested',
+      `Administrator left a comment on Invoice ${payment.invoice_number} (${payment.transaction_code}): "${noteText}"`,
       'payment',
-      `#student-payments?invoice=${encodeURIComponent(payment.invoice_number)}`
+      `#student-payments?invoice=${encodeURIComponent(payment.invoice_number)}`,
+      { baseUrl: getPublicAppBaseUrl(req), forceEmail: true, forceInApp: true }
     );
-    return res.json({ message: 'Additional verification notification sent to the student.' });
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([payment.student_id], {
+        type: 'payment_updated',
+        payment_id: Number(payment.id),
+        invoice_id: Number(payment.invoice_id),
+        user_id: Number(payment.student_id),
+        status: payment.status,
+        admin_notes: noteText
+      }, { includeAdminStaff: true });
+    }
+    if (isVercel && typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(1500); } catch (e) {}
+    }
+    return res.json({ message: 'Verification comment sent to student in-app and via registered email.' });
   } catch (err) {
     console.error('Request verification error:', err);
     return res.status(500).json({ error: 'Failed to request additional verification.' });

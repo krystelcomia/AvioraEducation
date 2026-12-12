@@ -1229,6 +1229,86 @@ const AvioraPayments = {
     );
   },
 
+  openAdminCommentModal({ mode = 'reject', paymentId, invoiceNum, appName = 'PayPal', dest = '', defaultComment = '' }) {
+    let overlay = document.getElementById('admin-payment-comment-modal');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'admin-payment-comment-modal';
+      overlay.className = 'modal-overlay active';
+      overlay.style.zIndex = '10060';
+      document.body.appendChild(overlay);
+    } else {
+      overlay.classList.add('active');
+      overlay.style.display = 'flex';
+    }
+
+    const isReject = mode === 'reject';
+    const titleText = isReject ? 'Reject Payment / Request Correction' : 'Request Additional Payment Verification';
+    const subtitleText = isReject
+      ? `Leave a clear comment explaining why payment for Invoice ${this.escapeHtml(invoiceNum)} is insufficient or incorrect. The student will receive your comment via in-app notification and registered email.`
+      : `Leave a comment requesting additional verification details for Invoice ${this.escapeHtml(invoiceNum)}. The student will be notified in-app and via registered email.`;
+    const btnLabel = isReject ? 'Reject & Notify Student' : 'Send Comment to Student';
+
+    overlay.innerHTML = `
+      <div class="modal-card" style="max-width: 520px; width: 92%;">
+        <div class="modal-header" style="background: linear-gradient(135deg, #FAF7F2 0%, #F5EFE6 100%); border-bottom: 1px solid rgba(198, 138, 40, 0.2); padding: 1.15rem 1.5rem;">
+          <div>
+            <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">Payment Verification Review</span>
+            <h3 class="modal-title text-gold" style="font-size: 1.08rem; margin-top: 0.25rem;">${titleText}</h3>
+          </div>
+          <button type="button" class="modal-close-btn" onclick="document.getElementById('admin-payment-comment-modal').style.display='none'; document.getElementById('admin-payment-comment-modal').classList.remove('active');">✕</button>
+        </div>
+        <div class="modal-body" style="padding: 1.35rem 1.5rem;">
+          <p style="font-size: 0.7766rem; color: var(--text-secondary); margin: 0 0 0.85rem 0; line-height: 1.5;">${subtitleText}</p>
+          <div class="form-group" style="margin-bottom: 1rem;">
+            <label class="form-label" style="font-weight: 700;">Admin Comment / Explanation *</label>
+            <textarea id="admin-payment-comment-input" class="form-control" rows="4" required style="font-size: 0.8166rem;">${this.escapeHtml(defaultComment)}</textarea>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('admin-payment-comment-modal').style.display='none'; document.getElementById('admin-payment-comment-modal').classList.remove('active');">Cancel</button>
+            <button type="button" id="btn-submit-admin-payment-comment" class="btn btn-primary btn-sm" style="font-weight: 700; ${isReject ? 'background: #DC2626; border-color: #DC2626;' : ''}">${btnLabel}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const submitBtn = document.getElementById('btn-submit-admin-payment-comment');
+    const inputEl = document.getElementById('admin-payment-comment-input');
+    if (inputEl) setTimeout(() => inputEl.focus(), 50);
+
+    if (submitBtn) {
+      submitBtn.onclick = async () => {
+        const comment = (inputEl?.value || '').trim();
+        if (!comment) {
+          showToast('Please enter a comment explaining the issue for the student.', 'warning');
+          if (inputEl) inputEl.focus();
+          return;
+        }
+        try {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Sending...';
+          if (isReject) {
+            const res = await API.rejectAdminPayment(paymentId, { admin_notes: comment });
+            showToast(res.message || 'Payment rejected and student notified.', 'warning');
+          } else {
+            const res = await API.requestAdminPaymentVerification(paymentId, { message: comment });
+            showToast(res.message || 'Verification comment sent to student.', 'info');
+          }
+          overlay.style.display = 'none';
+          overlay.classList.remove('active');
+          await this.loadAdminPayments(this.adminFilter || 'all');
+          if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
+          if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
+        } catch (err) {
+          showToast(err.message || 'Failed to submit payment review.', 'error');
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = btnLabel;
+        }
+      };
+    }
+  },
+
   async rejectAdminPaymentFlow(paymentId, invoiceNum, channel = 'paypal', recipientContact = '') {
     const ch = String(channel || '').toLowerCase();
     const isBank = ch.startsWith('bank');
@@ -1236,35 +1316,23 @@ const AvioraPayments = {
     const appName = isBank ? 'Bank Transfer' : (isGcash ? 'GCash' : 'PayPal');
     const s = this.paymentSettings || {};
     const dest = recipientContact || (isBank ? `${s.bank_name || 'Bank'} ${s.bank_account_number || ''}` : (isGcash ? (s.gcash_number || '09945586658') : (s.paypal_email || 'snmanalo26@gmail.com')));
-    const reason = prompt(
-      `Enter rejection reason for Invoice ${invoiceNum} (visible to the student):`,
-      `Funds not yet reflected in ${appName} (${dest}) or receipt screenshot unclear. Please verify exact amount and upload a clearer confirmation screenshot.`
-    );
-    if (reason === null) return;
-    try {
-      const res = await API.rejectAdminPayment(paymentId, { admin_notes: reason.trim() });
-      showToast(res.message || 'Payment rejected and student notified.', 'warning');
-      await this.loadAdminPayments(this.adminFilter || 'all');
-      if (typeof Admin !== 'undefined' && Admin.loadDashboardMetrics) Admin.loadDashboardMetrics();
-      if (typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) AdminModules.loadSubscriptionsModule();
-    } catch (err) {
-      showToast(err.message || 'Failed to reject payment.', 'error');
-    }
+    this.openAdminCommentModal({
+      mode: 'reject',
+      paymentId,
+      invoiceNum,
+      appName,
+      dest,
+      defaultComment: `Payment amount insufficient or funds not yet reflected in ${appName} (${dest}). Please verify the exact invoice amount and upload a corrected proof screenshot.`
+    });
   },
 
   async requestMoreInfoFlow(paymentId, invoiceNum) {
-    const msg = prompt(
-      `Enter additional verification request message for Invoice ${invoiceNum}:`,
-      'Please verify your Transfer Reference ID or upload a clearer confirmation receipt showing the date and exact amount.'
-    );
-    if (msg === null || !msg.trim()) return;
-    try {
-      const res = await API.requestAdminPaymentVerification(paymentId, { message: msg.trim() });
-      showToast(res.message || 'Verification inquiry sent to student.', 'info');
-      await this.loadAdminPayments(this.adminFilter || 'all');
-    } catch (err) {
-      showToast(err.message || 'Failed to send verification request.', 'error');
-    }
+    this.openAdminCommentModal({
+      mode: 'request_info',
+      paymentId,
+      invoiceNum,
+      defaultComment: 'Please verify your Transfer Reference ID or upload a clearer confirmation receipt showing the date and exact amount.'
+    });
   },
 
   syncAdminQrPreview(channel, imageUrl, hasCustomFlag) {

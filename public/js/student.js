@@ -2808,6 +2808,25 @@ const Student = {
     const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
     if (!user || user.role !== 'student') return;
 
+    if (ev.type === 'payment_updated' && Number(ev.user_id) === Number(user.id)) {
+      if (typeof this.loadDashboard === 'function') {
+        this.loadDashboard().catch(() => {});
+      }
+      if (typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.loadStudentPayments === 'function') {
+        const payView = document.getElementById('view-student-payments');
+        if (payView && payView.style.display !== 'none') {
+          AvioraPayments.loadStudentPayments().catch(() => {});
+        }
+      }
+      if (typeof StudentSub !== 'undefined' && typeof StudentSub.loadPage === 'function') {
+        const subView = document.getElementById('view-subscriptions');
+        if (subView && subView.style.display !== 'none') {
+          StudentSub.loadPage().catch(() => {});
+        }
+      }
+      return;
+    }
+
     if (ev.type === 'subscription_updated' && Number(ev.user_id) === Number(user.id)) {
       if (typeof this.loadDashboard === 'function') {
         this.loadDashboard().catch(() => {});

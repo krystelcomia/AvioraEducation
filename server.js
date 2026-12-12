@@ -19213,7 +19213,7 @@ function computeInvoiceDetails(studentId, body = {}) {
     if (!tutorUser || !tutorProfile || !tutorProfile.is_active) {
       throw Object.assign(new Error('Selected educator is not currently accepting bookings.'), { statusCode: 400 });
     }
-    const invoiceStudentTz = resolveEffectiveTimezone(req.body?.student_timezone || metadata?.student_timezone, studentId);
+    const invoiceStudentTz = resolveEffectiveTimezone(body?.student_timezone, studentId);
     const slotCheck = checkScheduleConflict({ studentId, tutorUserId: tutor_user_id, requestedDate: requested_date, requestedTime: requested_time, studentTimezone: invoiceStudentTz });
     if (slotCheck.hasConflict) {
       throw Object.assign(new Error(slotCheck.error), { statusCode: 400 });
@@ -19335,7 +19335,7 @@ function computeInvoiceDetails(studentId, body = {}) {
       if (!tProf || !tUser || !tProf.is_active) {
         throw Object.assign(new Error(`Educator for Lesson ${i + 1} is unavailable.`), { statusCode: 400 });
       }
-      const invoiceStudentTz = resolveEffectiveTimezone(req.body?.student_timezone || metadata?.student_timezone, studentId);
+      const invoiceStudentTz = resolveEffectiveTimezone(item?.student_timezone || body?.student_timezone, studentId);
       const conflictCheck = checkScheduleConflict({ studentId, tutorUserId: tProf.user_id, requestedDate: item.scheduled_date, requestedTime: item.scheduled_time, studentTimezone: invoiceStudentTz });
       if (conflictCheck.hasConflict) {
         throw Object.assign(new Error(`Lesson ${i + 1}: ${conflictCheck.error}`), { statusCode: 400 });

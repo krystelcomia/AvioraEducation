@@ -918,12 +918,40 @@ function getTutorLiveAvailability(tutorUserId, rawSchedule) {
   }
 
   try {
-    bookedSlots = db.prepare(`
-      SELECT id, requested_date as date, requested_time as time, status, subject
+    const tutorTz = resolveEffectiveTimezone(null, tutorUserId);
+    const rawBooked = db.prepare(`
+      SELECT id, requested_date as date, requested_time as time, status, subject, student_timezone
       FROM tutoring_requests
       WHERE tutor_id = ? AND status IN ('accepted', 'pending') AND (room_status IS NULL OR room_status != 'ended')
       ORDER BY requested_date ASC, requested_time ASC
     `).all(tutorUserId);
+    bookedSlots = rawBooked.map(b => {
+      const bTz = b.student_timezone || tutorTz;
+      const startPart = String(b.time || '').split('-')[0].trim();
+      const bHour24 = parseHour24(startPart);
+      const bMinMatch = startPart.match(/:(\d{2})/);
+      const bMin = bMinMatch ? parseInt(bMinMatch[1], 10) : 0;
+      let tutorDate = b.date;
+      let tutorTime = b.time;
+      let utcMs = null;
+      if (b.date && bHour24 !== null) {
+        const hhmm = `${String(bHour24).padStart(2, '0')}:${String(bMin).padStart(2, '0')}`;
+        utcMs = computeUtcTimestampFromZone(b.date, bHour24, bMin, bTz);
+        if (bTz !== tutorTz) {
+          const conv = convertDateAndTimeToZone(b.date, hhmm, bTz, tutorTz);
+          tutorDate = conv.date;
+          tutorTime = conv.time;
+        }
+      }
+      return {
+        ...b,
+        date: tutorDate,
+        time: tutorTime,
+        student_date: b.date,
+        student_time: b.time,
+        utc_ms: utcMs
+      };
+    });
   } catch (e) {
     bookedSlots = [];
   }
@@ -1006,13 +1034,21 @@ function getStudentLiveAvailability(studentId) {
 
   let bookedSlots = [];
   try {
+    const studentTz = resolveEffectiveTimezone(null, studentId);
     bookedSlots = db.prepare(`
-      SELECT tr.id, tr.requested_date as date, tr.requested_time as time, tr.status, tr.subject, tr.tutor_id, u.name as tutor_name
+      SELECT tr.id, tr.requested_date as date, tr.requested_time as time, tr.status, tr.subject, tr.tutor_id, tr.student_timezone, u.name as tutor_name
       FROM tutoring_requests tr
       JOIN users u ON tr.tutor_id = u.id
       WHERE tr.student_id = ? AND tr.status IN ('accepted', 'pending') AND (tr.room_status IS NULL OR tr.room_status != 'ended')
       ORDER BY tr.requested_date ASC, tr.requested_time ASC
-    `).all(studentId);
+    `).all(studentId).map(b => {
+      const bTz = b.student_timezone || studentTz;
+      const bHour24 = parseHour24(b.time);
+      const bMinMatch = String(b.time || '').match(/:(\d{2})/);
+      const bMin = bMinMatch ? parseInt(bMinMatch[1], 10) : 0;
+      const utcMs = (b.date && bHour24 !== null) ? computeUtcTimestampFromZone(b.date, bHour24, bMin, bTz) : null;
+      return { ...b, utc_ms: utcMs };
+    });
   } catch (e) {
     bookedSlots = [];
   }
@@ -1039,35 +1075,56 @@ function getStudentLiveAvailability(studentId) {
   };
 }
 
-function checkScheduleConflict({ studentId = null, tutorUserId = null, requestedDate, requestedTime, excludeRequestId = null }) {
+function checkScheduleConflict({ studentId = null, tutorUserId = null, requestedDate, requestedTime, excludeRequestId = null, studentTimezone = null }) {
   if (!requestedDate || !requestedTime) return { bookable: true, hasConflict: false };
 
   const cleanDate = String(requestedDate).split('T')[0].trim();
   const reqTimeClean = String(requestedTime).trim();
   const reqHour = parseHour24(reqTimeClean);
-  const dObj = new Date(cleanDate + 'T00:00:00');
-  const dayName = !isNaN(dObj.getTime()) ? WEEKDAY_NAMES[dObj.getDay()] : null;
+  const startPart = reqTimeClean.split('-')[0].trim();
+  const minMatch = startPart.match(/:(\d{2})/);
+  const reqMinute = minMatch ? parseInt(minMatch[1], 10) : 0;
+  const dObj = new Date(cleanDate + 'T00:00:00Z');
+  const dayName = !isNaN(dObj.getTime()) ? WEEKDAY_NAMES[dObj.getUTCDay()] : null;
 
-  // 1. TEACHER CONFLICT CHECKS
+  const effectiveStudentTz = studentTimezone || (studentId ? resolveEffectiveTimezone(null, studentId) : null);
+  const reqUtcMs = (effectiveStudentTz && reqHour !== null)
+    ? computeUtcTimestampFromZone(cleanDate, reqHour, reqMinute, effectiveStudentTz)
+    : null;
+
+  // 1. TEACHER CONFLICT CHECKS (converted into Tutor's local timezone)
   if (tutorUserId) {
     const tutorUser = db.prepare('SELECT name FROM users WHERE id = ?').get(tutorUserId);
     const tutorName = tutorUser?.name || 'Educator';
     const live = getTutorLiveAvailability(tutorUserId);
+    const tutorTz = resolveEffectiveTimezone(null, tutorUserId);
 
-    if (live.unavailable_dates.includes(cleanDate)) {
+    let tutorDate = cleanDate;
+    let tutorHour = reqHour;
+    let tutorDayName = dayName;
+    if (effectiveStudentTz && tutorTz && effectiveStudentTz !== tutorTz && reqHour !== null) {
+      const hhmm = `${String(reqHour).padStart(2, '0')}:${String(reqMinute).padStart(2, '0')}`;
+      const conv = convertDateAndTimeToZone(cleanDate, hhmm, effectiveStudentTz, tutorTz);
+      tutorDate = conv.date;
+      tutorHour = conv.hour;
+      const tdObj = new Date(tutorDate + 'T00:00:00Z');
+      tutorDayName = !isNaN(tdObj.getTime()) ? WEEKDAY_NAMES[tdObj.getUTCDay()] : dayName;
+    }
+
+    if (live.unavailable_dates.includes(tutorDate)) {
       return {
         bookable: false,
         hasConflict: true,
-        error: `Schedule Conflict: ${tutorName} has marked ${cleanDate} as unavailable / occupied on their calendar. Please choose another date.`
+        error: `Schedule Conflict: ${tutorName} has marked ${tutorDate} as unavailable / occupied on their calendar. Please choose another date.`
       };
     }
 
     const isTutorSlotOccupied = live.occupied_slots.some(o => {
-      const matchesDate = o.date === cleanDate || (!o.date && dayName && o.day_of_week === dayName);
+      const matchesDate = o.date === tutorDate || (!o.date && tutorDayName && o.day_of_week === tutorDayName);
       if (!matchesDate) return false;
       if (o.time_slot === 'ALL_DAY') return true;
       const occHour = parseHour24(o.time_slot);
-      if (reqHour !== null && occHour !== null) return reqHour === occHour;
+      if (tutorHour !== null && occHour !== null) return tutorHour === occHour;
       return String(o.time_slot).trim().toLowerCase() === reqTimeClean.toLowerCase();
     });
 
@@ -1081,9 +1138,12 @@ function checkScheduleConflict({ studentId = null, tutorUserId = null, requested
 
     const tutorClassConflict = live.booked_slots.find(b => {
       if (excludeRequestId && b.id == excludeRequestId) return false;
-      if (b.date !== cleanDate) return false;
+      if (reqUtcMs && b.utc_ms) {
+        return Math.abs(b.utc_ms - reqUtcMs) < 45 * 60 * 1000;
+      }
+      if (b.date !== tutorDate) return false;
       const bHour = parseHour24(b.time);
-      if (reqHour !== null && bHour !== null) return reqHour === bHour;
+      if (tutorHour !== null && bHour !== null) return tutorHour === bHour;
       return String(b.time).trim().toLowerCase() === reqTimeClean.toLowerCase();
     });
 
@@ -1095,25 +1155,26 @@ function checkScheduleConflict({ studentId = null, tutorUserId = null, requested
       };
     }
 
-    if (!excludeRequestId && reqHour !== null && dayName) {
+    if (!excludeRequestId && tutorHour !== null && tutorDayName) {
       const sched = live.availability_schedule || {};
-      const hasDateOverride = Array.isArray(sched.date_hours?.[cleanDate]);
-      const dateMode = sched.date_modes?.[cleanDate];
-      const dayMode = sched.day_modes?.[dayName];
+      const hasDateOverride = Array.isArray(sched.date_hours?.[tutorDate]);
+      const dateMode = sched.date_modes?.[tutorDate];
+      const dayMode = sched.day_modes?.[tutorDayName];
       if (dateMode === 'unavailable' || (!hasDateOverride && dayMode === 'unavailable')) {
         return {
           bookable: false,
           hasConflict: true,
-          error: `Schedule Conflict: ${tutorName} is not available on ${cleanDate} based on their updated schedule.`
+          error: `Schedule Conflict: ${tutorName} is not available on ${tutorDate} (${tutorDayName}) based on their updated schedule.`
         };
       }
-      const activeBlocks = hasDateOverride ? sched.date_hours[cleanDate] : (sched[dayName] || []);
+      const activeBlocks = hasDateOverride ? sched.date_hours[tutorDate] : (sched[tutorDayName] || []);
       const allowedHours = expandRangesToHours(activeBlocks);
-      if (allowedHours.length === 0 || !allowedHours.includes(reqHour)) {
+      if (allowedHours.length === 0 || !allowedHours.includes(tutorHour)) {
+        const tutorTimeLabel = formatHourToSlotLabel(tutorHour);
         return {
           bookable: false,
           hasConflict: true,
-          error: `Schedule Conflict: ${tutorName} is not available at ${reqTimeClean} on ${cleanDate} based on their updated schedule.`
+          error: `Schedule Conflict: ${tutorName} is not available at ${reqTimeClean} (${tutorTimeLabel} tutor time on ${tutorDate}) based on their updated schedule.`
         };
       }
     }
@@ -9451,21 +9512,26 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
           return res.status(400).json({ error: `Educator for Lesson ${i + 1} is not active.` });
         }
 
+        const reqStudentTz = resolveEffectiveTimezone(req.body.student_timezone, studentId);
         const conflictCheck = checkScheduleConflict({
           studentId,
           tutorUserId: tProf.user_id,
           requestedDate: item.scheduled_date,
-          requestedTime: item.scheduled_time
+          requestedTime: item.scheduled_time,
+          studentTimezone: reqStudentTz
         });
         if (conflictCheck.hasConflict) {
           return res.status(400).json({ error: `Lesson ${i + 1}: ${conflictCheck.error}` });
         }
 
-        // 3-hour notice check
+        // 3-hour notice check in student's actual timezone
         const timeStart = (item.scheduled_time.split(' - ')[0] || item.scheduled_time).trim();
-        const requestedDateTime = new Date(`${item.scheduled_date}T${timeStart.length === 5 ? timeStart : timeStart.padStart(5, '0')}:00`);
-        if (!isNaN(requestedDateTime.getTime())) {
-          const diffHours = (requestedDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
+        const startH = parseHour24(timeStart);
+        const minM = timeStart.match(/:(\d{2})/);
+        const startM = minM ? parseInt(minM[1], 10) : 0;
+        const requestedUtcMs = (startH !== null) ? computeUtcTimestampFromZone(item.scheduled_date, startH, startM, reqStudentTz) : NaN;
+        if (!isNaN(requestedUtcMs)) {
+          const diffHours = (requestedUtcMs - Date.now()) / (1000 * 60 * 60);
           if (diffHours < 3) {
             return res.status(400).json({ error: `Lesson ${i + 1} (${item.scheduled_date} ${item.scheduled_time}) requires at least 3 hours advance notice.` });
           }
@@ -19147,7 +19213,8 @@ function computeInvoiceDetails(studentId, body = {}) {
     if (!tutorUser || !tutorProfile || !tutorProfile.is_active) {
       throw Object.assign(new Error('Selected educator is not currently accepting bookings.'), { statusCode: 400 });
     }
-    const slotCheck = checkScheduleConflict({ studentId, tutorUserId: tutor_user_id, requestedDate: requested_date, requestedTime: requested_time });
+    const invoiceStudentTz = resolveEffectiveTimezone(req.body?.student_timezone || metadata?.student_timezone, studentId);
+    const slotCheck = checkScheduleConflict({ studentId, tutorUserId: tutor_user_id, requestedDate: requested_date, requestedTime: requested_time, studentTimezone: invoiceStudentTz });
     if (slotCheck.hasConflict) {
       throw Object.assign(new Error(slotCheck.error), { statusCode: 400 });
     }
@@ -19268,7 +19335,8 @@ function computeInvoiceDetails(studentId, body = {}) {
       if (!tProf || !tUser || !tProf.is_active) {
         throw Object.assign(new Error(`Educator for Lesson ${i + 1} is unavailable.`), { statusCode: 400 });
       }
-      const conflictCheck = checkScheduleConflict({ studentId, tutorUserId: tProf.user_id, requestedDate: item.scheduled_date, requestedTime: item.scheduled_time });
+      const invoiceStudentTz = resolveEffectiveTimezone(req.body?.student_timezone || metadata?.student_timezone, studentId);
+      const conflictCheck = checkScheduleConflict({ studentId, tutorUserId: tProf.user_id, requestedDate: item.scheduled_date, requestedTime: item.scheduled_time, studentTimezone: invoiceStudentTz });
       if (conflictCheck.hasConflict) {
         throw Object.assign(new Error(`Lesson ${i + 1}: ${conflictCheck.error}`), { statusCode: 400 });
       }

@@ -328,6 +328,36 @@ const Teacher = {
     return 'under_review';
   },
 
+  showAdminFeedbackModal(comment, title = 'Administrator Application Feedback') {
+    const text = String(comment || this.application?.admin_notes || '').trim();
+    if (!text) return;
+    let overlay = document.getElementById('teacher-admin-feedback-modal');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'teacher-admin-feedback-modal';
+      overlay.className = 'modal-overlay';
+      overlay.style.zIndex = '9999';
+      overlay.onclick = (e) => { if (e.target === overlay) overlay.classList.remove('active'); };
+      document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = `
+      <div class="modal-card" style="max-width: 520px; width: 95%;">
+        <div class="modal-header">
+          <h3 class="modal-title text-gold" style="margin: 0;">${this.escapeHtml(title)}</h3>
+          <button type="button" class="modal-close-btn" onclick="document.getElementById('teacher-admin-feedback-modal')?.classList.remove('active')">✕</button>
+        </div>
+        <div class="modal-body" style="padding: 1.25rem;">
+          <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 0 0 0.65rem;">An administrator left the following comment on your tutor application:</p>
+          <div style="background: #FAF8F4; border: 1px solid rgba(198,138,40,0.28); border-left: 4px solid var(--gold-600); border-radius: 10px; padding: 0.9rem 1rem; font-size: 0.85rem; color: var(--charcoal-900); line-height: 1.55; white-space: pre-wrap;">${this.escapeHtml(text)}</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('teacher-admin-feedback-modal')?.classList.remove('active')">Close</button>
+        </div>
+      </div>
+    `;
+    overlay.classList.add('active');
+  },
+
   formatInterviewDate(value) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value || ''));
     if (!m) return value || '';
@@ -425,6 +455,11 @@ const Teacher = {
             <div style="margin-top: 0.65rem; background: rgba(16, 185, 129, 0.08); border-left: 3px solid #10B981; padding: 0.5rem 0.75rem; font-size: 0.7366rem; color: var(--text-primary);">
               <strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.checkCircle(15, 'color: #10B981;')} Live Operations Active:</strong> Your tutor profile is live in the Aviora directory and open for student lesson bookings and coursework management.
             </div>
+            ${this.application?.admin_notes ? `
+              <div style="margin-top: 0.65rem; background: rgba(198, 138, 40, 0.08); border-left: 3px solid var(--gold-600); padding: 0.55rem 0.75rem; font-size: 0.7566rem; color: var(--text-primary);">
+                <strong>Administrator Feedback:</strong> ${this.application.admin_notes}
+              </div>
+            ` : ''}
           </div>
         </div>
       `;
@@ -496,6 +531,11 @@ const Teacher = {
           <div style="margin-top: 0.65rem; background: rgba(0, 0, 0, 0.04); border-left: 3px solid ${accent}; padding: 0.5rem 0.75rem; font-size: 0.7366rem; color: var(--text-primary);">
             ${operationalNotice}
           </div>
+          ${this.application?.admin_notes ? `
+            <div style="margin-top: 0.65rem; background: rgba(198, 138, 40, 0.08); border-left: 3px solid var(--gold-600); padding: 0.55rem 0.75rem; font-size: 0.7566rem; color: var(--text-primary);">
+              <strong>Administrator Feedback:</strong> ${this.application.admin_notes}
+            </div>
+          ` : ''}
           <div style="margin-top: 0.75rem; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
             ${isInterview ? `
               <button class="btn btn-primary btn-sm" onclick="VirtualRoom.joinInterviewRoom(${this.application.id})" style="display: inline-flex; align-items: center; gap: 0.4rem;">

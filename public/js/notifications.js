@@ -391,6 +391,20 @@ const NotificationsUI = {
     const msg = (notif?.message || '').toLowerCase();
     const link = rawLink || notif?.link || '';
 
+    // 0. Tutor Application Feedback Notification
+    if (notif?.type === 'application_feedback' || link.includes('teacher-application?feedback=1') || title.includes('application feedback')) {
+      window.location.hash = '#teacher-application';
+      if (typeof Teacher !== 'undefined') {
+        if (typeof Teacher.ensureTeacherStatus === 'function') {
+          Teacher.ensureTeacherStatus().catch(() => {});
+        }
+        if (typeof Teacher.showAdminFeedbackModal === 'function') {
+          Teacher.showAdminFeedbackModal(notif?.message || '', notif?.title || 'Administrator Application Feedback');
+        }
+      }
+      return;
+    }
+
     // Legacy wallet support chat notification fallback (routes to wallet or admin overview)
     if (link.includes('wallet-chat') || link.includes('section=wallet-chats') || notif?.type === 'wallet_support') {
       if (typeof Auth !== 'undefined' && Auth.currentUser?.role === 'admin') {

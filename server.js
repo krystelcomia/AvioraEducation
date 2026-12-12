@@ -16580,6 +16580,51 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
   }
 });
 
+// Admin: Submit feedback/comment on a teacher application and notify the tutor
+app.post('/api/admin/teacher-applications/:id/feedback', authenticateToken, requireRole('admin'), (req, res) => {
+  try {
+    const appId = req.params.id;
+    const rawComment = req.body?.admin_notes ?? req.body?.comment ?? '';
+    const cleanComment = String(rawComment || '').trim();
+    if (!cleanComment) {
+      return res.status(400).json({ error: 'Please enter a feedback comment before sending.' });
+    }
+
+    const application = db.prepare('SELECT * FROM teacher_applications WHERE id = ?').get(appId);
+    if (!application) {
+      return res.status(404).json({ error: 'Application not found.' });
+    }
+
+    const nextStatus = application.status === 'pending' ? 'under_review' : application.status;
+    db.prepare(`
+      UPDATE teacher_applications
+      SET admin_notes = ?,
+          status = ?,
+          reviewed_by = ?,
+          reviewed_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(cleanComment, nextStatus, req.user.id, appId);
+
+    sendNotification(
+      application.user_id,
+      'Application Feedback from Administrator',
+      cleanComment,
+      'application_feedback',
+      '#teacher-application?feedback=1'
+    );
+
+    res.json({
+      message: 'Feedback sent to the tutor and saved to the application.',
+      admin_notes: cleanComment,
+      status: nextStatus
+    });
+  } catch (error) {
+    console.error('Application feedback error:', error);
+    res.status(500).json({ error: 'Failed to send application feedback.' });
+  }
+});
+
 // Admin: Manage Tutor Profiles (List & Active Toggle)
 app.get('/api/admin/tutors', authenticateToken, requireRole('admin'), (req, res) => {
   try {

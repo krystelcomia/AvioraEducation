@@ -10279,14 +10279,15 @@
               </div>
 
               <div class="form-group" style="margin-top: 1.5rem;">
-                <label class="form-label">Administrative Decision Notes (Visible to Applicant)</label>
-                <textarea id="admin-review-notes" class="form-control" rows="2"
-                  placeholder="e.g. Academic credentials verified via registrar. Excellent syllabus."></textarea>
+                <label class="form-label">Administrator Feedback / Comment (Visible to Tutor)</label>
+                <textarea id="admin-review-notes" class="form-control" rows="3"
+                  placeholder="Leave feedback or comments about the tutor's application and introduction video..."></textarea>
               </div>
             </div>
-            <div class="modal-footer">
-              <button class="btn btn-secondary btn-sm" id="admin-action-reject-btn">Reject Application</button>
-              <button class="btn btn-primary btn-sm" id="admin-action-approve-btn">Approve Application</button>
+            <div class="modal-footer" style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end;">
+              <button class="btn btn-outline-gold btn-sm" id="admin-action-feedback-btn" type="button">Send Feedback Note</button>
+              <button class="btn btn-secondary btn-sm" id="admin-action-reject-btn" type="button">Reject Application</button>
+              <button class="btn btn-primary btn-sm" id="admin-action-approve-btn" type="button">Approve Application</button>
             </div>
           </div>
         </div>

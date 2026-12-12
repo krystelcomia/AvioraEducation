@@ -207,6 +207,11 @@ const Admin = {
     }
 
     // Modal Action Buttons
+    const feedbackBtn = document.getElementById('admin-action-feedback-btn');
+    if (feedbackBtn) {
+      feedbackBtn.addEventListener('click', () => this.submitApplicationFeedback());
+    }
+
     const approveBtn = document.getElementById('admin-action-approve-btn');
     if (approveBtn) {
       approveBtn.addEventListener('click', () => this.handleReviewDecision(approveBtn.dataset.action || 'approved'));
@@ -1558,6 +1563,39 @@ const Admin = {
         }
       }
     );
+  },
+
+  async submitApplicationFeedback() {
+    if (!this.selectedApp) return;
+    const notesEl = document.getElementById('admin-review-notes');
+    const feedbackBtn = document.getElementById('admin-action-feedback-btn');
+    const comment = notesEl ? notesEl.value.trim() : '';
+    if (!comment) {
+      showToast('Please enter a feedback comment before sending.', 'warning');
+      if (notesEl) notesEl.focus();
+      return;
+    }
+    try {
+      if (feedbackBtn) {
+        feedbackBtn.disabled = true;
+        feedbackBtn.textContent = 'Sending...';
+      }
+      const res = await API.post(`/admin/teacher-applications/${this.selectedApp.id}/feedback`, {
+        admin_notes: comment
+      });
+      this.selectedApp.admin_notes = comment;
+      if (res && res.status) this.selectedApp.status = res.status;
+      showToast(res?.message || 'Feedback sent to the tutor.', 'success');
+      await this.loadApplications(this.currentAppFilter || 'all');
+      await this.loadDashboardMetrics();
+    } catch (err) {
+      showToast(err.message || 'Failed to send feedback.', 'error');
+    } finally {
+      if (feedbackBtn) {
+        feedbackBtn.disabled = false;
+        feedbackBtn.textContent = 'Send Feedback Note';
+      }
+    }
   },
 
   async handleReviewDecision(status) {

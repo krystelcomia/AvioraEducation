@@ -2231,7 +2231,7 @@ const Teacher = {
         action: 'add',
         subject,
         rate: baseRate,
-        rate_currency: curr.code,
+        rate_currency: this.tutorProfile?.rate_currency || this.application?.rate_currency || curr.code,
         category,
         level,
         qualification
@@ -2288,7 +2288,7 @@ const Teacher = {
         action: 'add',
         subject,
         rate: baseRate,
-        rate_currency: curr.code
+        rate_currency: this.tutorProfile?.rate_currency || this.application?.rate_currency || curr.code
       });
       this.syncUpdatedSubjectsAcrossApp(res);
       if (nameInput) nameInput.value = '';
@@ -2333,7 +2333,7 @@ const Teacher = {
         action: 'update',
         subject,
         rate: baseRate,
-        rate_currency: curr.code
+        rate_currency: this.tutorProfile?.rate_currency || this.application?.rate_currency || curr.code
       });
       this.syncUpdatedSubjectsAcrossApp(res);
       await this.refreshClassesList();

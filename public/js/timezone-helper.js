@@ -611,8 +611,13 @@
 
     getTutorCurrency(tutor) {
       if (!tutor) return this.DEFAULT_CURRENCY;
-      if (tutor.rate_currency) {
-        return this.getCurrencyByCode(tutor.rate_currency);
+      const rawCurr = String(tutor.rate_currency || '').trim().toUpperCase();
+      const rateNum = Number(tutor.hourly_rate);
+      if (rawCurr === 'PHP' && Number.isFinite(rateNum) && rateNum > 0 && rateNum <= 25) {
+        return this.DEFAULT_CURRENCY;
+      }
+      if (rawCurr) {
+        return this.getCurrencyByCode(rawCurr);
       }
       return this.DEFAULT_CURRENCY;
     },

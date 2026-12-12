@@ -624,6 +624,15 @@ function safeParseObject(val) {
 }
 
 // Normalize a tutor's subjects array and per-subject rates map
+function resolveTutorRateCurrency(row) {
+  const rawCurr = String(row?.rate_currency || '').trim().toUpperCase();
+  const rateNum = Number(row?.hourly_rate);
+  if (!rawCurr || (rawCurr === 'PHP' && Number.isFinite(rateNum) && rateNum > 0 && rateNum <= 25)) {
+    return 'USD';
+  }
+  return rawCurr;
+}
+
 function normalizeSubjectRates(subjectsInput, subjectRatesInput, fallbackRate = 45) {
   const baseRate = Number(fallbackRate) > 0 ? Number(fallbackRate) : 45;
   const rawSubjects = safeParseArray(subjectsInput)
@@ -8212,7 +8221,7 @@ app.get('/api/tutors', (req, res) => {
       return {
         ...r,
         hourly_rate: norm.hourly_rate,
-        rate_currency: r.rate_currency || 'USD',
+        rate_currency: resolveTutorRateCurrency({ ...r, hourly_rate: norm.hourly_rate }),
         is_online: isUserOnline(r.user_id) ? 1 : 0,
         subjects: norm.subjects,
         subject_rates: norm.subject_rates,
@@ -8306,7 +8315,7 @@ app.get('/api/tutors/:id', (req, res) => {
     tutor.subjects = normTutor.subjects;
     tutor.subject_rates = normTutor.subject_rates;
     tutor.hourly_rate = normTutor.hourly_rate;
-    tutor.rate_currency = tutor.rate_currency || 'USD';
+    tutor.rate_currency = resolveTutorRateCurrency({ ...tutor, hourly_rate: normTutor.hourly_rate });
     tutor.grade_levels = safeParseArray(tutor.grade_levels);
     const liveAvail = getTutorLiveAvailability(tutor.user_id, tutor.availability_schedule);
     tutor.availability_schedule = liveAvail.availability_schedule;
@@ -19226,7 +19235,7 @@ function computeInvoiceDetails(studentId, body = {}) {
 
     const duration = Math.min(parseFloat(duration_hours) || 1.0, 1.0);
     const tutorRate = getRateForTutorSubject(tutorProfile, subject);
-    const tutorCurr = tutorProfile.rate_currency || 'USD';
+    const tutorCurr = resolveTutorRateCurrency(tutorProfile);
     const rawInTutorCurr = Math.round(duration * tutorRate * 100) / 100;
     const baseAmountUsd = convertCurrencyAmount(rawInTutorCurr, tutorCurr, 'USD');
     const exactAmount = convertCurrencyAmount(rawInTutorCurr, tutorCurr, billingCurrency.code);
@@ -19342,7 +19351,7 @@ function computeInvoiceDetails(studentId, body = {}) {
       }
       const subj = String(item.subject || '').trim() || 'General Tutoring';
       const tutorRate = Number(getRateForTutorSubject(tProf, subj)) || Number(tProf.hourly_rate) || 58.0;
-      const tutorCurr = tProf.rate_currency || 'USD';
+      const tutorCurr = resolveTutorRateCurrency(tProf);
       const lessonInBilling = convertCurrencyAmount(tutorRate, tutorCurr, billingCurrency.code);
       const lessonInUsd = convertCurrencyAmount(tutorRate, tutorCurr, 'USD');
 

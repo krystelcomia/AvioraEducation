@@ -581,6 +581,39 @@ function convertDateAndTimeToZone(dateStr, timeStr, fromTz, toTz) {
   }
 }
 
+function localizeAppointmentForViewer(row, viewerTimezone) {
+  if (!row || !row.requested_date || !row.requested_time || !viewerTimezone) return row;
+  const sourceTz = String(row.student_timezone || '').trim();
+  if (!sourceTz || sourceTz === viewerTimezone) {
+    return { ...row, viewer_timezone: viewerTimezone };
+  }
+  const cleanDate = String(row.requested_date).split('T')[0].trim();
+  const rawTime = String(row.requested_time).trim();
+  const parts = rawTime.split('-').map(s => s.trim()).filter(Boolean);
+  if (parts.length === 0) return row;
+  const startParsed = parseSessionStartTime(parts[0]);
+  if (!startParsed) return row;
+  const startHHMM = `${String(startParsed.hour).padStart(2, '0')}:${String(startParsed.minute).padStart(2, '0')}`;
+  const convStart = convertDateAndTimeToZone(cleanDate, startHHMM, sourceTz, viewerTimezone);
+  let convTimeRange = convStart.time;
+  if (parts.length >= 2) {
+    const endParsed = parseSessionStartTime(parts[1]);
+    if (endParsed) {
+      const endHHMM = `${String(endParsed.hour).padStart(2, '0')}:${String(endParsed.minute).padStart(2, '0')}`;
+      const convEnd = convertDateAndTimeToZone(cleanDate, endHHMM, sourceTz, viewerTimezone);
+      convTimeRange = `${convStart.time} - ${convEnd.time}`;
+    }
+  }
+  return {
+    ...row,
+    requested_date: convStart.date,
+    requested_time: convTimeRange,
+    original_requested_date: row.requested_date,
+    original_requested_time: row.requested_time,
+    viewer_timezone: viewerTimezone
+  };
+}
+
 function computeTutorTime(requestedDate, requestedTime, studentTz, tutorTz, durationMins = 50) {
   if (!requestedDate || !requestedTime) {
     return { tutorDate: requestedDate, tutorTime: requestedTime };
@@ -12232,7 +12265,9 @@ app.get('/api/teacher/classes', authenticateToken, requireRole('teacher'), (req,
         END,
         tr.requested_date ASC, tr.requested_time ASC
     `).all(teacherId);
-    const classes = applyResolvedAvatarOnRows(rawClasses, 'student_id', 'student_avatar');
+    const tutorTz = resolveTutorTimezone(teacherId);
+    const localizedClasses = rawClasses.map(r => localizeAppointmentForViewer(r, tutorTz));
+    const classes = applyResolvedAvatarOnRows(localizedClasses, 'student_id', 'student_avatar');
 
     const tutorProfile = db.prepare('SELECT subjects, subject_rates, hourly_rate FROM tutor_profiles WHERE user_id = ?').get(teacherId);
     const teacherApp = db.prepare('SELECT subjects, subject_rates, hourly_rate FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13144,7 +13179,9 @@ app.get('/api/teacher/schedule', authenticateToken, requireRole('teacher'), (req
         AND (tr.room_status IS NULL OR tr.room_status != 'ended')
       ORDER BY tr.requested_date ASC, tr.requested_time ASC
     `).all(teacherId);
-    const appointments = applyResolvedAvatarOnRows(rawAppointments, 'student_id', 'student_avatar');
+    const tutorTz = resolveTutorTimezone(teacherId);
+    const localizedAppointments = rawAppointments.map(r => localizeAppointmentForViewer(r, tutorTz));
+    const appointments = applyResolvedAvatarOnRows(localizedAppointments, 'student_id', 'student_avatar');
 
     // Get occupied slots
     const occupiedSlots = db.prepare(`
@@ -17825,6 +17862,7 @@ function getStudentAcademicCalendarData(studentId) {
 
   let requests = [];
   try {
+    const currentStudentTz = resolveEffectiveTimezone(null, studentId);
     requests = db.prepare(`
       SELECT
         tr.*,
@@ -17842,13 +17880,14 @@ function getStudentAcademicCalendarData(studentId) {
       WHERE tr.student_id = ?
         AND tr.status IN ('accepted', 'pending', 'completed')
       ORDER BY tr.requested_date ASC, tr.requested_time ASC
-    `).all(studentId).map(r => {
+    `).all(studentId).map(rawRow => {
+      const r = localizeAppointmentForViewer(rawRow, currentStudentTz);
       const cPolicy = computeSessionCancellationPolicy({
         entityType: 'lesson',
         status: r.status,
         scheduledDate: r.requested_date,
         scheduledTime: r.requested_time,
-        timezone: r.student_timezone,
+        timezone: currentStudentTz,
         userId: studentId,
         cancelledAt: r.cancelled_at,
         cancelledBy: r.cancelled_by,
@@ -19513,11 +19552,12 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
   const payLabel = adminActor?.appLabel || getPaymentChannelDisplay(adminActor?.channel || 'paypal');
 
   if (invoice.item_type === 'single_lesson') {
+    const singleStudentTz = resolveEffectiveTimezone(meta.student_timezone || null, invoice.student_id);
     const ins = db.prepare(`
       INSERT INTO tutoring_requests (
         student_id, tutor_id, subject, grade_level, requested_date,
-        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'paypal')
+        requested_time, duration_hours, hourly_rate, total_amount, status, notes, payment_method, student_timezone
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'paypal', ?)
     `).run(
       invoice.student_id,
       meta.tutor_user_id,
@@ -19528,7 +19568,8 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
       meta.duration_hours || 1.0,
       meta.hourly_rate || invoice.base_amount_usd,
       invoice.base_amount_usd,
-      `${meta.notes ? meta.notes + ' • ' : ''}Paid via ${payLabel} (${invoice.invoice_number}) • Approved ${approvalDateStr}`
+      `${meta.notes ? meta.notes + ' • ' : ''}Paid via ${payLabel} (${invoice.invoice_number}) • Approved ${approvalDateStr}`,
+      singleStudentTz
     );
     db.prepare('UPDATE invoices SET fulfilled = 1, fulfilled_ref_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(ins.lastInsertRowid, invoice.id);
     if (meta.tutor_user_id) {
@@ -19665,12 +19706,17 @@ function fulfillAcceptedInvoice(invoice, adminActor = null) {
         scheduled_date: l.scheduled_date,
         scheduled_time: l.scheduled_time
       });
+      const tutorView = localizeAppointmentForViewer({
+        requested_date: l.scheduled_date,
+        requested_time: l.scheduled_time,
+        student_timezone: studentTz
+      }, resolveTutorTimezone(l.tutor_id));
       sendNotification(
         l.tutor_id,
-        'New PayPal-Verified Session Scheduled',
-        `${student?.name || 'A student'} scheduled Lesson ${lessonIdx} of ${meta.lessons_count} (${l.subject}) on ${l.scheduled_date} (${l.scheduled_time}).`,
+        'New Payment-Verified Session Scheduled',
+        `${student?.name || 'A student'} scheduled Lesson ${lessonIdx} of ${meta.lessons_count} (${l.subject}) on ${tutorView.requested_date} (${tutorView.requested_time}).`,
         'booking',
-        '/#teacher-requests'
+        '/#teacher-schedule'
       );
     }
 

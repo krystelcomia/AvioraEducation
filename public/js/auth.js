@@ -322,6 +322,10 @@ const Auth = {
         if (ev.type === 'payment_settings_updated' && typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.handleRealtimeSettingsUpdate === 'function') {
           AvioraPayments.handleRealtimeSettingsUpdate(ev);
         }
+        if ((ev.type === 'payment_updated' || ev.type === 'subscription_updated') && typeof Teacher !== 'undefined' && this.currentUser?.role === 'teacher') {
+          if (typeof Teacher.loadClasses === 'function') Teacher.loadClasses().catch(() => {});
+          if (typeof Teacher.loadSchedule === 'function') Teacher.loadSchedule().catch(() => {});
+        }
         if ((ev.type === 'message_new' || ev.type === 'interview_call_started' || ev.type === 'buddy_schedule_updated' || ev.type === 'notification_new' || ev.type === 'subscription_updated' || ev.type === 'payment_updated') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
           NotificationsUI.fetchNotifications();
         }

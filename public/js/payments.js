@@ -1017,7 +1017,27 @@ const AvioraPayments = {
     const cap = document.getElementById('paypal-lightbox-caption');
     if (!modal || !img) return;
     img.src = src;
+    img.style.cursor = 'zoom-in';
+    img.dataset.zoomed = '0';
+    img.style.maxHeight = '75vh';
+    img.style.transform = 'none';
+    img.onclick = () => {
+      const isZoomed = img.dataset.zoomed === '1';
+      if (isZoomed) {
+        img.dataset.zoomed = '0';
+        img.style.cursor = 'zoom-in';
+        img.style.maxHeight = '75vh';
+        img.style.width = 'auto';
+      } else {
+        img.dataset.zoomed = '1';
+        img.style.cursor = 'zoom-out';
+        img.style.maxHeight = 'none';
+        img.style.width = '100%';
+      }
+    };
     if (cap) cap.textContent = caption;
+    modal.style.display = 'flex';
+    modal.style.zIndex = '10080';
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
   },
@@ -1026,6 +1046,7 @@ const AvioraPayments = {
     const modal = document.getElementById('paypal-image-lightbox-modal');
     if (modal) {
       modal.classList.remove('active');
+      modal.style.display = '';
       document.body.style.overflow = '';
     }
   },
@@ -1096,8 +1117,8 @@ const AvioraPayments = {
   renderAdminPaymentsList(container) {
     if (!this.adminPayments || this.adminPayments.length === 0) {
       container.innerHTML = `
-        <div class="admin-card" style="padding: 2.5rem; text-align: center; color: var(--charcoal-400);">
-          No PayPal payment submissions match the selected filter.
+        <div class="admin-card" style="padding: 2rem; text-align: center; color: #6B7280; background: #FFFFFF; border: 1px solid rgba(198,138,40,0.22);">
+          No payment submissions match the selected filter.
         </div>
       `;
       return;
@@ -1106,7 +1127,7 @@ const AvioraPayments = {
     container.innerHTML = this.adminPayments.map(p => {
       const st = this.statusMeta(p.status);
       const amtStr = p.formatted_amount || this.formatMoney(p.amount, p.currency_code, p.currency_symbol);
-      const logs = Array.isArray(p.audit_logs) ? p.audit_logs.slice(0, 4) : [];
+      const logs = Array.isArray(p.audit_logs) ? p.audit_logs.slice(0, 3) : [];
       const chanText = this.channelLabel(p.payment_channel, p.recipient_contact);
       const chLower = String(p.payment_channel || '').toLowerCase();
       const chLabelShort = chLower.startsWith('bank') ? (p.recipient_contact || 'Bank Transfer') : (chLower.startsWith('gcash') ? 'GCash' : 'PayPal');
@@ -1114,93 +1135,101 @@ const AvioraPayments = {
         ? `Approved & Activated by ${this.escapeHtml(p.verified_by_name || 'Admin')}`
         : (p.status === 'not_received'
           ? 'Rejected / Payment Not Received'
-          : 'Pending Verification — Review Receipt');
+          : 'Pending Verification');
       return `
         <div class="paypal-admin-verify-card" id="admin-paypal-card-${p.id}">
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.45rem;">
-            <span style="font-size: 0.7366rem; font-weight: 800; color: #F8FAFC; letter-spacing: 0.01em;">Student Payment Details</span>
-            <span style="font-size: 0.6566rem; color: #94A3B8;">Tx: ${this.escapeHtml(p.transaction_code)}</span>
-          </div>
-
-          <div class="paypal-admin-verify-top" style="padding-bottom: 0.85rem; border-bottom: 1px solid rgba(255,255,255,0.1);">
-            <div>
-              <div style="font-size: 1.4666rem; font-weight: 900; color: #F0B84A; font-family: var(--font-heading); line-height: 1.15;">${this.escapeHtml(amtStr)}</div>
-              <div style="font-size: 0.7366rem; color: #CBD5E1; margin-top: 0.25rem;">
-                ${this.escapeHtml(p.invoice_title)} ${p.invoice_description ? '— ' + this.escapeHtml(p.invoice_description) : ''}
+          <div class="paypal-admin-verify-top" style="padding-bottom: 0.5rem; border-bottom: 1px solid rgba(198, 138, 40, 0.16);">
+            <div style="display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap;">
+              <span style="font-size: 1.22rem; font-weight: 900; color: #9A6B16; font-family: var(--font-heading); line-height: 1.1;">${this.escapeHtml(amtStr)}</span>
+              <div>
+                <div style="font-size: 0.76rem; font-weight: 700; color: #1F2937;">${this.escapeHtml(p.invoice_title)}</div>
+                ${p.invoice_description ? `<div style="font-size: 0.67rem; color: #6B7280;">${this.escapeHtml(p.invoice_description)}</div>` : ''}
               </div>
             </div>
-            <span class="paypal-status-badge ${st.cls}">${st.label}</span>
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <span style="font-size: 0.64rem; color: #6B7280; font-weight: 600;">Tx: ${this.escapeHtml(p.transaction_code)}</span>
+              <span class="paypal-status-badge ${st.cls}" style="font-size: 0.64rem;">${st.label}</span>
+            </div>
           </div>
 
-          <div class="paypal-admin-kv-list">
-            <div class="paypal-admin-kv-row">
+          <div class="paypal-admin-kv-grid">
+            <div class="paypal-admin-kv-item">
               <span class="paypal-admin-kv-key">Student</span>
-              <strong class="paypal-admin-kv-val">${this.escapeHtml(p.student_name)} <span style="font-weight: 400; color: #94A3B8;">(${this.escapeHtml(p.student_email)} • ID #${p.student_id}${p.student_phone ? ' • ' + this.escapeHtml(p.student_phone) : ''})</span></strong>
+              <span class="paypal-admin-kv-val">${this.escapeHtml(p.student_name)} <span style="font-weight: 400; color: #6B7280;">(${this.escapeHtml(p.student_email)} • #${p.student_id})</span></span>
             </div>
-            <div class="paypal-admin-kv-row">
-              <span class="paypal-admin-kv-key">Payment Method</span>
-              <strong class="paypal-admin-kv-val">${this.escapeHtml(chanText)}</strong>
+            <div class="paypal-admin-kv-item">
+              <span class="paypal-admin-kv-key">Method &amp; Recipient</span>
+              <span class="paypal-admin-kv-val">${this.escapeHtml(chanText)} → ${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</span>
             </div>
-            <div class="paypal-admin-kv-row">
-              <span class="paypal-admin-kv-key">Admin Recipient</span>
-              <strong class="paypal-admin-kv-val">${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</strong>
+            <div class="paypal-admin-kv-item">
+              <span class="paypal-admin-kv-key">Invoice &amp; Reference ID</span>
+              <span class="paypal-admin-kv-val">${this.escapeHtml(p.invoice_number)} • Ref: ${this.escapeHtml(p.paypal_reference_number || p.paypal_order_id || 'Screenshot Proof')}</span>
             </div>
-            <div class="paypal-admin-kv-row">
-              <span class="paypal-admin-kv-key">Invoice Number</span>
-              <strong class="paypal-admin-kv-val">${this.escapeHtml(p.invoice_number)}</strong>
-            </div>
-            <div class="paypal-admin-kv-row">
-              <span class="paypal-admin-kv-key">Transaction / Ref ID</span>
-              <strong class="paypal-admin-kv-val">${this.escapeHtml(p.paypal_reference_number || p.paypal_order_id || 'Uploaded via Screenshot Proof')}</strong>
-            </div>
-            <div class="paypal-admin-kv-row">
-              <span class="paypal-admin-kv-key">Payment &amp; Submission Date</span>
-              <strong class="paypal-admin-kv-val">${this.escapeHtml(p.payment_date || '—')} • Submitted ${this.formatDateTime(p.submitted_at)}</strong>
-            </div>
-            <div class="paypal-admin-kv-row">
-              <span class="paypal-admin-kv-key">Proof Verification Status</span>
-              <span class="paypal-status-badge ${st.cls}" style="font-size: 0.6366rem;">${verifySummary}</span>
+            <div class="paypal-admin-kv-item">
+              <span class="paypal-admin-kv-key">Submitted &amp; Status</span>
+              <span class="paypal-admin-kv-val">${this.escapeHtml(p.payment_date || '—')} (${this.formatDateTime(p.submitted_at)}) • ${verifySummary}</span>
             </div>
           </div>
 
-          <div style="margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid rgba(255,255,255,0.1);">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: ${p.status === 'pending' ? '0.9rem' : '0'};">
-              <button type="button" class="btn btn-outline-gold btn-sm" onclick="AvioraPayments.viewProofScreenshot(${p.id})">
-                View &amp; Enlarge Proof Screenshot (${this.escapeHtml(p.proof_filename)})
-              </button>
-              ${p.admin_notes ? `<span style="font-size: 0.6966rem; color: #FDE68A;">Note: ${this.escapeHtml(p.admin_notes)}</span>` : ''}
+          <div style="margin-top: 0.55rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; min-width: 0;">
+              <div class="paypal-proof-thumb-box" onclick="AvioraPayments.viewProofScreenshot(${p.id})" title="Click to open and enlarge proof screenshot">
+                <img id="admin-proof-thumb-${p.id}" class="paypal-proof-thumb-img" alt="Proof" style="display: none;" />
+                <div style="min-width: 0;">
+                  <div style="font-size: 0.70rem; font-weight: 700; color: #9A6B16;">View &amp; Enlarge Proof Screenshot</div>
+                  <div style="font-size: 0.62rem; color: #6B7280; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${this.escapeHtml(p.proof_filename || 'receipt-proof')} • Click to enlarge</div>
+                </div>
+              </div>
+              ${p.admin_notes ? `<span style="font-size: 0.68rem; color: #92400E; background: #FEF3C7; padding: 0.25rem 0.55rem; border-radius: 6px;">Note: ${this.escapeHtml(p.admin_notes)}</span>` : ''}
             </div>
 
             ${p.status === 'pending' ? `
-              <div style="padding-top: 0.85rem; border-top: 1px dashed rgba(255,255,255,0.12);">
-                <div style="font-size: 0.8166rem; font-weight: 800; color: #FFFFFF; margin-bottom: 0.25rem;">Admin Receipt Verification</div>
-                <p style="font-size: 0.6966rem; color: #CBD5E1; margin: 0 0 0.85rem 0; line-height: 1.45;">
-                  Verify that exact <strong>${this.escapeHtml(chLabelShort)}</strong> funds of <strong>${this.escapeHtml(amtStr)}</strong> actually arrived in <strong>${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</strong> before approving. Approval records today's exact date as the activation date.
-                </p>
-                <div style="display: flex; flex-direction: column; gap: 0.55rem;">
-                  <button type="button" class="btn" style="width: 100%; justify-content: center; background: #16A34A; color: #FFFFFF; border: none; font-weight: 700; padding: 0.7rem 1rem;" onclick="AvioraPayments.acceptAdminPaymentFlow(${p.id}, '${this.escapeHtml(amtStr)}', '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
-                    Approve Payment &amp; Activate
-                  </button>
-                  <button type="button" class="btn" style="width: 100%; justify-content: center; background: rgba(239, 68, 68, 0.14); color: #FCA5A5; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 600; padding: 0.65rem 1rem;" onclick="AvioraPayments.rejectAdminPaymentFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
-                    Reject Payment / Mark Not Received
-                  </button>
-                  <button type="button" class="btn btn-secondary btn-sm" style="width: 100%; justify-content: center;" onclick="AvioraPayments.requestMoreInfoFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}')">
-                    Request Additional Verification Info
-                  </button>
-                </div>
+              <div class="paypal-admin-actions-row">
+                <button type="button" class="btn btn-sm" style="background: #16A34A; color: #FFFFFF; border: none; font-weight: 700; padding: 0.45rem 0.9rem;" onclick="AvioraPayments.acceptAdminPaymentFlow(${p.id}, '${this.escapeHtml(amtStr)}', '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
+                  Approve Payment &amp; Activate
+                </button>
+                <button type="button" class="btn btn-sm" style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; font-weight: 600; padding: 0.45rem 0.8rem;" onclick="AvioraPayments.rejectAdminPaymentFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}', '${this.escapeHtml(p.payment_channel)}', '${this.escapeHtml(p.recipient_contact)}')">
+                  Reject / Not Received
+                </button>
+                <button type="button" class="btn btn-sm" style="background: #FAF7F2; color: #374151; border: 1px solid rgba(198, 138, 40, 0.35); font-weight: 600; padding: 0.45rem 0.8rem;" onclick="AvioraPayments.requestMoreInfoFlow(${p.id}, '${this.escapeHtml(p.invoice_number)}')">
+                  Request Info
+                </button>
               </div>
             ` : ''}
           </div>
 
+          ${p.status === 'pending' ? `
+            <div style="margin-top: 0.4rem; font-size: 0.64rem; color: #6B7280;">
+              Verify exact <strong>${this.escapeHtml(chLabelShort)}</strong> funds of <strong>${this.escapeHtml(amtStr)}</strong> arrived in <strong>${this.escapeHtml(p.recipient_name)} (${this.escapeHtml(p.recipient_contact)})</strong> before approving.
+            </div>
+          ` : ''}
+
           ${logs.length > 0 ? `
             <div class="paypal-audit-strip">
-              <strong>Audit Log:</strong>
+              <strong>Audit:</strong>
               ${logs.map(l => `<span>${this.escapeHtml(l.action)} (${this.escapeHtml(l.actor_name || 'System')} • ${this.formatDateTime(l.created_at)})</span>`).join(' • ')}
             </div>
           ` : ''}
         </div>
       `;
     }).join('');
+
+    this.hydrateAdminProofThumbs(this.adminPayments);
+  },
+
+  async hydrateAdminProofThumbs(payments) {
+    if (!Array.isArray(payments)) return;
+    for (const p of payments) {
+      const img = document.getElementById(`admin-proof-thumb-${p.id}`);
+      if (!img) continue;
+      try {
+        const res = await API.getPaymentProofImage(p.id);
+        if (res && res.proof_image_data) {
+          img.src = res.proof_image_data;
+          img.style.display = 'block';
+        }
+      } catch (e) {}
+    }
   },
 
   acceptAdminPaymentFlow(paymentId, amtStr, invoiceNum, channel = 'paypal', recipientContact = '') {

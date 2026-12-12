@@ -2812,6 +2812,9 @@ const Student = {
       if (typeof this.loadDashboard === 'function') {
         this.loadDashboard().catch(() => {});
       }
+      if (typeof this.loadScheduleCalendar === 'function') {
+        this.loadScheduleCalendar().catch(() => {});
+      }
       if (typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.loadStudentPayments === 'function') {
         const payView = document.getElementById('view-student-payments');
         if (payView && payView.style.display !== 'none') {

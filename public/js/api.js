@@ -430,5 +430,12 @@ const API = {
   },
   createAdminSubscriptionPlan: (body) => apiRequest('/admin/modules/subscriptions/plans', { method: 'POST', body }),
   updateAdminSubscriptionPlan: (id, body) => apiRequest(`/admin/modules/subscriptions/plans/${id}`, { method: 'PUT', body }),
-  updateAdminStudentSubscriptionStatus: (id, body) => apiRequest(`/admin/modules/subscriptions/student/${id}/status`, { method: 'POST', body })
+  updateAdminStudentSubscriptionStatus: (id, body) => apiRequest(`/admin/modules/subscriptions/student/${id}/status`, { method: 'POST', body }),
+
+  // Generic HTTP helpers
+  get: (endpoint) => apiRequest(endpoint, { method: 'GET' }),
+  post: (endpoint, body) => apiRequest(endpoint, { method: 'POST', body }),
+  put: (endpoint, body) => apiRequest(endpoint, { method: 'PUT', body }),
+  patch: (endpoint, body) => apiRequest(endpoint, { method: 'PATCH', body }),
+  delete: (endpoint) => apiRequest(endpoint, { method: 'DELETE' })
 };

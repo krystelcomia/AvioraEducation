@@ -329,6 +329,40 @@ function resolveEffectiveTimezone(explicitTz, userId) {
   }
 }
 
+function resolveTutorTimezone(tutorUserId) {
+  if (!tutorUserId) return 'Asia/Manila';
+  try {
+    const tProf = db.prepare('SELECT timezone, country FROM tutor_profiles WHERE user_id = ?').get(tutorUserId);
+    const profTz = String(tProf?.timezone || '').trim();
+    if (profTz) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: profTz });
+        return profTz;
+      } catch (e) { }
+    }
+    const tCountry = String(tProf?.country || '').trim();
+    if (tCountry) {
+      const cDef = getCountryDefaults(tCountry);
+      if (cDef?.timezone) return cDef.timezone;
+    }
+    const prefRow = db.prepare('SELECT timezone, country FROM user_preferences WHERE user_id = ?').get(tutorUserId);
+    const prefTz = String(prefRow?.timezone || '').trim();
+    if (prefTz) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: prefTz });
+        return prefTz;
+      } catch (e) { }
+    }
+    const uRow = db.prepare('SELECT country FROM users WHERE id = ?').get(tutorUserId);
+    const uCountry = String(prefRow?.country || uRow?.country || '').trim();
+    if (uCountry) {
+      const cDef = getCountryDefaults(uCountry);
+      if (cDef?.timezone) return cDef.timezone;
+    }
+  } catch (e) { }
+  return 'Asia/Manila';
+}
+
 function computeUtcTimestampFromZone(dateStr, hour, minute, timeZone) {
   const dateParts = String(dateStr || '').trim().split('-').map(Number);
   if (dateParts.length !== 3 || dateParts.some(n => isNaN(n))) return null;
@@ -927,7 +961,7 @@ function getTutorLiveAvailability(tutorUserId, rawSchedule) {
   }
 
   try {
-    const tutorTz = resolveEffectiveTimezone(null, tutorUserId);
+    const tutorTz = resolveTutorTimezone(tutorUserId);
     const rawBooked = db.prepare(`
       SELECT id, requested_date as date, requested_time as time, status, subject, student_timezone
       FROM tutoring_requests
@@ -1096,7 +1130,7 @@ function checkScheduleConflict({ studentId = null, tutorUserId = null, requested
   const dObj = new Date(cleanDate + 'T00:00:00Z');
   const dayName = !isNaN(dObj.getTime()) ? WEEKDAY_NAMES[dObj.getUTCDay()] : null;
 
-  const effectiveStudentTz = studentTimezone || (studentId ? resolveEffectiveTimezone(null, studentId) : null);
+  const effectiveStudentTz = resolveEffectiveTimezone(studentTimezone, studentId);
   const reqUtcMs = (effectiveStudentTz && reqHour !== null)
     ? computeUtcTimestampFromZone(cleanDate, reqHour, reqMinute, effectiveStudentTz)
     : null;
@@ -1106,7 +1140,7 @@ function checkScheduleConflict({ studentId = null, tutorUserId = null, requested
     const tutorUser = db.prepare('SELECT name FROM users WHERE id = ?').get(tutorUserId);
     const tutorName = tutorUser?.name || 'Educator';
     const live = getTutorLiveAvailability(tutorUserId);
-    const tutorTz = resolveEffectiveTimezone(null, tutorUserId);
+    const tutorTz = resolveTutorTimezone(tutorUserId);
 
     let tutorDate = cleanDate;
     let tutorHour = reqHour;
@@ -9848,7 +9882,8 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
         studentId,
         tutorUserId: tutor_user_id,
         requestedDate: requested_date,
-        requestedTime: requested_time
+        requestedTime: requested_time,
+        studentTimezone: resolveEffectiveTimezone(req.body?.student_timezone, studentId)
       });
       if (slotCheck.hasConflict) {
         const err = new Error(slotCheck.error);
@@ -10168,7 +10203,8 @@ app.post('/api/student/requests/batch-wallet', authenticateToken, requireRole('s
           studentId,
           tutorUserId: tutor_user_id,
           requestedDate: item.requested_date,
-          requestedTime: item.requested_time
+          requestedTime: item.requested_time,
+          studentTimezone: resolveEffectiveTimezone(item?.student_timezone || req.body?.student_timezone, studentId)
         });
         if (slotCheck.hasConflict) {
           const err = new Error(slotCheck.error);
@@ -10598,7 +10634,8 @@ app.post('/api/student/requests/:id/reschedule', authenticateToken, requireRole(
       tutorUserId: request.tutor_id,
       requestedDate: newDate,
       requestedTime: newTime,
-      excludeRequestId: requestId
+      excludeRequestId: requestId,
+      studentTimezone: resolvedTz
     });
     if (conflictCheck.hasConflict) {
       return res.status(409).json({
@@ -13604,7 +13641,8 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
         tutorUserId: teacherId,
         requestedDate: finalDate,
         requestedTime: finalTime,
-        excludeRequestId: requestId
+        excludeRequestId: requestId,
+        studentTimezone: request.student_timezone || resolveEffectiveTimezone(null, request.student_id)
       });
       if (conflictCheck.hasConflict) {
         return res.status(400).json({ error: conflictCheck.error });

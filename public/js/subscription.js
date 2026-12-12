@@ -2471,12 +2471,15 @@ const StudentSub = {
     }
 
     try {
+      const resolvedStudentTz = (typeof AvioraGeo !== 'undefined' && AvioraGeo.getViewerTimezone)
+        ? AvioraGeo.getViewerTimezone()
+        : ((typeof Intl !== 'undefined' && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : null);
       const payload = {
         package_key: this.activePackageKey,
         trial_duration: planConfig.isTrial ? (this.trialDuration || 25) : 50,
         voucher_code: this.appliedVoucher ? this.appliedVoucher.code : null,
         total_amount: totalCost,
-        student_timezone: (typeof Intl !== 'undefined' && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : null,
+        student_timezone: resolvedStudentTz,
         lessons: this.selectedLessons.map(l => ({
           lesson_number: l.index + 1,
           tutor_id: l.tutor_id,
@@ -2484,6 +2487,7 @@ const StudentSub = {
           subject: l.subject,
           scheduled_date: l.scheduled_date,
           scheduled_time: l.scheduled_time,
+          student_timezone: resolvedStudentTz,
           hourly_rate: l.hourly_rate
         })),
         notes: notes

@@ -3410,7 +3410,7 @@ module.exports = function createAdminModulesRouter(deps) {
     return `AVIORA-${suffix}`;
   }
 
-  router.get('/api/admin/vouchers', authenticateToken, requireRole('admin'), (req, res) => {
+  router.get('/api/admin/vouchers', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       const search = String(req.query.search || '').trim().toLowerCase();
       const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
@@ -3515,7 +3515,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.get('/api/admin/vouchers/:id', authenticateToken, requireRole('admin'), (req, res) => {
+  router.get('/api/admin/vouchers/:id', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
       if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid voucher ID.' });
@@ -3556,7 +3556,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.post('/api/admin/vouchers', authenticateToken, requireRole('admin'), (req, res) => {
+  router.post('/api/admin/vouchers', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       let {
         code,
@@ -3672,7 +3672,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.put('/api/admin/vouchers/:id', authenticateToken, requireRole('admin'), (req, res) => {
+  router.put('/api/admin/vouchers/:id', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
       if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid voucher ID.' });
@@ -3779,7 +3779,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.patch('/api/admin/vouchers/:id/status', authenticateToken, requireRole('admin'), (req, res) => {
+  router.patch('/api/admin/vouchers/:id/status', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
       const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
@@ -3802,7 +3802,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.delete('/api/admin/vouchers/:id', authenticateToken, requireRole('admin'), (req, res) => {
+  router.delete('/api/admin/vouchers/:id', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
       const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
@@ -3830,7 +3830,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.post('/api/admin/vouchers/:id/send-notification', authenticateToken, requireRole('admin'), (req, res) => {
+  router.post('/api/admin/vouchers/:id/send-notification', authenticateToken, requireModuleAccess('vouchers'), (req, res) => {
     try {
       const id = parseInt(req.params.id, 10);
       const voucher = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);

@@ -297,7 +297,40 @@ const Admin = {
     }
   },
 
+  hasSectionPermission(section) {
+    const user = (typeof Auth !== 'undefined') ? Auth.currentUser : null;
+    if (!user) return false;
+    if (user.role === 'admin') return true;
+    if (user.role !== 'employee') return false;
+    const perms = Array.isArray(user.employee_profile?.permissions) ? user.employee_profile.permissions : [];
+    return perms.includes('all') || perms.includes(section);
+  },
+
+  getFirstPermittedSection() {
+    const navItems = Array.from(document.querySelectorAll('#view-admin-portal .admin-nav-item[data-section]'));
+    for (const item of navItems) {
+      const sec = item.dataset.section;
+      if (sec && this.hasSectionPermission(sec)) return sec;
+    }
+    return 'overview';
+  },
+
   switchSection(section) {
+    const user = (typeof Auth !== 'undefined') ? Auth.currentUser : null;
+    if (user && user.role === 'employee' && !this.hasSectionPermission(section)) {
+      const fallback = this.getFirstPermittedSection();
+      if (fallback && fallback !== section && this.hasSectionPermission(fallback)) {
+        if (typeof showToast === 'function') {
+          showToast('Access denied: You do not have permission to view that section.', 'warning');
+        }
+        section = fallback;
+      } else {
+        if (typeof showToast === 'function') {
+          showToast('Access denied: No modules are assigned to your account.', 'error');
+        }
+        return;
+      }
+    }
     this.currentSection = section;
     if (typeof AdminModules !== 'undefined' && AdminModules.stopMessagePolling && section !== 'messages') {
       AdminModules.stopMessagePolling();
@@ -374,7 +407,13 @@ const Admin = {
     if (typeof AdminModules !== 'undefined' && AdminModules.applyEmployeeSidebarRestrictions) {
       AdminModules.applyEmployeeSidebarRestrictions(user);
     }
-    if (user.role === 'employee') return;
+    if (user.role === 'employee' && !this.hasSectionPermission('overview')) {
+      const firstPermitted = this.getFirstPermittedSection();
+      if (firstPermitted && firstPermitted !== 'overview') {
+        this.switchSection(firstPermitted);
+      }
+      return;
+    }
 
     try {
       const data = await API.getAdminDashboard();

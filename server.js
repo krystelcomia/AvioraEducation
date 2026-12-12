@@ -4264,6 +4264,32 @@ function requireRole(...roles) {
   };
 }
 
+function requireAdminOrPermission(moduleKey) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Authentication required. Please log in.', code: 'AUTH_REQUIRED' });
+    }
+    if (req.user.role === 'admin') {
+      return next();
+    }
+    if (req.user.role === 'employee' && adminModulesHooks?.getEmployeeRecordForUser) {
+      const emp = adminModulesHooks.getEmployeeRecordForUser(req.user.id);
+      if (emp) {
+        const isReadOnly = req.method === 'GET' || req.method === 'HEAD';
+        if (emp.user_status !== 'active' && !isReadOnly) {
+          return res.status(403).json({ error: `Your employee account is ${emp.user_status}. Active operations are disabled.` });
+        }
+        const perms = Array.isArray(emp.permissions) ? emp.permissions : [];
+        if (perms.includes('all') || perms.includes(moduleKey)) {
+          req.employeeProfile = emp;
+          return next();
+        }
+      }
+    }
+    return res.status(403).json({ error: 'Access denied. You do not have permission to access this module.', code: 'ACCESS_DENIED' });
+  };
+}
+
 // ==========================================
 // AUTHENTICATION ROUTES
 // ==========================================
@@ -16076,7 +16102,7 @@ app.get('/api/buddy/questions/history', authenticateToken, (req, res) => {
 // ==========================================
 
 // Admin overview stats & charts
-app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/dashboard', authenticateToken, requireAdminOrPermission('overview'), (req, res) => {
   try {
     const totalUsers = db.prepare("SELECT COUNT(*) as count FROM users").get().count;
     const totalStudents = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student'").get().count;
@@ -16235,7 +16261,7 @@ app.get('/api/admin/dashboard', authenticateToken, requireRole('admin'), (req, r
 });
 
 // Admin: Get All User Accounts (Students, Teachers, Admins)
-app.get('/api/admin/users', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/users', authenticateToken, requireAdminOrPermission('users'), (req, res) => {
   try {
     const { role } = req.query;
     let query = `
@@ -16427,7 +16453,7 @@ app.post('/api/admin/users', authenticateToken, requireRole('admin'), (req, res)
 });
 
 // Admin: Get Teacher Applications with filtering
-app.get('/api/admin/teacher-applications', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/teacher-applications', authenticateToken, requireAdminOrPermission('applications'), (req, res) => {
   try {
     const { status } = req.query;
     let query = `
@@ -16482,7 +16508,7 @@ function formatInterviewDateTime(value) {
 }
 
 // Admin: Review Teacher Application (Direct Requirements Review: Approve / Reject / Under Review)
-app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requireRole('admin'), async (req, res) => {
+app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requireAdminOrPermission('applications'), async (req, res) => {
   try {
     const appId = req.params.id;
     const { status, admin_notes } = req.body;
@@ -16600,7 +16626,7 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
 });
 
 // Admin: Submit feedback/comment on a teacher application and notify the tutor
-app.post('/api/admin/teacher-applications/:id/feedback', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/teacher-applications/:id/feedback', authenticateToken, requireAdminOrPermission('applications'), (req, res) => {
   try {
     const appId = req.params.id;
     const rawComment = req.body?.admin_notes ?? req.body?.comment ?? '';
@@ -16645,7 +16671,7 @@ app.post('/api/admin/teacher-applications/:id/feedback', authenticateToken, requ
 });
 
 // Admin: Manage Tutor Profiles (List & Active Toggle)
-app.get('/api/admin/tutors', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/tutors', authenticateToken, requireAdminOrPermission('tutors'), (req, res) => {
   try {
     const tutors = db.prepare(`
       SELECT 
@@ -16678,7 +16704,7 @@ app.get('/api/admin/tutors', authenticateToken, requireRole('admin'), (req, res)
 });
 
 // Admin: Toggle Tutor Profile Active / Inactive
-app.post('/api/admin/tutors/:id/toggle-status', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/tutors/:id/toggle-status', authenticateToken, requireAdminOrPermission('tutors'), (req, res) => {
   try {
     const profileId = req.params.id;
     const profile = db.prepare('SELECT id, is_active FROM tutor_profiles WHERE id = ?').get(profileId);
@@ -16700,7 +16726,7 @@ app.post('/api/admin/tutors/:id/toggle-status', authenticateToken, requireRole('
 });
 
 // Admin: Student Account Management
-app.get('/api/admin/students', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/students', authenticateToken, requireAdminOrPermission('students'), (req, res) => {
   try {
     const rawStudents = db.prepare(`
       SELECT 
@@ -16775,7 +16801,7 @@ app.post('/api/admin/users/:id/status', authenticateToken, requireRole('admin'),
 });
 
 // Admin: Platform Tutoring Requests & Cancellations Audit
-app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/requests', authenticateToken, requireAdminOrPermission('requests'), (req, res) => {
   try {
     const requests = db.prepare(`
       SELECT 
@@ -16837,7 +16863,7 @@ app.get('/api/admin/requests', authenticateToken, requireRole('admin'), (req, re
 });
 
 // Admin: Complete Cancellation Audit Log
-app.get('/api/admin/cancellations', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/cancellations', authenticateToken, requireAdminOrPermission('requests'), (req, res) => {
   try {
     const { entity_type } = req.query;
     let query = `
@@ -16925,7 +16951,7 @@ app.post('/api/inquiries', (req, res) => {
 });
 
 // Admin: Get all inquiries (Intended solely for Admin)
-app.get('/api/admin/inquiries', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/inquiries', authenticateToken, requireAdminOrPermission('inquiries'), (req, res) => {
   try {
     const { status, search } = req.query;
     let query = `
@@ -16974,7 +17000,7 @@ app.get('/api/admin/inquiries', authenticateToken, requireRole('admin'), (req, r
 });
 
 // Admin: Personally respond to an inquiry
-app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPermission('inquiries'), (req, res) => {
   try {
     const inquiryId = req.params.id;
     const { response } = req.body;
@@ -17045,7 +17071,7 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireRole('adm
 // ==========================================
 
 // Get All Buddy Sessions for Admin Inspection & Scheduling
-app.get('/api/admin/buddy-sessions', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
   try {
     const { status } = req.query;
     let query = `
@@ -17114,7 +17140,7 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireRole('admin'), (r
 });
 
 // Admin Sets Confirmed Schedule & Student 2 Assignment (Providing Date, Time & 2-Person Code)
-app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
   try {
     const sessionId = req.params.id;
     const { student2_id, scheduled_date, scheduled_time, session_code, notes, scheduled_timezone } = req.body;
@@ -17211,7 +17237,7 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireRol
 });
 
 // Admin Direct Creation of Aviora Buddy Session for 2 Students
-app.post('/api/admin/buddy-sessions/create', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
   try {
     const { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code, scheduled_timezone } = req.body;
     if (!student1_id || !scheduled_date || !scheduled_time) {
@@ -19885,7 +19911,7 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
 });
 
 // Admin: Get all PayPal payments for verification + audit logs
-app.get('/api/admin/paypal-payments', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/paypal-payments', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
   try {
     const statusFilter = String(req.query.status || 'all').toLowerCase();
     const search = String(req.query.search || '').trim().toLowerCase();
@@ -20279,7 +20305,7 @@ function rejectSubscriptionByAdmin({ subscriptionId, adminUser, adminNotes = '' 
 }
 
 // Admin Action A: Accept Payment (only after verifying actual funds received in PayPal/GCash)
-app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
   try {
     const result = approvePaymentByAdmin({
       paymentId: req.params.paymentId,
@@ -20300,7 +20326,7 @@ app.post('/api/admin/payments/:paymentId/accept', authenticateToken, requireRole
 });
 
 // Admin Action B: Reject / Mark as Not Received (student notified and can retry)
-app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
   try {
     const result = rejectPaymentByAdmin({
       paymentId: req.params.paymentId,
@@ -20317,7 +20343,7 @@ app.post('/api/admin/payments/:paymentId/reject', authenticateToken, requireRole
 });
 
 // Admin Action C: Request Additional Payment Verification (keeps Pending & notifies student)
-app.post('/api/admin/payments/:paymentId/request-verification', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/payments/:paymentId/request-verification', authenticateToken, requireAdminOrPermission('paypal-payments'), (req, res) => {
   try {
     const paymentId = parseInt(req.params.paymentId, 10);
     const { message } = req.body || {};
@@ -20353,7 +20379,7 @@ app.post('/api/admin/payments/:paymentId/request-verification', authenticateToke
 });
 
 // Admin: Update Registered Recipient Settings (PayPal, GCash, and Bank Account Details)
-app.put('/api/admin/payment-settings', authenticateToken, requireRole('admin'), (req, res) => {
+app.put('/api/admin/payment-settings', authenticateToken, requireAdminOrPermission('payment-settings'), (req, res) => {
   try {
     ensurePaymentSettings();
     const existing = db.prepare('SELECT * FROM payment_settings WHERE id = 1').get() || {};
@@ -20422,7 +20448,7 @@ app.put('/api/admin/payment-settings', authenticateToken, requireRole('admin'), 
 });
 
 // Admin: Upload or update real QR Code image (PayPal, GCash, or Bank QR) validated by magic bytes
-app.post('/api/admin/payment-settings/qr', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/payment-settings/qr', authenticateToken, requireAdminOrPermission('payment-settings'), (req, res) => {
   paypalImageUpload.single('qr_image')(req, res, (uploadErr) => {
     if (uploadErr) {
       return res.status(400).json({ error: uploadErr.message || 'Invalid QR image upload.' });
@@ -20487,7 +20513,7 @@ app.post('/api/admin/payment-settings/qr', authenticateToken, requireRole('admin
 });
 
 // Admin: Remove custom uploaded QR code (clears Bank QR or reverts PayPal/GCash custom QR)
-app.delete('/api/admin/payment-settings/qr/:channel', authenticateToken, requireRole('admin'), (req, res) => {
+app.delete('/api/admin/payment-settings/qr/:channel', authenticateToken, requireAdminOrPermission('payment-settings'), (req, res) => {
   try {
     ensurePaymentSettings();
     const channel = String(req.params.channel || '').trim().toLowerCase();
@@ -20526,7 +20552,7 @@ app.delete('/api/admin/payment-settings/qr/:channel', authenticateToken, require
 });
 
 // Admin: Get Tutor Requests for Homepage "Student's Achievement"
-app.get('/api/admin/achievements', authenticateToken, requireRole('admin'), (req, res) => {
+app.get('/api/admin/achievements', authenticateToken, requireAdminOrPermission('achievements'), (req, res) => {
   try {
     const status = String(req.query.status || 'all').trim().toLowerCase();
     let query = `
@@ -20583,7 +20609,7 @@ app.get('/api/admin/achievements', authenticateToken, requireRole('admin'), (req
 });
 
 // Admin: Approve or Decline a Tutor's Student's Achievement Showcase Request
-app.post('/api/admin/achievements/:id/review', authenticateToken, requireRole('admin'), (req, res) => {
+app.post('/api/admin/achievements/:id/review', authenticateToken, requireAdminOrPermission('achievements'), (req, res) => {
   try {
     const achievementId = req.params.id;
     const rawAction = String(req.body?.action || req.body?.status || '').trim().toLowerCase();
@@ -20664,7 +20690,7 @@ app.post('/api/admin/achievements/:id/review', authenticateToken, requireRole('a
 });
 
 // Admin: Delete a Student's Achievement Showcase Entry
-app.delete('/api/admin/achievements/:id', authenticateToken, requireRole('admin'), (req, res) => {
+app.delete('/api/admin/achievements/:id', authenticateToken, requireAdminOrPermission('achievements'), (req, res) => {
   try {
     const existing = db.prepare('SELECT id, title FROM student_achievements WHERE id = ?').get(req.params.id);
     if (!existing) {

@@ -128,15 +128,18 @@ const AdminModules = {
   applyEmployeeSidebarRestrictions(user) {
     if (!user) return;
     const navItems = document.querySelectorAll('#view-admin-portal .admin-nav-item[data-section]');
+    const badgeEl = document.querySelector('#view-admin-portal .admin-sidebar-header .badge-gold');
     if (user.role === 'admin') {
+      if (badgeEl) badgeEl.textContent = 'Administrator';
       navItems.forEach(el => { el.style.display = 'flex'; });
       return;
     }
     if (user.role === 'employee') {
+      if (badgeEl) badgeEl.textContent = user.employee_profile?.department || 'Staff';
       const perms = Array.isArray(user.employee_profile?.permissions) ? user.employee_profile.permissions : [];
       navItems.forEach(el => {
         const sec = el.dataset.section;
-        if (sec === 'overview' || perms.includes('all') || perms.includes(sec)) {
+        if (perms.includes('all') || perms.includes(sec)) {
           el.style.display = 'flex';
         } else {
           el.style.display = 'none';
@@ -1020,16 +1023,25 @@ const AdminModules = {
   openEmployeeFormModal(empId = null) {
     const existing = empId ? (this.state.employeesList || []).find(x => Number(x.id) === Number(empId)) : null;
     const allPerms = [
-      ['messages', 'Message Center'],
-      ['setup', 'Aviora Set-up'],
-      ['employees', 'Employees'],
+      ['overview', 'Dashboard Overview'],
+      ['users', 'All User Accounts'],
+      ['applications', 'Teacher Applications'],
+      ['tutors', 'Approved Tutors'],
       ['students', 'Students'],
-      ['certifications', 'Certifications'],
-      ['notifications', 'Notifications'],
+      ['vouchers', 'Voucher Codes'],
+      ['employees', 'Employees'],
+      ['messages', 'Message Center'],
+      ['requests', 'Platform Requests Audit'],
+      ['buddy', 'Aviora Buddy Sessions'],
       ['inquiries', 'Inquiry'],
+      ['notifications', 'Notifications'],
       ['finance', 'Finance'],
-      ['achievements', 'Students Achievements'],
       ['subscriptions', 'Subscriptions'],
+      ['paypal-payments', 'Payment Verification'],
+      ['payment-settings', 'Payment Settings'],
+      ['achievements', 'Students Achievements'],
+      ['setup', 'Aviora Set-up'],
+      ['certifications', 'Certifications'],
       ['all', 'Full Access (All Modules)']
     ];
     const currentPerms = existing ? (existing.permissions || []) : ['messages', 'inquiries', 'students'];

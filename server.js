@@ -8494,9 +8494,19 @@ app.post('/api/tutors/:id/messages', (req, res) => {
     );
 
     const msgTargetUser = db.prepare('SELECT role FROM users WHERE id = ?').get(tutor.user_id);
-    const msgTargetLink = (msgTargetUser && (msgTargetUser.role === 'admin' || msgTargetUser.role === 'employee'))
+    const isAdminTarget = !!(msgTargetUser && (msgTargetUser.role === 'admin' || msgTargetUser.role === 'employee'));
+    const msgTargetLink = isAdminTarget
       ? '#admin-portal?section=messages'
       : '#teacher-students';
+    if (isAdminTarget && senderId) {
+      try {
+        db.prepare(`
+          INSERT INTO admin_conversation_states (peer_user_id, is_archived, updated_at)
+          VALUES (?, 0, CURRENT_TIMESTAMP)
+          ON CONFLICT(peer_user_id) DO UPDATE SET is_archived = 0, updated_at = CURRENT_TIMESTAMP
+        `).run(senderId);
+      } catch (e) {}
+    }
     sendNotification(
       tutor.user_id,
       `New Message from ${senderName}`,
@@ -8516,12 +8526,13 @@ app.post('/api/tutors/:id/messages', (req, res) => {
           id: insertInfo.lastInsertRowid,
           sender_id: senderId,
           receiver_id: tutor.user_id,
+          sender_name: senderName,
           content: contentText,
           status: initialStatus,
           created_at: new Date().toISOString()
         }
       },
-      { includeAdminStaff: !!(msgTargetUser && (msgTargetUser.role === 'admin' || msgTargetUser.role === 'employee')) }
+      { includeAdminStaff: isAdminTarget }
     );
 
     res.json({
@@ -10803,19 +10814,32 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
       attachment_size ? String(attachment_size) : null
     );
 
-    // Mark previous incoming messages from this student to teacher as seen
+    // Mark previous incoming messages from this student/admin to teacher as seen
     db.prepare("UPDATE messages SET is_read = 1, read_at = CURRENT_TIMESTAMP, status = 'seen' WHERE receiver_id = ? AND sender_id = ?").run(teacherId, targetStudentId);
 
-    // Real-time notification to the student (routes directly to the message conversation)
+    const targetRecipient = db.prepare('SELECT id, role FROM users WHERE id = ?').get(targetStudentId);
+    const isTargetAdminStaff = !!(targetRecipient && (targetRecipient.role === 'admin' || targetRecipient.role === 'employee'));
+    if (isTargetAdminStaff) {
+      try {
+        db.prepare(`
+          INSERT INTO admin_conversation_states (peer_user_id, is_archived, updated_at)
+          VALUES (?, 0, CURRENT_TIMESTAMP)
+          ON CONFLICT(peer_user_id) DO UPDATE SET is_archived = 0, updated_at = CURRENT_TIMESTAMP
+        `).run(teacherId);
+      } catch (e) {}
+    }
+
+    // Real-time notification to the recipient (routes directly to the message conversation)
     const tutorProf = db.prepare('SELECT id FROM tutor_profiles WHERE user_id = ?').get(teacherId);
     const tutorProfileId = tutorProf ? tutorProf.id : teacherId;
+    const replyNotifLink = isTargetAdminStaff ? '#admin-portal?section=messages' : `#messages?tutor=${tutorProfileId}`;
 
     sendNotification(
       targetStudentId,
       `New Message from ${teacherUser.name}`,
       (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
       'message',
-      `#messages?tutor=${tutorProfileId}`
+      replyNotifLink
     );
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
@@ -10828,7 +10852,8 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
         receiver_id: targetStudentId,
         tutor_profile_id: tutorProfileId,
         message: insertedMsg
-      }
+      },
+      { includeAdminStaff: isTargetAdminStaff }
     );
 
     res.json({
@@ -10955,9 +10980,19 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
     );
 
     const sTargetUser = db.prepare('SELECT role FROM users WHERE id = ?').get(targetTutorUserId);
-    const sNotifLink = (sTargetUser && (sTargetUser.role === 'admin' || sTargetUser.role === 'employee'))
+    const isAdminTarget = !!(sTargetUser && (sTargetUser.role === 'admin' || sTargetUser.role === 'employee'));
+    const sNotifLink = isAdminTarget
       ? '#admin-portal?section=messages'
       : '#teacher-students';
+    if (isAdminTarget) {
+      try {
+        db.prepare(`
+          INSERT INTO admin_conversation_states (peer_user_id, is_archived, updated_at)
+          VALUES (?, 0, CURRENT_TIMESTAMP)
+          ON CONFLICT(peer_user_id) DO UPDATE SET is_archived = 0, updated_at = CURRENT_TIMESTAMP
+        `).run(studentId);
+      } catch (e) {}
+    }
     sendNotification(
       targetTutorUserId,
       `New Message from ${studentUser.name}`,
@@ -10976,7 +11011,7 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
         receiver_id: targetTutorUserId,
         message: insertedMsg
       },
-      { includeAdminStaff: !!(sTargetUser && (sTargetUser.role === 'admin' || sTargetUser.role === 'employee')) }
+      { includeAdminStaff: isAdminTarget }
     );
 
     res.json({

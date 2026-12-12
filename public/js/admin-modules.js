@@ -491,6 +491,7 @@ const AdminModules = {
         const composer = document.getElementById('admin-msg-composer');
         if (composer) composer.focus();
       }
+      this.syncMessagesRealtime(false);
     } catch (err) {
       pane.innerHTML = `<div style="padding: 2rem; color: var(--danger);">Failed to open conversation: ${this.esc(err.message)}</div>`;
     }

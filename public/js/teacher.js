@@ -6805,9 +6805,11 @@ const Teacher = {
     if (this._msgSyncInFlight || document.visibilityState === 'hidden') return;
     const dashboard = document.getElementById('view-teacher-dashboard');
     const messagesPage = document.getElementById('view-teacher-messages');
+    const studentsPage = document.getElementById('view-teacher-students');
     const isDashboardOpen = dashboard && dashboard.style.display !== 'none';
     const isMessagesPageOpen = messagesPage && messagesPage.style.display !== 'none';
-    if (isDashboardOpen || isMessagesPageOpen) {
+    const isStudentsPageOpen = studentsPage && studentsPage.style.display !== 'none';
+    if (isDashboardOpen || isMessagesPageOpen || isStudentsPageOpen) {
       this._msgSyncInFlight = true;
       try {
         const res = await API.getTeacherMessages();

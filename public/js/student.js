@@ -2808,6 +2808,40 @@ const Student = {
     const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
     if (!user || user.role !== 'student') return;
 
+    if (ev.type === 'message_new' || ev.type === 'messages_read') {
+      const myId = Number(user.id);
+      const isRelevant = ev.type === 'messages_read'
+        ? (Number(ev.reader_id) === myId || Number(ev.peer_id) === myId)
+        : (Number(ev.sender_id) === myId || Number(ev.receiver_id) === myId);
+      if (isRelevant) {
+        if (ev.type === 'message_new' && Number(ev.sender_id) !== myId && typeof showToast === 'function') {
+          const msgView = document.getElementById('view-student-messages');
+          const isViewingSender = msgView && msgView.style.display !== 'none' && String(this.activeTutorId) === String(ev.sender_id);
+          if (!isViewingSender) {
+            const senderLabel = ev.message?.senderName || ev.message?.sender_name || 'Aviora Support';
+            showToast(`New message from ${senderLabel}`, 'info');
+          }
+        }
+        if (typeof API !== 'undefined' && typeof API.getStudentMessages === 'function') {
+          API.getStudentMessages().then(res => {
+            if (res && Array.isArray(res.messages)) {
+              this.studentMessages = res.messages;
+              if (typeof this.updateSidebarConversations === 'function') this.updateSidebarConversations();
+              if (typeof this.getTutorConversations === 'function') {
+                const convs = this.getTutorConversations();
+                const activeConv = convs.find(c => String(c.tutor_id) === String(this.activeTutorId));
+                if (activeConv) {
+                  if (typeof this.updateActiveHeaderPresence === 'function') this.updateActiveHeaderPresence(activeConv);
+                  if (typeof this.syncActiveThreadMessages === 'function') this.syncActiveThreadMessages(activeConv);
+                }
+              }
+            }
+          }).catch(() => {});
+        }
+      }
+      return;
+    }
+
     if (ev.type === 'live_class_status') {
       if (ev.active) {
         this.applyLiveSessionState({

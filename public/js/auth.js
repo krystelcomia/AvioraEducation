@@ -144,8 +144,8 @@ const Auth = {
     return {
       status: 'suspended',
       pill: 'Suspended',
-      badge: 'Account Suspended',
-      message: 'Your account has been suspended by an administrator. You can still view your account, while active actions are disabled.'
+      badge: 'Your Account is Suspended',
+      message: 'Your Account is Suspended. You can still log in and view your account, but you cannot subscribe to any plan or attend classes until an administrator reactivates your account.'
     };
   },
 

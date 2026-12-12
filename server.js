@@ -4238,7 +4238,9 @@ async function authenticateToken(req, res, next) {
     if (!allowedWhileSuspended) {
       const statusLabel = user.status === 'restricted' ? 'restricted' : (user.status === 'inactive' ? 'deactivated' : 'suspended');
       return res.status(403).json({
-        error: `Your account is currently ${statusLabel}. You can view your account, but active operations are disabled while ${statusLabel}.`,
+        error: user.status === 'suspended'
+          ? 'Your Account is Suspended. You can view your account, but you cannot subscribe to any plan or attend classes while suspended.'
+          : `Your account is currently ${statusLabel}. You can view your account, but active operations are disabled while ${statusLabel}.`,
         code: 'ACCOUNT_RESTRICTED',
         accountStatus: user.status
       });
@@ -13733,6 +13735,13 @@ async function syncRoomTimerState(requestId) {
 // Get Virtual Room Details & Access State
 app.get('/api/sessions/:id/room', authenticateToken, async (req, res) => {
   try {
+    if (req.user && req.user.status && req.user.status !== 'active') {
+      return res.status(403).json({
+        error: 'Your Account is Suspended. You cannot attend classes while your account is suspended.',
+        code: 'ACCOUNT_RESTRICTED',
+        accountStatus: req.user.status
+      });
+    }
     checkAndAutoEndElapsedRooms();
     const requestId = req.params.id;
     const userId = req.user.id;

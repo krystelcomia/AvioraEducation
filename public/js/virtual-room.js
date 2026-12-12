@@ -334,6 +334,12 @@ const VirtualRoom = {
    * Main entrypoint when clicking "Join Class"
    */
   async joinRoom(sessionId, preferredRole = null) {
+    if (typeof Auth !== 'undefined' && Auth.currentUser && Auth.currentUser.status && Auth.currentUser.status !== 'active') {
+      if (typeof showToast === 'function') {
+        showToast('Your Account is Suspended. You cannot attend classes while your account is suspended.', 'error');
+      }
+      return;
+    }
     const key = `session:${sessionId}`;
     if (
       !this.isInterviewMode &&

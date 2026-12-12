@@ -4235,9 +4235,11 @@ const Teacher = {
         } else {
           const s = startSelect ? startSelect.value : '09:00';
           const e = endSelect ? endSelect.value : '17:00';
-          const sH = parseInt(s.split(':')[0], 10);
-          const eH = parseInt(e.split(':')[0], 10);
-          if (isNaN(sH) || isNaN(eH) || eH <= sH) {
+          const [sH, sM = 0] = s.split(':').map(Number);
+          const [eH, eM = 0] = e.split(':').map(Number);
+          const sMins = sH * 60 + sM;
+          const eMins = eH * 60 + eM;
+          if (isNaN(sMins) || isNaN(eMins) || eMins <= sMins) {
             showToast(`For ${d}, the end time must be later than start time.`, 'warning');
             if (endSelect) endSelect.focus();
             return;
@@ -4292,14 +4294,17 @@ const Teacher = {
 
   renderWeeklyAvailabilityEditorHtml(availSched) {
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const timeOptions = [];
-    for (let h = 7; h <= 21; h++) {
+    const startTimeOptions = [];
+    const endTimeOptions = [];
+    for (let h = 0; h <= 23; h++) {
       const val24 = `${String(h).padStart(2, '0')}:00`;
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const hr12 = h % 12 === 0 ? 12 : h % 12;
-      const lbl = `${String(hr12).padStart(2, '0')}:00 ${ampm}`;
-      timeOptions.push({ val: val24, lbl });
+      const lbl = this.formatHour12Label(h);
+      startTimeOptions.push({ val: val24, lbl });
+      if (h >= 1) {
+        endTimeOptions.push({ val: val24, lbl });
+      }
     }
+    endTimeOptions.push({ val: '23:59', lbl: '11:59 PM' });
 
     const rowsHtml = days.map(day => {
       const blocks = Array.isArray(availSched[day]) ? availSched[day] : [];
@@ -4315,7 +4320,11 @@ const Teacher = {
           const sH = this.parseTimeHour(parts[0]);
           const eH = this.parseTimeHour(parts[1]);
           if (sH) startVal = `${String(sH.hour).padStart(2, '0')}:00`;
-          if (eH) endVal = `${String(eH.hour).padStart(2, '0')}:00`;
+          if (parts[1] === '23:59' || (eH && eH.hour === 23 && /59/.test(parts[1]))) {
+            endVal = '23:59';
+          } else if (eH) {
+            endVal = `${String(eH.hour).padStart(2, '0')}:00`;
+          }
         }
       }
 
@@ -4346,11 +4355,11 @@ const Teacher = {
             <div id="weekly-day-time-selects-${day}" style="display: ${!isAllDay ? 'inline-flex' : 'none'}; align-items: center; gap: 0.35rem;">
               <span style="font-size: 0.6766rem; color: var(--text-secondary);">From:</span>
               <select class="weekly-hour-select" id="weekly-day-start-${day}">
-                ${timeOptions.slice(0, -1).map(t => `<option value="${t.val}" ${t.val === startVal ? 'selected' : ''}>${t.lbl}</option>`).join('')}
+                ${startTimeOptions.map(t => `<option value="${t.val}" ${t.val === startVal ? 'selected' : ''}>${t.lbl}</option>`).join('')}
               </select>
               <span style="font-size: 0.6766rem; color: var(--text-secondary);">To:</span>
               <select class="weekly-hour-select" id="weekly-day-end-${day}">
-                ${timeOptions.slice(1).map(t => `<option value="${t.val}" ${t.val === endVal ? 'selected' : ''}>${t.lbl}</option>`).join('')}
+                ${endTimeOptions.map(t => `<option value="${t.val}" ${t.val === endVal ? 'selected' : ''}>${t.lbl}</option>`).join('')}
               </select>
             </div>
           </div>
@@ -4447,8 +4456,10 @@ const Teacher = {
       if (parts.length === 2) {
         const sParsed = this.parseTimeHour(parts[0]);
         const eParsed = this.parseTimeHour(parts[1]);
-        if (sParsed && eParsed && eParsed.hour > sParsed.hour) {
-          for (let h = sParsed.hour; h < eParsed.hour; h++) {
+        const isEndMidnight = parts[1].trim() === '23:59' || (eParsed && eParsed.hour === 23 && /59/.test(parts[1]));
+        const endLoopHour = isEndMidnight ? 24 : (eParsed ? eParsed.hour : -1);
+        if (sParsed && endLoopHour > sParsed.hour) {
+          for (let h = sParsed.hour; h < endLoopHour; h++) {
             if (!hours.includes(h)) hours.push(h);
           }
         }
@@ -4750,24 +4761,24 @@ const Teacher = {
     const defaultStartHour = configuredHours.length > 0 ? configuredHours[0] : 9;
     const defaultEndHour = configuredHours.length > 0 ? (configuredHours[configuredHours.length - 1] + 1) : 17;
 
-    const timeSlots = [
-      '08:00 AM', '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM',
-      '01:00 PM', '02:00 PM', '03:00 PM', '04:00 PM',
-      '05:00 PM', '06:00 PM', '07:00 PM', '08:00 PM'
-    ];
+    const timeSlots = [];
+    for (let h = 0; h <= 23; h++) {
+      timeSlots.push(this.formatHour12Label(h));
+    }
 
     const startHourOptions = [];
     const endHourOptions = [];
-    for (let h = 8; h <= 20; h++) {
+    for (let h = 0; h <= 23; h++) {
       const val24 = `${String(h).padStart(2, '0')}:00`;
       const lbl12 = this.formatHour12Label(h);
       startHourOptions.push(`<option value="${val24}" ${h === defaultStartHour ? 'selected' : ''}>${lbl12} (${val24})</option>`);
     }
-    for (let h = 9; h <= 21; h++) {
+    for (let h = 1; h <= 23; h++) {
       const val24 = `${String(h).padStart(2, '0')}:00`;
       const lbl12 = this.formatHour12Label(h);
       endHourOptions.push(`<option value="${val24}" ${h === defaultEndHour ? 'selected' : ''}>${lbl12} (${val24})</option>`);
     }
+    endHourOptions.push(`<option value="23:59" ${defaultEndHour === 24 ? 'selected' : ''}>11:59 PM (23:59)</option>`);
 
     const activeHoursDisplayText = isDateOccupied
       ? 'Blocked for Student Bookings'

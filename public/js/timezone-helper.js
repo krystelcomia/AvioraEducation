@@ -335,7 +335,8 @@
           const parts = String(b).split('-').map(s => s.trim());
           if (parts.length === 2) {
             const startH = parseInt(parts[0].split(':')[0], 10);
-            const endH = parseInt(parts[1].split(':')[0], 10);
+            const endRaw = parts[1].trim();
+            const endH = endRaw === '23:59' ? 24 : parseInt(endRaw.split(':')[0], 10);
 
             for (let h = startH; h < endH; h++) {
               const tutorTimeStart = `${String(h).padStart(2, '0')}:00`;

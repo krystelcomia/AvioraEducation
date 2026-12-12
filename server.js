@@ -13059,11 +13059,13 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
           blocks = time_ranges.map(r => String(r).trim()).filter(Boolean);
         } else if (start_time && end_time) {
           const sH = parseHour24(start_time);
-          const eH = parseHour24(end_time);
+          const isEnd2359 = String(end_time).trim() === '23:59';
+          const eH = isEnd2359 ? 24 : parseHour24(end_time);
           if (sH === null || eH === null || eH <= sH) {
             return res.status(400).json({ error: 'End time must be after start time.' });
           }
-          blocks.push(`${String(sH).padStart(2, '0')}:00 - ${String(eH).padStart(2, '0')}:00`);
+          const endLabel = isEnd2359 ? '23:59' : `${String(eH).padStart(2, '0')}:00`;
+          blocks.push(`${String(sH).padStart(2, '0')}:00 - ${endLabel}`);
           if (second_start_time && second_end_time) {
             const sH2 = parseHour24(second_start_time);
             const eH2 = parseHour24(second_end_time);

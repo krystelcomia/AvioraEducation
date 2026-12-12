@@ -1234,8 +1234,8 @@ function evaluateNotificationDelivery(userId, type, options = {}) {
 
     // Critical security notifications (password reset codes, password changes, security alerts)
     // ALWAYS bypass ordinary notification disable flags for user safety.
-    const websiteAllowed = (isCriticalSecurity || (prefs.notif_website !== 0 && categoryAllowed)) && !options.emailOnly;
-    const emailAllowed = (isCriticalSecurity || (prefs.notif_gmail !== 0 && categoryAllowed)) && !options.skipEmail;
+    const websiteAllowed = (isCriticalSecurity || options.forceInApp || (prefs.notif_website !== 0 && categoryAllowed)) && !options.emailOnly;
+    const emailAllowed = (isCriticalSecurity || options.forceEmail || (prefs.notif_gmail !== 0 && categoryAllowed)) && !options.skipEmail;
 
     return { category, isCriticalSecurity, categoryAllowed, websiteAllowed, emailAllowed, prefs };
   } catch (e) {
@@ -2010,10 +2010,22 @@ function sendNotification(userId, title, message, type = 'info', link = null, op
     }
 
     const userAccount = getLinkedGmailForUser(userId);
-    const recipientEmail = userAccount ? userAccount.linkedEmail : null;
+    const recipientEmail = userAccount ? (userAccount.linkedEmail || userAccount.email) : null;
     const userName = userAccount ? userAccount.name : 'Aviora Member';
     const subject = decision.isCriticalSecurity ? `Aviora Education Security Alert — ${title}` : `[Aviora Education] ${title}`;
     const dedupKey = computeEmailDedupKey({ userId, recipientEmail, type, title, message });
+
+    // Prevent duplicate identical in-app notifications within 15 seconds
+    try {
+      const recentDup = db.prepare(`
+        SELECT id FROM notifications
+        WHERE user_id = ? AND title = ? AND message = ? AND datetime(created_at) >= datetime('now', '-15 seconds')
+        ORDER BY id DESC LIMIT 1
+      `).get(userId, title, message);
+      if (recentDup) {
+        return recentDup.id;
+      }
+    } catch (e) {}
 
     const stmt = db.prepare(`
       INSERT INTO notifications (
@@ -2069,6 +2081,17 @@ function sendNotification(userId, title, message, type = 'info', link = null, op
         subject,
         timestamp: nowIso,
         baseUrl
+      });
+    }
+
+    if (decision.websiteAllowed && typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([userId], {
+        type: 'notification_new',
+        notification_id: Number(notifId),
+        user_id: Number(userId),
+        title,
+        notif_type: type || 'info',
+        link: link || null
       });
     }
 
@@ -17227,7 +17250,43 @@ app.get('/api/admin/inquiries', authenticateToken, requireAdminOrPermission('inq
 });
 
 // Admin: Personally respond to an inquiry
-app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPermission('inquiries'), (req, res) => {
+app.get('/api/inquiries/:id/response', authenticateToken, (req, res) => {
+  try {
+    const inquiry = db.prepare(`
+      SELECT i.*, u.name as responder_name
+      FROM inquiries i
+      LEFT JOIN users u ON i.responded_by = u.id
+      WHERE i.id = ?
+    `).get(req.params.id);
+    if (!inquiry) {
+      return res.status(404).json({ error: 'Inquiry not found.' });
+    }
+    const isAdminOrStaff = req.user.role === 'admin' || req.user.role === 'employee';
+    const userAccount = getLinkedGmailForUser(req.user.id);
+    const userEmails = new Set([
+      String(req.user.email || '').toLowerCase().trim(),
+      String(userAccount?.linkedEmail || '').toLowerCase().trim(),
+      String(userAccount?.oauthGoogleEmail || '').toLowerCase().trim()
+    ].filter(Boolean));
+    if (!isAdminOrStaff && !userEmails.has(String(inquiry.email || '').toLowerCase().trim())) {
+      return res.status(403).json({ error: 'You are not authorized to view this inquiry response.' });
+    }
+    let messages = [];
+    try {
+      messages = db.prepare(`
+        SELECT id, sender_role, sender_name, message, created_at
+        FROM inquiry_messages
+        WHERE inquiry_id = ? AND COALESCE(is_internal, 0) = 0
+        ORDER BY datetime(created_at) ASC, id ASC
+      `).all(inquiry.id);
+    } catch (e) {}
+    res.json({ success: true, inquiry, messages });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load inquiry response details.' });
+  }
+});
+
+app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPermission('inquiries'), async (req, res) => {
   try {
     const inquiryId = req.params.id;
     const { response } = req.body;
@@ -17243,6 +17302,7 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPe
       return res.status(404).json({ error: 'Inquiry not found.' });
     }
 
+    const cleanResponse = response.trim();
     db.prepare(`
       UPDATE inquiries
       SET 
@@ -17252,25 +17312,50 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPe
         status = 'responded',
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(response.trim(), adminId, inquiryId);
+    `).run(cleanResponse, adminId, inquiryId);
 
     try {
       db.prepare(`
         INSERT INTO inquiry_messages (inquiry_id, sender_role, sender_id, sender_name, message, is_internal)
         VALUES (?, 'admin', ?, ?, ?, 0)
-      `).run(inquiryId, adminId, adminName, response.trim());
+      `).run(inquiryId, adminId, adminName, cleanResponse);
     } catch (e) { }
 
-    // If inquirer email belongs to an existing user, send them an in-app notification
-    const matchedUser = db.prepare('SELECT id FROM users WHERE email = ?').get(inquiry.email);
+    // Match inquirer email to existing user (case-insensitive + linked Google email) and deliver in-app + email
+    const matchedUser = findUserByEmailOrLinkedGoogle(inquiry.email)
+      || db.prepare('SELECT id, name, email FROM users WHERE LOWER(email) = LOWER(?)').get(String(inquiry.email || '').trim());
+    const baseUrl = getPublicAppBaseUrl(req);
+    const notifTitle = `Inquiry Response: ${inquiry.subject || 'Aviora Support'}`;
+    const notifMessage = `${adminName} responded to your inquiry ("${inquiry.subject || 'Support Inquiry'}"):\n\n${cleanResponse}`;
+    const notifLink = `#inquiry-response?id=${inquiryId}`;
+
     if (matchedUser) {
       sendNotification(
         matchedUser.id,
-        'Administrator Response to Your Inquiry',
-        `Aviora Administrator ${adminName} responded to your inquiry regarding "${inquiry.subject}". Check your email or notifications.`,
+        notifTitle,
+        notifMessage,
         'inquiry',
-        '#profile'
+        notifLink,
+        { baseUrl, forceEmail: true, forceInApp: true }
       );
+    } else if (inquiry.email && String(inquiry.email).includes('@')) {
+      enqueueNotificationEmail({
+        notificationId: null,
+        userId: null,
+        userName: inquiry.name || 'Aviora Inquirer',
+        recipientEmail: String(inquiry.email).trim(),
+        title: notifTitle,
+        message: notifMessage,
+        type: 'inquiry',
+        link: notifLink,
+        subject: `[Aviora Education] ${notifTitle}`,
+        timestamp: Date.now(),
+        baseUrl
+      });
+    }
+
+    if (isVercel && typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(1500); } catch (e) {}
     }
 
     const updated = db.prepare(`

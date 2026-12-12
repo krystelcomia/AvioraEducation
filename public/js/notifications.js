@@ -538,13 +538,9 @@ const NotificationsUI = {
       }
     }
 
-    // 7. Inquiry
-    if (title.includes('inquiry')) {
-      if (typeof Auth !== 'undefined' && Auth.currentUser && (Auth.currentUser.role === 'teacher' || Auth.currentUser.role === 'tutor')) {
-        window.location.hash = '#teacher-students';
-      } else {
-        window.location.hash = '#student-portal';
-      }
+    // 7. Inquiry Response (show complete Admin response in modal)
+    if (notif?.type === 'inquiry' || link.includes('inquiry-response') || title.includes('inquiry')) {
+      this.openInquiryResponseModal(notif, link);
       return;
     }
 
@@ -676,6 +672,96 @@ const NotificationsUI = {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  },
+
+  async openInquiryResponseModal(notif, link = '') {
+    let overlay = document.getElementById('notif-inquiry-response-modal');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'notif-inquiry-response-modal';
+      overlay.className = 'modal-overlay active';
+      overlay.style.zIndex = '10050';
+      document.body.appendChild(overlay);
+    } else {
+      overlay.classList.add('active');
+      overlay.style.display = 'flex';
+    }
+
+    const rawLink = String(link || notif?.link || '');
+    const match = rawLink.match(/[?&]id=(\d+)/);
+    const inquiryId = match ? match[1] : null;
+    const esc = (s) => this.escapeHtml(String(s || ''));
+
+    const renderBody = (inquiryData = null, threadMsgs = []) => {
+      const subjectText = inquiryData?.subject || (notif?.title || 'Administrator Inquiry Response').replace(/^Inquiry Response:\s*/i, '');
+      const responderName = inquiryData?.responder_name || 'Aviora Administration';
+      const originalMsg = inquiryData?.message || '';
+      const adminResp = inquiryData?.admin_response || notif?.message || 'No response details available.';
+      const respDate = inquiryData?.responded_at || notif?.created_at || '';
+      const formattedDate = respDate ? new Date(respDate).toLocaleString() : '';
+
+      const threadHtml = Array.isArray(threadMsgs) && threadMsgs.length > 0
+        ? threadMsgs.map(m => `
+            <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 10px; padding: 0.9rem 1rem; margin-top: 0.65rem;">
+              <div style="display: flex; justify-content: space-between; font-size: 0.6966rem; font-weight: 700; color: #047857; margin-bottom: 0.35rem;">
+                <span>${esc(m.sender_name || responderName)}</span>
+                <span>${m.created_at ? esc(new Date(m.created_at).toLocaleString()) : ''}</span>
+              </div>
+              <div style="font-size: 0.8166rem; color: var(--charcoal-900); line-height: 1.55; white-space: pre-wrap;">${esc(m.message)}</div>
+            </div>
+          `).join('')
+        : `
+          <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 10px; padding: 0.95rem 1.05rem;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.6966rem; font-weight: 700; color: #047857; margin-bottom: 0.35rem;">
+              <span>${esc(responderName)}</span>
+              <span>${esc(formattedDate)}</span>
+            </div>
+            <div style="font-size: 0.8266rem; color: var(--charcoal-900); line-height: 1.55; white-space: pre-wrap;">${esc(adminResp)}</div>
+          </div>
+        `;
+
+      overlay.innerHTML = `
+        <div class="modal-card" style="max-width: 580px; width: 92%;">
+          <div class="modal-header" style="background: linear-gradient(135deg, #FAF7F2 0%, #F5EFE6 100%); border-bottom: 1px solid rgba(198, 138, 40, 0.2); padding: 1.15rem 1.5rem;">
+            <div>
+              <span class="badge-gold" style="font-size: 0.6366rem; font-weight: 800;">Official Inquiry Response</span>
+              <h3 class="modal-title text-gold" style="font-size: 1.1rem; margin-top: 0.25rem;">${esc(subjectText)}</h3>
+            </div>
+            <button type="button" class="modal-close-btn" onclick="document.getElementById('notif-inquiry-response-modal').style.display='none'; document.getElementById('notif-inquiry-response-modal').classList.remove('active');">✕</button>
+          </div>
+          <div class="modal-body" style="padding: 1.35rem 1.5rem; max-height: 75vh; overflow-y: auto;">
+            ${originalMsg ? `
+              <div style="background: rgba(0,0,0,0.03); border: 1px solid var(--border-light); border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1rem;">
+                <div style="font-size: 0.6666rem; font-weight: 700; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 0.3rem;">Your Original Inquiry</div>
+                <div style="font-size: 0.7966rem; color: var(--charcoal-800); line-height: 1.5; white-space: pre-wrap;">${esc(originalMsg)}</div>
+              </div>
+            ` : ''}
+            <div style="font-size: 0.6866rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); margin-bottom: 0.4rem;">Administrator Response</div>
+            ${threadHtml}
+            <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('notif-inquiry-response-modal').style.display='none'; document.getElementById('notif-inquiry-response-modal').classList.remove('active');">Close</button>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    renderBody(null, []);
+
+    if (inquiryId) {
+      try {
+        const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+        const resp = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}/response`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.inquiry) {
+            renderBody(data.inquiry, data.messages || []);
+          }
+        }
+      } catch (e) {}
+    }
   },
 
   // Helper method to test delivery vs preferences

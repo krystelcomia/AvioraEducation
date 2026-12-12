@@ -947,7 +947,7 @@ module.exports = function createAdminModulesRouter(deps) {
         (cleanText || `Sent attachment: ${attachment_name}`).slice(0, 140),
         'message',
         notifLink,
-        { baseUrl: typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined }
+        { baseUrl: typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined, forceEmail: true, forceInApp: true }
       );
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
@@ -2375,7 +2375,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.post('/api/admin/modules/inquiries/:id/reply', authenticateToken, requireModuleAccess('inquiries'), (req, res) => {
+  router.post('/api/admin/modules/inquiries/:id/reply', authenticateToken, requireModuleAccess('inquiries'), async (req, res) => {
     try {
       const inq = db.prepare('SELECT * FROM inquiries WHERE id = ?').get(req.params.id);
       if (!inq) return res.status(404).json({ error: 'Inquiry not found.' });
@@ -2429,15 +2429,29 @@ module.exports = function createAdminModulesRouter(deps) {
       })();
 
       if (!is_internal) {
-        const regUser = db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(inq.email);
+        let regUser = db.prepare('SELECT id, name, email FROM users WHERE LOWER(email) = LOWER(?)').get(String(inq.email || '').trim());
+        if (!regUser) {
+          try {
+            const linked = db.prepare('SELECT user_id FROM oauth_linked_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1').get(String(inq.email || '').trim());
+            if (linked?.user_id) regUser = db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(linked.user_id);
+          } catch (e) {}
+        }
+        const baseUrl = typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined;
+        const notifTitle = `Inquiry Response: ${inq.subject || 'Aviora Support'}`;
+        const notifMessage = `${req.user.name} responded to your inquiry ("${inq.subject || 'Support Inquiry'}"):\n\n${cleanReply}`;
+        const notifLink = `#inquiry-response?id=${inq.id}`;
         if (regUser) {
           sendNotification(
             regUser.id,
-            `Inquiry Response: ${inq.subject || 'Aviora Support'}`,
-            `${req.user.name} responded: "${cleanReply.slice(0, 140)}"`,
+            notifTitle,
+            notifMessage,
             'inquiry',
-            '#home'
+            notifLink,
+            { baseUrl, forceEmail: true, forceInApp: true }
           );
+        }
+        if (isVercel && typeof flushPendingEmails === 'function') {
+          try { await flushPendingEmails(1500); } catch (e) {}
         }
       }
 

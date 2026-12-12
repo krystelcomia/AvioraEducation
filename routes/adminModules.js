@@ -3381,6 +3381,510 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
+  // ==========================================
+  // VOUCHER CODES MANAGEMENT & MONITORING
+  // ==========================================
+  function computeVoucherEffectiveStatus(v) {
+    const rawStatus = String(v.status || '').toLowerCase();
+    if (rawStatus === 'disabled' || Number(v.is_active) === 0) return 'disabled';
+    if (rawStatus === 'expired' || (v.expires_at && new Date(v.expires_at).getTime() <= Date.now())) return 'expired';
+    return 'active';
+  }
+
+  function formatVoucherMoney(amount, currencyCode = 'PHP') {
+    const num = Number(amount) || 0;
+    const sym = currencyCode === 'USD' ? '$' : '₱';
+    return `${sym}${num.toLocaleString('en-US', { minimumFractionDigits: num % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function generateAutoVoucherCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    for (let i = 0; i < 6; i++) {
+      suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return `AVIORA-${suffix}`;
+  }
+
+  router.get('/api/admin/vouchers', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      const search = String(req.query.search || '').trim().toLowerCase();
+      const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
+      const sort = String(req.query.sort || 'newest').trim().toLowerCase();
+
+      try {
+        db.prepare(`
+          UPDATE vouchers
+          SET status = 'expired', is_active = 0, updated_at = CURRENT_TIMESTAMP
+          WHERE expires_at IS NOT NULL
+            AND datetime(expires_at) <= datetime('now')
+            AND COALESCE(status, 'active') = 'active'
+        `).run();
+      } catch (e) {}
+
+      const rows = db.prepare(`
+        SELECT v.*,
+               u.name AS assigned_student_name,
+               u.email AS assigned_student_email,
+               (SELECT COUNT(*) FROM voucher_redemptions vr WHERE vr.voucher_id = v.id AND vr.status = 'completed') AS redemption_records_count,
+               (SELECT COALESCE(SUM(vr.discount_amount), 0) FROM voucher_redemptions vr WHERE vr.voucher_id = v.id AND vr.status = 'completed') AS total_discount_given
+        FROM vouchers v
+        LEFT JOIN users u ON u.id = v.assigned_student_id
+        ORDER BY v.id DESC
+      `).all();
+
+      const enriched = rows.map(r => {
+        const effStatus = computeVoucherEffectiveStatus(r);
+        const discType = (r.discount_type === 'percent' || (Number(r.discount_amount || 0) <= 0 && Number(r.discount_percent || 0) > 0)) ? 'percent' : 'fixed';
+        return {
+          ...r,
+          discount_type: discType,
+          discount_amount: Number(r.discount_amount) || 0,
+          discount_percent: Number(r.discount_percent) || 0,
+          currency_code: r.currency_code || 'PHP',
+          effective_status: effStatus,
+          used_count: Math.max(Number(r.used_count) || 0, Number(r.redemption_records_count) || 0),
+          assigned_student_code: r.assigned_student_id ? `STU-${String(r.assigned_student_id).padStart(4, '0')}` : null
+        };
+      });
+
+      const summary = {
+        total_vouchers: enriched.length,
+        active_vouchers: enriched.filter(v => v.effective_status === 'active').length,
+        expired_vouchers: enriched.filter(v => v.effective_status === 'expired').length,
+        disabled_vouchers: enriched.filter(v => v.effective_status === 'disabled').length,
+        total_redemptions: 0,
+        total_discount_given: 0
+      };
+
+      try {
+        const redStats = db.prepare(`
+          SELECT COUNT(*) AS cnt, COALESCE(SUM(discount_amount), 0) AS total_disc
+          FROM voucher_redemptions
+          WHERE status = 'completed'
+        `).get();
+        summary.total_redemptions = Number(redStats?.cnt) || 0;
+        summary.total_discount_given = Math.round((Number(redStats?.total_disc) || 0) * 100) / 100;
+      } catch (e) {}
+
+      let filtered = enriched;
+      if (statusFilter && statusFilter !== 'all') {
+        filtered = filtered.filter(v => v.effective_status === statusFilter);
+      }
+      if (search) {
+        filtered = filtered.filter(v =>
+          String(v.code || '').toLowerCase().includes(search) ||
+          String(v.description || '').toLowerCase().includes(search) ||
+          String(v.assigned_student_name || '').toLowerCase().includes(search) ||
+          String(v.assigned_student_email || '').toLowerCase().includes(search)
+        );
+      }
+
+      if (sort === 'oldest') {
+        filtered.sort((a, b) => a.id - b.id);
+      } else if (sort === 'highest_discount') {
+        filtered.sort((a, b) => (b.discount_amount || b.discount_percent) - (a.discount_amount || a.discount_percent));
+      } else if (sort === 'most_used') {
+        filtered.sort((a, b) => (b.used_count || 0) - (a.used_count || 0));
+      } else if (sort === 'expiring_soon') {
+        filtered.sort((a, b) => {
+          const ta = a.expires_at ? new Date(a.expires_at).getTime() : Number.MAX_SAFE_INTEGER;
+          const tb = b.expires_at ? new Date(b.expires_at).getTime() : Number.MAX_SAFE_INTEGER;
+          return ta - tb;
+        });
+      }
+
+      const students = db.prepare(`
+        SELECT id, name, email
+        FROM users
+        WHERE role = 'student'
+        ORDER BY name ASC
+      `).all().map(s => ({
+        ...s,
+        student_code: `STU-${String(s.id).padStart(4, '0')}`
+      }));
+
+      res.json({ vouchers: filtered, summary, students });
+    } catch (err) {
+      console.error('Admin vouchers list error:', err);
+      res.status(500).json({ error: 'Failed to load vouchers.' });
+    }
+  });
+
+  router.get('/api/admin/vouchers/:id', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid voucher ID.' });
+
+      const voucher = db.prepare(`
+        SELECT v.*, u.name AS assigned_student_name, u.email AS assigned_student_email
+        FROM vouchers v
+        LEFT JOIN users u ON u.id = v.assigned_student_id
+        WHERE v.id = ?
+      `).get(id);
+      if (!voucher) return res.status(404).json({ error: 'Voucher not found.' });
+
+      const redemptions = db.prepare(`
+        SELECT vr.*,
+               s.name AS student_name,
+               s.email AS student_email,
+               inv.invoice_number,
+               inv.title AS invoice_title,
+               inv.status AS invoice_status
+        FROM voucher_redemptions vr
+        LEFT JOIN users s ON s.id = vr.student_id
+        LEFT JOIN invoices inv ON inv.id = vr.invoice_id
+        WHERE vr.voucher_id = ?
+        ORDER BY vr.id DESC
+      `).all(id);
+
+      res.json({
+        voucher: {
+          ...voucher,
+          effective_status: computeVoucherEffectiveStatus(voucher),
+          assigned_student_code: voucher.assigned_student_id ? `STU-${String(voucher.assigned_student_id).padStart(4, '0')}` : null
+        },
+        redemptions
+      });
+    } catch (err) {
+      console.error('Admin voucher detail error:', err);
+      res.status(500).json({ error: 'Failed to load voucher details.' });
+    }
+  });
+
+  router.post('/api/admin/vouchers', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      let {
+        code,
+        discount_amount,
+        discount_type = 'fixed',
+        currency_code = 'PHP',
+        assigned_student_id = null,
+        expires_at = null,
+        max_uses = null,
+        description = '',
+        status = 'active',
+        send_notification = false
+      } = req.body || {};
+
+      let cleanCode = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (!cleanCode) {
+        cleanCode = generateAutoVoucherCode();
+      }
+      if (cleanCode.length < 3 || cleanCode.length > 40) {
+        return res.status(400).json({ error: 'Voucher code must be between 3 and 40 alphanumeric characters.' });
+      }
+
+      const existing = db.prepare('SELECT id FROM vouchers WHERE UPPER(code) = UPPER(?)').get(cleanCode);
+      if (existing) {
+        return res.status(409).json({ error: `Voucher code "${cleanCode}" already exists. Please use a unique code.` });
+      }
+
+      const cleanAmt = Number(discount_amount);
+      if (!Number.isFinite(cleanAmt) || cleanAmt <= 0) {
+        return res.status(400).json({ error: 'Discount amount must be greater than 0.' });
+      }
+
+      const cleanType = discount_type === 'percent' ? 'percent' : 'fixed';
+      if (cleanType === 'percent' && cleanAmt > 100) {
+        return res.status(400).json({ error: 'Percentage discount cannot exceed 100%.' });
+      }
+
+      const studentId = assigned_student_id ? parseInt(assigned_student_id, 10) : null;
+      if (studentId) {
+        const studentRow = db.prepare("SELECT id, name, role FROM users WHERE id = ? AND role = 'student'").get(studentId);
+        if (!studentRow) {
+          return res.status(404).json({ error: 'Assigned student account not found.' });
+        }
+      }
+
+      const cleanMaxUses = (max_uses !== null && max_uses !== undefined && String(max_uses).trim() !== '')
+        ? parseInt(max_uses, 10)
+        : null;
+      if (cleanMaxUses !== null && (!Number.isFinite(cleanMaxUses) || cleanMaxUses < 1)) {
+        return res.status(400).json({ error: 'Usage limit must be at least 1, or leave blank for unlimited.' });
+      }
+
+      let cleanExpires = expires_at && String(expires_at).trim() ? String(expires_at).trim() : null;
+      if (cleanExpires && /^\d{4}-\d{2}-\d{2}$/.test(cleanExpires)) {
+        cleanExpires = `${cleanExpires} 23:59:59`;
+      }
+
+      const cleanStatus = ['active', 'expired', 'disabled'].includes(String(status).toLowerCase())
+        ? String(status).toLowerCase()
+        : 'active';
+      const isActive = cleanStatus === 'active' ? 1 : 0;
+      const cleanCurrency = String(currency_code || 'PHP').toUpperCase() === 'USD' ? 'USD' : 'PHP';
+
+      const ins = db.prepare(`
+        INSERT INTO vouchers (
+          code, discount_type, discount_amount, discount_percent, currency_code,
+          description, is_active, status, max_uses, used_count, expires_at,
+          assigned_student_id, created_by, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, CURRENT_TIMESTAMP)
+      `).run(
+        cleanCode,
+        cleanType,
+        cleanType === 'fixed' ? cleanAmt : 0,
+        cleanType === 'percent' ? cleanAmt : 0,
+        cleanCurrency,
+        String(description || '').trim() || null,
+        isActive,
+        cleanStatus,
+        cleanMaxUses,
+        cleanExpires,
+        studentId,
+        req.user.id
+      );
+
+      const createdId = ins.lastInsertRowid;
+
+      if (send_notification && studentId && typeof sendNotification === 'function') {
+        const amtLabel = cleanType === 'percent' ? `${cleanAmt}%` : formatVoucherMoney(cleanAmt, cleanCurrency);
+        const expiryNote = cleanExpires ? ` (Valid until ${cleanExpires.slice(0, 10)})` : '';
+        sendNotification(
+          studentId,
+          `You Received a ${amtLabel} Discount Voucher!`,
+          `Congratulations! You've received a ${amtLabel} discount voucher from Aviora Education. Use code ${cleanCode} during your billing process to automatically deduct ${amtLabel} from your total payment. Don't forget to use it before its expiration date!${expiryNote}`,
+          'voucher',
+          `/#student-billing-voucher?code=${encodeURIComponent(cleanCode)}`
+        );
+        db.prepare('UPDATE vouchers SET notified_at = CURRENT_TIMESTAMP WHERE id = ?').run(createdId);
+      }
+
+      logAdminActivity(req, {
+        module: 'vouchers',
+        action: 'create_voucher',
+        targetType: 'voucher',
+        targetId: createdId,
+        details: `Created voucher ${cleanCode} (${cleanType === 'percent' ? cleanAmt + '%' : formatVoucherMoney(cleanAmt, cleanCurrency)})`
+      });
+
+      const created = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(createdId);
+      res.status(201).json({ message: `Voucher "${cleanCode}" created successfully.`, voucher: created });
+    } catch (err) {
+      console.error('Create voucher error:', err);
+      res.status(500).json({ error: 'Failed to create voucher.' });
+    }
+  });
+
+  router.put('/api/admin/vouchers/:id', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isFinite(id)) return res.status(400).json({ error: 'Invalid voucher ID.' });
+
+      const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+      if (!existing) return res.status(404).json({ error: 'Voucher not found.' });
+
+      const {
+        code,
+        discount_amount,
+        discount_type = existing.discount_type || 'fixed',
+        currency_code = existing.currency_code || 'PHP',
+        assigned_student_id,
+        expires_at,
+        max_uses,
+        description,
+        status
+      } = req.body || {};
+
+      const cleanCode = code !== undefined
+        ? String(code).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+        : existing.code;
+      if (!cleanCode || cleanCode.length < 3) {
+        return res.status(400).json({ error: 'Voucher code must be at least 3 characters.' });
+      }
+      const dup = db.prepare('SELECT id FROM vouchers WHERE UPPER(code) = UPPER(?) AND id != ?').get(cleanCode, id);
+      if (dup) {
+        return res.status(409).json({ error: `Voucher code "${cleanCode}" is already in use.` });
+      }
+
+      const cleanAmt = discount_amount !== undefined ? Number(discount_amount) : (existing.discount_type === 'percent' ? Number(existing.discount_percent) : Number(existing.discount_amount));
+      if (!Number.isFinite(cleanAmt) || cleanAmt <= 0) {
+        return res.status(400).json({ error: 'Discount amount must be greater than 0.' });
+      }
+
+      const cleanType = discount_type === 'percent' ? 'percent' : 'fixed';
+      const studentId = assigned_student_id !== undefined
+        ? (assigned_student_id ? parseInt(assigned_student_id, 10) : null)
+        : existing.assigned_student_id;
+
+      const cleanMaxUses = max_uses !== undefined
+        ? (max_uses !== null && String(max_uses).trim() !== '' ? parseInt(max_uses, 10) : null)
+        : existing.max_uses;
+      if (cleanMaxUses !== null && (!Number.isFinite(cleanMaxUses) || cleanMaxUses < (Number(existing.used_count) || 0))) {
+        return res.status(400).json({ error: `Usage limit cannot be less than current redemptions (${existing.used_count || 0}).` });
+      }
+
+      let cleanExpires = expires_at !== undefined
+        ? (expires_at && String(expires_at).trim() ? String(expires_at).trim() : null)
+        : existing.expires_at;
+      if (cleanExpires && /^\d{4}-\d{2}-\d{2}$/.test(cleanExpires)) {
+        cleanExpires = `${cleanExpires} 23:59:59`;
+      }
+
+      const cleanStatus = status && ['active', 'expired', 'disabled'].includes(String(status).toLowerCase())
+        ? String(status).toLowerCase()
+        : (existing.status || 'active');
+      const isActive = cleanStatus === 'active' ? 1 : 0;
+      const cleanCurrency = String(currency_code || 'PHP').toUpperCase() === 'USD' ? 'USD' : 'PHP';
+
+      db.prepare(`
+        UPDATE vouchers
+        SET code = ?,
+            discount_type = ?,
+            discount_amount = ?,
+            discount_percent = ?,
+            currency_code = ?,
+            assigned_student_id = ?,
+            expires_at = ?,
+            max_uses = ?,
+            description = ?,
+            status = ?,
+            is_active = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(
+        cleanCode,
+        cleanType,
+        cleanType === 'fixed' ? cleanAmt : 0,
+        cleanType === 'percent' ? cleanAmt : 0,
+        cleanCurrency,
+        studentId,
+        cleanExpires,
+        cleanMaxUses,
+        description !== undefined ? (String(description).trim() || null) : existing.description,
+        cleanStatus,
+        isActive,
+        id
+      );
+
+      logAdminActivity(req, {
+        module: 'vouchers',
+        action: 'update_voucher',
+        targetType: 'voucher',
+        targetId: id,
+        details: `Updated voucher ${cleanCode}`
+      });
+
+      const updated = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+      res.json({ message: `Voucher "${cleanCode}" updated successfully.`, voucher: updated });
+    } catch (err) {
+      console.error('Update voucher error:', err);
+      res.status(500).json({ error: 'Failed to update voucher.' });
+    }
+  });
+
+  router.patch('/api/admin/vouchers/:id/status', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+      if (!existing) return res.status(404).json({ error: 'Voucher not found.' });
+
+      const nextStatus = String(req.body?.status || '').toLowerCase() === 'active' ? 'active' : 'disabled';
+      const isActive = nextStatus === 'active' ? 1 : 0;
+
+      db.prepare('UPDATE vouchers SET status = ?, is_active = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(nextStatus, isActive, id);
+      logAdminActivity(req, {
+        module: 'vouchers',
+        action: 'toggle_voucher_status',
+        targetType: 'voucher',
+        targetId: id,
+        details: `Set voucher ${existing.code} status to ${nextStatus}`
+      });
+      res.json({ message: `Voucher "${existing.code}" is now ${nextStatus}.`, status: nextStatus });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to update voucher status.' });
+    }
+  });
+
+  router.delete('/api/admin/vouchers/:id', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const existing = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+      if (!existing) return res.status(404).json({ error: 'Voucher not found.' });
+
+      const redCount = db.prepare('SELECT COUNT(*) AS cnt FROM voucher_redemptions WHERE voucher_id = ?').get(id)?.cnt || 0;
+      if (Number(existing.used_count || 0) > 0 || Number(redCount) > 0) {
+        return res.status(409).json({
+          error: 'This voucher has already been redeemed and cannot be deleted to preserve billing integrity. Please disable it instead.'
+        });
+      }
+
+      db.prepare('DELETE FROM vouchers WHERE id = ?').run(id);
+      logAdminActivity(req, {
+        module: 'vouchers',
+        action: 'delete_voucher',
+        targetType: 'voucher',
+        targetId: id,
+        details: `Deleted unused voucher ${existing.code}`
+      });
+      res.json({ message: `Voucher "${existing.code}" deleted.` });
+    } catch (err) {
+      console.error('Delete voucher error:', err);
+      res.status(500).json({ error: 'Failed to delete voucher.' });
+    }
+  });
+
+  router.post('/api/admin/vouchers/:id/send-notification', authenticateToken, requireRole('admin'), (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      const voucher = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+      if (!voucher) return res.status(404).json({ error: 'Voucher not found.' });
+
+      const targetStudentId = req.body?.student_id ? parseInt(req.body.student_id, 10) : voucher.assigned_student_id;
+      if (!targetStudentId) {
+        return res.status(400).json({ error: 'Please select a student to send this voucher notification to.' });
+      }
+
+      const student = db.prepare("SELECT id, name, email, role FROM users WHERE id = ? AND role = 'student'").get(targetStudentId);
+      if (!student) {
+        return res.status(404).json({ error: 'Selected student account not found.' });
+      }
+
+      const effStatus = computeVoucherEffectiveStatus(voucher);
+      if (effStatus !== 'active') {
+        return res.status(400).json({ error: `Cannot send notification for a ${effStatus} voucher.` });
+      }
+
+      const isPct = voucher.discount_type === 'percent' || (Number(voucher.discount_amount || 0) <= 0 && Number(voucher.discount_percent || 0) > 0);
+      const amtLabel = isPct
+        ? `${Number(voucher.discount_percent || 0)}%`
+        : formatVoucherMoney(voucher.discount_amount, voucher.currency_code || 'PHP');
+      const expiryNote = voucher.expires_at ? ` Valid until ${String(voucher.expires_at).slice(0, 10)}.` : '';
+
+      const title = `You Received a ${amtLabel} Discount Voucher!`;
+      const message = `Congratulations! You've received a ${amtLabel} discount voucher from Aviora Education. Use code ${voucher.code} during your billing process to automatically deduct ${amtLabel} from your total payment. Don't forget to use it before its expiration date!${expiryNote}`;
+
+      if (typeof sendNotification === 'function') {
+        sendNotification(
+          student.id,
+          title,
+          message,
+          'voucher',
+          `/#student-billing-voucher?code=${encodeURIComponent(voucher.code)}`
+        );
+      }
+
+      db.prepare('UPDATE vouchers SET notified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(id);
+      logAdminActivity(req, {
+        module: 'vouchers',
+        action: 'send_voucher_notification',
+        targetType: 'voucher',
+        targetId: id,
+        details: `Sent voucher ${voucher.code} notification to ${student.name} (${student.email})`
+      });
+
+      res.json({
+        message: `Voucher "${voucher.code}" sent to ${student.name} via in-app notification.`,
+        student: { id: student.id, name: student.name, email: student.email }
+      });
+    } catch (err) {
+      console.error('Send voucher notification error:', err);
+      res.status(500).json({ error: 'Failed to send voucher notification.' });
+    }
+  });
+
   return {
     router,
     dispatchDueScheduledAnnouncements,

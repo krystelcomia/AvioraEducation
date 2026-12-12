@@ -358,6 +358,8 @@ const Admin = {
       AdminModules.loadFinanceModule();
     } else if (section === 'subscriptions' && hasModules) {
       AdminModules.loadSubscriptionsModule();
+    } else if (section === 'vouchers' && hasModules && AdminModules.loadVouchersModule) {
+      AdminModules.loadVouchersModule();
     }
   },
 

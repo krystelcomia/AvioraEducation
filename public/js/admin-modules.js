@@ -2736,6 +2736,533 @@ const AdminModules = {
     } catch (err) {
       showToast(err.message, 'error');
     }
+  },
+
+  // ==========================================
+  // VOUCHER CODES MANAGEMENT & MONITORING
+  // ==========================================
+  voucherState: {
+    search: '',
+    status: 'all',
+    sort: 'newest',
+    vouchers: [],
+    students: [],
+    summary: {}
+  },
+
+  fmtVoucherAmount(v) {
+    if (!v) return '₱0';
+    if (v.discount_type === 'percent' || (Number(v.discount_amount || 0) <= 0 && Number(v.discount_percent || 0) > 0)) {
+      return `${Number(v.discount_percent || 0)}% OFF`;
+    }
+    const sym = (v.currency_code || 'PHP') === 'USD' ? '$' : '₱';
+    const amt = Number(v.discount_amount || 0);
+    return `${sym}${amt.toLocaleString('en-US', { minimumFractionDigits: amt % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+  },
+
+  generateRandomVoucherCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    for (let i = 0; i < 6; i++) suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    const input = document.getElementById('voucher-create-code');
+    if (input) input.value = `AVIORA-${suffix}`;
+  },
+
+  async loadVouchersModule() {
+    const panel = document.getElementById('admin-panel-vouchers');
+    if (!panel) return;
+    panel.innerHTML = `<div class="data-table-container" style="padding:2rem;text-align:center;color:var(--text-secondary);">Loading Voucher Codes...</div>`;
+    try {
+      const qs = new URLSearchParams({
+        search: this.voucherState.search || '',
+        status: this.voucherState.status || 'all',
+        sort: this.voucherState.sort || 'newest'
+      });
+      const res = await this.api(`/admin/vouchers?${qs.toString()}`);
+      this.voucherState.vouchers = res.vouchers || [];
+      this.voucherState.students = res.students || [];
+      this.voucherState.summary = res.summary || {};
+      this.renderVouchersPanel();
+    } catch (err) {
+      panel.innerHTML = `<div class="data-table-container" style="padding:2rem;text-align:center;color:#DC2626;">${this.esc(err.message || 'Failed to load vouchers.')}</div>`;
+    }
+  },
+
+  renderVouchersPanel() {
+    const panel = document.getElementById('admin-panel-vouchers');
+    if (!panel) return;
+    const s = this.voucherState.summary || {};
+    const vouchers = this.voucherState.vouchers || [];
+    const students = this.voucherState.students || [];
+
+    const studentOptions = students.map(st =>
+      `<option value="${st.id}">${this.esc(st.name)} (${this.esc(st.student_code)} • ${this.esc(st.email)})</option>`
+    ).join('');
+
+    const statusBadge = (status) => {
+      if (status === 'active') {
+        return `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.55rem;border-radius:999px;font-size:0.64rem;font-weight:700;background:rgba(16,185,129,0.12);color:#059669;border:1px solid rgba(16,185,129,0.28);">ACTIVE</span>`;
+      }
+      if (status === 'expired') {
+        return `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.55rem;border-radius:999px;font-size:0.64rem;font-weight:700;background:rgba(245,158,11,0.12);color:#D97706;border:1px solid rgba(245,158,11,0.28);">EXPIRED</span>`;
+      }
+      return `<span style="display:inline-flex;align-items:center;padding:0.2rem 0.55rem;border-radius:999px;font-size:0.64rem;font-weight:700;background:rgba(220,38,38,0.10);color:#DC2626;border:1px solid rgba(220,38,38,0.25);">DISABLED</span>`;
+    };
+
+    const rowsHtml = vouchers.length === 0
+      ? `<tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--text-secondary);">No voucher codes match the selected filter.</td></tr>`
+      : vouchers.map(v => {
+          const effStatus = v.effective_status || 'active';
+          const assignedText = v.assigned_student_name
+            ? `<div style="font-weight:600;color:var(--charcoal-900);">${this.esc(v.assigned_student_name)}</div><div style="font-size:0.63rem;color:var(--text-secondary);">${this.esc(v.assigned_student_code || '')} • ${this.esc(v.assigned_student_email || '')}</div>`
+            : `<span style="color:var(--gold-800);font-weight:600;">All Eligible Students</span>`;
+          const usageText = v.max_uses
+            ? `${Number(v.used_count || 0)} / ${Number(v.max_uses)}`
+            : `${Number(v.used_count || 0)} / Unlimited`;
+          const expText = v.expires_at ? this.esc(String(v.expires_at).slice(0, 10)) : 'No Expiration';
+          const toggleLabel = effStatus === 'active' ? 'Disable' : 'Activate';
+          const nextStatus = effStatus === 'active' ? 'disabled' : 'active';
+
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:800;color:var(--gold-800);letter-spacing:0.04em;">${this.esc(v.code)}</div>
+                ${v.description ? `<div style="font-size:0.63rem;color:var(--text-secondary);max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${this.esc(v.description)}">${this.esc(v.description)}</div>` : ''}
+              </td>
+              <td><strong style="color:#059669;">${this.esc(this.fmtVoucherAmount(v))}</strong></td>
+              <td>${assignedText}</td>
+              <td>${this.fmtDate(v.created_at)}</td>
+              <td>${expText}</td>
+              <td><strong>${usageText}</strong></td>
+              <td>${statusBadge(effStatus)}</td>
+              <td>
+                <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.24rem 0.55rem;font-size:0.64rem;" onclick="AdminModules.viewVoucherDetails(${v.id})">View</button>
+                  <button type="button" class="btn btn-secondary btn-sm" style="padding:0.24rem 0.55rem;font-size:0.64rem;" onclick="AdminModules.openEditVoucherModal(${v.id})">Edit</button>
+                  <button type="button" class="btn btn-primary btn-sm" style="padding:0.24rem 0.55rem;font-size:0.64rem;" onclick="AdminModules.openSendVoucherModal(${v.id})" ${effStatus !== 'active' ? 'disabled title="Only active vouchers can be sent"' : ''}>Send Voucher</button>
+                  <button type="button" class="btn btn-secondary btn-sm" style="padding:0.24rem 0.55rem;font-size:0.64rem;" onclick="AdminModules.toggleVoucherStatus(${v.id}, '${nextStatus}')">${toggleLabel}</button>
+                  <button type="button" class="btn btn-secondary btn-sm" style="padding:0.24rem 0.55rem;font-size:0.64rem;color:#DC2626;" onclick="AdminModules.deleteVoucher(${v.id}, '${this.esc(v.code)}')">Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+    panel.innerHTML = `
+      <div class="admin-section-header">
+        <div>
+          <h2 class="admin-title" style="margin:0;">Voucher Codes &amp; Student Discounts</h2>
+          <p style="margin:0.2rem 0 0;color:var(--text-secondary);font-size:0.74rem;">Create discount vouchers, notify students directly, and monitor billing redemptions.</p>
+        </div>
+        <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.loadVouchersModule()">↻ Refresh</button>
+      </div>
+
+      <!-- Monitoring Summary Cards -->
+      <div class="admin-metrics-grid" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+        <div class="admin-stat-card">
+          <div class="admin-stat-val">${Number(s.total_vouchers || 0)}</div>
+          <div class="admin-stat-label">Total Vouchers Created</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-val" style="color:#059669;">${Number(s.active_vouchers || 0)}</div>
+          <div class="admin-stat-label">Active Vouchers</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-val" style="color:#D97706;">${Number(s.expired_vouchers || 0)}</div>
+          <div class="admin-stat-label">Expired Vouchers</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-val" style="color:var(--gold-700);">${Number(s.total_redemptions || 0)}</div>
+          <div class="admin-stat-label">Successful Redemptions</div>
+        </div>
+        <div class="admin-stat-card">
+          <div class="admin-stat-val" style="color:var(--charcoal-900);">₱${Number(s.total_discount_given || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
+          <div class="admin-stat-label">Total Discount Given</div>
+        </div>
+      </div>
+
+      <!-- Create Voucher Form -->
+      <div class="data-table-container" style="padding:1.15rem 1.25rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.85rem;padding-bottom:0.6rem;border-bottom:1px solid rgba(198,138,40,0.16);">
+          <div>
+            <h3 style="margin:0;font-size:0.94rem;color:var(--charcoal-900);">Create Discount Voucher Code</h3>
+            <p style="margin:0.15rem 0 0;font-size:0.7rem;color:var(--text-secondary);">Configure a custom or auto-generated code to deduct a fixed or percentage discount during student billing.</p>
+          </div>
+          <span class="badge-gold">New Voucher</span>
+        </div>
+        <form id="admin-create-voucher-form" onsubmit="AdminModules.createVoucher(event)">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.8rem;">
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Voucher Code *</label>
+              <div style="display:flex;gap:0.35rem;">
+                <input type="text" id="voucher-create-code" class="form-control" placeholder="e.g. AVIORA500" style="text-transform:uppercase;font-weight:700;" required />
+                <button type="button" class="btn btn-outline-gold btn-sm" onclick="AdminModules.generateRandomVoucherCode()" title="Generate unique code" style="white-space:nowrap;">Generate</button>
+              </div>
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Discount Type</label>
+              <select id="voucher-create-type" class="form-control" onchange="const c=document.getElementById('voucher-create-currency-wrap'); if(c) c.style.display=this.value==='fixed'?'block':'none';">
+                <option value="fixed" selected>Fixed Amount (₱ / $)</option>
+                <option value="percent">Percentage (%)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Discount Amount *</label>
+              <input type="number" id="voucher-create-amount" class="form-control" min="1" step="0.01" placeholder="500" required />
+            </div>
+            <div id="voucher-create-currency-wrap">
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Currency</label>
+              <select id="voucher-create-currency" class="form-control">
+                <option value="PHP" selected>PHP (₱)</option>
+                <option value="USD">USD ($)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Assigned Student</label>
+              <select id="voucher-create-student" class="form-control">
+                <option value="">All Eligible Students</option>
+                ${studentOptions}
+              </select>
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Expiration Date</label>
+              <input type="date" id="voucher-create-expires" class="form-control" />
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Usage Limit</label>
+              <input type="number" id="voucher-create-max-uses" class="form-control" min="1" placeholder="Unlimited if blank" />
+            </div>
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Status</label>
+              <select id="voucher-create-status" class="form-control">
+                <option value="active" selected>Active</option>
+                <option value="disabled">Disabled</option>
+                <option value="expired">Expired</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:0.8rem;display:grid;grid-template-columns:1fr auto;gap:0.8rem;align-items:end;">
+            <div>
+              <label class="form-label" style="font-size:0.72rem;font-weight:700;">Description (Optional)</label>
+              <input type="text" id="voucher-create-description" class="form-control" placeholder="e.g. Welcome scholarship discount for Q4 enrollment" />
+            </div>
+            <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.72rem;font-weight:600;color:var(--charcoal-800);cursor:pointer;">
+                <input type="checkbox" id="voucher-create-notify" checked />
+                Send Notification to Assigned Student
+              </label>
+              <button type="submit" class="btn btn-primary" id="btn-create-voucher" style="padding:0.55rem 1.25rem;font-weight:700;">Create Voucher</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Voucher Code List -->
+      <div class="data-table-container">
+        <div class="table-toolbar" style="border:none;border-bottom:1px solid rgba(198,138,40,0.16);border-radius:0;">
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+            <input type="text" id="voucher-search-input" class="form-control" style="min-width:210px;" placeholder="Search code, student, description..." value="${this.esc(this.voucherState.search)}" oninput="AdminModules.onVoucherFilterChanged()" />
+            <select id="voucher-status-filter" class="form-control" style="max-width:150px;" onchange="AdminModules.onVoucherFilterChanged()">
+              <option value="all" ${this.voucherState.status === 'all' ? 'selected' : ''}>All Status</option>
+              <option value="active" ${this.voucherState.status === 'active' ? 'selected' : ''}>Active</option>
+              <option value="expired" ${this.voucherState.status === 'expired' ? 'selected' : ''}>Expired</option>
+              <option value="disabled" ${this.voucherState.status === 'disabled' ? 'selected' : ''}>Disabled</option>
+            </select>
+            <select id="voucher-sort-select" class="form-control" style="max-width:170px;" onchange="AdminModules.onVoucherFilterChanged()">
+              <option value="newest" ${this.voucherState.sort === 'newest' ? 'selected' : ''}>Sort: Newest</option>
+              <option value="oldest" ${this.voucherState.sort === 'oldest' ? 'selected' : ''}>Sort: Oldest</option>
+              <option value="highest_discount" ${this.voucherState.sort === 'highest_discount' ? 'selected' : ''}>Sort: Highest Discount</option>
+              <option value="most_used" ${this.voucherState.sort === 'most_used' ? 'selected' : ''}>Sort: Most Used</option>
+              <option value="expiring_soon" ${this.voucherState.sort === 'expiring_soon' ? 'selected' : ''}>Sort: Expiring Soon</option>
+            </select>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Voucher Code</th>
+                <th>Discount Amount</th>
+                <th>Assigned Student</th>
+                <th>Date Created</th>
+                <th>Expiration Date</th>
+                <th>Usage / Redemptions</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  },
+
+  onVoucherFilterChanged() {
+    this.voucherState.search = document.getElementById('voucher-search-input')?.value || '';
+    this.voucherState.status = document.getElementById('voucher-status-filter')?.value || 'all';
+    this.voucherState.sort = document.getElementById('voucher-sort-select')?.value || 'newest';
+    clearTimeout(this._voucherTimer);
+    this._voucherTimer = setTimeout(() => this.loadVouchersModule(), 220);
+  },
+
+  async createVoucher(e) {
+    if (e) e.preventDefault();
+    const btn = document.getElementById('btn-create-voucher');
+    const code = document.getElementById('voucher-create-code')?.value?.trim() || '';
+    const discount_type = document.getElementById('voucher-create-type')?.value || 'fixed';
+    const discount_amount = document.getElementById('voucher-create-amount')?.value;
+    const currency_code = document.getElementById('voucher-create-currency')?.value || 'PHP';
+    const assigned_student_id = document.getElementById('voucher-create-student')?.value || null;
+    const expires_at = document.getElementById('voucher-create-expires')?.value || null;
+    const max_uses = document.getElementById('voucher-create-max-uses')?.value || null;
+    const status = document.getElementById('voucher-create-status')?.value || 'active';
+    const description = document.getElementById('voucher-create-description')?.value?.trim() || '';
+    const send_notification = Boolean(document.getElementById('voucher-create-notify')?.checked);
+
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = 'Creating...'; }
+      const res = await this.api('/admin/vouchers', {
+        method: 'POST',
+        body: {
+          code,
+          discount_type,
+          discount_amount,
+          currency_code,
+          assigned_student_id: assigned_student_id ? parseInt(assigned_student_id, 10) : null,
+          expires_at: expires_at || null,
+          max_uses: max_uses ? parseInt(max_uses, 10) : null,
+          status,
+          description,
+          send_notification
+        }
+      });
+      showToast(res.message || 'Voucher created!', 'success');
+      await this.loadVouchersModule();
+    } catch (err) {
+      showToast(err.message || 'Failed to create voucher.', 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Create Voucher'; }
+    }
+  },
+
+  async viewVoucherDetails(id) {
+    try {
+      const res = await this.api(`/admin/vouchers/${id}`);
+      const v = res.voucher || {};
+      const redemptions = res.redemptions || [];
+      const redHtml = redemptions.length === 0
+        ? `<p style="color:var(--text-secondary);font-size:0.78rem;">No students have redeemed this voucher yet.</p>`
+        : `
+          <div style="overflow-x:auto;">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Invoice</th>
+                  <th>Discount</th>
+                  <th>Final Paid</th>
+                  <th>Redeemed At</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${redemptions.map(r => `
+                  <tr>
+                    <td><strong>${this.esc(r.student_name || 'Student')}</strong><br><span style="font-size:0.65rem;color:var(--text-secondary);">${this.esc(r.student_email || '')}</span></td>
+                    <td>${this.esc(r.invoice_number || '—')}<br><span style="font-size:0.65rem;color:var(--text-secondary);">${this.esc(r.invoice_title || '')}</span></td>
+                    <td><strong style="color:#059669;">-${this.esc(r.currency_code || 'PHP')} ${Number(r.discount_amount || 0).toLocaleString()}</strong></td>
+                    <td>${this.esc(r.currency_code || 'PHP')} ${Number(r.final_amount || 0).toLocaleString()}</td>
+                    <td>${this.fmtDate(r.redeemed_at, true)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      this.openModal(`Voucher Details: ${v.code || ''}`, `
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.75rem;margin-bottom:1rem;padding:0.9rem;background:#FAF8F4;border:1px solid rgba(198,138,40,0.22);border-radius:10px;font-size:0.78rem;">
+          <div><strong>Code:</strong> ${this.esc(v.code || '')}</div>
+          <div><strong>Discount:</strong> ${this.esc(this.fmtVoucherAmount(v))}</div>
+          <div><strong>Assigned Student:</strong> ${this.esc(v.assigned_student_name || 'All Eligible Students')}</div>
+          <div><strong>Status:</strong> ${this.esc((v.effective_status || 'active').toUpperCase())}</div>
+          <div><strong>Expiration:</strong> ${v.expires_at ? this.esc(String(v.expires_at).slice(0, 10)) : 'No Expiration'}</div>
+          <div><strong>Usage:</strong> ${Number(v.used_count || 0)} / ${v.max_uses ? Number(v.max_uses) : 'Unlimited'}</div>
+          <div style="grid-column:1/-1;"><strong>Description:</strong> ${this.esc(v.description || '—')}</div>
+        </div>
+        <h4 style="margin:0 0 0.5rem;font-size:0.86rem;">Redemption History (${redemptions.length})</h4>
+        ${redHtml}
+      `, '740px');
+    } catch (err) {
+      showToast(err.message || 'Failed to load voucher details.', 'error');
+    }
+  },
+
+  openEditVoucherModal(id) {
+    const v = (this.voucherState.vouchers || []).find(item => Number(item.id) === Number(id));
+    if (!v) return;
+    const studentOptions = (this.voucherState.students || []).map(st =>
+      `<option value="${st.id}" ${Number(v.assigned_student_id) === Number(st.id) ? 'selected' : ''}>${this.esc(st.name)} (${this.esc(st.student_code)})</option>`
+    ).join('');
+    const currentAmt = v.discount_type === 'percent' ? Number(v.discount_percent || 0) : Number(v.discount_amount || 0);
+    const expVal = v.expires_at ? String(v.expires_at).slice(0, 10) : '';
+
+    this.openModal(`Edit Voucher: ${v.code}`, `
+      <form onsubmit="AdminModules.saveVoucherEdit(event, ${v.id})">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.8rem;">
+          <div>
+            <label class="form-label">Voucher Code</label>
+            <input type="text" id="edit-v-code" class="form-control" value="${this.esc(v.code)}" style="text-transform:uppercase;font-weight:700;" required />
+          </div>
+          <div>
+            <label class="form-label">Discount Type</label>
+            <select id="edit-v-type" class="form-control">
+              <option value="fixed" ${v.discount_type !== 'percent' ? 'selected' : ''}>Fixed Amount</option>
+              <option value="percent" ${v.discount_type === 'percent' ? 'selected' : ''}>Percentage (%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Discount Amount</label>
+            <input type="number" id="edit-v-amount" class="form-control" min="1" step="0.01" value="${currentAmt}" required />
+          </div>
+          <div>
+            <label class="form-label">Currency</label>
+            <select id="edit-v-currency" class="form-control">
+              <option value="PHP" ${(v.currency_code || 'PHP') === 'PHP' ? 'selected' : ''}>PHP (₱)</option>
+              <option value="USD" ${v.currency_code === 'USD' ? 'selected' : ''}>USD ($)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Assigned Student</label>
+            <select id="edit-v-student" class="form-control">
+              <option value="">All Eligible Students</option>
+              ${studentOptions}
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Expiration Date</label>
+            <input type="date" id="edit-v-expires" class="form-control" value="${this.esc(expVal)}" />
+          </div>
+          <div>
+            <label class="form-label">Usage Limit</label>
+            <input type="number" id="edit-v-max-uses" class="form-control" min="1" value="${v.max_uses ? Number(v.max_uses) : ''}" placeholder="Unlimited" />
+          </div>
+          <div>
+            <label class="form-label">Status</label>
+            <select id="edit-v-status" class="form-control">
+              <option value="active" ${v.effective_status === 'active' ? 'selected' : ''}>Active</option>
+              <option value="disabled" ${v.effective_status === 'disabled' ? 'selected' : ''}>Disabled</option>
+              <option value="expired" ${v.effective_status === 'expired' ? 'selected' : ''}>Expired</option>
+            </select>
+          </div>
+          <div style="grid-column:1/-1;">
+            <label class="form-label">Description</label>
+            <input type="text" id="edit-v-description" class="form-control" value="${this.esc(v.description || '')}" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:1rem;">
+          <button type="button" class="btn btn-secondary" onclick="AdminModules.closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    `, '640px');
+  },
+
+  async saveVoucherEdit(e, id) {
+    if (e) e.preventDefault();
+    try {
+      const res = await this.api(`/admin/vouchers/${id}`, {
+        method: 'PUT',
+        body: {
+          code: document.getElementById('edit-v-code')?.value?.trim(),
+          discount_type: document.getElementById('edit-v-type')?.value,
+          discount_amount: Number(document.getElementById('edit-v-amount')?.value),
+          currency_code: document.getElementById('edit-v-currency')?.value,
+          assigned_student_id: document.getElementById('edit-v-student')?.value ? parseInt(document.getElementById('edit-v-student').value, 10) : null,
+          expires_at: document.getElementById('edit-v-expires')?.value || null,
+          max_uses: document.getElementById('edit-v-max-uses')?.value ? parseInt(document.getElementById('edit-v-max-uses').value, 10) : null,
+          status: document.getElementById('edit-v-status')?.value,
+          description: document.getElementById('edit-v-description')?.value?.trim() || ''
+        }
+      });
+      this.closeModal();
+      showToast(res.message || 'Voucher updated.', 'success');
+      await this.loadVouchersModule();
+    } catch (err) {
+      showToast(err.message || 'Failed to update voucher.', 'error');
+    }
+  },
+
+  async toggleVoucherStatus(id, nextStatus) {
+    try {
+      const res = await this.api(`/admin/vouchers/${id}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus }
+      });
+      showToast(res.message || 'Voucher status updated.', 'success');
+      await this.loadVouchersModule();
+    } catch (err) {
+      showToast(err.message || 'Failed to update voucher status.', 'error');
+    }
+  },
+
+  async deleteVoucher(id, code) {
+    if (!window.confirm(`Delete voucher "${code}"? This cannot be undone.`)) return;
+    try {
+      const res = await this.api(`/admin/vouchers/${id}`, { method: 'DELETE' });
+      showToast(res.message || 'Voucher deleted.', 'success');
+      await this.loadVouchersModule();
+    } catch (err) {
+      showToast(err.message || 'Failed to delete voucher.', 'error');
+    }
+  },
+
+  openSendVoucherModal(id) {
+    const v = (this.voucherState.vouchers || []).find(item => Number(item.id) === Number(id));
+    if (!v) return;
+    const studentOptions = (this.voucherState.students || []).map(st =>
+      `<option value="${st.id}" ${Number(v.assigned_student_id) === Number(st.id) ? 'selected' : ''}>${this.esc(st.name)} (${this.esc(st.student_code)} • ${this.esc(st.email)})</option>`
+    ).join('');
+
+    this.openModal(`Send Voucher "${v.code}" to Student`, `
+      <form onsubmit="AdminModules.sendVoucherNotification(event, ${v.id})">
+        <p style="font-size:0.78rem;color:var(--text-secondary);margin-top:0;">
+          Select the student who will receive an in-app notification with code <strong>${this.esc(v.code)}</strong> (${this.esc(this.fmtVoucherAmount(v))}).
+        </p>
+        <div style="margin-bottom:1rem;">
+          <label class="form-label">Select Student *</label>
+          <select id="send-voucher-student-select" class="form-control" required>
+            <option value="">-- Choose Student --</option>
+            ${studentOptions}
+          </select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" onclick="AdminModules.closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Send Notification</button>
+        </div>
+      </form>
+    `, '500px');
+  },
+
+  async sendVoucherNotification(e, id) {
+    if (e) e.preventDefault();
+    const studentId = document.getElementById('send-voucher-student-select')?.value;
+    if (!studentId) {
+      showToast('Please select a student.', 'error');
+      return;
+    }
+    try {
+      const res = await this.api(`/admin/vouchers/${id}/send-notification`, {
+        method: 'POST',
+        body: { student_id: parseInt(studentId, 10) }
+      });
+      this.closeModal();
+      showToast(res.message || 'Voucher notification sent!', 'success');
+      await this.loadVouchersModule();
+    } catch (err) {
+      showToast(err.message || 'Failed to send voucher notification.', 'error');
+    }
   }
 };
 

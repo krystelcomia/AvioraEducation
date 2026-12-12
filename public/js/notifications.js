@@ -280,6 +280,8 @@ const NotificationsUI = {
       const isUnread = Number(notif.is_read) === 0;
       const timeStr = this.formatRelativeTime(notif.created_at);
       const safeLink = notif.link ? notif.link : '#';
+      const codeMatch = String(notif.message || '').match(/Use code\s+([A-Z0-9_-]{3,40})/i);
+      const voucherCode = (notif.type === 'voucher' || codeMatch) && codeMatch ? codeMatch[1].toUpperCase() : null;
 
       return `
         <a href="${safeLink}" class="notif-item ${isUnread ? 'unread' : ''}" data-id="${notif.id}" onclick="NotificationsUI.handleItemClick(event, ${notif.id}, '${safeLink}')">
@@ -287,6 +289,12 @@ const NotificationsUI = {
           <div class="notif-item-details">
             <div class="notif-item-title">${this.escapeHtml(notif.title || 'Notification')}</div>
             <div class="notif-item-msg">${this.escapeHtml(notif.message || '')}</div>
+            ${voucherCode ? `
+              <div style="margin-top:0.4rem;display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span style="display:inline-flex;align-items:center;padding:0.16rem 0.5rem;border-radius:6px;background:rgba(198,138,40,0.12);border:1px dashed rgba(198,138,40,0.45);color:#764A03;font-size:0.68rem;font-weight:800;letter-spacing:0.04em;">${this.escapeHtml(voucherCode)}</span>
+                <button type="button" class="btn btn-outline-gold btn-sm" style="padding:0.16rem 0.55rem;font-size:0.64rem;font-weight:700;" onclick="event.preventDefault(); event.stopPropagation(); NotificationsUI.copyVoucherCode('${this.escapeHtml(voucherCode)}', this);">Copy Code</button>
+              </div>
+            ` : ''}
             <span class="notif-item-time">${timeStr}</span>
           </div>
           ${isUnread ? `
@@ -621,6 +629,28 @@ const NotificationsUI = {
       return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     } catch (e) {
       return 'Recent';
+    }
+  },
+
+  copyVoucherCode(code, btnEl) {
+    if (!code) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+    if (btnEl) {
+      const prev = btnEl.textContent;
+      btnEl.textContent = 'Copied!';
+      setTimeout(() => { btnEl.textContent = prev; }, 1600);
+    }
+    if (typeof showToast === 'function') {
+      showToast(`Voucher code "${code}" copied!`, 'success');
     }
   },
 

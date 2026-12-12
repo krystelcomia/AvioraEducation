@@ -8212,6 +8212,15 @@
             <span>Students</span>
           </div>
 
+          <div class="admin-nav-item" data-section="vouchers" id="admin-nav-vouchers">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+            <span>Voucher Codes</span>
+          </div>
+
           <div class="admin-nav-item" data-section="employees" id="admin-nav-employees">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
@@ -8881,6 +8890,7 @@
 
           <!-- Admin Extended Module Panels (Rendered cleanly by /js/admin-modules.js) -->
           <div id="admin-panel-messages" class="admin-view-panel" style="display: none;"></div>
+          <div id="admin-panel-vouchers" class="admin-view-panel" style="display: none;"></div>
           <div id="admin-panel-setup" class="admin-view-panel" style="display: none;"></div>
           <div id="admin-panel-employees" class="admin-view-panel" style="display: none;"></div>
           <div id="admin-panel-certifications" class="admin-view-panel" style="display: none;"></div>
@@ -10081,9 +10091,9 @@
                       style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; flex-wrap: wrap;">
                       <label class="form-label" for="sub-voucher-code-input"
                         style="font-weight: 700; color: var(--charcoal-900); margin: 0;">
-                        Voucher Code <span
+                        Have a Voucher Code? <span
                           style="font-size: 0.6966rem; font-weight: 500; color: var(--charcoal-600);">(Optional — discount
-                          determined by code)</span>
+                          applied automatically)</span>
                       </label>
                       <span id="sub-voucher-badge" class="badge-gold"
                         style="display: none; font-size: 0.6366rem; background: rgba(16, 185, 129, 0.14); color: #065F46; border: 1px solid rgba(16, 185, 129, 0.35);"></span>
@@ -10096,7 +10106,7 @@
                         onkeydown="if(event.key==='Enter'){event.preventDefault();StudentSub.applyVoucherCode();}" />
                       <button type="button" class="btn btn-outline-gold btn-sm" id="btn-apply-voucher"
                         onclick="StudentSub.applyVoucherCode()"
-                        style="white-space: nowrap; font-weight: 700; padding: 0.45rem 1rem;">Apply Code</button>
+                        style="white-space: nowrap; font-weight: 700; padding: 0.45rem 1rem;">Apply</button>
                       <button type="button" class="btn btn-secondary btn-sm" id="btn-remove-voucher"
                         onclick="StudentSub.removeVoucherCode()"
                         style="display: none; white-space: nowrap; font-weight: 700; padding: 0.45rem 0.75rem;">Remove</button>

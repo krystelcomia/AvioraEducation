@@ -2165,19 +2165,30 @@ const StudentSub = {
       }
 
       const res = await API.validateVoucher(rawCode);
+      const isFixed = res && res.valid && res.discount_type === 'fixed';
       const pct = res && res.valid ? Math.max(0, Math.min(100, Number(res.discount_percent) || 0)) : 0;
-      if (res && res.valid && pct > 0) {
+      const fixedAmt = res && res.valid ? Math.max(0, Number(res.converted_discount_amount ?? res.discount_amount) || 0) : 0;
+      if (res && res.valid && ((isFixed && fixedAmt > 0) || (!isFixed && pct > 0))) {
+        const currSym = res.billing_currency_symbol || res.currency_symbol || '₱';
         this.appliedVoucher = {
           code: res.code,
+          discount_type: isFixed ? 'fixed' : 'percent',
+          discount_amount: fixedAmt,
+          raw_discount_amount: Number(res.discount_amount) || fixedAmt,
+          currency_code: res.currency_code || 'PHP',
+          currency_symbol: currSym,
           discount_percent: pct,
-          description: res.description || `${pct}% Discount Voucher`
+          description: res.description || (isFixed ? `${currSym}${fixedAmt} Discount Voucher` : `${pct}% Discount Voucher`)
         };
         if (input) {
           input.value = res.code;
           input.readOnly = true;
         }
+        const badgeLabel = isFixed
+          ? `${currSym}${fixedAmt.toLocaleString()} Off (${res.code})`
+          : `${pct}% Off (${res.code})`;
         if (badge) {
-          badge.textContent = `${this.appliedVoucher.discount_percent}% Off (${res.code})`;
+          badge.textContent = badgeLabel;
           badge.style.display = 'inline-block';
         }
         if (applyBtn) applyBtn.style.display = 'none';
@@ -2186,9 +2197,9 @@ const StudentSub = {
           statusEl.style.display = 'block';
           statusEl.style.color = '#059669';
           statusEl.style.fontWeight = '600';
-          statusEl.textContent = `Voucher "${res.code}" verified! A ${this.appliedVoucher.discount_percent}% discount will be applied to your total.`;
+          statusEl.textContent = res.message || 'Voucher successfully applied! Your billing has been discounted.';
         }
-        showToast(`Voucher "${res.code}" applied (${this.appliedVoucher.discount_percent}% discount)!`, 'success');
+        showToast(res.message || `Voucher "${res.code}" applied!`, 'success');
         this.updateSummary();
         return true;
       }
@@ -2257,9 +2268,12 @@ const StudentSub = {
     const planConfig = this.getPlanConfig(this.activePackageKey);
     const totalCount = this.selectedLessons.length;
     const subtotalCost = Math.round(this.selectedLessons.reduce((sum, l) => sum + (Number(l.hourly_rate) || 0), 0) * 100) / 100;
+    const isFixedVoucher = this.appliedVoucher && this.appliedVoucher.discount_type === 'fixed';
     const discountPercent = this.appliedVoucher ? Math.max(0, Math.min(100, Number(this.appliedVoucher.discount_percent) || 0)) : 0;
     const discountAmount = this.appliedVoucher
-      ? Math.round((subtotalCost * (discountPercent / 100)) * 100) / 100
+      ? (isFixedVoucher
+          ? Math.min(subtotalCost, Math.max(0, Math.round((Number(this.appliedVoucher.discount_amount) || 0) * 100) / 100))
+          : Math.min(subtotalCost, Math.round((subtotalCost * (discountPercent / 100)) * 100) / 100))
       : 0;
     const totalCost = Math.max(0, Math.round((subtotalCost - discountAmount) * 100) / 100);
 
@@ -2322,7 +2336,11 @@ const StudentSub = {
         subtotalRow.style.display = 'flex';
         if (subtotalText) subtotalText.textContent = fmtAmount(subtotalCost);
         discountRow.style.display = 'flex';
-        if (discountLabel) discountLabel.textContent = `Voucher Discount (${discountPercent}% — ${this.appliedVoucher.code}):`;
+        if (discountLabel) {
+          discountLabel.textContent = isFixedVoucher
+            ? `Voucher Discount (${this.appliedVoucher.code}):`
+            : `Voucher Discount (${discountPercent}% — ${this.appliedVoucher.code}):`;
+        }
         if (discountText) discountText.textContent = `-${fmtAmount(discountAmount)}`;
       } else {
         subtotalRow.style.display = 'none';
@@ -2346,7 +2364,7 @@ const StudentSub = {
     if (calcFormulaEl) {
       if (isComplete) {
         const voucherSuffix = (this.appliedVoucher && discountAmount > 0)
-          ? ` — ${discountPercent}% off (${this.appliedVoucher.code})`
+          ? (isFixedVoucher ? ` — -${fmtAmount(discountAmount)} (${this.appliedVoucher.code})` : ` — ${discountPercent}% off (${this.appliedVoucher.code})`)
           : '';
         if (planConfig.isTrial) {
           const trialTutorName = this.selectedLessons[0]?.tutor_name || this.selectedTutor?.name || 'Educator';
@@ -2428,9 +2446,12 @@ const StudentSub = {
     const notesInput = document.getElementById('sub-enroll-notes');
     const notes = notesInput ? notesInput.value.trim() : '';
     const subtotalCost = Math.round(this.selectedLessons.reduce((sum, l) => sum + (Number(l.hourly_rate) || 0), 0) * 100) / 100;
+    const isFixedVoucher = this.appliedVoucher && this.appliedVoucher.discount_type === 'fixed';
     const discountPercent = this.appliedVoucher ? Math.max(0, Math.min(100, Number(this.appliedVoucher.discount_percent) || 0)) : 0;
     const discountAmount = this.appliedVoucher
-      ? Math.round((subtotalCost * (discountPercent / 100)) * 100) / 100
+      ? (isFixedVoucher
+          ? Math.min(subtotalCost, Math.max(0, Math.round((Number(this.appliedVoucher.discount_amount) || 0) * 100) / 100))
+          : Math.min(subtotalCost, Math.round((subtotalCost * (discountPercent / 100)) * 100) / 100))
       : 0;
     const totalCost = Math.max(0, Math.round((subtotalCost - discountAmount) * 100) / 100);
 

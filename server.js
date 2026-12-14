@@ -8011,71 +8011,103 @@ app.get('/api/public/stats', (req, res) => {
 // Real-Time Analytics & Live Content Telemetry
 app.get('/api/public/analytics', (req, res) => {
   try {
-    const totalStudents = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student' AND status = 'active'").get().count;
-    const totalTutors = db.prepare("SELECT COUNT(*) as count FROM tutor_profiles WHERE is_active = 1").get().count;
-    const completedSessions = db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE status = 'completed'").get().count;
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
-    // Realistic dynamic fluctuations for live telemetry feel
-    const secondsSeed = Math.floor(Date.now() / 8000);
-    const liveOnline = 124 + (secondsSeed % 23);
-    const liveActiveSessions = 18 + (secondsSeed % 9);
+    const totalStudents = Number(db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student' AND LOWER(COALESCE(status, 'active')) = 'active'").get()?.count || 0);
+    const totalTutors = Number(db.prepare("SELECT COUNT(*) as count FROM tutor_profiles WHERE is_active = 1 AND COALESCE(is_public, 1) = 1").get()?.count || 0);
+    const liveRoomSessions = Number(db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE room_status = 'open'").get()?.count || 0);
+    const liveBuddySessions = Number(db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE room_status = 'open'").get()?.count || 0);
+    const liveActiveSessions = liveRoomSessions + liveBuddySessions;
 
-    const topSubjects = [
-      { rank: 1, name: 'AP Calculus BC & Multivariable', category: 'Mathematics', accessCount: 3842 + (secondsSeed % 15), growth: '+28%', trend: 'surging', availableTutors: 8, demandIndex: 98 },
-      { rank: 2, name: 'Organic & General Chemistry', category: 'Natural Sciences', accessCount: 3120 + (secondsSeed % 12), growth: '+19%', trend: 'surging', availableTutors: 6, demandIndex: 94 },
-      { rank: 3, name: 'Python, Algorithms & AI Fundamentals', category: 'Computer Science', accessCount: 2790 + (secondsSeed % 17), growth: '+34%', trend: 'surging', availableTutors: 5, demandIndex: 91 },
-      { rank: 4, name: 'AP Physics C: Mechanics & E&M', category: 'Physical Sciences', accessCount: 2415 + (secondsSeed % 9), growth: '+15%', trend: 'high', availableTutors: 7, demandIndex: 87 },
-      { rank: 5, name: 'Collegiate Essay & Literary Analysis', category: 'Humanities', accessCount: 1980 + (secondsSeed % 8), growth: '+12%', trend: 'steady', availableTutors: 6, demandIndex: 82 },
-      { rank: 6, name: 'SAT / ACT Math & Evidence-Based Reading', category: 'Test Prep', accessCount: 1850 + (secondsSeed % 14), growth: '+22%', trend: 'surging', availableTutors: 9, demandIndex: 80 }
-    ];
+    const totalBookings = Number(db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE LOWER(COALESCE(status, '')) IN ('pending', 'accepted', 'completed')").get()?.count || 0);
+    const confirmedBookings = Number(db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE LOWER(COALESCE(status, '')) IN ('accepted', 'completed')").get()?.count || 0);
+    const completedSessions = Number(db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE LOWER(COALESCE(status, '')) = 'completed'").get()?.count || 0);
 
-    const topContent = [
-      { id: 'res-1', title: 'Calculus BC Diagnostic Problem Diagnostic Pack', views: 4210 + (secondsSeed % 20), subject: 'Mathematics', type: 'Study Blueprint', format: 'Interactive Drill' },
-      { id: 'res-2', title: 'Organic Reaction Mechanism Visual Flowchart', views: 3680 + (secondsSeed % 16), subject: 'Chemistry', type: 'Concept Schematic', format: 'High-Res Matrix' },
-      { id: 'res-3', title: 'Dynamic Big-O & Data Structures Cheatsheet', views: 3190 + (secondsSeed % 18), subject: 'Coding', type: 'Interactive Guide', format: 'Reference Guide' },
-      { id: 'res-4', title: 'Newtonian Free-Body Diagram Mastery Drill', views: 2840 + (secondsSeed % 11), subject: 'Physics', type: 'Practice Set', format: 'Solution Guide' },
-      { id: 'res-5', title: 'Ivy League Personal Statement Deconstruction', views: 2450 + (secondsSeed % 7), subject: 'Writing', type: 'Exemplar Analysis', format: 'Annotated Essay' }
-    ];
+    const monthRow = db.prepare(`
+      SELECT COALESCE(SUM(COALESCE(duration_hours, 1.0)), 0) as total_hours
+      FROM tutoring_requests
+      WHERE LOWER(COALESCE(status, '')) IN ('accepted', 'completed')
+        AND strftime('%Y-%m', COALESCE(NULLIF(requested_date, ''), substr(created_at, 1, 10))) = strftime('%Y-%m', 'now')
+    `).get();
+    const totalStudyHoursThisMonth = Math.round((Number(monthRow?.total_hours || 0)) * 10) / 10;
 
-    const liveActivityStream = [
-      { time: 'Just now', action: 'Student booked 1-on-1 session in AP Calculus BC', icon: 'zap', category: 'Booking' },
-      { time: '2 mins ago', action: '5-star Verified Review published for Organic Chemistry mentorship', icon: 'star', category: 'Review' },
-      { time: '4 mins ago', action: 'Student completed Python Data Structures diagnostic assessment', icon: 'zap', category: 'Assessment' },
-      { time: '8 mins ago', action: 'New high school student enrolled from California', icon: 'graduationCap', category: 'Enrollment' },
-      { time: '11 mins ago', action: 'AP Physics C Free-Body practice pack downloaded', icon: 'book', category: 'Resource' }
-    ];
+    const activeTutorProfiles = db.prepare("SELECT subjects FROM tutor_profiles WHERE is_active = 1 AND COALESCE(is_public, 1) = 1").all();
+    const subjectRows = db.prepare(`
+      SELECT
+        TRIM(subject) as name,
+        COUNT(*) as accessCount,
+        SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'completed' THEN 1 ELSE 0 END) as completedCount
+      FROM tutoring_requests
+      WHERE TRIM(COALESCE(subject, '')) != ''
+        AND LOWER(COALESCE(status, '')) IN ('pending', 'accepted', 'completed')
+      GROUP BY LOWER(TRIM(subject))
+      ORDER BY accessCount DESC, completedCount DESC, name ASC
+      LIMIT 6
+    `).all();
 
-    // Generate real-time rolling telemetry time series for line chart (past 10 rolling intervals)
-    const now = Date.now();
+    const topSubjects = subjectRows.map((row, idx) => {
+      const subjLower = String(row.name || '').toLowerCase();
+      const matchingTutors = activeTutorProfiles.filter(tp => {
+        try {
+          const parsed = JSON.parse(tp.subjects || '[]');
+          return Array.isArray(parsed) && parsed.some(s => String(s || '').toLowerCase().includes(subjLower) || subjLower.includes(String(s || '').toLowerCase()));
+        } catch (e) {
+          return String(tp.subjects || '').toLowerCase().includes(subjLower);
+        }
+      }).length;
+      const sharePercent = totalBookings > 0 ? Math.round((Number(row.accessCount) / totalBookings) * 1000) / 10 : 0;
+      return {
+        rank: idx + 1,
+        name: row.name,
+        accessCount: Number(row.accessCount) || 0,
+        completedCount: Number(row.completedCount) || 0,
+        sharePercent,
+        availableTutors: matchingTutors
+      };
+    });
+
+    const dailyRows = db.prepare(`
+      SELECT
+        substr(COALESCE(NULLIF(requested_date, ''), substr(created_at, 1, 10)), 1, 10) as day_key,
+        COUNT(*) as bookings,
+        SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('accepted', 'completed') THEN 1 ELSE 0 END) as sessions,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status, '')) IN ('accepted', 'completed') THEN COALESCE(duration_hours, 1.0) ELSE 0 END), 0) as hours
+      FROM tutoring_requests
+      WHERE LOWER(COALESCE(status, '')) IN ('pending', 'accepted', 'completed')
+      GROUP BY day_key
+    `).all();
+    const dailyMap = new Map(dailyRows.map(r => [r.day_key, r]));
+
     const timeSeries = [];
-    const stepCount = 10;
-    for (let i = stepCount - 1; i >= 0; i--) {
-      const stepDate = new Date(now - i * 5 * 60 * 1000);
-      const timeLabel = i === 0 ? 'Now' : stepDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const wave = Math.sin((stepDate.getTime() / 480000) * 1.8);
-      const views = Math.round(3150 + wave * 620 + ((secondsSeed + i * 7) % 190));
-      const sessions = Math.round(18 + wave * 5 + ((secondsSeed + i) % 4));
-      const demand = Math.round(85 + wave * 9 + ((secondsSeed + i * 3) % 7));
+    const today = new Date();
+    for (let i = 9; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const dateStr = `${y}-${m}-${day}`;
+      const label = i === 0 ? 'Today' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const rec = dailyMap.get(dateStr);
       timeSeries.push({
-        time: timeLabel,
-        views: Math.max(1200, views),
-        sessions: Math.max(6, sessions),
-        demand: Math.min(100, Math.max(65, demand)),
-        timestamp: stepDate.getTime(),
-        topSubject: topSubjects[i % topSubjects.length].name
+        time: label,
+        date: dateStr,
+        views: Number(rec?.bookings || 0),
+        sessions: Number(rec?.sessions || 0),
+        demand: Math.round((Number(rec?.hours || 0)) * 10) / 10,
+        topSubject: topSubjects[0]?.name || 'No bookings yet'
       });
     }
 
     res.json({
-      activeStudentsOnline: liveOnline,
+      activeStudentsOnline: totalStudents,
       activeSessionsNow: liveActiveSessions,
-      totalStudyHoursThisMonth: 1840 + (completedSessions * 2),
-      conceptMasteryRate: 98.4,
-      totalEnrolledStudents: totalStudents || 45,
-      totalVerifiedTutors: totalTutors || 6,
+      confirmedBookings,
+      completedSessions,
+      totalBookings,
+      totalStudyHoursThisMonth,
+      totalEnrolledStudents: totalStudents,
+      totalVerifiedTutors: totalTutors,
       topSubjects,
-      topContent,
-      liveActivityStream,
       timeSeries,
       lastUpdated: new Date().toLocaleTimeString()
     });

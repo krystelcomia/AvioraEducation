@@ -1081,44 +1081,56 @@ const RealTimeAnalyticsChart = {
     if (analyticsData && Array.isArray(analyticsData.timeSeries)) {
       this.timeSeriesData = analyticsData.timeSeries;
     } else if (this.timeSeriesData.length === 0) {
-      this.generateFallbackData();
+      this.timeSeriesData = [];
     }
     this.renderChart();
     this.updateKPIs(analyticsData);
   },
 
-  generateFallbackData() {
-    const now = Date.now();
-    const data = [];
-    for (let i = 9; i >= 0; i--) {
-      const stepDate = new Date(now - i * 5 * 60 * 1000);
-      const timeLabel = i === 0 ? 'Now' : stepDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const wave = Math.sin((stepDate.getTime() / 480000) * 1.8);
-      data.push({
-        time: timeLabel,
-        views: Math.round(3150 + wave * 620),
-        sessions: Math.round(18 + wave * 5),
-        demand: Math.round(85 + wave * 9),
-        topSubject: 'Calculus BC'
-      });
-    }
-    this.timeSeriesData = data;
-  },
-
   updateKPIs(data) {
     if (!data) return;
     const onlineEl = document.getElementById('kpi-online-students');
+    const onlineTrendEl = document.getElementById('kpi-online-trend');
     const sessionsEl = document.getElementById('kpi-active-sessions');
+    const sessionsTrendEl = document.getElementById('kpi-sessions-trend');
     const hoursEl = document.getElementById('kpi-study-hours');
-    const clockEl = document.getElementById('analytics-live-clock');
-
-    if (onlineEl && data.activeStudentsOnline) onlineEl.textContent = data.activeStudentsOnline;
-    if (sessionsEl && data.activeSessionsNow) sessionsEl.textContent = data.activeSessionsNow;
-    if (hoursEl && data.totalStudyHoursThisMonth) hoursEl.textContent = data.totalStudyHoursThisMonth.toLocaleString() + '+';
     const topSubjectEl = document.getElementById('kpi-top-subject');
-    if (topSubjectEl && data.topSubjects && data.topSubjects[0]) {
-      topSubjectEl.textContent = data.topSubjects[0].name.replace('AP ', '').split('&')[0].trim();
+    const topSubjectShareEl = document.getElementById('kpi-top-subject-share');
+    const clockEl = document.getElementById('analytics-live-clock');
+    const pillsEl = document.getElementById('analytics-subject-pills');
+
+    if (onlineEl) onlineEl.textContent = Number(data.totalEnrolledStudents ?? data.activeStudentsOnline ?? 0).toLocaleString();
+    if (onlineTrendEl) {
+      const tutorCount = Number(data.totalVerifiedTutors ?? 0);
+      onlineTrendEl.textContent = `${tutorCount} Verified Tutor${tutorCount === 1 ? '' : 's'}`;
     }
+    if (sessionsEl) sessionsEl.textContent = Number(data.activeSessionsNow ?? 0).toLocaleString();
+    if (sessionsTrendEl) {
+      const confirmedCount = Number(data.confirmedBookings ?? 0);
+      sessionsTrendEl.textContent = `${confirmedCount} Confirmed`;
+    }
+    if (hoursEl) hoursEl.textContent = Number(data.totalStudyHoursThisMonth ?? 0).toLocaleString();
+
+    const topSubj = Array.isArray(data.topSubjects) && data.topSubjects.length > 0 ? data.topSubjects[0] : null;
+    if (topSubjectEl) topSubjectEl.textContent = topSubj ? topSubj.name : 'None yet';
+    if (topSubjectShareEl) topSubjectShareEl.textContent = topSubj ? `${topSubj.sharePercent ?? 0}%` : '0%';
+
+    if (pillsEl) {
+      const subjects = Array.isArray(data.topSubjects) ? data.topSubjects : [];
+      if (subjects.length === 0) {
+        pillsEl.innerHTML = `<span style="font-size: 0.74rem; color: var(--text-muted);">No subject bookings recorded in the database yet.</span>`;
+      } else {
+        const dotColors = ['#C68A28', '#10B981', '#3B82F6', '#F59E0B', '#8B5CF6', '#EC4899'];
+        pillsEl.innerHTML = subjects.map((s, idx) => `
+          <span class="legend-subject-pill${idx === 0 ? ' active' : ''}" data-subject="${escapeShowcaseHtml(s.name)}">
+            <span class="legend-dot" style="background: ${dotColors[idx % dotColors.length]};"></span>
+            <span>${escapeShowcaseHtml(s.name)} (${Number(s.accessCount || 0).toLocaleString()} booking${Number(s.accessCount) === 1 ? '' : 's'})</span>
+          </span>
+        `).join('');
+        this.setupSubjectPills();
+      }
+    }
+
     if (clockEl) {
       clockEl.textContent = `Live • Updated ${data.lastUpdated || new Date().toLocaleTimeString()}`;
     }
@@ -1136,32 +1148,20 @@ const RealTimeAnalyticsChart = {
 
     if (metric === 'views') {
       values = data.map(d => d.views || 0);
-      unitSuffix = ' views';
+      unitSuffix = ' bookings';
     } else if (metric === 'sessions') {
       values = data.map(d => d.sessions || 0);
       unitSuffix = ' sessions';
-    } else { // demand
+    } else { // demand -> study hours
       values = data.map(d => d.demand || 0);
-      unitSuffix = '%';
+      unitSuffix = ' hrs';
     }
 
-    const rawMax = Math.max(...values, 10);
-    const rawMin = Math.min(...values, 0);
-
-    let maxVal, minVal;
+    const rawMax = Math.max(...values, 0);
     const stepCount = 4;
-    if (metric === 'views') {
-      const step = Math.ceil(rawMax / 4 / 200) * 200;
-      maxVal = step * 4;
-      minVal = 0;
-    } else if (metric === 'sessions') {
-      const step = Math.ceil(rawMax / 4 / 5) * 5;
-      maxVal = step * 4;
-      minVal = 0;
-    } else { // demand
-      maxVal = 100;
-      minVal = 40;
-    }
+    const step = Math.max(1, Math.ceil(rawMax / stepCount));
+    const maxVal = step * stepCount;
+    const minVal = 0;
 
     const width = 800;
     const height = 200;
@@ -1202,13 +1202,9 @@ const RealTimeAnalyticsChart = {
     for (let i = 0; i <= stepCount; i++) {
       const stepVal = minVal + ((maxVal - minVal) / stepCount) * (stepCount - i);
       const yPos = padTop + (plotH / stepCount) * i;
-      let label = '';
-      if (metric === 'views') {
-        label = stepVal >= 1000 ? `${(stepVal / 1000).toFixed(stepVal % 1000 === 0 ? 0 : 1)}k` : `${Math.round(stepVal)}`;
-      } else if (metric === 'demand') {
-        label = `${Math.round(stepVal)}%`;
-      } else {
-        label = `${Math.round(stepVal)}`;
+      let label = `${Math.round(stepVal)}`;
+      if (stepVal >= 1000) {
+        label = `${(stepVal / 1000).toFixed(stepVal % 1000 === 0 ? 0 : 1)}k`;
       }
 
       gridSvg += `
@@ -1276,7 +1272,7 @@ const RealTimeAnalyticsChart = {
         const pt = points[idx];
         if (!pt) return;
 
-        const metricLabel = this.currentMetric === 'views' ? 'Learning Traffic' : (this.currentMetric === 'sessions' ? 'Active Mentorships' : 'Curriculum Demand');
+        const metricLabel = this.currentMetric === 'views' ? 'Recorded Bookings' : (this.currentMetric === 'sessions' ? 'Confirmed Sessions' : 'Study Hours');
         const formattedVal = pt.val.toLocaleString() + unitSuffix;
 
         tooltip.innerHTML = `
@@ -1326,6 +1322,7 @@ async function initRealTimeAnalytics() {
     }
   }
 
+  window.refreshPlatformAnalytics = updateAnalytics;
   await updateAnalytics();
   // Real-time automatic update every 15 seconds while on homepage
   setInterval(updateAnalytics, 15000);

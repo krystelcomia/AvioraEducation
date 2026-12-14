@@ -611,13 +611,13 @@
               <!-- Metric Toggle Group -->
               <div class="analytics-chart-toggles" id="analytics-metric-toggles">
                 <button type="button" class="analytics-toggle-btn active" data-metric="views">
-                  <span>Hourly Views</span>
+                  <span>Total Bookings</span>
                 </button>
                 <button type="button" class="analytics-toggle-btn" data-metric="sessions">
-                  <span>Active Sessions</span>
+                  <span>Confirmed Sessions</span>
                 </button>
                 <button type="button" class="analytics-toggle-btn" data-metric="demand">
-                  <span>Demand Velocity</span>
+                  <span>Study Hours</span>
                 </button>
               </div>
             </div>
@@ -625,39 +625,39 @@
             <!-- Top Metric Stat Chips -->
             <div class="analytics-kpi-grid">
               <div class="analytics-kpi-card">
-                <div class="kpi-label">Active Learners Online</div>
+                <div class="kpi-label">Enrolled Students</div>
                 <div class="kpi-value-row">
-                  <span class="kpi-value" id="kpi-online-students">136</span>
-                  <span class="kpi-trend positive" id="kpi-online-trend">▲ +14%</span>
+                  <span class="kpi-value" id="kpi-online-students">0</span>
+                  <span class="kpi-trend positive" id="kpi-online-trend">Active Accounts</span>
                 </div>
-                <div class="kpi-sub">Simultaneous students in study rooms</div>
+                <div class="kpi-sub">Verified student accounts in database</div>
               </div>
 
               <div class="analytics-kpi-card">
                 <div class="kpi-label">Live 1-on-1 Sessions</div>
                 <div class="kpi-value-row">
-                  <span class="kpi-value" id="kpi-active-sessions">22</span>
-                  <span class="kpi-trend positive" id="kpi-sessions-trend">▲ Active Now</span>
+                  <span class="kpi-value" id="kpi-active-sessions">0</span>
+                  <span class="kpi-trend positive" id="kpi-sessions-trend">0 Active Now</span>
                 </div>
-                <div class="kpi-sub">Real-time faculty mentorship</div>
+                <div class="kpi-sub">Open virtual classrooms right now</div>
               </div>
 
               <div class="analytics-kpi-card">
                 <div class="kpi-label">Monthly Study Volume</div>
                 <div class="kpi-value-row">
-                  <span class="kpi-value" id="kpi-study-hours">1,894+</span>
+                  <span class="kpi-value" id="kpi-study-hours">0</span>
                   <span class="kpi-unit">hrs</span>
                 </div>
-                <div class="kpi-sub">Interactive lesson hours completed</div>
+                <div class="kpi-sub">Confirmed lesson hours this month</div>
               </div>
 
               <div class="analytics-kpi-card">
-                <div class="kpi-label">Peak Surging Subject</div>
+                <div class="kpi-label">Top Requested Subject</div>
                 <div class="kpi-value-row">
-                  <span class="kpi-value kpi-subject-name" id="kpi-top-subject">Calculus BC</span>
-                  <span class="kpi-trend positive">▲ 98.4%</span>
+                  <span class="kpi-value kpi-subject-name" id="kpi-top-subject">None yet</span>
+                  <span class="kpi-trend positive" id="kpi-top-subject-share">0%</span>
                 </div>
-                <div class="kpi-sub">Leading demand index this week</div>
+                <div class="kpi-sub">Highest share of recorded bookings</div>
               </div>
             </div>
 
@@ -673,26 +673,7 @@
             <div class="analytics-chart-footer">
               <div class="analytics-legend-title">Top Real-Time Curricula:</div>
               <div class="analytics-subject-pills" id="analytics-subject-pills">
-                <span class="legend-subject-pill active" data-subject="Calculus">
-                  <span class="legend-dot" style="background: #C68A28;"></span>
-                  <span>AP Calculus BC &amp; Multivariable (3,842 views)</span>
-                </span>
-                <span class="legend-subject-pill" data-subject="Chemistry">
-                  <span class="legend-dot" style="background: #10B981;"></span>
-                  <span>Organic &amp; General Chemistry (3,120 views)</span>
-                </span>
-                <span class="legend-subject-pill" data-subject="Computer Science">
-                  <span class="legend-dot" style="background: #3B82F6;"></span>
-                  <span>Python &amp; AI Algorithms (2,790 views)</span>
-                </span>
-                <span class="legend-subject-pill" data-subject="Physics">
-                  <span class="legend-dot" style="background: #F59E0B;"></span>
-                  <span>AP Physics C: Mechanics (2,415 views)</span>
-                </span>
-                <span class="legend-subject-pill" data-subject="Writing">
-                  <span class="legend-dot" style="background: #8B5CF6;"></span>
-                  <span>Admissions Essays &amp; Lit (1,980 views)</span>
-                </span>
+                <span style="font-size: 0.74rem; color: var(--text-muted);">Loading recorded subjects...</span>
               </div>
             </div>
           </div>

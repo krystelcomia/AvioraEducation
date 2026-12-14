@@ -2346,8 +2346,34 @@ const Admin = {
     if (s2Sel) s2Sel.innerHTML = `<option value="">None (Single-Student Code)</option>${opts}`;
     const dEl = document.getElementById('gen-buddy-date');
     if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0, 10);
+    const tEl = document.getElementById('gen-buddy-time');
+    if (tEl && !tEl.value) tEl.value = '16:00 - 16:30';
+    this.regenerateModalBuddyCode();
     modal.style.display = 'flex';
     modal.classList.add('active');
+  },
+
+  regenerateModalBuddyCode() {
+    const codeEl = document.getElementById('gen-buddy-code-display');
+    if (codeEl) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let rand = '';
+      for (let i = 0; i < 6; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+      codeEl.value = `BUDDY-${rand}`;
+    }
+  },
+
+  copyModalBuddyCode() {
+    const codeEl = document.getElementById('gen-buddy-code-display');
+    const val = codeEl?.value?.trim();
+    if (!val) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(() => showToast(`Copied ${val} to clipboard!`, 'success')).catch(() => showToast(val, 'info'));
+    } else {
+      codeEl.select();
+      document.execCommand('copy');
+      showToast(`Copied ${val} to clipboard!`, 'success');
+    }
   },
 
   closeGenerateBuddyCodeModal() {
@@ -2360,6 +2386,7 @@ const Admin = {
 
   async submitGenerateBuddyCode() {
     const btn = document.getElementById('btn-submit-gen-buddy-code');
+    const session_code = document.getElementById('gen-buddy-code-display')?.value.trim();
     const student1_id = document.getElementById('gen-buddy-student1')?.value;
     const student2_id = document.getElementById('gen-buddy-student2')?.value || null;
     const subject = document.getElementById('gen-buddy-subject')?.value.trim();
@@ -2373,18 +2400,18 @@ const Admin = {
       return;
     }
     try {
-      if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
       const res = await apiRequest('/admin/buddy-sessions/generate-code', {
         method: 'POST',
-        body: { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, expires_at }
+        body: { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code, expires_at }
       });
-      showToast(res.message || `Code ${res.session_code} generated & sent!`, 'success');
+      showToast(res.message || `Code ${res.session_code} sent to student via email & notification!`, 'success');
       this.closeGenerateBuddyCodeModal();
       await this.loadBuddySessions(this.currentBuddyFilter || 'all');
     } catch (err) {
-      showToast(err.message || 'Failed to generate session code.', 'error');
+      showToast(err.message || 'Failed to send session code.', 'error');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Generate & Send Code'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Send to Student'; }
     }
   },
 
@@ -2577,9 +2604,7 @@ const Admin = {
     }
 
     const q = String(document.getElementById('admin-buddy-setup-search')?.value || '').trim().toLowerCase();
-    const pool = (this.availedBuddyStudents && this.availedBuddyStudents.length > 0)
-      ? this.availedBuddyStudents
-      : (this.buddyStudents || []);
+    const pool = Array.isArray(this.availedBuddyStudents) ? this.availedBuddyStudents : [];
 
     const filtered = pool.filter(st => {
       if (!q) return true;
@@ -2589,7 +2614,11 @@ const Admin = {
     });
 
     if (filtered.length === 0) {
-      listEl.innerHTML = '<div style="padding: 1.25rem; text-align: center; font-size: 0.7666rem; color: var(--text-secondary);">No students who availed of Aviora Buddy match your search.</div>';
+      listEl.innerHTML = `<div style="padding: 1.25rem; text-align: center; font-size: 0.7666rem; color: var(--text-secondary);">
+        ${pool.length === 0
+          ? 'No eligible students with an active/verified Aviora Buddy subscription or confirmed purchase yet.'
+          : 'No availed Aviora Buddy students match your search.'}
+      </div>`;
       return;
     }
 

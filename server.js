@@ -17961,6 +17961,7 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPe
 // Get All Buddy Sessions for Admin Inspection & Scheduling
 app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const { status } = req.query;
     let query = `
       SELECT 
@@ -18004,17 +18005,27 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission
     const allBuddyRows = db.prepare(`
       SELECT id, student1_id, student2_id, subject, scheduled_date, scheduled_time, status
       FROM buddy_sessions
-      WHERE status != 'cancelled'
+      WHERE status != 'cancelled' AND COALESCE(admin_generated, 0) = 0
       ORDER BY id DESC
     `).all();
     const buddyInvoiceStudentIds = new Set();
     try {
       const invRows = db.prepare(`
         SELECT DISTINCT student_id FROM invoices
-        WHERE item_type = 'buddy_session' AND status IN ('paid', 'verified', 'pending_verification', 'approved')
+        WHERE item_type = 'buddy_session' AND status IN ('accepted', 'paid', 'verified', 'pending_verification', 'approved')
       `).all();
       for (const r of invRows) {
         if (r.student_id) buddyInvoiceStudentIds.add(Number(r.student_id));
+      }
+    } catch (e) {}
+    try {
+      const subRows = db.prepare(`
+        SELECT DISTINCT user_id FROM student_subscriptions
+        WHERE LOWER(COALESCE(status, '')) = 'active'
+          AND LOWER(COALESCE(plan_key, '') || ' ' || COALESCE(plan_name, '')) LIKE '%buddy%'
+      `).all();
+      for (const r of subRows) {
+        if (r.user_id) buddyInvoiceStudentIds.add(Number(r.user_id));
       }
     } catch (e) {}
 
@@ -18084,7 +18095,7 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission
 });
 
 // Admin Sets Confirmed Schedule & Student 2 Assignment (Providing Date, Time & 2-Person Code)
-app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
+app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdminOrPermission('buddy'), async (req, res) => {
   try {
     const sessionId = req.params.id;
     const { student2_id, scheduled_date, scheduled_time, session_code, notes, scheduled_timezone } = req.body;
@@ -18140,6 +18151,7 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
     const s2 = s2Id ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(s2Id) : null;
 
     const buddyNotifLink = `#aviora-buddy?session=${sessionId}`;
+    const baseUrl = getPublicAppBaseUrl(req);
 
     // Send notifications to both students with confirmed date, time, and specific 2-person code
     if (s1) {
@@ -18148,7 +18160,8 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
         'Aviora Buddy Session Confirmed by Admin',
         `Your Aviora Buddy session for "${session.subject}" has been set up by the Admin! Date: ${scheduled_date.trim()} at ${scheduled_time.trim()}${s2 ? ' with ' + s2.name : ''}. Access Code: ${finalCode}.`,
         'buddy',
-        buddyNotifLink
+        buddyNotifLink,
+        { baseUrl, forceInApp: true, forceEmail: true }
       );
     }
 
@@ -18158,8 +18171,13 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
         'Aviora Buddy Session Confirmed by Admin',
         `You have been paired with ${s1 ? s1.name : 'a peer'} for an Aviora Buddy session on ${scheduled_date.trim()} at ${scheduled_time.trim()} ("${session.subject}"). Access Code: ${finalCode}.`,
         'buddy',
-        buddyNotifLink
+        buddyNotifLink,
+        { baseUrl, forceInApp: true, forceEmail: true }
       );
+    }
+
+    if (typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(2500); } catch (e) {}
     }
 
     if (typeof emitRealtimeMessage === 'function') {
@@ -18193,7 +18211,7 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
 });
 
 // Admin Direct Creation of Aviora Buddy Session for 2 Students
-app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
+app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPermission('buddy'), async (req, res) => {
   try {
     const { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code, scheduled_timezone } = req.body;
     if (!student1_id || !scheduled_date || !scheduled_time) {
@@ -18234,13 +18252,15 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
     const s2 = student2_id ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(student2_id) : null;
 
     const createdBuddyLink = `#aviora-buddy?session=${insert.lastInsertRowid}`;
+    const baseUrl = getPublicAppBaseUrl(req);
     if (s1) {
       sendNotification(
         s1.id,
         'Aviora Buddy Session Created by Admin',
         `Your Aviora Buddy session for "${finalSubject}" has been set up by the Admin for ${scheduled_date.trim()} at ${scheduled_time.trim()}${s2 ? ' with ' + s2.name : ''}. Access Code: ${code}.`,
         'buddy',
-        createdBuddyLink
+        createdBuddyLink,
+        { baseUrl, forceInApp: true, forceEmail: true }
       );
     }
     if (s2 && s2.id !== student1_id) {
@@ -18249,8 +18269,12 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
         'Aviora Buddy Session Created by Admin',
         `You have been paired with ${s1 ? s1.name : 'a peer'} for an Aviora Buddy session on ${scheduled_date.trim()} at ${scheduled_time.trim()} ("${finalSubject}"). Access Code: ${code}.`,
         'buddy',
-        createdBuddyLink
+        createdBuddyLink,
+        { baseUrl, forceInApp: true, forceEmail: true }
       );
+    }
+    if (typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(2500); } catch (e) {}
     }
 
     if (typeof emitRealtimeMessage === 'function') {
@@ -18276,7 +18300,7 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
 });
 
 // Admin: Generate Unique Aviora Buddy Session Code & Notify Assigned Student(s)
-app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
+app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAdminOrPermission('buddy'), async (req, res) => {
   try {
     const {
       student1_id,
@@ -18285,6 +18309,7 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
       topic,
       scheduled_date,
       scheduled_time,
+      session_code,
       expires_at,
       scheduled_timezone
     } = req.body || {};
@@ -18306,7 +18331,7 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
       ? db.prepare("SELECT id, name, email FROM users WHERE id = ? AND role = 'student' AND status = 'active'").get(s2Id)
       : null;
 
-    let code = `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    let code = (session_code && String(session_code).trim().toUpperCase()) || `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     while (db.prepare('SELECT id FROM buddy_sessions WHERE UPPER(session_code) = ?').get(code)) {
       code = `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     }
@@ -18375,6 +18400,10 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
         scheduled_date: cleanDate,
         scheduled_time: cleanTime
       }, { includeAdminStaff: true });
+    }
+
+    if (typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(2500); } catch (e) {}
     }
 
     const created = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(sessionId);

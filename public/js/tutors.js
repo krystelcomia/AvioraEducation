@@ -255,15 +255,89 @@ const Tutors = {
     const container = document.getElementById('featured-tutors-grid');
     if (!container) return;
 
-    const featured = this.allTutors.filter(t => t.is_featured === 1).slice(0, 3);
-    if (featured.length === 0) {
-      container.innerHTML = `<p class="empty-desc">Top verified tutors are being curated.</p>`;
+    const realTutors = Array.isArray(this.allTutors) ? this.allTutors : [];
+    const featured = realTutors.filter(t => t.is_featured === 1).slice(0, 3);
+    const displayTutors = featured.length > 0 ? featured : realTutors.slice(0, 3);
+
+    const demoNoticeId = 'featured-tutors-demo-notice';
+    let demoNotice = document.getElementById(demoNoticeId);
+    const sectionHeader = container.parentElement ? container.parentElement.querySelector('.section-header') : null;
+    if (!demoNotice && sectionHeader) {
+      demoNotice = document.createElement('div');
+      demoNotice.id = demoNoticeId;
+      demoNotice.style.cssText = 'margin-top: 0.65rem;';
+      sectionHeader.appendChild(demoNotice);
+    }
+
+    if (displayTutors.length > 0) {
+      if (demoNotice) {
+        demoNotice.innerHTML = '';
+        demoNotice.style.display = 'none';
+      }
+      container.innerHTML = displayTutors.map(t => this.createTutorCardHtml(t)).join('');
+      this.attachCardEventListeners(container);
+      if (typeof AvioraGeo !== 'undefined') AvioraGeo.updateLiveClocks();
       return;
     }
 
-    container.innerHTML = featured.map(t => this.createTutorCardHtml(t)).join('');
-    this.attachCardEventListeners(container);
-    if (typeof AvioraGeo !== 'undefined') AvioraGeo.updateLiveClocks();
+    if (demoNotice) {
+      demoNotice.innerHTML = `<span class="demo-content-pill">DEMO CONTENT ONLY — Automatically replaced once verified tutors are approved</span>`;
+      demoNotice.style.display = 'block';
+    }
+
+    const demoTutors = [
+      {
+        name: 'Dr. Elena Vance',
+        headline: 'Applied Mathematics & AP Calculus BC Specialist',
+        subjects: ['AP Calculus BC', 'Multivariable Calculus', 'Linear Algebra'],
+        rating: 5.0,
+        reviews_count: 42,
+        country: 'United States',
+        bio: 'Demo faculty profile showcasing 1-on-1 university-level quantitative mentorship.',
+        hourly_rate: 48
+      },
+      {
+        name: 'Dr. Julian Morales',
+        headline: 'Organic Chemistry & Pre-Med Faculty Mentor',
+        subjects: ['Organic Chemistry', 'Biochemistry', 'MCAT Science'],
+        rating: 5.0,
+        reviews_count: 37,
+        country: 'United States',
+        bio: 'Demo faculty profile showcasing diagnostic chemistry and pre-med instruction.',
+        hourly_rate: 52
+      },
+      {
+        name: 'Aaliyah Chen',
+        headline: 'Computer Science, Python & AI Algorithms Coach',
+        subjects: ['Python', 'AP Computer Science', 'Data Structures'],
+        rating: 5.0,
+        reviews_count: 29,
+        country: 'Canada',
+        bio: 'Demo faculty profile showcasing project-based software engineering mentorship.',
+        hourly_rate: 45
+      }
+    ];
+
+    container.innerHTML = demoTutors.map(d => `
+      <div class="tutor-card" style="position: relative; background: #FFFFFF; border: 1px solid rgba(198, 138, 40, 0.28); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between; gap: 0.85rem;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem;">
+            <span class="demo-content-pill">DEMO CONTENT</span>
+            <span style="font-size: 0.72rem; color: #6B7280; font-weight: 600;">${d.country}</span>
+          </div>
+          <h3 style="margin: 0 0 0.25rem 0; font-size: 1.05rem; color: #1F2937;">${d.name}</h3>
+          <p style="margin: 0 0 0.65rem 0; font-size: 0.78rem; color: #9A6B16; font-weight: 700;">${d.headline}</p>
+          <p style="margin: 0 0 0.75rem 0; font-size: 0.78rem; color: #4B5563; line-height: 1.5;">${d.bio}</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+            ${d.subjects.map(s => `<span style="font-size: 0.68rem; padding: 0.2rem 0.5rem; border-radius: 999px; background: #FAF7F2; border: 1px solid rgba(198, 138, 40, 0.25); color: #6B4E16; font-weight: 600;">${s}</span>`).join('')}
+          </div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.75rem; border-top: 1px solid rgba(198, 138, 40, 0.14);">
+          <span style="font-size: 0.82rem; font-weight: 800; color: #1F2937;">Demo Preview</span>
+          <a href="#tutors" class="btn btn-outline-gold btn-sm">Browse Tutors</a>
+        </div>
+      </div>
+    `).join('');
   },
 
   renderDirectoryTutors(tutors) {

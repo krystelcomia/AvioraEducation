@@ -8187,11 +8187,142 @@ app.get('/api/public/student-work', (req, res) => {
       }
     ];
 
-    // Keep Homepage Students' Achievements section as demo content only for the meantime
-    res.json(works);
+    // Automatically replace demo content once real approved achievements exist
+    let realWorks = [];
+    try {
+      const realRows = db.prepare(`
+        SELECT
+          sa.*,
+          su.name as resolved_student_name,
+          su.avatar_url as resolved_student_avatar,
+          tu.name as resolved_mentor_name
+        FROM student_achievements sa
+        LEFT JOIN users su ON sa.student_id = su.id
+        LEFT JOIN users tu ON sa.tutor_id = tu.id
+        WHERE LOWER(COALESCE(sa.status, '')) IN ('approved', 'published')
+        ORDER BY datetime(COALESCE(sa.reviewed_at, sa.created_at)) DESC, sa.id DESC
+      `).all();
+      realWorks = realRows.map(r => {
+        const sName = String(r.resolved_student_name || r.student_name || 'Aviora Scholar').trim();
+        const initials = sName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'AS';
+        return {
+          id: `ach-${r.id}`,
+          title: r.title,
+          category: r.category || 'drawing',
+          categoryLabel: r.category_label || (r.category === 'craft' ? 'Handmade Craft' : 'Student Achievement'),
+          studentName: sName,
+          studentGrade: r.student_grade || 'Aviora Scholar',
+          studentAvatar: r.student_avatar || initials,
+          mentorName: r.resolved_mentor_name || r.mentor_name || 'Aviora Faculty',
+          mentorSpecialty: r.mentor_specialty || '1-on-1 Academic Mentorship',
+          image: r.image_data || '/assets/student-work/drawing-fibonacci.jpg',
+          summary: r.summary || '',
+          reflection: r.reflection || '',
+          materials: r.materials || '',
+          award: r.award || 'Verified Student Achievement',
+          is_demo: false
+        };
+      });
+    } catch (e) {
+      realWorks = [];
+    }
+
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    if (realWorks.length > 0) {
+      return res.json(realWorks);
+    }
+    return res.json(works.map(w => ({ ...w, is_demo: true })));
   } catch (error) {
     console.error('Student work error:', error);
     res.status(500).json({ error: 'Failed to fetch student showcase' });
+  }
+});
+
+app.get('/api/public/academic-stories', (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    let realStories = [];
+    try {
+      const rows = db.prepare(`
+        SELECT
+          r.id,
+          r.rating,
+          r.comment,
+          r.created_at,
+          s.id as student_id,
+          s.name as student_name,
+          s.avatar_url as student_avatar,
+          sp.grade_level as student_grade,
+          sp.school as student_school,
+          t.name as tutor_name,
+          tr.subject as subject
+        FROM reviews r
+        JOIN users s ON r.student_id = s.id
+        JOIN users t ON r.tutor_id = t.id
+        LEFT JOIN student_profiles sp ON sp.user_id = s.id
+        LEFT JOIN tutoring_requests tr ON tr.id = r.request_id
+        WHERE TRIM(COALESCE(r.comment, '')) != ''
+        ORDER BY r.rating DESC, datetime(r.created_at) DESC, r.id DESC
+        LIMIT 6
+      `).all();
+      const resolvedRows = applyResolvedAvatarOnRows(rows, 'student_id', 'student_avatar');
+      realStories = resolvedRows.map(r => {
+        const infoParts = [];
+        if (r.student_grade) infoParts.push(r.student_grade);
+        if (r.student_school) infoParts.push(r.student_school);
+        if (r.subject) infoParts.push(r.subject);
+        if (r.tutor_name) infoParts.push(`Mentored by ${r.tutor_name}`);
+        return {
+          id: `story-${r.id}`,
+          rating: Math.max(1, Math.min(5, Number(r.rating) || 5)),
+          quote: r.comment,
+          studentName: r.student_name || 'Aviora Student',
+          studentAvatar: r.student_avatar || null,
+          studentInfo: infoParts.join(' • ') || 'Verified Aviora Student',
+          is_demo: false
+        };
+      });
+    } catch (e) {
+      realStories = [];
+    }
+
+    if (realStories.length > 0) {
+      return res.json({ is_demo: false, stories: realStories });
+    }
+
+    const demoStories = [
+      {
+        id: 'demo-story-1',
+        rating: 5,
+        quote: 'Dr. Elena Vance made AP Calculus BC click for me after weeks of struggling with integration by parts. Her visual explanations turned my 76% test score into a 98% on my final exam.',
+        studentName: 'Lucas Taylor',
+        studentAvatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=120&q=80',
+        studentInfo: 'Grade 11 Student • Westlake High',
+        is_demo: true
+      },
+      {
+        id: 'demo-story-2',
+        rating: 5,
+        quote: 'Dr. Julian Morales is in a league of his own. Organic chemistry felt like a wall of impossible reaction mechanisms until he walked me through resonance and arrow-pushing principles.',
+        studentName: 'Sophia Martinez',
+        studentAvatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=120&q=80',
+        studentInfo: 'Pre-Med Sophomore • Northwestern University',
+        is_demo: true
+      },
+      {
+        id: 'demo-story-3',
+        rating: 5,
+        quote: 'Aaliyah Chen is incredible. She didn\'t just teach me Python syntax; she taught me how to think like a software engineer. My AP Computer Science confidence skyrocketed.',
+        studentName: 'Maya Patel',
+        studentAvatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
+        studentInfo: 'Grade 10 Student • St. Claire Academy',
+        is_demo: true
+      }
+    ];
+    return res.json({ is_demo: true, stories: demoStories });
+  } catch (error) {
+    console.error('Academic stories error:', error);
+    res.status(500).json({ error: 'Failed to fetch academic stories.' });
   }
 });
 
@@ -10886,6 +11017,14 @@ app.post('/api/student/requests/:id/review', authenticateToken, requireRole('stu
       'calendar',
       '#teacher-portal'
     );
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([studentId, request.tutor_id], {
+        type: 'academic_story_updated',
+        tutor_id: Number(request.tutor_id),
+        student_id: Number(studentId)
+      }, { includeAdminStaff: true });
+    }
 
     res.json({
       success: true,

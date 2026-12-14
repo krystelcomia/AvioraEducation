@@ -308,6 +308,9 @@ const Auth = {
             Admin.loadTutors().catch(() => {});
           }
         }
+        if (ev.type === 'academic_story_updated' && typeof refreshAcademicStories === 'function') {
+          refreshAcademicStories();
+        }
         if (ev.type === 'achievement_updated') {
           if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-achievements')?.style.display !== 'none' && typeof AdminModules.loadAchievementsModule === 'function') {
             AdminModules.loadAchievementsModule().catch(() => {});

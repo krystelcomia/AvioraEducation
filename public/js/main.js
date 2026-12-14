@@ -293,6 +293,9 @@ const Router = {
     if ((hash === '#home' || hash === '') && typeof refreshStudentWorkShowcase === 'function') {
       refreshStudentWorkShowcase();
     }
+    if ((hash === '#home' || hash === '') && typeof refreshAcademicStories === 'function') {
+      refreshAcademicStories();
+    }
     if ((hash === '#home' || hash === '') && typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
       Tutors.fetchTutors().catch(() => {});
     }
@@ -1345,11 +1348,71 @@ async function refreshStudentWorkShowcase() {
   }
 }
 
+async function refreshAcademicStories() {
+  const grid = document.getElementById('academic-stories-grid');
+  if (!grid) return;
+  try {
+    const res = await fetch('/api/public/academic-stories', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const stories = Array.isArray(data?.stories) ? data.stories : [];
+    const isDemo = Boolean(data?.is_demo);
+
+    const demoNoticeId = 'academic-stories-demo-notice';
+    let demoNotice = document.getElementById(demoNoticeId);
+    const sectionHeader = grid.parentElement ? grid.parentElement.querySelector('.section-header') : null;
+    if (!demoNotice && sectionHeader) {
+      demoNotice = document.createElement('div');
+      demoNotice.id = demoNoticeId;
+      demoNotice.style.cssText = 'margin-top: 0.65rem;';
+      sectionHeader.appendChild(demoNotice);
+    }
+    if (demoNotice) {
+      demoNotice.innerHTML = isDemo
+        ? `<span class="demo-content-pill">DEMO CONTENT ONLY — Automatically replaced once real student stories are submitted</span>`
+        : '';
+      demoNotice.style.display = isDemo ? 'block' : 'none';
+    }
+
+    if (stories.length === 0) return;
+
+    const starSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+    grid.innerHTML = stories.map(s => {
+      const stars = starSvg.repeat(Math.max(1, Math.min(5, Number(s.rating) || 5)));
+      const initials = String(s.studentName || 'AS').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'AS';
+      const avatarHtml = s.studentAvatar
+        ? `<img src="${escapeShowcaseHtml(s.studentAvatar)}" alt="${escapeShowcaseHtml(s.studentName)}" class="author-avatar" />`
+        : `<div class="author-avatar" style="display:flex;align-items:center;justify-content:center;background:#FAF7F2;color:#9A6B16;font-weight:800;border:1px solid rgba(198,138,40,0.35);">${escapeShowcaseHtml(initials)}</div>`;
+      return `
+        <div class="testimonial-card">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.75rem;">
+              <div class="testimonial-stars" style="display: flex; gap: 3px; color: #F59E0B;">${stars}</div>
+              ${s.is_demo ? `<span class="demo-content-pill">DEMO CONTENT</span>` : ''}
+            </div>
+            <p class="testimonial-quote">"${escapeShowcaseHtml(s.quote)}"</p>
+          </div>
+          <div class="testimonial-author">
+            ${avatarHtml}
+            <div>
+              <h4 class="author-name">${escapeShowcaseHtml(s.studentName)}</h4>
+              <p class="author-info">${escapeShowcaseHtml(s.studentInfo || 'Verified Aviora Student')}</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    console.warn('Error fetching academic stories:', e);
+  }
+}
+
 async function initStudentWorkShowcase() {
   const grid = document.getElementById('student-works-grid');
   if (!grid) return;
 
   await refreshStudentWorkShowcase();
+  await refreshAcademicStories();
 
   // Filter Buttons
   const filterBtns = document.querySelectorAll('.work-filter-btn');
@@ -1402,12 +1465,32 @@ function renderStudentWorks(filter = 'all') {
     return;
   }
 
+  const demoNoticeId = 'student-work-demo-notice';
+  let demoNotice = document.getElementById(demoNoticeId);
+  const hasDemo = filtered.some(w => Boolean(w.is_demo));
+  if (!demoNotice && grid.parentElement) {
+    const header = grid.parentElement.querySelector('.section-header');
+    if (header) {
+      demoNotice = document.createElement('div');
+      demoNotice.id = demoNoticeId;
+      demoNotice.style.cssText = 'margin-top: 0.65rem; display: flex; justify-content: center;';
+      header.appendChild(demoNotice);
+    }
+  }
+  if (demoNotice) {
+    demoNotice.innerHTML = hasDemo
+      ? `<span class="demo-content-pill">DEMO CONTENT ONLY — Automatically replaced once real student achievements are approved</span>`
+      : '';
+    demoNotice.style.display = hasDemo ? 'flex' : 'none';
+  }
+
   grid.innerHTML = filtered.map(work => `
     <div class="student-work-card" onclick="openStudentWorkModal('${escapeShowcaseHtml(work.id)}')">
       <div class="work-image-container">
         <span class="work-category-badge ${work.category === 'drawing' ? 'badge-drawing' : 'badge-craft'}" style="display: inline-flex; align-items: center; gap: 0.35rem;">
           ${work.category === 'drawing' ? Icons.pencil(13) + ' Drawing' : Icons.palette(13) + ' Handmade Craft'}
         </span>
+        ${work.is_demo ? `<span class="demo-content-pill" style="position: absolute; top: 0.75rem; right: 0.75rem; z-index: 3; background: rgba(255, 250, 240, 0.94);">DEMO CONTENT</span>` : ''}
         <img src="${escapeShowcaseHtml(work.image)}" alt="${escapeShowcaseHtml(work.title)}" loading="lazy" />
       </div>
 

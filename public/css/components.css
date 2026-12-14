@@ -3483,6 +3483,14 @@
   stroke: #000000 !important;
 }
 
+#view-student-profile .avatar-camera-pill {
+  color: #C4C4C4 !important;
+}
+
+#view-student-profile .avatar-camera-pill svg {
+  stroke: #C4C4C4 !important;
+}
+
 [data-theme="dark"] .avatar-camera-pill {
   color: #FFFFFF !important;
 }

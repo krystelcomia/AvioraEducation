@@ -434,6 +434,7 @@ module.exports = function createAdminModulesRouter(deps) {
   // Student Portal: Earned Certifications, Requests & Approved Achievements
   router.get('/api/student/certifications', authenticateToken, requireRole('student'), (req, res) => {
     try {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       const studentId = req.user.id;
       const certifications = db.prepare(`
         SELECT c.*, u.name as student_name
@@ -1947,6 +1948,9 @@ module.exports = function createAdminModulesRouter(deps) {
         FROM student_certifications c JOIN users u ON c.student_id = u.id WHERE c.id = ?
       `).get(ins.lastInsertRowid);
 
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([studentId], { type: 'certification_updated', student_id: Number(studentId), action: 'create' }, { includeAdminStaff: true });
+      }
       res.status(201).json({ success: true, message: 'Certificate generated successfully.', certification: created });
     } catch (err) {
       res.status(500).json({ error: 'Failed to create certificate.' });
@@ -1990,6 +1994,9 @@ module.exports = function createAdminModulesRouter(deps) {
         details: `Approved and issued certificate ${cert.certificate_code} for ${cert.student_name}`
       });
 
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([cert.student_id], { type: 'certification_updated', student_id: Number(cert.student_id), action: 'approve' }, { includeAdminStaff: true });
+      }
       res.json({ success: true, message: `Certificate ${cert.certificate_code} issued to ${cert.student_name}.` });
     } catch (err) {
       res.status(500).json({ error: 'Failed to issue certificate.' });
@@ -2024,6 +2031,9 @@ module.exports = function createAdminModulesRouter(deps) {
         details: `Rejected certificate request ${cert.certificate_code}`
       });
 
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([cert.student_id], { type: 'certification_updated', student_id: Number(cert.student_id), action: 'reject' }, { includeAdminStaff: true });
+      }
       res.json({ success: true, message: 'Certification request rejected.' });
     } catch (err) {
       res.status(500).json({ error: 'Failed to reject certificate request.' });
@@ -2059,6 +2069,9 @@ module.exports = function createAdminModulesRouter(deps) {
         details: `Revoked ${cert.certificate_code}: ${reason}`
       });
 
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([cert.student_id], { type: 'certification_updated', student_id: Number(cert.student_id), action: 'revoke' }, { includeAdminStaff: true });
+      }
       res.json({ success: true, message: `Certificate ${cert.certificate_code} has been revoked.` });
     } catch (err) {
       res.status(500).json({ error: 'Failed to revoke certificate.' });

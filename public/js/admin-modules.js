@@ -3403,7 +3403,8 @@ const StudentCerts = {
     if (!Auth?.currentUser || Auth.currentUser.role !== 'student') return;
     try {
       const data = await API.getStudentCertifications();
-      const certs = data.certifications || [];
+      const allCerts = data.certifications || [];
+      const certs = allCerts.filter(c => String(c.status || '').toLowerCase() !== 'revoked');
       const completedCourses = data.completedCourses || [];
       const achs = data.achievements || [];
       this.completedCourses = completedCourses;
@@ -3413,15 +3414,19 @@ const StudentCerts = {
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;">
           <div style="border:1px solid var(--border-light);border-radius:12px;padding:1rem;background:var(--bg-main);">
             <h4 style="margin:0 0 0.65rem;">My Official Certificates (${certs.length})</h4>
-            ${certs.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);margin:0;">You do not have any certifications yet. Complete lessons or request a certificate above.</p>` : certs.map(c => `
-              <div style="padding:0.65rem;background:var(--bg-surface);border-radius:8px;border:1px solid var(--border-light);margin-bottom:0.55rem;display:flex;justify-content:space-between;align-items:center;gap:0.6rem;">
+            ${certs.length === 0 ? `<p style="font-size:0.7566rem;color:var(--text-secondary);margin:0;">You do not have any certifications yet. Certificates awarded by Administration will appear here.</p>` : certs.map(c => {
+              const issueRaw = c.issued_at || c.completion_date || c.created_at;
+              const issueLabel = issueRaw ? `Issued: ${String(issueRaw).slice(0, 10)}` : '';
+              return `
+              <div style="padding:0.65rem;background:var(--bg-surface);border-radius:8px;border:1px solid var(--border-light);margin-bottom:0.55rem;display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;">
                 <div>
                   <strong style="font-size:0.7966rem;">${AdminModules.esc(c.course_title)}</strong>
-                  <div style="font-size:0.6566rem;font-family:monospace;color:var(--gold-800);">${AdminModules.esc(c.certificate_code)} • ${AdminModules.esc(c.status)}</div>
+                  <div style="font-size:0.6566rem;font-family:monospace;color:var(--gold-800);">${AdminModules.esc(c.certificate_code)}${issueLabel ? ' • ' + AdminModules.esc(issueLabel) : ''} • ${AdminModules.esc(c.status)}</div>
                 </div>
                 ${c.status === 'issued' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.downloadAuthenticatedFile('/api/certifications/${c.id}/pdf', 'Aviora-Certificate-${AdminModules.esc(c.certificate_code)}.pdf')">Download PDF</button>` : `<span class="status-pill suspended">${AdminModules.esc(c.status)}</span>`}
               </div>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
 
           <div style="border:1px solid var(--border-light);border-radius:12px;padding:1rem;background:var(--bg-main);">

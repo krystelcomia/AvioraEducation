@@ -3738,6 +3738,9 @@ module.exports = function createAdminModulesRouter(deps) {
       });
 
       const created = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(createdId);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage(studentId ? [studentId] : [], { type: 'voucher_updated', voucher_id: Number(createdId), action: 'create' }, { includeAdminStaff: true, broadcastAll: !studentId });
+      }
       res.status(201).json({ message: `Voucher "${cleanCode}" created successfully.`, voucher: created });
     } catch (err) {
       console.error('Create voucher error:', err);
@@ -3845,6 +3848,10 @@ module.exports = function createAdminModulesRouter(deps) {
       });
 
       const updated = db.prepare('SELECT * FROM vouchers WHERE id = ?').get(id);
+      if (typeof emitRealtimeMessage === 'function') {
+        const targetIds = [existing.assigned_student_id, updated?.assigned_student_id].filter(Boolean);
+        emitRealtimeMessage(targetIds, { type: 'voucher_updated', voucher_id: Number(id), action: 'update' }, { includeAdminStaff: true, broadcastAll: !existing.assigned_student_id || !updated?.assigned_student_id });
+      }
       res.json({ message: `Voucher "${cleanCode}" updated successfully.`, voucher: updated });
     } catch (err) {
       console.error('Update voucher error:', err);
@@ -3869,6 +3876,9 @@ module.exports = function createAdminModulesRouter(deps) {
         targetId: id,
         details: `Set voucher ${existing.code} status to ${nextStatus}`
       });
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage(existing.assigned_student_id ? [existing.assigned_student_id] : [], { type: 'voucher_updated', voucher_id: Number(id), action: 'status' }, { includeAdminStaff: true, broadcastAll: !existing.assigned_student_id });
+      }
       res.json({ message: `Voucher "${existing.code}" is now ${nextStatus}.`, status: nextStatus });
     } catch (err) {
       res.status(500).json({ error: 'Failed to update voucher status.' });
@@ -3896,6 +3906,9 @@ module.exports = function createAdminModulesRouter(deps) {
         targetId: id,
         details: `Deleted unused voucher ${existing.code}`
       });
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage(existing.assigned_student_id ? [existing.assigned_student_id] : [], { type: 'voucher_updated', voucher_id: Number(id), action: 'delete' }, { includeAdminStaff: true, broadcastAll: !existing.assigned_student_id });
+      }
       res.json({ message: `Voucher "${existing.code}" deleted.` });
     } catch (err) {
       console.error('Delete voucher error:', err);

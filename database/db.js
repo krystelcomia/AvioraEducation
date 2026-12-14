@@ -1511,21 +1511,15 @@ function initSchema() {
         db.prepare(`ALTER TABLE student_subscriptions ADD COLUMN ${colName} ${colType}`).run();
       }
     }
-    const seedVouchers = [
-      ['AVIORA5', 5.0, 'Official Aviora 5% Discount Voucher'],
-      ['WELCOME5', 5.0, 'Welcome 5% Discount on Lesson Setup'],
-      ['AVIORA10', 10.0, 'Official Aviora 10% Discount Voucher'],
-      ['SCHOLAR10', 10.0, 'Scholar 10% Package Discount Voucher'],
-      ['AVIORA15', 15.0, 'Official Aviora 15% Discount Voucher'],
-      ['AVIORA20', 20.0, 'Official Aviora 20% Discount Voucher']
-    ];
-    const insertVoucher = db.prepare(`
-      INSERT OR IGNORE INTO vouchers (code, discount_percent, description, is_active)
-      VALUES (?, ?, ?, 1)
-    `);
-    for (const [vCode, vPct, vDesc] of seedVouchers) {
-      insertVoucher.run(vCode, vPct, vDesc);
-    }
+    try {
+      db.prepare(`
+        DELETE FROM vouchers
+        WHERE created_by IS NULL
+          AND assigned_student_id IS NULL
+          AND COALESCE(used_count, 0) = 0
+          AND UPPER(code) IN ('AVIORA5', 'WELCOME5', 'AVIORA10', 'SCHOLAR10', 'AVIORA15', 'AVIORA20')
+      `).run();
+    } catch (cleanErr) {}
   } catch (e) {
     console.warn('Voucher migration notice:', e.message);
   }

@@ -311,6 +311,9 @@ const Auth = {
         if (['payment_updated', 'subscription_updated', 'tutor_updated', 'academic_story_updated', 'achievement_updated'].includes(ev.type) && typeof window.refreshPlatformAnalytics === 'function') {
           window.refreshPlatformAnalytics();
         }
+        if (ev.type === 'voucher_updated' && typeof Student !== 'undefined' && this.currentUser?.role === 'student' && typeof Student.loadStudentVouchers === 'function') {
+          Student.loadStudentVouchers().catch(() => {});
+        }
         if (ev.type === 'academic_tiers_updated' && typeof window.refreshAcademicRateTiers === 'function') {
           window.refreshAcademicRateTiers();
         }

@@ -9675,13 +9675,13 @@ function validateVoucherForStudent(rawCode, studentId = null) {
   }
   const row = db.prepare(`
     SELECT id, code, discount_type, discount_amount, discount_percent, currency_code,
-           description, is_active, status, max_uses, used_count, expires_at, assigned_student_id
+           description, is_active, status, max_uses, used_count, expires_at, assigned_student_id, created_by
     FROM vouchers
     WHERE UPPER(code) = UPPER(?)
     LIMIT 1
   `).get(clean);
 
-  if (!row) {
+  if (!row || (row.created_by == null && row.assigned_student_id == null)) {
     return { valid: false, status: 404, reason: 'not_found', error: 'Voucher code does not exist.' };
   }
 
@@ -9699,7 +9699,7 @@ function validateVoucherForStudent(rawCode, studentId = null) {
     return { valid: false, status: 400, reason: 'expired', error: 'This voucher has expired.' };
   }
 
-  if (row.assigned_student_id != null && studentId != null && Number(row.assigned_student_id) !== Number(studentId)) {
+  if (row.assigned_student_id != null && (studentId == null || Number(row.assigned_student_id) !== Number(studentId))) {
     return { valid: false, status: 403, reason: 'ineligible', error: 'This voucher is not assigned to your account.' };
   }
 
@@ -9808,13 +9808,17 @@ app.post('/api/student/vouchers/validate', authenticateToken, requireRole('stude
 // Student: List vouchers assigned or available to the logged-in student
 app.get('/api/student/vouchers', authenticateToken, requireRole('student'), (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const studentId = req.user.id;
     const rows = db.prepare(`
       SELECT v.*,
              (SELECT vr.redeemed_at FROM voucher_redemptions vr WHERE vr.voucher_id = v.id AND vr.student_id = ? AND vr.status = 'completed' LIMIT 1) AS student_redeemed_at
       FROM vouchers v
-      WHERE v.assigned_student_id = ?
-         OR (v.assigned_student_id IS NULL AND COALESCE(v.is_active, 1) = 1 AND COALESCE(v.status, 'active') = 'active')
+      WHERE v.created_by IS NOT NULL
+        AND (
+          v.assigned_student_id = ?
+          OR (v.assigned_student_id IS NULL AND COALESCE(v.is_active, 1) = 1 AND LOWER(COALESCE(v.status, 'active')) = 'active')
+        )
       ORDER BY v.id DESC
     `).all(studentId, studentId);
 

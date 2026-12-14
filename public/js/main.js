@@ -1134,6 +1134,25 @@ const RealTimeAnalyticsChart = {
     if (clockEl) {
       clockEl.textContent = `Live • Updated ${data.lastUpdated || new Date().toLocaleTimeString()}`;
     }
+
+    let demoBadge = document.getElementById('analytics-demo-badge');
+    const titleGroup = document.querySelector('#realtime-analytics-section .analytics-chart-title-group');
+    if (!demoBadge && titleGroup) {
+      demoBadge = document.createElement('span');
+      demoBadge.id = 'analytics-demo-badge';
+      demoBadge.className = 'demo-content-pill';
+      demoBadge.style.marginTop = '0.35rem';
+      titleGroup.appendChild(demoBadge);
+    }
+    if (demoBadge) {
+      if (data.is_demo) {
+        demoBadge.textContent = 'DEMO DATA ONLY — Automatically replaced once real bookings/sessions exist';
+        demoBadge.style.display = 'inline-flex';
+      } else {
+        demoBadge.textContent = '';
+        demoBadge.style.display = 'none';
+      }
+    }
   },
 
   renderChart() {

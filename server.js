@@ -8098,7 +8098,52 @@ app.get('/api/public/analytics', (req, res) => {
       });
     }
 
+    const hasRealActivity = totalBookings > 0 || completedSessions > 0 || liveActiveSessions > 0;
+    if (!hasRealActivity) {
+      const demoSubjects = [
+        { rank: 1, name: 'AP Calculus BC & Multivariable', accessCount: 42, completedCount: 18, sharePercent: 32.3, availableTutors: 3 },
+        { rank: 2, name: 'Organic & General Chemistry', accessCount: 31, completedCount: 14, sharePercent: 23.8, availableTutors: 2 },
+        { rank: 3, name: 'Python, Algorithms & AI', accessCount: 25, completedCount: 11, sharePercent: 19.2, availableTutors: 2 },
+        { rank: 4, name: 'AP Physics C: Mechanics', accessCount: 18, completedCount: 8, sharePercent: 13.8, availableTutors: 2 },
+        { rank: 5, name: 'Collegiate Essay & Literature', accessCount: 14, completedCount: 6, sharePercent: 10.9, availableTutors: 1 }
+      ];
+      const demoSeries = [];
+      const demoPoints = [
+        [8, 6, 7.5], [11, 9, 10.5], [14, 11, 13.0], [12, 10, 11.5], [16, 13, 15.0],
+        [19, 15, 17.5], [15, 12, 14.0], [21, 17, 19.5], [18, 15, 17.0], [22, 18, 20.5]
+      ];
+      const today = new Date();
+      for (let i = 9; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        const label = i === 0 ? 'Today' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const pt = demoPoints[9 - i];
+        demoSeries.push({
+          time: label,
+          date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+          views: pt[0],
+          sessions: pt[1],
+          demand: pt[2],
+          topSubject: demoSubjects[(9 - i) % demoSubjects.length].name
+        });
+      }
+      return res.json({
+        is_demo: true,
+        activeStudentsOnline: totalStudents || 24,
+        activeSessionsNow: 6,
+        confirmedBookings: 98,
+        completedSessions: 57,
+        totalBookings: 130,
+        totalStudyHoursThisMonth: 145.5,
+        totalEnrolledStudents: totalStudents || 24,
+        totalVerifiedTutors: totalTutors || 5,
+        topSubjects: demoSubjects,
+        timeSeries: demoSeries,
+        lastUpdated: new Date().toLocaleTimeString()
+      });
+    }
+
     res.json({
+      is_demo: false,
       activeStudentsOnline: totalStudents,
       activeSessionsNow: liveActiveSessions,
       confirmedBookings,

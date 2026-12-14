@@ -296,6 +296,9 @@ const Router = {
     if ((hash === '#home' || hash === '') && typeof refreshAcademicStories === 'function') {
       refreshAcademicStories();
     }
+    if (hash === '#about' && typeof refreshAcademicRateTiers === 'function') {
+      refreshAcademicRateTiers();
+    }
     if ((hash === '#home' || hash === '') && typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
       Tutors.fetchTutors().catch(() => {});
     }
@@ -1364,6 +1367,75 @@ async function refreshStudentWorkShowcase() {
   }
 }
 
+async function refreshAcademicRateTiers() {
+  const grid = document.getElementById('academic-tiers-grid');
+  if (!grid) return;
+  try {
+    const res = await fetch('/api/public/academic-tiers', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    const tiers = Array.isArray(data?.tiers) ? data.tiers : [];
+    const isDemo = Boolean(data?.is_demo);
+
+    const demoNotice = document.getElementById('academic-tiers-demo-notice');
+    if (demoNotice) {
+      demoNotice.innerHTML = isDemo
+        ? `<span class="demo-content-pill">DEMO CONTENT ONLY — Temporary sample rates until Administrator configures official tiers</span>`
+        : '';
+      demoNotice.style.display = isDemo ? 'flex' : 'none';
+    }
+
+    if (tiers.length === 0) return;
+
+    const formatTierPrice = (t) => {
+      if (t.rate_label) return escapeShowcaseHtml(t.rate_label);
+      const minNum = Number(t.min_rate) || 0;
+      const maxNum = (t.max_rate !== null && t.max_rate !== undefined) ? Number(t.max_rate) : null;
+      const fmtVal = (v) => {
+        if (typeof AvioraCurrency !== 'undefined' && AvioraCurrency.format) {
+          return AvioraCurrency.format(v, 'USD');
+        }
+        return `$${v}`;
+      };
+      if (maxNum && maxNum > minNum) {
+        return `${fmtVal(minNum)} - ${fmtVal(maxNum)} <span>/ hour</span>`;
+      }
+      return `${fmtVal(minNum)} <span>/ hour</span>`;
+    };
+
+    grid.innerHTML = tiers.map(t => {
+      const highlightStyle = t.is_highlighted ? 'border-color: rgba(198, 138, 40, 0.4); background: rgba(198, 138, 40, 0.03);' : '';
+      const badgeStyle = t.is_highlighted ? 'background: rgba(198, 138, 40, 0.15); color: var(--gold-800);' : '';
+      const features = Array.isArray(t.features) ? t.features : [];
+      return `
+        <div class="rate-tier-card" style="${highlightStyle}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.35rem;">
+            <span class="rate-tier-badge" style="${badgeStyle}">${escapeShowcaseHtml(t.badge || 'Standard')}</span>
+            ${t.is_demo ? `<span class="demo-content-pill">DEMO CONTENT</span>` : ''}
+          </div>
+          <h3 style="font-size: 1.1166rem; font-weight: 700; color: var(--charcoal-900); margin: 0 0 0.5rem 0;">
+            ${escapeShowcaseHtml(t.title)}
+          </h3>
+          <div class="rate-tier-price">${formatTierPrice(t)}</div>
+          <p class="rate-tier-desc">${escapeShowcaseHtml(t.description || '')}</p>
+          ${features.length > 0 ? `
+            <div style="border-top: 1px solid rgba(0,0,0,0.08); padding-top: 1rem; margin-top: auto;">
+              ${features.map((f, idx) => `
+                <div style="font-size: 0.7166rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.4rem;${idx > 0 ? ' margin-top: 0.4rem;' : ''}">
+                  <span>✓</span> ${escapeShowcaseHtml(f)}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    console.warn('Error fetching academic rate tiers:', e);
+  }
+}
+window.refreshAcademicRateTiers = refreshAcademicRateTiers;
+
 async function refreshAcademicStories() {
   const grid = document.getElementById('academic-stories-grid');
   if (!grid) return;
@@ -1429,6 +1501,7 @@ async function initStudentWorkShowcase() {
 
   await refreshStudentWorkShowcase();
   await refreshAcademicStories();
+  await refreshAcademicRateTiers();
 
   // Filter Buttons
   const filterBtns = document.querySelectorAll('.work-filter-btn');

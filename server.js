@@ -8315,6 +8315,191 @@ app.get('/api/public/student-work', (req, res) => {
   }
 });
 
+app.get('/api/public/academic-tiers', (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    let realTiers = [];
+    try {
+      const rows = db.prepare(`
+        SELECT * FROM academic_rate_tiers
+        ORDER BY COALESCE(display_order, 0) ASC, id ASC
+      `).all();
+      realTiers = rows.map(r => {
+        let features = [];
+        try {
+          features = JSON.parse(r.features_json || '[]');
+          if (!Array.isArray(features)) features = [];
+        } catch (e) { features = []; }
+        return {
+          id: r.id,
+          badge: r.badge || 'Standard',
+          title: r.title,
+          min_rate: Number(r.min_rate) || 0,
+          max_rate: r.max_rate !== null && r.max_rate !== undefined ? Number(r.max_rate) : null,
+          rate_label: r.rate_label || null,
+          description: r.description || '',
+          features,
+          is_highlighted: Number(r.is_highlighted) === 1,
+          display_order: Number(r.display_order) || 0,
+          is_demo: false
+        };
+      });
+    } catch (e) {
+      realTiers = [];
+    }
+
+    if (realTiers.length > 0) {
+      return res.json({ is_demo: false, tiers: realTiers });
+    }
+
+    const demoTiers = [
+      {
+        id: 'demo-tier-1',
+        badge: 'Foundational',
+        title: 'Academic Fellows',
+        min_rate: 35,
+        max_rate: 50,
+        rate_label: '$35 - $50 / hour',
+        description: 'High-achieving university graduates and top-tier subject specialists providing K-12 reinforcement, homework assistance, and core foundation building.',
+        features: ['Elementary to High School curricula', 'Weekly check-ins & problem set drills'],
+        is_highlighted: false,
+        is_demo: true
+      },
+      {
+        id: 'demo-tier-2',
+        badge: 'Advanced & Honors',
+        title: 'Master Mentors',
+        min_rate: 55,
+        max_rate: 80,
+        rate_label: '$55 - $80 / hour',
+        description: 'Credentialed educators and master\'s degree holders specializing in AP/IB curricula, collegiate introductory STEM, and rigorous essay composition.',
+        features: ['AP, IB & Collegiate honors coursework', 'Tailored diagnostic assessments & reviews'],
+        is_highlighted: true,
+        is_demo: true
+      },
+      {
+        id: 'demo-tier-3',
+        badge: 'Elite / Competitive',
+        title: 'Distinguished Faculty',
+        min_rate: 85,
+        max_rate: 130,
+        rate_label: '$85 - $130+ / hour',
+        description: 'PhDs, published scholars, and standardized test experts specializing in SAT/ACT 99th-percentile coaching, Olympiad training, and collegiate capstones.',
+        features: ['SAT/ACT, GRE, MCAT & Olympiad prep', 'Bespoke curriculum & comprehensive notes'],
+        is_highlighted: false,
+        is_demo: true
+      }
+    ];
+    return res.json({ is_demo: true, tiers: demoTiers });
+  } catch (error) {
+    console.error('Public academic tiers error:', error);
+    res.status(500).json({ error: 'Failed to load academic tiers.' });
+  }
+});
+
+app.get('/api/admin/academic-tiers', authenticateToken, requireAdminOrPermission('setup'), (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    const rows = db.prepare('SELECT * FROM academic_rate_tiers ORDER BY COALESCE(display_order, 0) ASC, id ASC').all();
+    const tiers = rows.map(r => {
+      let features = [];
+      try { features = JSON.parse(r.features_json || '[]'); } catch (e) {}
+      return { ...r, features: Array.isArray(features) ? features : [], is_highlighted: Number(r.is_highlighted) === 1 };
+    });
+    res.json({ tiers });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to load academic tiers.' });
+  }
+});
+
+app.post('/api/admin/academic-tiers', authenticateToken, requireAdminOrPermission('setup'), (req, res) => {
+  try {
+    const { badge, title, min_rate, max_rate, rate_label, description, features, is_highlighted, display_order } = req.body || {};
+    if (!title || !String(title).trim()) return res.status(400).json({ error: 'Tier title is required.' });
+    const minVal = Math.max(0, Number(min_rate) || 0);
+    const maxVal = (max_rate !== undefined && max_rate !== null && String(max_rate).trim() !== '') ? Math.max(minVal, Number(max_rate) || minVal) : null;
+    const featList = Array.isArray(features)
+      ? features.map(s => String(s || '').trim()).filter(Boolean)
+      : String(features || '').split(/\r?\n|,/).map(s => s.trim()).filter(Boolean);
+    const ins = db.prepare(`
+      INSERT INTO academic_rate_tiers (
+        badge, title, min_rate, max_rate, rate_label, description, features_json, is_highlighted, display_order, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      String(badge || 'Standard').trim().slice(0, 60),
+      String(title).trim().slice(0, 100),
+      minVal,
+      maxVal,
+      rate_label ? String(rate_label).trim().slice(0, 80) : null,
+      String(description || '').trim().slice(0, 500),
+      JSON.stringify(featList),
+      is_highlighted ? 1 : 0,
+      Number(display_order) || 0,
+      req.user.id
+    );
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([], { type: 'academic_tiers_updated', tier_id: Number(ins.lastInsertRowid) }, { includeAdminStaff: true, broadcastAll: true });
+    }
+    res.status(201).json({ message: 'Academic tier saved.', id: ins.lastInsertRowid });
+  } catch (error) {
+    console.error('Create academic tier error:', error);
+    res.status(500).json({ error: 'Failed to create academic tier.' });
+  }
+});
+
+app.put('/api/admin/academic-tiers/:id', authenticateToken, requireAdminOrPermission('setup'), (req, res) => {
+  try {
+    const tierId = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT * FROM academic_rate_tiers WHERE id = ?').get(tierId);
+    if (!existing) return res.status(404).json({ error: 'Academic tier not found.' });
+    const { badge, title, min_rate, max_rate, rate_label, description, features, is_highlighted, display_order } = req.body || {};
+    if (!title || !String(title).trim()) return res.status(400).json({ error: 'Tier title is required.' });
+    const minVal = Math.max(0, Number(min_rate) || 0);
+    const maxVal = (max_rate !== undefined && max_rate !== null && String(max_rate).trim() !== '') ? Math.max(minVal, Number(max_rate) || minVal) : null;
+    const featList = Array.isArray(features)
+      ? features.map(s => String(s || '').trim()).filter(Boolean)
+      : String(features || '').split(/\r?\n|,/).map(s => s.trim()).filter(Boolean);
+    db.prepare(`
+      UPDATE academic_rate_tiers
+      SET badge = ?, title = ?, min_rate = ?, max_rate = ?, rate_label = ?, description = ?,
+          features_json = ?, is_highlighted = ?, display_order = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(
+      String(badge || 'Standard').trim().slice(0, 60),
+      String(title).trim().slice(0, 100),
+      minVal,
+      maxVal,
+      rate_label ? String(rate_label).trim().slice(0, 80) : null,
+      String(description || '').trim().slice(0, 500),
+      JSON.stringify(featList),
+      is_highlighted ? 1 : 0,
+      Number(display_order) || 0,
+      tierId
+    );
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([], { type: 'academic_tiers_updated', tier_id: tierId }, { includeAdminStaff: true, broadcastAll: true });
+    }
+    res.json({ message: 'Academic tier updated.' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update academic tier.' });
+  }
+});
+
+app.delete('/api/admin/academic-tiers/:id', authenticateToken, requireAdminOrPermission('setup'), (req, res) => {
+  try {
+    const tierId = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT id FROM academic_rate_tiers WHERE id = ?').get(tierId);
+    if (!existing) return res.status(404).json({ error: 'Academic tier not found.' });
+    db.prepare('DELETE FROM academic_rate_tiers WHERE id = ?').run(tierId);
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([], { type: 'academic_tiers_updated', tier_id: tierId }, { includeAdminStaff: true, broadcastAll: true });
+    }
+    res.json({ message: 'Academic tier deleted.' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete academic tier.' });
+  }
+});
+
 app.get('/api/public/academic-stories', (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');

@@ -624,6 +624,12 @@ const AdminModules = {
       const s = JSON.parse(JSON.stringify(data.setup || {}));
       this.state.setupConfig = s;
       this.state.setupHistory = data.history || [];
+      try {
+        const tierData = await apiRequest('/admin/academic-tiers');
+        this.state.academicTiers = Array.isArray(tierData?.tiers) ? tierData.tiers : [];
+      } catch (e) {
+        this.state.academicTiers = [];
+      }
       this.renderSetupPanel();
     } catch (err) {
       panel.innerHTML = `<div class="admin-module-card"><p style="color: var(--danger);">Error loading Aviora Set-up: ${this.esc(err.message)}</p></div>`;
@@ -776,7 +782,99 @@ const AdminModules = {
           <textarea id="setup-privacyContent" class="form-control" rows="7">${this.esc(s.privacyContent)}</textarea>
         </div>
       </div>
+
+      <div class="admin-module-card" style="margin-top: 1.25rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+          <div>
+            <h3 style="margin: 0;">Official Academic Rates &amp; Tier Standards</h3>
+            <p style="font-size: 0.74rem; color: var(--text-secondary); margin: 0.2rem 0 0;">
+              ${(this.state.academicTiers || []).length > 0
+                ? 'Official tiers active on the public About page (demo content has been replaced).'
+                : 'No official tiers configured yet — the public About page is currently showing labeled DEMO CONTENT.'}
+            </p>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; margin-bottom: 1rem;">
+          ${(this.state.academicTiers || []).map(t => `
+            <div style="padding: 0.75rem; border: 1px solid rgba(198,138,40,0.28); border-radius: 8px; background: #FAF7F2;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <span class="badge-gold" style="font-size: 0.62rem;">${this.esc(t.badge)}</span>
+                <button type="button" class="btn btn-sm" style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; padding: 0.15rem 0.45rem; font-size: 0.65rem;" onclick="AdminModules.deleteAcademicTier(${t.id})">Delete</button>
+              </div>
+              <div style="font-weight: 800; font-size: 0.9rem; margin-top: 0.35rem;">${this.esc(t.title)}</div>
+              <div style="font-weight: 700; color: #9A6B16; font-size: 0.85rem;">$${Number(t.min_rate || 0)}${t.max_rate ? ' - $' + Number(t.max_rate) : '+'} / hr</div>
+              <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.25rem;">${this.esc(t.description || '')}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.55rem; align-items: end; padding-top: 0.75rem; border-top: 1px solid var(--border-light);">
+          <div>
+            <label class="form-label">Tier Badge</label>
+            <input type="text" id="tier-add-badge" class="form-control" placeholder="e.g. Foundational" />
+          </div>
+          <div>
+            <label class="form-label">Tier Title *</label>
+            <input type="text" id="tier-add-title" class="form-control" placeholder="e.g. Certified Mentors" />
+          </div>
+          <div>
+            <label class="form-label">Min Rate (USD)</label>
+            <input type="number" id="tier-add-min" class="form-control" min="0" step="0.5" placeholder="4" />
+          </div>
+          <div>
+            <label class="form-label">Max Rate (USD)</label>
+            <input type="number" id="tier-add-max" class="form-control" min="0" step="0.5" placeholder="25" />
+          </div>
+          <div>
+            <label class="form-label">Description</label>
+            <input type="text" id="tier-add-desc" class="form-control" placeholder="Short tier description..." />
+          </div>
+          <div>
+            <label class="form-label">Features (comma-separated)</label>
+            <input type="text" id="tier-add-features" class="form-control" placeholder="1-on-1 lessons, Progress reports" />
+          </div>
+          <div>
+            <button type="button" class="btn btn-primary btn-sm" style="width: 100%;" onclick="AdminModules.addAcademicTier()">+ Add Official Tier</button>
+          </div>
+        </div>
+      </div>
     `;
+  },
+
+  async addAcademicTier() {
+    const title = document.getElementById('tier-add-title')?.value.trim();
+    if (!title) {
+      showToast('Tier Title is required.', 'warning');
+      return;
+    }
+    try {
+      await apiRequest('/admin/academic-tiers', {
+        method: 'POST',
+        body: {
+          badge: document.getElementById('tier-add-badge')?.value.trim() || 'Official Tier',
+          title,
+          min_rate: document.getElementById('tier-add-min')?.value || 0,
+          max_rate: document.getElementById('tier-add-max')?.value || null,
+          description: document.getElementById('tier-add-desc')?.value.trim() || '',
+          features: document.getElementById('tier-add-features')?.value.trim() || ''
+        }
+      });
+      showToast('Official academic tier added! Demo content replaced.', 'success');
+      await this.loadSetupModule();
+      if (typeof window.refreshAcademicRateTiers === 'function') window.refreshAcademicRateTiers();
+    } catch (err) {
+      showToast(err.message || 'Failed to add academic tier.', 'error');
+    }
+  },
+
+  async deleteAcademicTier(id) {
+    try {
+      await apiRequest(`/admin/academic-tiers/${id}`, { method: 'DELETE' });
+      showToast('Academic tier removed.', 'info');
+      await this.loadSetupModule();
+      if (typeof window.refreshAcademicRateTiers === 'function') window.refreshAcademicRateTiers();
+    } catch (err) {
+      showToast(err.message || 'Failed to delete academic tier.', 'error');
+    }
   },
 
   collectSetupFormPayload() {

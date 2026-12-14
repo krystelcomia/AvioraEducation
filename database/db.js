@@ -771,6 +771,22 @@ function initSchema() {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS academic_rate_tiers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      badge TEXT NOT NULL,
+      title TEXT NOT NULL,
+      min_rate REAL NOT NULL DEFAULT 0,
+      max_rate REAL,
+      rate_label TEXT,
+      description TEXT,
+      features_json TEXT DEFAULT '[]',
+      is_highlighted INTEGER DEFAULT 0,
+      display_order INTEGER DEFAULT 0,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS student_achievements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       tutor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

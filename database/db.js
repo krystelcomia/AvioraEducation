@@ -424,6 +424,9 @@ function initSchema() {
       status TEXT DEFAULT 'active' CHECK(status IN ('pending', 'active', 'completed', 'cancelled')),
       room_status TEXT DEFAULT 'open' CHECK(room_status IN ('closed', 'open', 'ended')),
       room_started_at DATETIME,
+      admin_generated INTEGER DEFAULT 0,
+      expires_at DATETIME,
+      code_used_at DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -1511,6 +1514,20 @@ function initSchema() {
         db.prepare(`ALTER TABLE student_subscriptions ADD COLUMN ${colName} ${colType}`).run();
       }
     }
+    try {
+      const bsCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
+      const addBsCol = [
+        ['admin_generated', 'INTEGER DEFAULT 0'],
+        ['expires_at', 'DATETIME'],
+        ['code_used_at', 'DATETIME']
+      ];
+      for (const [colName, colDef] of addBsCol) {
+        if (!bsCols.some(c => c.name === colName)) {
+          db.prepare(`ALTER TABLE buddy_sessions ADD COLUMN ${colName} ${colDef}`).run();
+        }
+      }
+    } catch (e) {}
+
     try {
       db.prepare(`
         DELETE FROM vouchers
@@ -4946,6 +4963,35 @@ function fixStephanieManaloUsdRate() {
 pruneAccountsExceptKrystelAndStephanie();
 fixStephanieManaloUsdRate();
 
+function ensureBuddyDemoAccounts() {
+  try {
+    const demoAccounts = [
+      { name: 'Buddy Demo One', email: 'buddy.demo1@aviora.edu', grade: 'Grade 11 - High School' },
+      { name: 'Buddy Demo Two', email: 'buddy.demo2@aviora.edu', grade: 'Grade 12 - High School' }
+    ];
+    const hash = bcrypt.hashSync('BuddyDemo123!', 10);
+    for (const acc of demoAccounts) {
+      let existing = _db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(acc.email);
+      if (!existing) {
+        const ins = _db.prepare(`
+          INSERT INTO users (name, email, password_hash, role, status, country)
+          VALUES (?, ?, ?, 'student', 'active', 'United States')
+        `).run(acc.name, acc.email, hash);
+        existing = { id: ins.lastInsertRowid };
+      }
+      const sp = _db.prepare('SELECT id FROM student_profiles WHERE user_id = ?').get(existing.id);
+      if (!sp) {
+        _db.prepare(`
+          INSERT INTO student_profiles (user_id, grade_level, school)
+          VALUES (?, ?, 'Aviora Demo Academy')
+        `).run(existing.id, acc.grade);
+      }
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] ensureBuddyDemoAccounts notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -4958,6 +5004,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureAdminModulesSeedData();
   ensureStephanieManaloApproved();
   pruneAccountsExceptKrystelAndStephanie();
+  ensureBuddyDemoAccounts();
   fixStephanieManaloUsdRate();
   try {
     _db.pragma('wal_checkpoint(TRUNCATE)');

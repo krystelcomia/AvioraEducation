@@ -2292,7 +2292,9 @@ const Admin = {
                     <img src="${s.student1_avatar || '/assets/favicon.png'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold-400);" />
                     <div>
                       <div style="font-size: 0.7566rem; font-weight: 800; color: var(--charcoal-900);">${s.student1_name || 'Student 1'}</div>
-                      <div style="font-size: 0.6366rem; color: var(--text-secondary);">Initiating Student</div>
+                      <div style="font-size: 0.6366rem; color: ${Number(s.student1_attended) === 1 ? '#059669' : 'var(--text-secondary)'}; font-weight: ${Number(s.student1_attended) === 1 ? '700' : '500'};">
+                        ${Number(s.student1_attended) === 1 ? '✓ Joined Session' : '⏳ Awaiting Join'}
+                      </div>
                     </div>
                   </div>
 
@@ -2303,22 +2305,23 @@ const Admin = {
                     <img src="${s.student2_avatar || '/assets/favicon.png'}" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; border: 2px solid ${hasStudent2 ? '#10B981' : 'rgba(0,0,0,0.2)'};" />
                     <div>
                       <div style="font-size: 0.7566rem; font-weight: 800; color: ${hasStudent2 ? 'var(--charcoal-900)' : 'var(--text-secondary)'};">
-                        ${s.student2_name || 'Awaiting Peer Assignment'}
+                        ${s.student2_name || 'Solo / Open'}
                       </div>
-                      <div style="font-size: 0.6366rem; color: var(--text-secondary);">
-                        ${hasStudent2 ? 'Paired Peer' : 'Pending Admin Match'}
+                      <div style="font-size: 0.6366rem; color: ${Number(s.student2_attended) === 1 ? '#059669' : 'var(--text-secondary)'}; font-weight: ${Number(s.student2_attended) === 1 ? '700' : '500'};">
+                        ${hasStudent2 ? (Number(s.student2_attended) === 1 ? '✓ Joined Session' : '⏳ Awaiting Join') : 'Single-Student Code'}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <!-- Admin Action Button -->
-                <div>
+                <!-- Admin Action Buttons -->
+                <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
                   ${!isCancelled && !isCompleted ? `
-                    <button type="button" class="btn btn-primary btn-sm" onclick="Admin.openBuddyScheduleModal(${s.id})" style="font-weight: 700; padding: 0.45rem 1rem; display: inline-flex; align-items: center; gap: 0.4rem;">
-                      <span>${isPending ? '⚙️ Set Up Students &amp; Schedule' : '✏️ Edit Setup &amp; Code'}</span>
-                      <span>→</span>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="Admin.openBuddyScheduleModal(${s.id})" style="font-weight: 700; padding: 0.4rem 0.85rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+                      <span>${isPending ? '⚙️ Set Up' : '✏️ Edit'}</span>
                     </button>
+                    <button type="button" class="btn btn-outline-gold btn-sm" onclick="Admin.updateBuddySessionStatus(${s.id}, 'completed')" style="font-weight: 700; padding: 0.4rem 0.75rem;">✓ Complete</button>
+                    <button type="button" class="btn btn-sm" onclick="Admin.updateBuddySessionStatus(${s.id}, 'cancelled')" style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; font-weight: 700; padding: 0.4rem 0.75rem;">✕ Cancel</button>
                   ` : `<span style="font-size: 0.6766rem; color: var(--text-secondary); font-weight: 600;">${isCancelled ? 'Session Locked (Cancelled)' : 'Session Concluded'}</span>`}
                 </div>
               </div>
@@ -2327,6 +2330,75 @@ const Admin = {
     }).join('')}
       </div>
     `;
+  },
+
+  async openGenerateBuddyCodeModal() {
+    const modal = document.getElementById('modal-admin-generate-buddy-code');
+    if (!modal) return;
+    if (!this.buddyStudents || this.buddyStudents.length === 0) {
+      await this.loadBuddySessions(this.currentBuddyFilter || 'all');
+    }
+    const students = this.buddyStudents || [];
+    const s1Sel = document.getElementById('gen-buddy-student1');
+    const s2Sel = document.getElementById('gen-buddy-student2');
+    const opts = students.map(st => `<option value="${st.id}">${st.name} (${st.email})</option>`).join('');
+    if (s1Sel) s1Sel.innerHTML = `<option value="">-- Select Student --</option>${opts}`;
+    if (s2Sel) s2Sel.innerHTML = `<option value="">None (Single-Student Code)</option>${opts}`;
+    const dEl = document.getElementById('gen-buddy-date');
+    if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0, 10);
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+  },
+
+  closeGenerateBuddyCodeModal() {
+    const modal = document.getElementById('modal-admin-generate-buddy-code');
+    if (modal) {
+      modal.classList.remove('active');
+      modal.style.display = '';
+    }
+  },
+
+  async submitGenerateBuddyCode() {
+    const btn = document.getElementById('btn-submit-gen-buddy-code');
+    const student1_id = document.getElementById('gen-buddy-student1')?.value;
+    const student2_id = document.getElementById('gen-buddy-student2')?.value || null;
+    const subject = document.getElementById('gen-buddy-subject')?.value.trim();
+    const topic = document.getElementById('gen-buddy-topic')?.value.trim();
+    const scheduled_date = document.getElementById('gen-buddy-date')?.value;
+    const scheduled_time = document.getElementById('gen-buddy-time')?.value.trim();
+    const expires_at = document.getElementById('gen-buddy-expires')?.value || null;
+
+    if (!student1_id || !subject || !scheduled_date || !scheduled_time) {
+      showToast('Please select a student, subject, date, and time.', 'warning');
+      return;
+    }
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = 'Generating...'; }
+      const res = await apiRequest('/admin/buddy-sessions/generate-code', {
+        method: 'POST',
+        body: { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, expires_at }
+      });
+      showToast(res.message || `Code ${res.session_code} generated & sent!`, 'success');
+      this.closeGenerateBuddyCodeModal();
+      await this.loadBuddySessions(this.currentBuddyFilter || 'all');
+    } catch (err) {
+      showToast(err.message || 'Failed to generate session code.', 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Generate & Send Code'; }
+    }
+  },
+
+  async updateBuddySessionStatus(sessionId, status) {
+    try {
+      const res = await apiRequest(`/admin/buddy-sessions/${sessionId}/status`, {
+        method: 'POST',
+        body: { status }
+      });
+      showToast(res.message || `Session updated to ${status}.`, status === 'cancelled' ? 'warning' : 'success');
+      await this.loadBuddySessions(this.currentBuddyFilter || 'all');
+    } catch (err) {
+      showToast(err.message || 'Failed to update session status.', 'error');
+    }
   },
 
   openBuddyScheduleModal(sessionId) {

@@ -2028,6 +2028,18 @@ const AvioraBuddy = {
     const h = rawHash || window.location.hash || '';
     if (!h.includes('?')) return false;
     const params = new URLSearchParams(h.split('?')[1] || '');
+    const codeParam = params.get('code');
+    if (codeParam) {
+      const joinModal = document.getElementById('modal-join-buddy-code');
+      const joinInp = document.getElementById('input-buddy-join-code');
+      if (joinInp) joinInp.value = String(codeParam).trim().toUpperCase();
+      if (joinModal) {
+        joinModal.classList.add('active');
+        joinModal.style.display = 'flex';
+      }
+      if (joinInp) setTimeout(() => joinInp.focus(), 60);
+      return true;
+    }
     const rateSessionId = params.get('rateSession');
     const sessionIdParam = params.get('session');
     const targetId = rateSessionId || sessionIdParam;

@@ -16009,11 +16009,15 @@ app.post('/api/buddy/join', authenticateToken, (req, res) => {
     const session = db.prepare('SELECT * FROM buddy_sessions WHERE UPPER(session_code) = ?').get(code);
 
     if (!session) {
-      return res.status(404).json({ error: `Buddy session code "${code}" not found.` });
+      return res.status(404).json({ error: `Invalid session code "${code}". This Aviora Buddy code does not exist.` });
     }
 
     if (session.status === 'cancelled') {
       return res.status(400).json({ error: 'This Aviora Buddy session has been cancelled.' });
+    }
+
+    if (session.expires_at && !isNaN(new Date(session.expires_at).getTime()) && new Date(session.expires_at).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'This Aviora Buddy session code has expired.' });
     }
 
     // Require that the session has been set up and scheduled by the admin
@@ -16023,18 +16027,45 @@ app.post('/api/buddy/join', authenticateToken, (req, res) => {
       });
     }
 
-    const isEnrolledParticipant = session.student1_id === userId || session.student2_id === userId || (session.tutor_id && session.tutor_id === userId);
-    if (session.status === 'completed' && !isEnrolledParticipant) {
-      return res.status(400).json({ error: 'This Aviora Buddy session has already concluded.' });
+    const isEnrolledParticipant = Number(session.student1_id) === Number(userId)
+      || (session.student2_id && Number(session.student2_id) === Number(userId))
+      || (session.tutor_id && Number(session.tutor_id) === Number(userId));
+
+    if (session.status === 'completed' || session.room_status === 'ended') {
+      return res.status(400).json({ error: 'This session code has already been used and the session has concluded.' });
     }
 
-    // Check if user is already one of the 2 enrolled participants
+    if (!isEnrolledParticipant && (Number(session.admin_generated) === 1 || session.student2_id != null)) {
+      return res.status(403).json({
+        error: 'This session code is assigned to another student account.'
+      });
+    }
+
+    // Check if user is already one of the enrolled participants
     if (isEnrolledParticipant) {
-      if (session.student1_id === userId) {
-        db.prepare('UPDATE buddy_sessions SET student1_attended = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(session.id);
-      } else if (session.student2_id === userId) {
-        db.prepare('UPDATE buddy_sessions SET student2_attended = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(session.id);
+      const alreadyUsedByThisStudent = (Number(session.student1_id) === Number(userId) && Number(session.student1_attended) === 1)
+        || (Number(session.student2_id) === Number(userId) && Number(session.student2_attended) === 1);
+      if (Number(session.admin_generated) === 1 && alreadyUsedByThisStudent) {
+        return res.status(409).json({
+          error: 'This session code has already been redeemed by your account. Open the session from My Sessions below.'
+        });
       }
+
+      if (Number(session.student1_id) === Number(userId)) {
+        db.prepare("UPDATE buddy_sessions SET student1_attended = 1, code_used_at = COALESCE(code_used_at, CURRENT_TIMESTAMP), room_status = 'open', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(session.id);
+      } else if (Number(session.student2_id) === Number(userId)) {
+        db.prepare("UPDATE buddy_sessions SET student2_attended = 1, code_used_at = COALESCE(code_used_at, CURRENT_TIMESTAMP), room_status = 'open', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(session.id);
+      }
+
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([session.student1_id, session.student2_id].filter(Boolean), {
+          type: 'buddy_schedule_updated',
+          session_id: Number(session.id),
+          session_code: session.session_code,
+          joined_user_id: Number(userId)
+        }, { includeAdminStaff: true });
+      }
+
       return res.json({
         success: true,
         message: 'Access granted! Welcome to your scheduled Aviora Buddy class.',
@@ -18241,6 +18272,178 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
   } catch (error) {
     console.error('Admin create buddy error:', error);
     res.status(500).json({ error: 'Failed to create buddy class: ' + error.message });
+  }
+});
+
+// Admin: Generate Unique Aviora Buddy Session Code & Notify Assigned Student(s)
+app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
+  try {
+    const {
+      student1_id,
+      student2_id,
+      subject,
+      topic,
+      scheduled_date,
+      scheduled_time,
+      expires_at,
+      scheduled_timezone
+    } = req.body || {};
+
+    const s1Id = parseInt(student1_id, 10);
+    const s2Id = student2_id ? parseInt(student2_id, 10) : null;
+    if (!s1Id || !scheduled_date || !scheduled_time) {
+      return res.status(400).json({ error: 'Assigned student, scheduled date, and scheduled time are required.' });
+    }
+    if (s2Id && s2Id === s1Id) {
+      return res.status(400).json({ error: 'Student 1 and Student 2 must be different student accounts.' });
+    }
+
+    const s1 = db.prepare("SELECT id, name, email FROM users WHERE id = ? AND role = 'student' AND status = 'active'").get(s1Id);
+    if (!s1) {
+      return res.status(404).json({ error: 'Selected student account was not found or is inactive.' });
+    }
+    const s2 = s2Id
+      ? db.prepare("SELECT id, name, email FROM users WHERE id = ? AND role = 'student' AND status = 'active'").get(s2Id)
+      : null;
+
+    let code = `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    while (db.prepare('SELECT id FROM buddy_sessions WHERE UPPER(session_code) = ?').get(code)) {
+      code = `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    }
+
+    const finalSubject = (subject && String(subject).trim()) || 'Aviora Buddy Study Session';
+    const finalTopic = (topic && String(topic).trim()) || 'Collaborative Co-Learning & Practice';
+    const cleanDate = String(scheduled_date).trim();
+    const cleanTime = String(scheduled_time).trim();
+    const cleanExpires = (expires_at && String(expires_at).trim()) ? String(expires_at).trim() : null;
+    const resolvedTz = resolveEffectiveTimezone(scheduled_timezone, s1Id);
+
+    const insert = db.prepare(`
+      INSERT INTO buddy_sessions (
+        session_code, session_type, tutor_id, student1_id, student2_id,
+        subject, topic, scheduled_date, scheduled_time, scheduled_timezone,
+        fee_per_student, total_fee, status, room_status, room_started_at,
+        admin_generated, expires_at
+      ) VALUES (
+        ?, 'peer_study', NULL, ?, ?,
+        ?, ?, ?, ?, ?,
+        0.00, 0.00, 'active', 'open', CURRENT_TIMESTAMP,
+        1, ?
+      )
+    `).run(
+      code,
+      s1Id,
+      s2 ? s2.id : null,
+      finalSubject,
+      finalTopic,
+      cleanDate,
+      cleanTime,
+      resolvedTz,
+      cleanExpires
+    );
+
+    const sessionId = Number(insert.lastInsertRowid);
+    const joinLink = `#aviora-buddy?code=${encodeURIComponent(code)}`;
+    const expiryNote = cleanExpires ? ` Expires: ${cleanExpires.slice(0, 16).replace('T', ' ')}.` : '';
+    const baseUrl = getPublicAppBaseUrl(req);
+
+    sendNotification(
+      s1.id,
+      'Your Aviora Buddy Session Code is Ready!',
+      `You have been assigned an Aviora Buddy session for "${finalSubject}" (${finalTopic}) on ${cleanDate} at ${cleanTime}${s2 ? ' with ' + s2.name : ''}. Your exclusive Session Code: ${code}. Enter this exact code in the Aviora Buddy Join Code box to enter your session.${expiryNote}`,
+      'buddy',
+      joinLink,
+      { baseUrl, forceInApp: true, forceEmail: true }
+    );
+
+    if (s2) {
+      sendNotification(
+        s2.id,
+        'Your Aviora Buddy Session Code is Ready!',
+        `You have been paired with ${s1.name} for an Aviora Buddy session for "${finalSubject}" (${finalTopic}) on ${cleanDate} at ${cleanTime}. Your exclusive Session Code: ${code}. Enter this exact code in the Aviora Buddy Join Code box to enter your session.${expiryNote}`,
+        'buddy',
+        joinLink,
+        { baseUrl, forceInApp: true, forceEmail: true }
+      );
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([s1.id, s2?.id].filter(Boolean), {
+        type: 'buddy_schedule_updated',
+        session_id: sessionId,
+        session_code: code,
+        scheduled_date: cleanDate,
+        scheduled_time: cleanTime
+      }, { includeAdminStaff: true });
+    }
+
+    const created = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(sessionId);
+    res.status(201).json({
+      success: true,
+      message: `Session code ${code} generated and sent to ${s1.name}${s2 ? ' & ' + s2.name : ''}!`,
+      session_id: sessionId,
+      session_code: code,
+      session: created
+    });
+  } catch (error) {
+    console.error('Generate buddy code error:', error);
+    res.status(500).json({ error: 'Failed to generate buddy session code: ' + error.message });
+  }
+});
+
+// Admin: Update Buddy Session Status (Cancel or Mark Completed) & Notify Students
+app.post('/api/admin/buddy-sessions/:id/status', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
+  try {
+    const sessionId = parseInt(req.params.id, 10);
+    const { status, reason } = req.body || {};
+    const nextStatus = String(status || '').toLowerCase();
+    if (!['active', 'completed', 'cancelled'].includes(nextStatus)) {
+      return res.status(400).json({ error: 'Invalid status. Must be active, completed, or cancelled.' });
+    }
+    const session = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(sessionId);
+    if (!session) return res.status(404).json({ error: 'Aviora Buddy session not found.' });
+
+    const nextRoomStatus = nextStatus === 'active' ? 'open' : 'ended';
+    const cleanReason = reason ? String(reason).trim() : null;
+    db.prepare(`
+      UPDATE buddy_sessions
+      SET status = ?,
+          room_status = ?,
+          cancelled_by = CASE WHEN ? = 'cancelled' THEN ? ELSE cancelled_by END,
+          cancellation_reason = CASE WHEN ? = 'cancelled' THEN COALESCE(?, cancellation_reason, 'Cancelled by Administration') ELSE cancellation_reason END,
+          cancelled_at = CASE WHEN ? = 'cancelled' THEN COALESCE(cancelled_at, CURRENT_TIMESTAMP) ELSE cancelled_at END,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(nextStatus, nextRoomStatus, nextStatus, req.user.id, nextStatus, cleanReason, nextStatus, sessionId);
+
+    const targets = [session.student1_id, session.student2_id].filter(Boolean);
+    const baseUrl = getPublicAppBaseUrl(req);
+    const title = nextStatus === 'cancelled'
+      ? 'Aviora Buddy Session Cancelled'
+      : (nextStatus === 'completed' ? 'Aviora Buddy Session Completed' : 'Aviora Buddy Session Reactivated');
+    const msg = nextStatus === 'cancelled'
+      ? `Your Aviora Buddy session (${session.session_code} — ${session.subject}) has been cancelled by Administration.${cleanReason ? ' Reason: ' + cleanReason : ''}`
+      : (nextStatus === 'completed'
+        ? `Your Aviora Buddy session (${session.session_code} — ${session.subject}) has been marked as completed.`
+        : `Your Aviora Buddy session (${session.session_code} — ${session.subject}) is now active.`);
+
+    for (const sid of targets) {
+      sendNotification(sid, title, msg, 'buddy', '#aviora-buddy', { baseUrl, forceInApp: true, forceEmail: true });
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage(targets, {
+        type: 'buddy_schedule_updated',
+        session_id: sessionId,
+        session_code: session.session_code,
+        status: nextStatus
+      }, { includeAdminStaff: true });
+    }
+
+    res.json({ success: true, message: `Buddy session ${session.session_code} updated to ${nextStatus}.` });
+  } catch (error) {
+    console.error('Update buddy status error:', error);
+    res.status(500).json({ error: 'Failed to update buddy session status.' });
   }
 });
 

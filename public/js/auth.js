@@ -347,8 +347,13 @@ const Auth = {
         if ((ev.type === 'message_new' || ev.type === 'interview_call_started' || ev.type === 'buddy_schedule_updated' || ev.type === 'notification_new' || ev.type === 'subscription_updated' || ev.type === 'payment_updated') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
           NotificationsUI.fetchNotifications();
         }
-        if (ev.type === 'buddy_schedule_updated' && typeof AvioraBuddy !== 'undefined' && window.location.hash.startsWith('#aviora-buddy') && typeof AvioraBuddy.loadPage === 'function') {
-          AvioraBuddy.loadPage();
+        if (ev.type === 'buddy_schedule_updated') {
+          if (typeof AvioraBuddy !== 'undefined' && window.location.hash.startsWith('#aviora-buddy') && typeof AvioraBuddy.loadPage === 'function') {
+            AvioraBuddy.loadPage();
+          }
+          if (typeof Admin !== 'undefined' && document.getElementById('admin-panel-buddy')?.style.display !== 'none' && typeof Admin.loadBuddySessions === 'function') {
+            Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all');
+          }
         }
       };
       es.onerror = () => {

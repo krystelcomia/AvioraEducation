@@ -2242,15 +2242,23 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
 /* =========================================
    REAL-TIME WEBSITE ANALYTICS DASHBOARD
    ========================================= */
-/* Real-Time Line Chart Card - Compact & Contained */
+/* Real-Time Line Chart Card - Full-Width Responsive Layout */
 .analytics-chart-card {
-  max-width: 960px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   background: #FFFFFF;
   border: 1.5px solid rgba(198, 138, 40, 0.24);
   border-radius: var(--radius-lg);
-  padding: 1.25rem 1.5rem;
+  padding: 1.25rem 1.75rem;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(198, 138, 40, 0.05);
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  .analytics-chart-card {
+    padding: 1rem 1rem;
+  }
 }
 
 .analytics-chart-header {
@@ -2523,6 +2531,18 @@ a { text-decoration: none; color: inherit; transition: color var(--transition-fa
   position: relative;
   overflow: hidden;
   padding: 2.25rem 0 2.5rem;
+}
+
+.analytics-section > .container {
+  padding-left: 1.75rem;
+  padding-right: 1.75rem;
+}
+
+@media (max-width: 768px) {
+  .analytics-section > .container {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
 }
 
 .live-indicator-badge {

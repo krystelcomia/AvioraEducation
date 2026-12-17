@@ -5144,6 +5144,47 @@ function cleanupKrystelAndBuddyDemoAccounts() {
 
 cleanupKrystelAndBuddyDemoAccounts();
 
+function ensureStephanieManaloVisible() {
+  try {
+    const migKey = 'ensure_stephanie_manalo_visible_v1';
+    const done = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (done) return;
+
+    const stephanieUsers = _db.prepare(`
+      SELECT id FROM users
+      WHERE LOWER(TRIM(email)) = 'snmanalo26@gmail.com'
+         OR (role IN ('tutor', 'teacher') AND LOWER(TRIM(name)) LIKE '%stephanie manalo%')
+    `).all();
+
+    for (const u of stephanieUsers) {
+      _db.prepare(`
+        UPDATE users
+        SET status = 'active',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status != 'active'
+      `).run(u.id);
+
+      _db.prepare(`
+        UPDATE teacher_applications
+        SET status = 'approved',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND status != 'approved'
+      `).run(u.id);
+
+      _db.prepare(`
+        UPDATE tutor_profiles
+        SET is_active = 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND COALESCE(is_active, 0) != 1
+      `).run(u.id);
+    }
+
+    _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+  } catch (err) {
+    console.warn('[Aviora DB] ensureStephanieManaloVisible notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -5152,6 +5193,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensurePaymentSettings();
   ensureAdminModulesSeedData();
   ensureStephanieManaloApproved();
+  ensureStephanieManaloVisible();
   pruneAccountsExceptKrystelAndStephanie();
   cleanupKrystelAndBuddyDemoAccounts();
   ensureJoshuaStephanieTrialLesson();

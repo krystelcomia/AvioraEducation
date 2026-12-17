@@ -928,7 +928,7 @@ function initSchema() {
         db.prepare(`ALTER TABLE payment_settings ADD COLUMN ${colName} ${colDef}`).run();
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // Ensure existing paypal_payments tables allow PayPal, GCash & Bank channels
   try {
@@ -992,34 +992,34 @@ function initSchema() {
     if (!userCols.some(c => c.name === 'wallet_tutor_id')) {
       db.prepare("ALTER TABLE users ADD COLUMN wallet_tutor_id INTEGER REFERENCES users(id)").run();
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     db.prepare("ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'local'").run();
-  } catch (e) {}
+  } catch (e) { }
   try {
     db.prepare("ALTER TABLE users ADD COLUMN oauth_id TEXT").run();
-  } catch (e) {}
+  } catch (e) { }
   try {
     db.prepare("ALTER TABLE tutoring_requests ADD COLUMN payment_method TEXT DEFAULT 'card'").run();
-  } catch (e) {}
+  } catch (e) { }
   try {
     db.prepare("ALTER TABLE tutoring_requests ADD COLUMN room_status TEXT DEFAULT 'closed'").run();
-  } catch (e) {}
+  } catch (e) { }
   try {
     db.prepare("ALTER TABLE tutoring_requests ADD COLUMN room_started_at DATETIME").run();
-  } catch (e) {}
+  } catch (e) { }
   try {
     const prefCols = db.prepare("PRAGMA table_info(user_preferences)").all();
     if (prefCols.length > 0 && !prefCols.some(c => c.name === 'font_size')) {
       db.prepare("ALTER TABLE user_preferences ADD COLUMN font_size TEXT DEFAULT 'normal'").run();
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     const studentCols = db.prepare("PRAGMA table_info(student_profiles)").all();
     if (studentCols.length > 0 && !studentCols.some(c => c.name === 'availability_schedule')) {
       db.prepare("ALTER TABLE student_profiles ADD COLUMN availability_schedule TEXT").run();
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     const userCols = db.prepare("PRAGMA table_info(users)").all();
     if (userCols.length > 0) {
@@ -1030,7 +1030,7 @@ function initSchema() {
         db.prepare("ALTER TABLE users ADD COLUMN last_active_at DATETIME").run();
       }
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     db.exec(`
       CREATE TABLE IF NOT EXISTS tutor_payout_requests (
@@ -1047,7 +1047,7 @@ function initSchema() {
       );
       CREATE INDEX IF NOT EXISTS idx_tutor_payout_requests_tutor ON tutor_payout_requests(tutor_id);
     `);
-  } catch (e) {}
+  } catch (e) { }
   try {
     const msgCols = db.prepare("PRAGMA table_info(messages)").all();
     if (msgCols.length > 0) {
@@ -1079,19 +1079,19 @@ function initSchema() {
         db.prepare("ALTER TABLE messages ADD COLUMN attachment_size TEXT").run();
       }
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     const tutorCols = db.prepare("PRAGMA table_info(tutor_profiles)").all();
     if (tutorCols.length > 0 && !tutorCols.some(c => c.name === 'subject_rates')) {
       db.prepare("ALTER TABLE tutor_profiles ADD COLUMN subject_rates TEXT").run();
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     const appCols = db.prepare("PRAGMA table_info(teacher_applications)").all();
     if (appCols.length > 0 && !appCols.some(c => c.name === 'subject_rates')) {
       db.prepare("ALTER TABLE teacher_applications ADD COLUMN subject_rates TEXT").run();
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
     const taskCols = db.prepare("PRAGMA table_info(tutor_tasks)").all();
     if (taskCols.length > 0) {
@@ -1105,201 +1105,201 @@ function initSchema() {
         db.prepare("ALTER TABLE tutor_tasks ADD COLUMN attachment_name TEXT").run();
       }
     }
-  } catch (e) {}
+  } catch (e) { }
   try {
-  try {
-    const userCols = db.prepare("PRAGMA table_info(users)").all();
-    if (userCols.length > 0 && !userCols.some(c => c.name === 'country')) {
-      db.prepare("ALTER TABLE users ADD COLUMN country TEXT DEFAULT 'United States'").run();
-    }
-  } catch (e) {}
+    try {
+      const userCols = db.prepare("PRAGMA table_info(users)").all();
+      if (userCols.length > 0 && !userCols.some(c => c.name === 'country')) {
+        db.prepare("ALTER TABLE users ADD COLUMN country TEXT DEFAULT 'United States'").run();
+      }
+    } catch (e) { }
 
-  try {
-    const prefCols = db.prepare("PRAGMA table_info(user_preferences)").all();
-    if (prefCols.length > 0 && !prefCols.some(c => c.name === 'country')) {
-      db.prepare("ALTER TABLE user_preferences ADD COLUMN country TEXT DEFAULT 'United States'").run();
-    }
-    if (prefCols.length > 0 && !prefCols.some(c => c.name === 'tutor_signup_profile')) {
-      db.prepare("ALTER TABLE user_preferences ADD COLUMN tutor_signup_profile TEXT").run();
-    }
-    if (prefCols.length > 0 && !prefCols.some(c => c.name === 'registration_immutable')) {
-      db.prepare("ALTER TABLE user_preferences ADD COLUMN registration_immutable TEXT").run();
-    }
-  } catch (e) {}
+    try {
+      const prefCols = db.prepare("PRAGMA table_info(user_preferences)").all();
+      if (prefCols.length > 0 && !prefCols.some(c => c.name === 'country')) {
+        db.prepare("ALTER TABLE user_preferences ADD COLUMN country TEXT DEFAULT 'United States'").run();
+      }
+      if (prefCols.length > 0 && !prefCols.some(c => c.name === 'tutor_signup_profile')) {
+        db.prepare("ALTER TABLE user_preferences ADD COLUMN tutor_signup_profile TEXT").run();
+      }
+      if (prefCols.length > 0 && !prefCols.some(c => c.name === 'registration_immutable')) {
+        db.prepare("ALTER TABLE user_preferences ADD COLUMN registration_immutable TEXT").run();
+      }
+    } catch (e) { }
 
-  try {
-    const tutorCols = db.prepare("PRAGMA table_info(tutor_profiles)").all();
-    if (tutorCols.length > 0) {
-      if (!tutorCols.some(c => c.name === 'country')) {
-        db.prepare("ALTER TABLE tutor_profiles ADD COLUMN country TEXT DEFAULT 'United States'").run();
-      }
-      if (!tutorCols.some(c => c.name === 'timezone')) {
-        db.prepare("ALTER TABLE tutor_profiles ADD COLUMN timezone TEXT DEFAULT 'America/New_York'").run();
-      }
-      if (!tutorCols.some(c => c.name === 'avatar_url')) {
-        db.prepare("ALTER TABLE tutor_profiles ADD COLUMN avatar_url TEXT").run();
-      }
-      db.prepare(`
+    try {
+      const tutorCols = db.prepare("PRAGMA table_info(tutor_profiles)").all();
+      if (tutorCols.length > 0) {
+        if (!tutorCols.some(c => c.name === 'country')) {
+          db.prepare("ALTER TABLE tutor_profiles ADD COLUMN country TEXT DEFAULT 'United States'").run();
+        }
+        if (!tutorCols.some(c => c.name === 'timezone')) {
+          db.prepare("ALTER TABLE tutor_profiles ADD COLUMN timezone TEXT DEFAULT 'America/New_York'").run();
+        }
+        if (!tutorCols.some(c => c.name === 'avatar_url')) {
+          db.prepare("ALTER TABLE tutor_profiles ADD COLUMN avatar_url TEXT").run();
+        }
+        db.prepare(`
         UPDATE tutor_profiles 
         SET avatar_url = (SELECT avatar_url FROM users WHERE users.id = tutor_profiles.user_id)
         WHERE (avatar_url IS NULL OR avatar_url = '') 
           AND EXISTS (SELECT 1 FROM users WHERE users.id = tutor_profiles.user_id AND avatar_url IS NOT NULL AND avatar_url != '')
       `).run();
-    }
-  } catch (e) {}
+      }
+    } catch (e) { }
 
-  try {
-    const appCols = db.prepare("PRAGMA table_info(teacher_applications)").all();
-    if (appCols.length > 0) {
-      if (!appCols.some(c => c.name === 'country')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN country TEXT DEFAULT 'United States'").run();
+    try {
+      const appCols = db.prepare("PRAGMA table_info(teacher_applications)").all();
+      if (appCols.length > 0) {
+        if (!appCols.some(c => c.name === 'country')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN country TEXT DEFAULT 'United States'").run();
+        }
+        if (!appCols.some(c => c.name === 'timezone')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN timezone TEXT DEFAULT 'America/New_York'").run();
+        }
+        if (!appCols.some(c => c.name === 'intro_video_file')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_file TEXT").run();
+        }
+        if (!appCols.some(c => c.name === 'intro_video_filename')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_filename TEXT").run();
+        }
+        if (!appCols.some(c => c.name === 'intro_video_duration')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_duration INTEGER").run();
+        }
+        if (!appCols.some(c => c.name === 'interview_scheduled_iso')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_scheduled_iso TEXT").run();
+        }
+        if (!appCols.some(c => c.name === 'interview_room_status')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_room_status TEXT DEFAULT 'closed'").run();
+        }
+        if (!appCols.some(c => c.name === 'interview_room_started_at')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_room_started_at DATETIME").run();
+        }
+        if (!appCols.some(c => c.name === 'interview_reminder_24h_sent_at')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_reminder_24h_sent_at DATETIME").run();
+        }
+        if (!appCols.some(c => c.name === 'interview_reminder_1h_sent_at')) {
+          db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_reminder_1h_sent_at DATETIME").run();
+        }
       }
-      if (!appCols.some(c => c.name === 'timezone')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN timezone TEXT DEFAULT 'America/New_York'").run();
-      }
-      if (!appCols.some(c => c.name === 'intro_video_file')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_file TEXT").run();
-      }
-      if (!appCols.some(c => c.name === 'intro_video_filename')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_filename TEXT").run();
-      }
-      if (!appCols.some(c => c.name === 'intro_video_duration')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN intro_video_duration INTEGER").run();
-      }
-      if (!appCols.some(c => c.name === 'interview_scheduled_iso')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_scheduled_iso TEXT").run();
-      }
-      if (!appCols.some(c => c.name === 'interview_room_status')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_room_status TEXT DEFAULT 'closed'").run();
-      }
-      if (!appCols.some(c => c.name === 'interview_room_started_at')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_room_started_at DATETIME").run();
-      }
-      if (!appCols.some(c => c.name === 'interview_reminder_24h_sent_at')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_reminder_24h_sent_at DATETIME").run();
-      }
-      if (!appCols.some(c => c.name === 'interview_reminder_1h_sent_at')) {
-        db.prepare("ALTER TABLE teacher_applications ADD COLUMN interview_reminder_1h_sent_at DATETIME").run();
-      }
-    }
-  } catch (e) {}
+    } catch (e) { }
 
-  try {
-    const reqCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
-    if (reqCols.length > 0) {
-      if (!reqCols.some(c => c.name === 'tutor_date')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN tutor_date TEXT").run();
+    try {
+      const reqCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
+      if (reqCols.length > 0) {
+        if (!reqCols.some(c => c.name === 'tutor_date')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN tutor_date TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'tutor_time')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN tutor_time TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'tutor_timezone')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN tutor_timezone TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'student_timezone')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN student_timezone TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'lesson_summary')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN lesson_summary TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'summary_sent_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN summary_sent_at DATETIME").run();
+        }
+        if (!reqCols.some(c => c.name === 'lesson_transcript')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN lesson_transcript TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'transcript_sent_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN transcript_sent_at DATETIME").run();
+        }
+        if (!reqCols.some(c => c.name === 'cancelled_by')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_by INTEGER REFERENCES users(id)").run();
+        }
+        if (!reqCols.some(c => c.name === 'cancellation_reason')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancellation_reason TEXT").run();
+        }
+        if (!reqCols.some(c => c.name === 'cancelled_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_at DATETIME").run();
+        }
+        if (!reqCols.some(c => c.name === 'subscription_id')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN subscription_id INTEGER REFERENCES student_subscriptions(id) ON DELETE SET NULL").run();
+        }
+        if (!reqCols.some(c => c.name === 'rescheduled_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN rescheduled_at DATETIME").run();
+        }
+        if (!reqCols.some(c => c.name === 'rescheduled_by')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN rescheduled_by INTEGER REFERENCES users(id)").run();
+        }
+        if (!reqCols.some(c => c.name === 'reschedule_count')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN reschedule_count INTEGER DEFAULT 0").run();
+        }
+        if (!reqCols.some(c => c.name === 'duration_limit_notified_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN duration_limit_notified_at DATETIME").run();
+        }
+        if (!reqCols.some(c => c.name === 'room_ended_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN room_ended_at DATETIME").run();
+        }
+        if (!reqCols.some(c => c.name === 'actual_duration_seconds')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN actual_duration_seconds INTEGER DEFAULT 0").run();
+        }
+        if (!reqCols.some(c => c.name === 'timer_accumulated_seconds')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN timer_accumulated_seconds INTEGER DEFAULT 0").run();
+        }
+        if (!reqCols.some(c => c.name === 'timer_last_resumed_at')) {
+          db.prepare("ALTER TABLE tutoring_requests ADD COLUMN timer_last_resumed_at DATETIME").run();
+        }
       }
-      if (!reqCols.some(c => c.name === 'tutor_time')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN tutor_time TEXT").run();
-      }
-      if (!reqCols.some(c => c.name === 'tutor_timezone')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN tutor_timezone TEXT").run();
-      }
-      if (!reqCols.some(c => c.name === 'student_timezone')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN student_timezone TEXT").run();
-      }
-      if (!reqCols.some(c => c.name === 'lesson_summary')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN lesson_summary TEXT").run();
-      }
-      if (!reqCols.some(c => c.name === 'summary_sent_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN summary_sent_at DATETIME").run();
-      }
-      if (!reqCols.some(c => c.name === 'lesson_transcript')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN lesson_transcript TEXT").run();
-      }
-      if (!reqCols.some(c => c.name === 'transcript_sent_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN transcript_sent_at DATETIME").run();
-      }
-      if (!reqCols.some(c => c.name === 'cancelled_by')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_by INTEGER REFERENCES users(id)").run();
-      }
-      if (!reqCols.some(c => c.name === 'cancellation_reason')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancellation_reason TEXT").run();
-      }
-      if (!reqCols.some(c => c.name === 'cancelled_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN cancelled_at DATETIME").run();
-      }
-      if (!reqCols.some(c => c.name === 'subscription_id')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN subscription_id INTEGER REFERENCES student_subscriptions(id) ON DELETE SET NULL").run();
-      }
-      if (!reqCols.some(c => c.name === 'rescheduled_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN rescheduled_at DATETIME").run();
-      }
-      if (!reqCols.some(c => c.name === 'rescheduled_by')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN rescheduled_by INTEGER REFERENCES users(id)").run();
-      }
-      if (!reqCols.some(c => c.name === 'reschedule_count')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN reschedule_count INTEGER DEFAULT 0").run();
-      }
-      if (!reqCols.some(c => c.name === 'duration_limit_notified_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN duration_limit_notified_at DATETIME").run();
-      }
-      if (!reqCols.some(c => c.name === 'room_ended_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN room_ended_at DATETIME").run();
-      }
-      if (!reqCols.some(c => c.name === 'actual_duration_seconds')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN actual_duration_seconds INTEGER DEFAULT 0").run();
-      }
-      if (!reqCols.some(c => c.name === 'timer_accumulated_seconds')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN timer_accumulated_seconds INTEGER DEFAULT 0").run();
-      }
-      if (!reqCols.some(c => c.name === 'timer_last_resumed_at')) {
-        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN timer_last_resumed_at DATETIME").run();
-      }
-    }
-  } catch (e) {}
+    } catch (e) { }
 
-  try {
-    const buddyCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
-    if (buddyCols && buddyCols.length > 0) {
-      if (!buddyCols.some(c => c.name === 'student1_attended')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student1_attended INTEGER DEFAULT 0").run();
+    try {
+      const buddyCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
+      if (buddyCols && buddyCols.length > 0) {
+        if (!buddyCols.some(c => c.name === 'student1_attended')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student1_attended INTEGER DEFAULT 0").run();
+        }
+        if (!buddyCols.some(c => c.name === 'student2_attended')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student2_attended INTEGER DEFAULT 0").run();
+        }
+        if (!buddyCols.some(c => c.name === 'student1_refunded')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student1_refunded INTEGER DEFAULT 0").run();
+        }
+        if (!buddyCols.some(c => c.name === 'student2_refunded')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student2_refunded INTEGER DEFAULT 0").run();
+        }
+        if (!buddyCols.some(c => c.name === 'duration_minutes')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN duration_minutes INTEGER DEFAULT 30").run();
+        }
+        if (!buddyCols.some(c => c.name === 'cancelled_by')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancelled_by INTEGER REFERENCES users(id)").run();
+        }
+        if (!buddyCols.some(c => c.name === 'cancellation_reason')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancellation_reason TEXT").run();
+        }
+        if (!buddyCols.some(c => c.name === 'cancelled_at')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancelled_at DATETIME").run();
+        }
+        if (!buddyCols.some(c => c.name === 'scheduled_timezone')) {
+          db.prepare("ALTER TABLE buddy_sessions ADD COLUMN scheduled_timezone TEXT").run();
+        }
       }
-      if (!buddyCols.some(c => c.name === 'student2_attended')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student2_attended INTEGER DEFAULT 0").run();
-      }
-      if (!buddyCols.some(c => c.name === 'student1_refunded')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student1_refunded INTEGER DEFAULT 0").run();
-      }
-      if (!buddyCols.some(c => c.name === 'student2_refunded')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN student2_refunded INTEGER DEFAULT 0").run();
-      }
-      if (!buddyCols.some(c => c.name === 'duration_minutes')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN duration_minutes INTEGER DEFAULT 30").run();
-      }
-      if (!buddyCols.some(c => c.name === 'cancelled_by')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancelled_by INTEGER REFERENCES users(id)").run();
-      }
-      if (!buddyCols.some(c => c.name === 'cancellation_reason')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancellation_reason TEXT").run();
-      }
-      if (!buddyCols.some(c => c.name === 'cancelled_at')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN cancelled_at DATETIME").run();
-      }
-      if (!buddyCols.some(c => c.name === 'scheduled_timezone')) {
-        db.prepare("ALTER TABLE buddy_sessions ADD COLUMN scheduled_timezone TEXT").run();
-      }
+      // Update legacy seeded buddy sessions only (never overwrite user-created/edited sessions)
+      db.prepare("UPDATE buddy_sessions SET scheduled_time = '16:00 - 16:30 (30m)' WHERE session_code = 'BUDDY-7482' AND scheduled_time LIKE '%16:50%'").run();
+      db.prepare("UPDATE buddy_sessions SET scheduled_time = '17:00 - 17:30 (30m)' WHERE session_code = 'BUDDY-9134' AND scheduled_time LIKE '%17:50%'").run();
+      db.prepare("UPDATE buddy_sessions SET duration_minutes = 30 WHERE session_code IN ('BUDDY-7482', 'BUDDY-9134', 'BUDDY-3829') AND (duration_minutes IS NULL OR duration_minutes = 50)").run();
+    } catch (e) {
+      console.warn('Buddy session migration notice:', e.message);
     }
-    // Update legacy seeded buddy sessions only (never overwrite user-created/edited sessions)
-    db.prepare("UPDATE buddy_sessions SET scheduled_time = '16:00 - 16:30 (30m)' WHERE session_code = 'BUDDY-7482' AND scheduled_time LIKE '%16:50%'").run();
-    db.prepare("UPDATE buddy_sessions SET scheduled_time = '17:00 - 17:30 (30m)' WHERE session_code = 'BUDDY-9134' AND scheduled_time LIKE '%17:50%'").run();
-    db.prepare("UPDATE buddy_sessions SET duration_minutes = 30 WHERE session_code IN ('BUDDY-7482', 'BUDDY-9134', 'BUDDY-3829') AND (duration_minutes IS NULL OR duration_minutes = 50)").run();
-  } catch (e) {
-    console.warn('Buddy session migration notice:', e.message);
-  }
 
-  try {
-    const userCols = db.prepare("PRAGMA table_info(users)").all();
-    if (userCols && userCols.length > 0) {
-      if (!userCols.some(c => c.name === 'trial_used')) {
-        db.prepare("ALTER TABLE users ADD COLUMN trial_used INTEGER DEFAULT 0").run();
-      }
-      if (!userCols.some(c => c.name === 'trial_used_at')) {
-        db.prepare("ALTER TABLE users ADD COLUMN trial_used_at DATETIME").run();
-      }
-      // Monotonically backfill permanent trial usage from existing trial subscriptions, bookings, and accepted invoices
-      db.prepare(`
+    try {
+      const userCols = db.prepare("PRAGMA table_info(users)").all();
+      if (userCols && userCols.length > 0) {
+        if (!userCols.some(c => c.name === 'trial_used')) {
+          db.prepare("ALTER TABLE users ADD COLUMN trial_used INTEGER DEFAULT 0").run();
+        }
+        if (!userCols.some(c => c.name === 'trial_used_at')) {
+          db.prepare("ALTER TABLE users ADD COLUMN trial_used_at DATETIME").run();
+        }
+        // Monotonically backfill permanent trial usage from existing trial subscriptions, bookings, and accepted invoices
+        db.prepare(`
         UPDATE users
         SET trial_used = 1,
             trial_used_at = COALESCE(trial_used_at, CURRENT_TIMESTAMP)
@@ -1325,88 +1325,88 @@ function initSchema() {
             )
           )
       `).run();
-    }
+      }
 
-    const notifCols = db.prepare("PRAGMA table_info(notifications)").all();
-    if (notifCols && notifCols.length > 0) {
-      if (!notifCols.some(c => c.name === 'email_sent')) {
-        db.prepare("ALTER TABLE notifications ADD COLUMN email_sent INTEGER DEFAULT 1").run();
+      const notifCols = db.prepare("PRAGMA table_info(notifications)").all();
+      if (notifCols && notifCols.length > 0) {
+        if (!notifCols.some(c => c.name === 'email_sent')) {
+          db.prepare("ALTER TABLE notifications ADD COLUMN email_sent INTEGER DEFAULT 1").run();
+        }
+        if (!notifCols.some(c => c.name === 'email_recipient')) {
+          db.prepare("ALTER TABLE notifications ADD COLUMN email_recipient TEXT").run();
+        }
+        if (!notifCols.some(c => c.name === 'email_sent_at')) {
+          db.prepare("ALTER TABLE notifications ADD COLUMN email_sent_at DATETIME").run();
+        }
+        if (!notifCols.some(c => c.name === 'email_provider')) {
+          db.prepare("ALTER TABLE notifications ADD COLUMN email_provider TEXT DEFAULT 'gmail_free_api'").run();
+        }
+        if (!notifCols.some(c => c.name === 'email_subject')) {
+          db.prepare("ALTER TABLE notifications ADD COLUMN email_subject TEXT").run();
+        }
+        if (!notifCols.some(c => c.name === 'in_app_visible')) {
+          db.prepare("ALTER TABLE notifications ADD COLUMN in_app_visible INTEGER DEFAULT 1").run();
+        }
       }
-      if (!notifCols.some(c => c.name === 'email_recipient')) {
-        db.prepare("ALTER TABLE notifications ADD COLUMN email_recipient TEXT").run();
-      }
-      if (!notifCols.some(c => c.name === 'email_sent_at')) {
-        db.prepare("ALTER TABLE notifications ADD COLUMN email_sent_at DATETIME").run();
-      }
-      if (!notifCols.some(c => c.name === 'email_provider')) {
-        db.prepare("ALTER TABLE notifications ADD COLUMN email_provider TEXT DEFAULT 'gmail_free_api'").run();
-      }
-      if (!notifCols.some(c => c.name === 'email_subject')) {
-        db.prepare("ALTER TABLE notifications ADD COLUMN email_subject TEXT").run();
-      }
-      if (!notifCols.some(c => c.name === 'in_app_visible')) {
-        db.prepare("ALTER TABLE notifications ADD COLUMN in_app_visible INTEGER DEFAULT 1").run();
-      }
-    }
 
-    const emailLogCols = db.prepare("PRAGMA table_info(email_notifications_log)").all();
-    if (emailLogCols && emailLogCols.length > 0) {
-      if (!emailLogCols.some(c => c.name === 'dedup_key')) {
-        db.prepare("ALTER TABLE email_notifications_log ADD COLUMN dedup_key TEXT").run();
+      const emailLogCols = db.prepare("PRAGMA table_info(email_notifications_log)").all();
+      if (emailLogCols && emailLogCols.length > 0) {
+        if (!emailLogCols.some(c => c.name === 'dedup_key')) {
+          db.prepare("ALTER TABLE email_notifications_log ADD COLUMN dedup_key TEXT").run();
+        }
+        if (!emailLogCols.some(c => c.name === 'attempts')) {
+          db.prepare("ALTER TABLE email_notifications_log ADD COLUMN attempts INTEGER DEFAULT 0").run();
+        }
+        if (!emailLogCols.some(c => c.name === 'last_error')) {
+          db.prepare("ALTER TABLE email_notifications_log ADD COLUMN last_error TEXT").run();
+        }
       }
-      if (!emailLogCols.some(c => c.name === 'attempts')) {
-        db.prepare("ALTER TABLE email_notifications_log ADD COLUMN attempts INTEGER DEFAULT 0").run();
-      }
-      if (!emailLogCols.some(c => c.name === 'last_error')) {
-        db.prepare("ALTER TABLE email_notifications_log ADD COLUMN last_error TEXT").run();
-      }
-    }
 
-    const resetCols = db.prepare("PRAGMA table_info(password_reset_codes)").all();
-    if (resetCols && resetCols.length > 0) {
-      if (!resetCols.some(c => c.name === 'consumed')) {
-        db.prepare("ALTER TABLE password_reset_codes ADD COLUMN consumed INTEGER DEFAULT 0").run();
+      const resetCols = db.prepare("PRAGMA table_info(password_reset_codes)").all();
+      if (resetCols && resetCols.length > 0) {
+        if (!resetCols.some(c => c.name === 'consumed')) {
+          db.prepare("ALTER TABLE password_reset_codes ADD COLUMN consumed INTEGER DEFAULT 0").run();
+        }
+        if (!resetCols.some(c => c.name === 'used_at')) {
+          db.prepare("ALTER TABLE password_reset_codes ADD COLUMN used_at DATETIME").run();
+        }
+        if (!resetCols.some(c => c.name === 'last_sent_at')) {
+          db.prepare("ALTER TABLE password_reset_codes ADD COLUMN last_sent_at INTEGER DEFAULT 0").run();
+        }
       }
-      if (!resetCols.some(c => c.name === 'used_at')) {
-        db.prepare("ALTER TABLE password_reset_codes ADD COLUMN used_at DATETIME").run();
-      }
-      if (!resetCols.some(c => c.name === 'last_sent_at')) {
-        db.prepare("ALTER TABLE password_reset_codes ADD COLUMN last_sent_at INTEGER DEFAULT 0").run();
-      }
-    }
 
-    const prefCols = db.prepare("PRAGMA table_info(user_preferences)").all();
-    if (prefCols && prefCols.length > 0) {
-      if (!prefCols.some(c => c.name === 'notif_gmail')) {
-        db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_gmail INTEGER DEFAULT 1").run();
+      const prefCols = db.prepare("PRAGMA table_info(user_preferences)").all();
+      if (prefCols && prefCols.length > 0) {
+        if (!prefCols.some(c => c.name === 'notif_gmail')) {
+          db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_gmail INTEGER DEFAULT 1").run();
+        }
+        if (!prefCols.some(c => c.name === 'notif_website')) {
+          db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_website INTEGER DEFAULT 1").run();
+        }
+        if (!prefCols.some(c => c.name === 'notif_security_emails')) {
+          db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_security_emails INTEGER DEFAULT 1").run();
+        }
+        if (!prefCols.some(c => c.name === 'notif_announcements')) {
+          db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_announcements INTEGER DEFAULT 1").run();
+        }
+        if (!prefCols.some(c => c.name === 'notif_transactions')) {
+          db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_transactions INTEGER DEFAULT 1").run();
+        }
+        if (!prefCols.some(c => c.name === 'linked_gmail')) {
+          db.prepare("ALTER TABLE user_preferences ADD COLUMN linked_gmail TEXT").run();
+        }
       }
-      if (!prefCols.some(c => c.name === 'notif_website')) {
-        db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_website INTEGER DEFAULT 1").run();
-      }
-      if (!prefCols.some(c => c.name === 'notif_security_emails')) {
-        db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_security_emails INTEGER DEFAULT 1").run();
-      }
-      if (!prefCols.some(c => c.name === 'notif_announcements')) {
-        db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_announcements INTEGER DEFAULT 1").run();
-      }
-      if (!prefCols.some(c => c.name === 'notif_transactions')) {
-        db.prepare("ALTER TABLE user_preferences ADD COLUMN notif_transactions INTEGER DEFAULT 1").run();
-      }
-      if (!prefCols.some(c => c.name === 'linked_gmail')) {
-        db.prepare("ALTER TABLE user_preferences ADD COLUMN linked_gmail TEXT").run();
-      }
-    }
 
-    // Backfill linked_gmail in user_preferences from users.email
-    db.prepare(`
+      // Backfill linked_gmail in user_preferences from users.email
+      db.prepare(`
       UPDATE user_preferences
       SET linked_gmail = (SELECT email FROM users WHERE users.id = user_preferences.user_id),
           notif_gmail = COALESCE(notif_gmail, 1)
       WHERE linked_gmail IS NULL OR linked_gmail = ''
     `).run();
 
-    // Backfill email_recipient and email_sent on existing notifications
-    db.prepare(`
+      // Backfill email_recipient and email_sent on existing notifications
+      db.prepare(`
       UPDATE notifications
       SET email_sent = 1,
           email_recipient = COALESCE(email_recipient, (SELECT email FROM users WHERE users.id = notifications.user_id)),
@@ -1416,57 +1416,57 @@ function initSchema() {
       WHERE email_recipient IS NULL OR email_sent IS NULL OR email_sent = 0
     `).run();
 
-    // Ensure rate_currency column on tutor_profiles and teacher_applications
-    const tpCols = db.prepare("PRAGMA table_info(tutor_profiles)").all();
-    if (tpCols && tpCols.length > 0 && !tpCols.some(c => c.name === 'rate_currency')) {
-      db.prepare("ALTER TABLE tutor_profiles ADD COLUMN rate_currency TEXT DEFAULT 'USD'").run();
-    }
-    const taCols = db.prepare("PRAGMA table_info(teacher_applications)").all();
-    if (taCols && taCols.length > 0 && !taCols.some(c => c.name === 'rate_currency')) {
-      db.prepare("ALTER TABLE teacher_applications ADD COLUMN rate_currency TEXT DEFAULT 'USD'").run();
+      // Ensure rate_currency column on tutor_profiles and teacher_applications
+      const tpCols = db.prepare("PRAGMA table_info(tutor_profiles)").all();
+      if (tpCols && tpCols.length > 0 && !tpCols.some(c => c.name === 'rate_currency')) {
+        db.prepare("ALTER TABLE tutor_profiles ADD COLUMN rate_currency TEXT DEFAULT 'USD'").run();
+      }
+      const taCols = db.prepare("PRAGMA table_info(teacher_applications)").all();
+      if (taCols && taCols.length > 0 && !taCols.some(c => c.name === 'rate_currency')) {
+        db.prepare("ALTER TABLE teacher_applications ADD COLUMN rate_currency TEXT DEFAULT 'USD'").run();
+      }
+
+      // Set rate_currency = 'PHP' for tutors in the Philippines (preserving their original rate value unaltered)
+      db.prepare("UPDATE tutor_profiles SET rate_currency = 'PHP' WHERE LOWER(country) = 'philippines' AND (rate_currency IS NULL OR rate_currency = 'USD')").run();
+      db.prepare("UPDATE teacher_applications SET rate_currency = 'PHP' WHERE LOWER(country) = 'philippines' AND (rate_currency IS NULL OR rate_currency = 'USD')").run();
+      db.prepare("UPDATE tutor_profiles SET rate_currency = COALESCE(rate_currency, 'USD') WHERE rate_currency IS NULL").run();
+      db.prepare("UPDATE teacher_applications SET rate_currency = COALESCE(rate_currency, 'USD') WHERE rate_currency IS NULL").run();
+    } catch (e) {
+      console.warn('Gmail notification migration notice:', e.message);
     }
 
-    // Set rate_currency = 'PHP' for tutors in the Philippines (preserving their original rate value unaltered)
-    db.prepare("UPDATE tutor_profiles SET rate_currency = 'PHP' WHERE LOWER(country) = 'philippines' AND (rate_currency IS NULL OR rate_currency = 'USD')").run();
-    db.prepare("UPDATE teacher_applications SET rate_currency = 'PHP' WHERE LOWER(country) = 'philippines' AND (rate_currency IS NULL OR rate_currency = 'USD')").run();
-    db.prepare("UPDATE tutor_profiles SET rate_currency = COALESCE(rate_currency, 'USD') WHERE rate_currency IS NULL").run();
-    db.prepare("UPDATE teacher_applications SET rate_currency = COALESCE(rate_currency, 'USD') WHERE rate_currency IS NULL").run();
-  } catch (e) {
-    console.warn('Gmail notification migration notice:', e.message);
-  }
-
-  // Ensure 60-day wallet validity, 7-day pre-expiration warning, and forfeiture columns
-  try {
-    const uCols = db.prepare("PRAGMA table_info(users)").all();
-    if (!uCols.some(c => c.name === 'wallet_credited_at')) {
-      db.prepare("ALTER TABLE users ADD COLUMN wallet_credited_at DATETIME").run();
-    }
-    if (!uCols.some(c => c.name === 'wallet_expiry_warned_at')) {
-      db.prepare("ALTER TABLE users ADD COLUMN wallet_expiry_warned_at DATETIME").run();
-    }
-    if (!uCols.some(c => c.name === 'wallet_forfeited_at')) {
-      db.prepare("ALTER TABLE users ADD COLUMN wallet_forfeited_at DATETIME").run();
-    }
-    db.prepare(`
+    // Ensure 60-day wallet validity, 7-day pre-expiration warning, and forfeiture columns
+    try {
+      const uCols = db.prepare("PRAGMA table_info(users)").all();
+      if (!uCols.some(c => c.name === 'wallet_credited_at')) {
+        db.prepare("ALTER TABLE users ADD COLUMN wallet_credited_at DATETIME").run();
+      }
+      if (!uCols.some(c => c.name === 'wallet_expiry_warned_at')) {
+        db.prepare("ALTER TABLE users ADD COLUMN wallet_expiry_warned_at DATETIME").run();
+      }
+      if (!uCols.some(c => c.name === 'wallet_forfeited_at')) {
+        db.prepare("ALTER TABLE users ADD COLUMN wallet_forfeited_at DATETIME").run();
+      }
+      db.prepare(`
       UPDATE users
       SET wallet_credited_at = CURRENT_TIMESTAMP
       WHERE COALESCE(wallet_balance, 0) > 0 AND wallet_credited_at IS NULL AND wallet_forfeited_at IS NULL
     `).run();
 
-    const trCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
-    if (!trCols.some(c => c.name === 'wallet_refunded_at')) {
-      db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_refunded_at DATETIME").run();
-    }
-    if (!trCols.some(c => c.name === 'wallet_expiry_warned_at')) {
-      db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_expiry_warned_at DATETIME").run();
-    }
-    if (!trCols.some(c => c.name === 'wallet_forfeited_at')) {
-      db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_forfeited_at DATETIME").run();
-    }
-    if (!trCols.some(c => c.name === 'wallet_forfeited_amount')) {
-      db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_forfeited_amount REAL DEFAULT 0").run();
-    }
-    db.prepare(`
+      const trCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
+      if (!trCols.some(c => c.name === 'wallet_refunded_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_refunded_at DATETIME").run();
+      }
+      if (!trCols.some(c => c.name === 'wallet_expiry_warned_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_expiry_warned_at DATETIME").run();
+      }
+      if (!trCols.some(c => c.name === 'wallet_forfeited_at')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_forfeited_at DATETIME").run();
+      }
+      if (!trCols.some(c => c.name === 'wallet_forfeited_amount')) {
+        db.prepare("ALTER TABLE tutoring_requests ADD COLUMN wallet_forfeited_amount REAL DEFAULT 0").run();
+      }
+      db.prepare(`
       UPDATE tutoring_requests
       SET wallet_refunded_at = COALESCE(updated_at, created_at)
       WHERE status = 'cancelled'
@@ -1474,95 +1474,95 @@ function initSchema() {
         AND (payment_method != 'subscription' OR (total_amount IS NOT NULL AND total_amount > 0))
     `).run();
 
-    const bsCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
-    const buddyValidityCols = [
-      ['student1_refunded_at', 'DATETIME'],
-      ['student2_refunded_at', 'DATETIME'],
-      ['student1_wallet_expiry_warned_at', 'DATETIME'],
-      ['student2_wallet_expiry_warned_at', 'DATETIME'],
-      ['student1_wallet_forfeited_at', 'DATETIME'],
-      ['student2_wallet_forfeited_at', 'DATETIME'],
-      ['student1_wallet_forfeited_amount', 'REAL DEFAULT 0'],
-      ['student2_wallet_forfeited_amount', 'REAL DEFAULT 0']
-    ];
-    for (const [colName, colType] of buddyValidityCols) {
-      if (!bsCols.some(c => c.name === colName)) {
-        db.prepare(`ALTER TABLE buddy_sessions ADD COLUMN ${colName} ${colType}`).run();
+      const bsCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
+      const buddyValidityCols = [
+        ['student1_refunded_at', 'DATETIME'],
+        ['student2_refunded_at', 'DATETIME'],
+        ['student1_wallet_expiry_warned_at', 'DATETIME'],
+        ['student2_wallet_expiry_warned_at', 'DATETIME'],
+        ['student1_wallet_forfeited_at', 'DATETIME'],
+        ['student2_wallet_forfeited_at', 'DATETIME'],
+        ['student1_wallet_forfeited_amount', 'REAL DEFAULT 0'],
+        ['student2_wallet_forfeited_amount', 'REAL DEFAULT 0']
+      ];
+      for (const [colName, colType] of buddyValidityCols) {
+        if (!bsCols.some(c => c.name === colName)) {
+          db.prepare(`ALTER TABLE buddy_sessions ADD COLUMN ${colName} ${colType}`).run();
+        }
       }
-    }
-    db.prepare(`
+      db.prepare(`
       UPDATE buddy_sessions
       SET student1_refunded_at = COALESCE(cancelled_at, updated_at, created_at)
       WHERE student1_refunded = 1 AND student1_refunded_at IS NULL
     `).run();
-    db.prepare(`
+      db.prepare(`
       UPDATE buddy_sessions
       SET student2_refunded_at = COALESCE(cancelled_at, updated_at, created_at)
       WHERE student2_refunded = 1 AND student2_refunded_at IS NULL
     `).run();
-  } catch (e) {
-    console.warn('Wallet validity migration notice:', e.message);
-  }
-
-  // Ensure voucher columns on student_subscriptions and seed multi-tier voucher codes
-  try {
-    const subCols = db.prepare("PRAGMA table_info(student_subscriptions)").all();
-    const subVoucherCols = [
-      ['voucher_code', 'TEXT'],
-      ['discount_percent', 'REAL DEFAULT 0'],
-      ['discount_amount', 'REAL DEFAULT 0'],
-      ['original_price', 'REAL'],
-      ['expired_at', 'DATETIME'],
-      ['updated_at', 'DATETIME']
-    ];
-    for (const [colName, colType] of subVoucherCols) {
-      if (!subCols.some(c => c.name === colName)) {
-        db.prepare(`ALTER TABLE student_subscriptions ADD COLUMN ${colName} ${colType}`).run();
-      }
+    } catch (e) {
+      console.warn('Wallet validity migration notice:', e.message);
     }
+
+    // Ensure voucher columns on student_subscriptions and seed multi-tier voucher codes
     try {
-      const trCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
-      const addTrCols = [
-        ['google_meet_link', 'TEXT'],
-        ['google_meet_sent_at', 'DATETIME'],
-        ['class_outcome', 'TEXT']
+      const subCols = db.prepare("PRAGMA table_info(student_subscriptions)").all();
+      const subVoucherCols = [
+        ['voucher_code', 'TEXT'],
+        ['discount_percent', 'REAL DEFAULT 0'],
+        ['discount_amount', 'REAL DEFAULT 0'],
+        ['original_price', 'REAL'],
+        ['expired_at', 'DATETIME'],
+        ['updated_at', 'DATETIME']
       ];
-      for (const [colName, colDef] of addTrCols) {
-        if (!trCols.some(c => c.name === colName)) {
-          db.prepare(`ALTER TABLE tutoring_requests ADD COLUMN ${colName} ${colDef}`).run();
+      for (const [colName, colType] of subVoucherCols) {
+        if (!subCols.some(c => c.name === colName)) {
+          db.prepare(`ALTER TABLE student_subscriptions ADD COLUMN ${colName} ${colType}`).run();
         }
       }
-    } catch (e) {}
-
-    try {
-      const bsCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
-      const addBsCol = [
-        ['admin_generated', 'INTEGER DEFAULT 0'],
-        ['expires_at', 'DATETIME'],
-        ['code_used_at', 'DATETIME'],
-        ['meeting_link', 'TEXT'],
-        ['code_sent_at', 'DATETIME'],
-        ['admin_reminder_sent_at', 'DATETIME']
-      ];
-      for (const [colName, colDef] of addBsCol) {
-        if (!bsCols.some(c => c.name === colName)) {
-          db.prepare(`ALTER TABLE buddy_sessions ADD COLUMN ${colName} ${colDef}`).run();
+      try {
+        const trCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
+        const addTrCols = [
+          ['google_meet_link', 'TEXT'],
+          ['google_meet_sent_at', 'DATETIME'],
+          ['class_outcome', 'TEXT']
+        ];
+        for (const [colName, colDef] of addTrCols) {
+          if (!trCols.some(c => c.name === colName)) {
+            db.prepare(`ALTER TABLE tutoring_requests ADD COLUMN ${colName} ${colDef}`).run();
+          }
         }
-      }
-    } catch (e) {}
+      } catch (e) { }
 
-    try {
-      db.prepare(`
+      try {
+        const bsCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
+        const addBsCol = [
+          ['admin_generated', 'INTEGER DEFAULT 0'],
+          ['expires_at', 'DATETIME'],
+          ['code_used_at', 'DATETIME'],
+          ['meeting_link', 'TEXT'],
+          ['code_sent_at', 'DATETIME'],
+          ['admin_reminder_sent_at', 'DATETIME']
+        ];
+        for (const [colName, colDef] of addBsCol) {
+          if (!bsCols.some(c => c.name === colName)) {
+            db.prepare(`ALTER TABLE buddy_sessions ADD COLUMN ${colName} ${colDef}`).run();
+          }
+        }
+      } catch (e) { }
+
+      try {
+        db.prepare(`
         DELETE FROM vouchers
         WHERE created_by IS NULL
           AND assigned_student_id IS NULL
           AND COALESCE(used_count, 0) = 0
           AND UPPER(code) IN ('AVIORA5', 'WELCOME5', 'AVIORA10', 'SCHOLAR10', 'AVIORA15', 'AVIORA20')
       `).run();
-    } catch (cleanErr) {}
-  } catch (e) {
-    console.warn('Voucher migration notice:', e.message);
-  }
+      } catch (cleanErr) { }
+    } catch (e) {
+      console.warn('Voucher migration notice:', e.message);
+    }
 
     // Backfill subject_rates for any existing tutor_profiles and teacher_applications that don't have it set yet
     const profiles = db.prepare("SELECT id, subjects, hourly_rate, subject_rates FROM tutor_profiles WHERE subject_rates IS NULL OR subject_rates = ''").all();
@@ -1609,7 +1609,7 @@ function initSchema() {
     }
     if (false) {
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // ==========================================
   // ADMIN MODULES SCHEMA & SAFE MIGRATIONS
@@ -1734,7 +1734,7 @@ function initSchema() {
       if (!inqCols.some(c => c.name === 'priority')) db.prepare("ALTER TABLE inquiries ADD COLUMN priority TEXT DEFAULT 'normal'").run();
       if (!inqCols.some(c => c.name === 'internal_notes')) db.prepare("ALTER TABLE inquiries ADD COLUMN internal_notes TEXT").run();
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 3. Allow dynamic categories & admin-awarded achievements in student_achievements
   safeRecreateTablePreserveColumns(
@@ -1783,7 +1783,7 @@ function initSchema() {
       if (!achCols.some(c => c.name === 'supporting_doc_url')) db.prepare("ALTER TABLE student_achievements ADD COLUMN supporting_doc_url TEXT").run();
       if (!achCols.some(c => c.name === 'supporting_doc_name')) db.prepare("ALTER TABLE student_achievements ADD COLUMN supporting_doc_name TEXT").run();
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 4. Support strict Pending Approval -> Active / Rejected / Expired / Cancelled / Overdue lifecycle on student_subscriptions
   safeRecreateTablePreserveColumns(
@@ -1848,7 +1848,7 @@ function initSchema() {
         WHERE status IN ('active', 'expired', 'exhausted')
       `).run();
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 5. Notifications campaign tracking column
   try {
@@ -1859,7 +1859,7 @@ function initSchema() {
     if (nCols.length > 0 && !nCols.some(c => c.name === 'read_at')) {
       db.prepare("ALTER TABLE notifications ADD COLUMN read_at DATETIME").run();
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 6. Create dedicated Admin Module tables
   db.exec(`
@@ -2123,7 +2123,7 @@ function initSchema() {
           SET status = CASE WHEN COALESCE(is_active, 1) = 1 THEN 'active' ELSE 'disabled' END
           WHERE status IS NULL
         `).run();
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Global Timezone & Multi-Currency Audit Columns
@@ -2144,7 +2144,7 @@ function initSchema() {
         if (cols && cols.length > 0 && !cols.some(c => c.name === colName)) {
           db.prepare(`ALTER TABLE ${tableName} ADD COLUMN ${colName} ${colDef}`).run();
         }
-      } catch (e) {}
+      } catch (e) { }
     };
 
     addColIfMissing('users', 'preferred_currency', 'TEXT');
@@ -2160,7 +2160,7 @@ function initSchema() {
     addColIfMissing('paypal_payments', 'original_currency', 'TEXT');
     addColIfMissing('paypal_payments', 'exchange_rate_used', 'REAL');
     addColIfMissing('paypal_payments', 'exchange_rate_timestamp', 'DATETIME');
-  } catch (e) {}
+  } catch (e) { }
 
   // Safe idempotent backfill of existing subscriptions into subscription_schedules
   try {
@@ -2221,10 +2221,10 @@ function initSchema() {
               meta.notes || null
             );
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function seedData() {
@@ -2793,19 +2793,19 @@ function ensureAdminAccount(customPassword) {
     // Enforce strictly ONLY ONE admin account across the entire system
     const otherAdmins = db.prepare('SELECT id, email FROM users WHERE role = ? AND id != ?').all('admin', adminId);
     for (const old of otherAdmins) {
-      try { db.prepare('UPDATE teacher_applications SET reviewed_by = ? WHERE reviewed_by = ?').run(adminId, old.id); } catch (e) {}
-      try { db.prepare('UPDATE notifications SET user_id = ? WHERE user_id = ?').run(adminId, old.id); } catch (e) {}
-      try { db.prepare('UPDATE messages SET sender_id = ? WHERE sender_id = ?').run(adminId, old.id); } catch (e) {}
-      try { db.prepare('UPDATE messages SET receiver_id = ? WHERE receiver_id = ?').run(adminId, old.id); } catch (e) {}
-      try { db.prepare('DELETE FROM user_preferences WHERE user_id = ?').run(old.id); } catch (e) {}
-      try { db.prepare('DELETE FROM users WHERE id = ?').run(old.id); } catch (e) {}
+      try { db.prepare('UPDATE teacher_applications SET reviewed_by = ? WHERE reviewed_by = ?').run(adminId, old.id); } catch (e) { }
+      try { db.prepare('UPDATE notifications SET user_id = ? WHERE user_id = ?').run(adminId, old.id); } catch (e) { }
+      try { db.prepare('UPDATE messages SET sender_id = ? WHERE sender_id = ?').run(adminId, old.id); } catch (e) { }
+      try { db.prepare('UPDATE messages SET receiver_id = ? WHERE receiver_id = ?').run(adminId, old.id); } catch (e) { }
+      try { db.prepare('DELETE FROM user_preferences WHERE user_id = ?').run(old.id); } catch (e) { }
+      try { db.prepare('DELETE FROM users WHERE id = ?').run(old.id); } catch (e) { }
     }
 
     // Also remove any remaining legacy admin@aviora.edu accounts if ID is different
     const legacyStray = db.prepare("SELECT id FROM users WHERE email = 'admin@aviora.edu' AND id != ?").all(adminId);
     for (const stray of legacyStray) {
-      try { db.prepare('DELETE FROM user_preferences WHERE user_id = ?').run(stray.id); } catch (e) {}
-      try { db.prepare('DELETE FROM users WHERE id = ?').run(stray.id); } catch (e) {}
+      try { db.prepare('DELETE FROM user_preferences WHERE user_id = ?').run(stray.id); } catch (e) { }
+      try { db.prepare('DELETE FROM users WHERE id = ?').run(stray.id); } catch (e) { }
     }
 
     // Ensure default appearance theme (light mode) and default language (en-US) for admin account
@@ -2825,7 +2825,7 @@ function ensureAdminAccount(customPassword) {
           INSERT INTO notifications (user_id, title, message, type, is_read, link)
           VALUES (?, 'Welcome Administrator', 'Your administrator portal is ready. Review tutor applications, oversee academic programs, and manage platform configurations.', 'system', 0, '#admin-portal')
         `).run(adminId);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     return stephanie;
@@ -3373,13 +3373,13 @@ function getUserPreferences(userId) {
         db.prepare('UPDATE user_preferences SET linked_gmail = ?, notif_gmail = COALESCE(notif_gmail, 1) WHERE user_id = ?').run(userEmail, userId);
         prefs.linked_gmail = userEmail;
         if (prefs.notif_gmail === undefined || prefs.notif_gmail === null) prefs.notif_gmail = 1;
-      } catch (e) {}
+      } catch (e) { }
     }
     if (prefs) {
       if (prefs.theme && prefs.theme !== 'light') {
         try {
           db.prepare("UPDATE user_preferences SET theme = 'light' WHERE user_id = ?").run(userId);
-        } catch (e) {}
+        } catch (e) { }
       }
       prefs.theme = 'light';
       if (prefs.notif_website === undefined || prefs.notif_website === null) prefs.notif_website = 1;
@@ -3595,7 +3595,7 @@ function ensureInquirySeedData() {
       const ph = ids.map(() => '?').join(', ');
       try {
         db.prepare(`DELETE FROM inquiry_messages WHERE inquiry_id IN (${ph})`).run(...ids);
-      } catch (e) {}
+      } catch (e) { }
       db.prepare(`DELETE FROM inquiries WHERE id IN (${ph})`).run(...ids);
     }
   } catch (err) {
@@ -3925,7 +3925,7 @@ function ensureTutorLocations() {
 
 try {
   db.pragma('wal_checkpoint(TRUNCATE)');
-} catch (e) {}
+} catch (e) { }
 
 // ===================================================
 // PERSISTENT REMOTE SNAPSHOT SYNC (Serverless Redeploys)
@@ -3987,7 +3987,7 @@ function getPgPool(connStr) {
   if (!PgPool || !connStr) return null;
   if (_pgPool && _pgPoolConnStr === connStr) return _pgPool;
   if (_pgPool) {
-    try { _pgPool.end().catch(() => {}); } catch (e) {}
+    try { _pgPool.end().catch(() => { }); } catch (e) { }
   }
   const useSsl = !/localhost|127\.0\.0\.1/i.test(connStr) || /sslmode=require/i.test(connStr);
   _pgPool = new PgPool({
@@ -4255,10 +4255,10 @@ async function fetchRemoteRoomParticipants(roomKey, ttlMs = 15000) {
           const parsed = JSON.parse(arr[i + 1]);
           if (parsed && Number(parsed.lastSeen) >= cutoff) out.push(parsed);
           else expired.push(field);
-        } catch (e) {}
+        } catch (e) { }
       }
       if (expired.length > 0) {
-        upstashPipeline(provider, [['HDEL', hKey, ...expired]]).catch(() => {});
+        upstashPipeline(provider, [['HDEL', hKey, ...expired]]).catch(() => { });
       }
       return out;
     }
@@ -4271,7 +4271,7 @@ async function fetchRemoteRoomParticipants(roomKey, ttlMs = 15000) {
         try {
           const parsed = JSON.parse(row.payload_json);
           if (parsed && Number(parsed.lastSeen) >= cutoff) out.push(parsed);
-        } catch (e) {}
+        } catch (e) { }
       }
       return out;
     }
@@ -4359,7 +4359,7 @@ async function pushRemoteRoomSignal(roomKey, fromUserId, signal, fallbackTs) {
            SELECT id FROM aviora_vroom_signals WHERE room_key = $1 ORDER BY ts_ms DESC, id DESC LIMIT 200
          )`,
         [key]
-      ).catch(() => {});
+      ).catch(() => { });
       return ins.rows?.[0]?.ts_ms ? Number(ins.rows[0].ts_ms) : baseTs;
     }
 
@@ -4401,7 +4401,7 @@ async function fetchRemoteRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
           if (item && Number(item.fromId) !== uid && Number(item.timestamp) > cutoff) {
             out.push(item);
           }
-        } catch (e) {}
+        } catch (e) { }
       }
       out.sort((a, b) => a.timestamp - b.timestamp);
       return out;
@@ -4418,7 +4418,7 @@ async function fetchRemoteRoomSignalsSince(roomKey, viewerUserId, sinceMs) {
       );
       return (r.rows || []).map((row) => {
         let parsed = {};
-        try { parsed = JSON.parse(row.signal_json); } catch (e) {}
+        try { parsed = JSON.parse(row.signal_json); } catch (e) { }
         return {
           fromId: Number(row.from_user_id),
           signal: parsed,
@@ -4540,7 +4540,7 @@ async function fetchRemoteSnapshotBuffer(provider) {
           };
         }
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const res = await fetch(provider.url, {
       method: 'POST',
@@ -4646,7 +4646,7 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer, revision) {
         ])
       });
       if (pipeRes.ok) return true;
-    } catch (e) {}
+    } catch (e) { }
 
     const res = await fetch(provider.url, {
       method: 'POST',
@@ -4664,7 +4664,7 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer, revision) {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(['SET', REMOTE_REVISION_KEY, revision])
-    }).catch(() => {});
+    }).catch(() => { });
     return true;
   }
   if (provider.type === 'gist') {
@@ -4734,10 +4734,10 @@ async function uploadRemoteSnapshotBuffer(provider, gzBuffer, revision) {
         if (blobs.length > 3) {
           blobs.sort((a, b) => String(b.pathname || '').localeCompare(String(a.pathname || '')));
           const oldUrls = blobs.slice(3).map(b => b.url).filter(Boolean);
-          if (oldUrls.length > 0) await vercelBlob.del(oldUrls, { token: provider.token }).catch(() => {});
+          if (oldUrls.length > 0) await vercelBlob.del(oldUrls, { token: provider.token }).catch(() => { });
         }
       }
-    } catch (e) {}
+    } catch (e) { }
     return true;
   }
   return false;
@@ -4828,7 +4828,7 @@ function ensureStephanieManaloApproved() {
               VALUES (?, 'Application Approved! Welcome to Aviora Education', 'Congratulations! Your tutor application has been reviewed and approved. All features are now accessible: you can begin operations, accept student bookings, and conduct classes. Your tutor profile is now live in the Aviora directory.', 'approval', '#teacher-dashboard')
             `).run(app.user_id);
           }
-        } catch (e) {}
+        } catch (e) { }
       }
     }
   } catch (err) {
@@ -4862,7 +4862,7 @@ function pruneAccountsExceptKrystelAndStephanie() {
       try {
         _db.transaction(() => {
           const safeRun = (sql, params) => {
-            try { _db.prepare(sql).run(...params); } catch (e) {}
+            try { _db.prepare(sql).run(...params); } catch (e) { }
           };
           safeRun(`DELETE FROM student_profiles WHERE user_id IN (${ph})`, ids);
           safeRun(`DELETE FROM tutor_profiles WHERE user_id IN (${ph})`, ids);
@@ -5032,7 +5032,7 @@ function ensureJoshuaStephanieTrialLesson() {
       // Ensure Joshua's account is eligible to use this new trial lesson
       try {
         _db.prepare('UPDATE users SET trial_used = 0 WHERE id = ?').run(joshua.id);
-      } catch (e) {}
+      } catch (e) { }
 
       // 1. Create a new active, unused Trial Lesson subscription starting today
       const subIns = _db.prepare(`
@@ -5106,7 +5106,7 @@ function cleanupKrystelAndBuddyDemoAccounts() {
     try {
       _db.transaction(() => {
         const safeRun = (sql, params) => {
-          try { _db.prepare(sql).run(...params); } catch (e) {}
+          try { _db.prepare(sql).run(...params); } catch (e) { }
         };
         safeRun(`DELETE FROM payment_audit_logs WHERE actor_id IN (${ph}) OR invoice_id IN (SELECT id FROM invoices WHERE student_id IN (${ph})) OR payment_id IN (SELECT id FROM paypal_payments WHERE student_id IN (${ph}))`, [...ids, ...ids, ...ids]);
         safeRun(`DELETE FROM paypal_payments WHERE student_id IN (${ph})`, ids);
@@ -5200,7 +5200,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   fixStephanieManaloUsdRate();
   try {
     _db.pragma('wal_checkpoint(TRUNCATE)');
-  } catch (e) {}
+  } catch (e) { }
 }
 
 async function ensureRemoteDbHydrated(options = {}) {
@@ -5210,7 +5210,7 @@ async function ensureRemoteDbHydrated(options = {}) {
     return false;
   }
   if (_remoteFlushInFlight) {
-    try { await _remoteFlushInFlight; } catch (e) {}
+    try { await _remoteFlushInFlight; } catch (e) { }
   }
   if (_remoteHydratePromise) return _remoteHydratePromise;
 
@@ -5242,27 +5242,27 @@ async function ensureRemoteDbHydrated(options = {}) {
 
         const incomingPath = `${dbPath}.incoming.${process.pid}`;
         fs.writeFileSync(incomingPath, buf);
-        try { _db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) {}
-        try { _db.close(); } catch (e) {}
+        try { _db.pragma('wal_checkpoint(TRUNCATE)'); } catch (e) { }
+        try { _db.close(); } catch (e) { }
         for (const sidecar of [`${dbPath}-wal`, `${dbPath}-shm`]) {
-          try { if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar); } catch (e) {}
+          try { if (fs.existsSync(sidecar)) fs.unlinkSync(sidecar); } catch (e) { }
         }
         try {
           fs.renameSync(incomingPath, dbPath);
         } catch (renErr) {
           fs.copyFileSync(incomingPath, dbPath);
-          try { fs.unlinkSync(incomingPath); } catch (e) {}
+          try { fs.unlinkSync(incomingPath); } catch (e) { }
         }
         _db = openSqliteHandle(dbPath);
         // Upgrade schema additively ONLY without overwriting existing user state
         runAdditiveSchemaAndPreserveSeeds();
-        await reconcilePgAvatarsIntoSqlite(provider).catch(() => {});
+        await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
         _localSnapshotDigest = incomingDigest;
         _localSyncedRevision = fetched.revision || incomingDigest;
         return true;
       }
       if (provider && provider.type === 'postgres' && (!_remoteHydrateCompleted || forceCheck)) {
-        await reconcilePgAvatarsIntoSqlite(provider).catch(() => {});
+        await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
       }
       return false;
     } catch (err) {
@@ -5306,7 +5306,7 @@ async function reconcilePgAvatarsIntoSqlite(provider) {
             updated_at = CURRENT_TIMESTAMP
         `).run(uid, row.mime_type || 'image/jpeg', row.image_data, Number(row.file_size || 0), String(row.version_tag || Date.now()), cleanBlobUrl);
         _db.prepare('UPDATE users SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(canonicalUrl, uid);
-        try { _db.prepare('UPDATE tutor_profiles SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(canonicalUrl, uid); } catch (e) {}
+        try { _db.prepare('UPDATE tutor_profiles SET avatar_url = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?').run(canonicalUrl, uid); } catch (e) { }
       }
     }
   } catch (err) {
@@ -5318,7 +5318,7 @@ async function flushRemoteDbSnapshot() {
   if (!isRemoteDbSyncConfigured()) return false;
   if (_remoteFlushInFlight) {
     _remoteFlushQueued = true;
-    await _remoteFlushInFlight.catch(() => {});
+    await _remoteFlushInFlight.catch(() => { });
     if (_remoteFlushInFlight) return _remoteFlushInFlight;
   }
   const provider = getRemoteSyncProvider();
@@ -5343,11 +5343,11 @@ async function flushRemoteDbSnapshot() {
       console.warn('Remote DB snapshot flush notice:', err.message);
       return false;
     } finally {
-      try { if (fs.existsSync(snapPath)) fs.unlinkSync(snapPath); } catch (e) {}
+      try { if (fs.existsSync(snapPath)) fs.unlinkSync(snapPath); } catch (e) { }
       _remoteFlushInFlight = null;
       if (_remoteFlushQueued) {
         _remoteFlushQueued = false;
-        setImmediate(() => { flushRemoteDbSnapshot().catch(() => {}); });
+        setImmediate(() => { flushRemoteDbSnapshot().catch(() => { }); });
       }
     }
   })();
@@ -5451,7 +5451,7 @@ function checkpointDb() {
     if (_db) {
       _db.pragma('wal_checkpoint(PASSIVE)');
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 module.exports = {

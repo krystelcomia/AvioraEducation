@@ -3018,6 +3018,7 @@ module.exports = function createAdminModulesRouter(deps) {
   // MODULE 10: SUBSCRIPTIONS MANAGEMENT (PLANS CRUD + SUBSCRIBER MONITORING)
   // ==========================================
   router.get('/api/admin/modules/subscriptions', authenticateToken, requireModuleAccess('subscriptions'), (req, res) => {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     try {
       const statusFilter = String(req.query.status || 'all').toLowerCase().trim();
       const planFilter = String(req.query.plan || 'all').toLowerCase().trim();
@@ -3322,14 +3323,19 @@ module.exports = function createAdminModulesRouter(deps) {
       if (action === 'cancel') {
         db.prepare(`
           UPDATE student_subscriptions
-          SET status = 'cancelled', cancelled_by = ?, cancellation_reason = ?, cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+          SET status = 'cancelled',
+              lessons_remaining = 0,
+              cancelled_by = ?,
+              cancellation_reason = ?,
+              cancelled_at = CURRENT_TIMESTAMP,
+              updated_at = CURRENT_TIMESTAMP
           WHERE id = ?
-        `).run(req.user.id, reason || 'Cancelled per platform policy', sub.id);
+        `).run(req.user.id, reason || 'Cancelled by administrator', sub.id);
 
         sendNotification(
           sub.user_id,
           'Subscription Cancelled',
-          `Your "${sub.plan_name}" subscription has been cancelled by Administration.${reason ? ' Reason: ' + reason : ''}`,
+          `Your "${sub.plan_name}" subscription has been cancelled by Administration and your access to subscription-exclusive features has ended.${reason ? ' Reason: ' + reason : ''}`,
           'warning',
           '#student-subscriptions',
           { baseUrl, forceEmail: true, forceInApp: true }

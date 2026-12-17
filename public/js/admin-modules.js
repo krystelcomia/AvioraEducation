@@ -2742,7 +2742,6 @@ const AdminModules = {
                           <button type="button" class="btn btn-sm" style="background:#16A34A;color:#FFFFFF;border:none;font-weight:700;" onclick="AdminModules.manageStudentSub(${s.id}, 'approve')">Approve</button>
                           <button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;border-color:rgba(239,68,68,0.45);" onclick="AdminModules.manageStudentSub(${s.id}, 'reject')">Reject</button>
                         ` : `
-                          ${isActive || st === 'expired' || st === 'overdue' || st === 'cancelled' ? `<button type="button" class="btn btn-primary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'renew')">Renew +30d</button>` : ''}
                           ${isActive ? `<button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.manageStudentSub(${s.id}, 'mark_overdue')">Overdue</button>` : ''}
                           ${st !== 'cancelled' && !isRejected ? `<button type="button" class="btn btn-secondary btn-sm" style="color:#EF4444;" onclick="AdminModules.manageStudentSub(${s.id}, 'cancel')">Cancel</button>` : ''}
                         `}
@@ -2831,8 +2830,8 @@ const AdminModules = {
     }
   },
 
-  async manageStudentSub(subId, action) {
-    let reason = '';
+  async manageStudentSub(subId, action, overrideReason = null) {
+    let reason = overrideReason != null ? String(overrideReason).trim() : '';
     if (action === 'approve') {
       const ok = window.confirm('Confirm that payment funds have been verified and approve this subscription? Start date and expiration date will be set from today.');
       if (!ok) return;
@@ -2840,9 +2839,30 @@ const AdminModules = {
     } else if (action === 'reject') {
       reason = window.prompt('Enter rejection reason (visible to student):', 'Payment funds not received / screenshot verification insufficient.');
       if (reason === null) return;
-    } else if (action === 'cancel') {
-      reason = window.prompt('Enter cancellation policy note:', 'Cancelled by administrator');
-      if (reason === null) return;
+    } else if (action === 'mark_overdue') {
+      const ok = window.confirm('Mark this student subscription as Overdue and notify the student?');
+      if (!ok) return;
+      reason = reason || 'Marked overdue by administrator.';
+    } else if (action === 'cancel' && overrideReason === null) {
+      const sub = (this.state.studentSubs || []).find(item => Number(item.id) === Number(subId));
+      const studentLabel = sub ? `${sub.student_name || 'Student'} (${sub.plan_name || 'Subscription'})` : `Subscription #${subId}`;
+      this.openModal('Confirm Subscription Cancellation', `
+        <div style="display:flex;flex-direction:column;gap:0.85rem;">
+          <div style="padding:0.75rem 0.9rem;border-radius:8px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.28);color:#991B1B;font-size:0.82rem;line-height:1.45;">
+            <strong>Are you sure you want to cancel ${this.esc(studentLabel)}?</strong><br/>
+            This will immediately set the subscription status to <strong>Cancelled</strong>, revoke access to subscription-exclusive features, and notify the student via in-app notification and email.
+          </div>
+          <div>
+            <label class="form-label" for="cancel-sub-reason-input">Cancellation Reason / Note</label>
+            <input type="text" id="cancel-sub-reason-input" class="form-control" value="Cancelled by administrator" placeholder="Enter reason for cancellation..." />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="AdminModules.closeModal()">Keep Subscription</button>
+            <button type="button" class="btn btn-sm" style="background:#DC2626;color:#FFFFFF;border:none;font-weight:700;" onclick="AdminModules.confirmCancelStudentSub(${subId})">Confirm Cancel Subscription</button>
+          </div>
+        </div>
+      `, '500px');
+      return;
     }
     try {
       const res = await API.updateAdminStudentSubscriptionStatus(subId, {
@@ -2863,6 +2883,13 @@ const AdminModules = {
     } catch (err) {
       showToast(err.message, 'error');
     }
+  },
+
+  async confirmCancelStudentSub(subId) {
+    const input = document.getElementById('cancel-sub-reason-input');
+    const reason = (input ? input.value : '').trim() || 'Cancelled by administrator';
+    this.closeModal();
+    await this.manageStudentSub(subId, 'cancel', reason);
   },
 
   // ==========================================

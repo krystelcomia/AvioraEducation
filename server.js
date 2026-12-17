@@ -3339,6 +3339,7 @@ function reconcileStudentSubscriptions(studentId) {
     if (!studentId) return { expiredCount: 0, activeSubscriptions: [], lastExpiredSubscription: null };
 
     const nowMs = Date.now();
+    const reminderWindowMs = 3 * 86400000; // 3-day advance expiration reminder
     const candidateRows = db.prepare(`
       SELECT * FROM student_subscriptions
       WHERE user_id = ? AND status IN ('active', 'exhausted')
@@ -3349,7 +3350,9 @@ function reconcileStudentSubscriptions(studentId) {
 
     for (const sub of candidateRows) {
       const expMs = parseSqlUtcMs(sub.expires_at);
-      if (expMs !== null && nowMs >= expMs) {
+      if (expMs === null) continue;
+
+      if (nowMs >= expMs) {
         const wasActive = sub.status === 'active';
         const unusedLessons = Math.max(0, Number(sub.lessons_remaining) || 0);
 
@@ -3364,17 +3367,43 @@ function reconcileStudentSubscriptions(studentId) {
 
         expiredCount++;
 
-        if (wasActive) {
-          const expLabel = formatWalletDateLabel(expMs) || 'its expiration date';
-          const unusedNote = unusedLessons > 0
-            ? ` (${unusedLessons} unused lesson credit${unusedLessons === 1 ? '' : 's'} went unused before expiration)`
-            : '';
+        if (wasActive && !sub.expired_notified_at) {
+          const markExpiredNotif = db.prepare(`
+            UPDATE student_subscriptions
+            SET expired_notified_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND expired_notified_at IS NULL
+          `).run(sub.id);
+          if (markExpiredNotif.changes > 0) {
+            const expLabel = formatWalletDateLabel(expMs) || 'its expiration date';
+            const unusedNote = unusedLessons > 0
+              ? ` (${unusedLessons} unused lesson credit${unusedLessons === 1 ? '' : 's'} went unused before expiration)`
+              : '';
+            sendNotification(
+              studentId,
+              'Subscription Expired',
+              `Your ${sub.plan_name} subscription expired on ${expLabel}${unusedNote}. Your access to subscription-exclusive features may no longer be available until you activate a new subscription.`,
+              'subscription',
+              '#subscriptions',
+              { forceInApp: true }
+            );
+          }
+        }
+      } else if (sub.status === 'active' && (expMs - nowMs) <= reminderWindowMs && !sub.expiry_reminder_sent_at) {
+        const markReminder = db.prepare(`
+          UPDATE student_subscriptions
+          SET expiry_reminder_sent_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND expiry_reminder_sent_at IS NULL
+        `).run(sub.id);
+        if (markReminder.changes > 0) {
+          const expLabel = formatWalletDateLabel(expMs) || new Date(expMs).toLocaleDateString();
+          const daysLeft = Math.max(1, Math.ceil((expMs - nowMs) / 86400000));
           sendNotification(
             studentId,
-            'Subscription Expired & Reset',
-            `Your ${sub.plan_name} subscription expired on ${expLabel}${unusedNote} and has been reset. You can now avail of a new subscription package anytime.`,
-            'subscription',
-            '#subscriptions'
+            'Subscription Expiring Soon',
+            `Reminder: Your ${sub.plan_name} subscription is approaching its expiration date on ${expLabel} (${daysLeft} day${daysLeft === 1 ? '' : 's'} remaining). Please subscribe to a new plan before it expires to avoid losing access to subscription-exclusive features.`,
+            'warning',
+            '#subscriptions',
+            { forceInApp: true }
           );
         }
       }
@@ -21009,7 +21038,8 @@ app.get('/api/payments/proof/:paymentId', authenticateToken, (req, res) => {
     if (!payment) {
       return res.status(404).json({ error: 'Payment proof record not found.' });
     }
-    if (req.user.role !== 'admin' && payment.student_id !== req.user.id) {
+    const isAuthorizedAdminOrStaff = req.user.role === 'admin' || ['staff', 'employee'].includes(req.user.role);
+    if (!isAuthorizedAdminOrStaff && payment.student_id !== req.user.id) {
       return res.status(403).json({ error: 'Access denied. You are not authorized to view this proof of payment.' });
     }
     return res.json({

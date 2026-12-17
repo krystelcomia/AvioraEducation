@@ -1838,6 +1838,8 @@ function initSchema() {
       if (!subCols2.some(c => c.name === 'cancelled_by')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancelled_by INTEGER").run();
       if (!subCols2.some(c => c.name === 'cancellation_reason')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancellation_reason TEXT").run();
       if (!subCols2.some(c => c.name === 'cancelled_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN cancelled_at DATETIME").run();
+      if (!subCols2.some(c => c.name === 'expiry_reminder_sent_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN expiry_reminder_sent_at DATETIME").run();
+      if (!subCols2.some(c => c.name === 'expired_notified_at')) db.prepare("ALTER TABLE student_subscriptions ADD COLUMN expired_notified_at DATETIME").run();
 
       db.prepare(`
         UPDATE student_subscriptions

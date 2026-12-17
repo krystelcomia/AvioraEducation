@@ -1003,38 +1003,55 @@ const AvioraPayments = {
       if (res && res.proof_image_data) {
         this.openImageModal(
           res.proof_image_data,
-          `Proof of Payment — Invoice ${res.invoice_number} (${res.transaction_code}) • ${res.proof_filename}`
+          `Proof of Payment — Invoice ${res.invoice_number || ''} (${res.transaction_code || ''}) • ${res.proof_filename || 'proof'}`
         );
+      } else {
+        showToast('No payment proof image was uploaded for this transaction.', 'warning');
       }
     } catch (err) {
       showToast(err.message || 'Unable to load proof screenshot.', 'error');
     }
   },
 
+  setImageModalZoom(zoomed) {
+    const img = document.getElementById('paypal-lightbox-img');
+    const zoomBtn = document.getElementById('paypal-lightbox-zoom-btn');
+    if (!img) return;
+    if (zoomed) {
+      img.dataset.zoomed = '1';
+      img.style.cursor = 'zoom-out';
+      img.style.maxHeight = 'none';
+      img.style.width = '100%';
+      if (zoomBtn) zoomBtn.textContent = 'Zoom Out (Fit)';
+    } else {
+      img.dataset.zoomed = '0';
+      img.style.cursor = 'zoom-in';
+      img.style.maxHeight = '75vh';
+      img.style.width = 'auto';
+      if (zoomBtn) zoomBtn.textContent = 'Zoom In';
+    }
+  },
+
+  toggleImageModalZoom() {
+    const img = document.getElementById('paypal-lightbox-img');
+    if (!img) return;
+    this.setImageModalZoom(img.dataset.zoomed !== '1');
+  },
+
   openImageModal(src, caption = '') {
     const modal = document.getElementById('paypal-image-lightbox-modal');
     const img = document.getElementById('paypal-lightbox-img');
     const cap = document.getElementById('paypal-lightbox-caption');
-    if (!modal || !img) return;
-    img.src = src;
-    img.style.cursor = 'zoom-in';
-    img.dataset.zoomed = '0';
-    img.style.maxHeight = '75vh';
-    img.style.transform = 'none';
-    img.onclick = () => {
-      const isZoomed = img.dataset.zoomed === '1';
-      if (isZoomed) {
-        img.dataset.zoomed = '0';
-        img.style.cursor = 'zoom-in';
-        img.style.maxHeight = '75vh';
-        img.style.width = 'auto';
-      } else {
-        img.dataset.zoomed = '1';
-        img.style.cursor = 'zoom-out';
-        img.style.maxHeight = 'none';
-        img.style.width = '100%';
+    if (!modal || !img) {
+      if (typeof AdminModules !== 'undefined' && typeof AdminModules.openModal === 'function') {
+        AdminModules.openModal(caption || 'Proof of Payment', `<div style="text-align:center;"><img src="${src}" alt="Proof of Payment" style="max-width:100%;max-height:75vh;border-radius:8px;" /></div>`, '820px');
       }
-    };
+      return;
+    }
+    img.src = src;
+    img.style.transform = 'none';
+    this.setImageModalZoom(false);
+    img.onclick = () => this.toggleImageModalZoom();
     if (cap) cap.textContent = caption;
     modal.style.display = 'flex';
     modal.style.zIndex = '10080';

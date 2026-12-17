@@ -12199,7 +12199,10 @@
           <div class="modal-body" style="text-align: center; padding: 1.15rem; background: #ffffff; max-height: 82vh; overflow: auto;">
             <img id="paypal-lightbox-img" src="" alt="Preview"
               style="max-width: 100%; max-height: 75vh; object-fit: contain; border-radius: 8px; display: block; margin: 0 auto; border: 1px solid rgba(198, 138, 40, 0.2);" />
-            <div style="margin-top: 0.55rem; font-size: 0.70rem; color: #6B7280;">Click the image to zoom in or out</div>
+            <div style="margin-top: 0.65rem; display: flex; justify-content: center; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+              <button type="button" class="btn btn-outline-gold btn-sm" id="paypal-lightbox-zoom-btn" onclick="AvioraPayments.toggleImageModalZoom()">Zoom In</button>
+              <span style="font-size: 0.70rem; color: #6B7280;">Click the image or Zoom button to enlarge / reset</span>
+            </div>
           </div>
         </div>
       </div>

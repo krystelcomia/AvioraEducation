@@ -327,8 +327,10 @@ const AvioraBuddy = {
                 : (isCompleted
                     ? '<span class="badge" style="background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.4); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✓ Completed</span>'
                     : (isPending 
-                        ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-                        : '<span class="badge-gold" style="font-size: 0.6233rem; font-weight: 800;">✓ Confirmed &amp; Scheduled</span>'))
+                        ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">⏳ Pending Schedule</span>'
+                        : (s.code_sent_at
+                            ? '<span class="badge" style="background: rgba(5, 150, 105, 0.14); color: #047857; border: 1px solid rgba(5, 150, 105, 0.4); font-size: 0.6233rem; font-weight: 800; padding: 0.2rem 0.55rem; border-radius: 999px;">✓ Code/Link Sent</span>'
+                            : '<span class="badge-gold" style="font-size: 0.6233rem; font-weight: 800;">✓ Scheduled &amp; Active</span>')))
               }
               <span style="font-size: 0.6233rem; font-weight: 800; background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.15rem 0.45rem; border-radius: 4px;">⏱️ 30m Call</span>
             </div>
@@ -361,8 +363,17 @@ const AvioraBuddy = {
               <div style="font-weight: 800; color: #065F46; margin-bottom: 0.2rem;">${isCompleted ? '✓ Session Completed (30-Min Call)' : '✓ Admin Setup Confirmed (30-Min Call)'}</div>
               <div><strong>Confirmed Date &amp; Time:</strong> ${this.escapeHtml(s.scheduled_date)} (${this.escapeHtml(s.scheduled_time)})</div>
               <div style="font-family: monospace; font-size: 0.7666rem; font-weight: 800; color: var(--gold-800); margin-top: 0.3rem;">
-                Class Access Code: ${this.escapeHtml(s.session_code)}
+                Aviora Buddy Session Meeting Code: ${this.escapeHtml(s.session_code)}
               </div>
+              ${s.meeting_link ? `
+                <div style="margin-top: 0.35rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                  <span style="font-weight: 700; color: #065F46;">Meeting Link:</span>
+                  ${String(s.meeting_link).trim().startsWith('http')
+                    ? `<a href="${this.escapeHtml(s.meeting_link)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="padding: 0.2rem 0.6rem; font-size: 0.66rem;">Open Meeting Link</a>`
+                    : `<span style="font-family: monospace; font-weight: 700;">${this.escapeHtml(s.meeting_link)}</span>`}
+                  <button type="button" class="btn btn-outline-gold btn-sm" style="padding: 0.2rem 0.55rem; font-size: 0.66rem;" onclick="navigator.clipboard && navigator.clipboard.writeText('${this.escapeHtml(s.meeting_link)}').then(() => showToast('Meeting link copied!', 'success'))">Copy Link</button>
+                </div>
+              ` : ''}
               ${!isCompleted ? `
                 <div class="buddy-deadline-note ${cancelState.canCancel ? 'is-open' : 'is-closed'}" data-buddy-deadline-id="${s.id}" data-cutoff-ms="${cancelState.cutoffMs || ''}" style="margin-top: 0.45rem; padding: 0.35rem 0.55rem; border-radius: 6px; font-size: 0.6566rem; font-weight: 700; ${cancelState.canCancel ? 'background: rgba(16, 185, 129, 0.12); color: #065F46; border: 1px solid rgba(16, 185, 129, 0.3);' : 'background: rgba(239, 68, 68, 0.09); color: #991B1B; border: 1px solid rgba(239, 68, 68, 0.25);'}">
                   ${this.escapeHtml(cancelState.deadlineNotice)}

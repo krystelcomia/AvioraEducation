@@ -430,6 +430,9 @@ function initSchema() {
       admin_generated INTEGER DEFAULT 0,
       expires_at DATETIME,
       code_used_at DATETIME,
+      meeting_link TEXT,
+      code_sent_at DATETIME,
+      admin_reminder_sent_at DATETIME,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -1536,7 +1539,10 @@ function initSchema() {
       const addBsCol = [
         ['admin_generated', 'INTEGER DEFAULT 0'],
         ['expires_at', 'DATETIME'],
-        ['code_used_at', 'DATETIME']
+        ['code_used_at', 'DATETIME'],
+        ['meeting_link', 'TEXT'],
+        ['code_sent_at', 'DATETIME'],
+        ['admin_reminder_sent_at', 'DATETIME']
       ];
       for (const [colName, colDef] of addBsCol) {
         if (!bsCols.some(c => c.name === colName)) {

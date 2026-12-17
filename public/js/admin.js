@@ -2224,6 +2224,7 @@ const Admin = {
       const isPending = s.status === 'pending';
       const isCancelled = s.status === 'cancelled';
       const isCompleted = s.status === 'completed';
+      const isCodeSent = !isPending && !isCancelled && !isCompleted && Boolean(s.code_sent_at);
       const policy = s.cancellation_policy || {};
       const hasStudent2 = !!s.student2_name;
       const statusBadge = isCancelled
@@ -2231,17 +2232,20 @@ const Admin = {
         : (isCompleted
           ? '<span class="badge" style="background: rgba(59, 130, 246, 0.14); color: #1D4ED8; border: 1px solid rgba(59, 130, 246, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Completed</span>'
           : (isPending
-            ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Admin Setup</span>'
-            : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>'));
+            ? '<span class="badge" style="background: rgba(198, 138, 40, 0.15); color: var(--gold-800); border: 1px solid rgba(198, 138, 40, 0.4); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">⏳ Pending Schedule</span>'
+            : (isCodeSent
+              ? '<span class="badge" style="background: rgba(5, 150, 105, 0.14); color: #047857; border: 1px solid rgba(5, 150, 105, 0.38); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Code/Link Sent</span>'
+              : '<span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 800; font-size: 0.6366rem; padding: 0.2rem 0.6rem; border-radius: 999px;">✓ Scheduled &amp; Active</span>')));
 
       return `
             <div style="background: #FFFFFF; border: 1px solid ${isCancelled ? 'rgba(239, 68, 68, 0.28)' : 'var(--border-light)'}; border-radius: 14px; padding: 1.35rem 1.6rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 0.85rem;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem;">
-                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
                   ${statusBadge}
                   <span style="font-family: monospace; font-size: 0.6966rem; font-weight: 700; background: rgba(0,0,0,0.05); padding: 0.2rem 0.5rem; border-radius: 5px;">
                     Code: ${s.session_code} (Limited to 2)
                   </span>
+                  ${s.meeting_link ? `<a href="${s.meeting_link.startsWith('http') ? s.meeting_link : '#'}" target="_blank" rel="noopener noreferrer" style="font-size: 0.68rem; font-weight: 700; color: #047857; text-decoration: underline;">Meeting Link: ${s.meeting_link}</a>` : ''}
                   <span style="font-size: 0.7166rem; color: var(--text-secondary);">$6 Flat Duo Fee</span>
                 </div>
                 <div style="font-size: 0.7166rem; color: var(--text-secondary);">
@@ -2335,15 +2339,22 @@ const Admin = {
   async openGenerateBuddyCodeModal() {
     const modal = document.getElementById('modal-admin-generate-buddy-code');
     if (!modal) return;
-    if (!this.buddyStudents || this.buddyStudents.length === 0) {
-      await this.loadBuddySessions(this.currentBuddyFilter || 'all');
-    }
+    await this.loadBuddySessions(this.currentBuddyFilter || 'all');
     const students = this.buddyStudents || [];
     const s1Sel = document.getElementById('gen-buddy-student1');
     const s2Sel = document.getElementById('gen-buddy-student2');
     const opts = students.map(st => `<option value="${st.id}">${st.name} (${st.email})</option>`).join('');
     if (s1Sel) s1Sel.innerHTML = `<option value="">-- Select Student --</option>${opts}`;
     if (s2Sel) s2Sel.innerHTML = `<option value="">None (Single-Student Code)</option>${opts}`;
+
+    const sessSel = document.getElementById('gen-buddy-existing-session');
+    const scheduledActive = (this.buddySessions || []).filter(s => s.status === 'active');
+    if (sessSel) {
+      sessSel.innerHTML = `<option value="">-- Create New / Select Scheduled Session --</option>`
+        + scheduledActive.map(s => `<option value="${s.id}">#${s.id}: ${s.student1_name || 'Student 1'}${s.student2_name ? ' & ' + s.student2_name : ''} • ${s.subject} (${s.scheduled_date} ${s.scheduled_time})</option>`).join('');
+    }
+    const linkEl = document.getElementById('gen-buddy-meeting-link');
+    if (linkEl) linkEl.value = '';
     const dEl = document.getElementById('gen-buddy-date');
     if (dEl && !dEl.value) dEl.value = new Date().toISOString().slice(0, 10);
     const tEl = document.getElementById('gen-buddy-time');
@@ -2351,6 +2362,35 @@ const Admin = {
     this.regenerateModalBuddyCode();
     modal.style.display = 'flex';
     modal.classList.add('active');
+  },
+
+  onSelectExistingBuddySession(sessionId) {
+    const s1Sel = document.getElementById('gen-buddy-student1');
+    const s2Sel = document.getElementById('gen-buddy-student2');
+    const subjEl = document.getElementById('gen-buddy-subject');
+    const topicEl = document.getElementById('gen-buddy-topic');
+    const dateEl = document.getElementById('gen-buddy-date');
+    const timeEl = document.getElementById('gen-buddy-time');
+    const codeEl = document.getElementById('gen-buddy-code-display');
+    const linkEl = document.getElementById('gen-buddy-meeting-link');
+
+    const sess = (this.buddySessions || []).find(x => String(x.id) === String(sessionId));
+    const lock = Boolean(sess);
+    [s1Sel, s2Sel, subjEl, topicEl, dateEl, timeEl].forEach(el => {
+      if (el) el.disabled = lock;
+    });
+    if (!sess) {
+      this.regenerateModalBuddyCode();
+      return;
+    }
+    if (s1Sel) s1Sel.value = sess.student1_id || '';
+    if (s2Sel) s2Sel.value = sess.student2_id || '';
+    if (subjEl) subjEl.value = sess.subject || '';
+    if (topicEl) topicEl.value = sess.topic || '';
+    if (dateEl) dateEl.value = String(sess.scheduled_date || '').split('T')[0];
+    if (timeEl) timeEl.value = sess.scheduled_time || '';
+    if (codeEl && sess.session_code) codeEl.value = sess.session_code;
+    if (linkEl) linkEl.value = sess.meeting_link || '';
   },
 
   regenerateModalBuddyCode() {
@@ -2386,7 +2426,9 @@ const Admin = {
 
   async submitGenerateBuddyCode() {
     const btn = document.getElementById('btn-submit-gen-buddy-code');
+    const session_id = document.getElementById('gen-buddy-existing-session')?.value || null;
     const session_code = document.getElementById('gen-buddy-code-display')?.value.trim();
+    const meeting_link = document.getElementById('gen-buddy-meeting-link')?.value.trim() || null;
     const student1_id = document.getElementById('gen-buddy-student1')?.value;
     const student2_id = document.getElementById('gen-buddy-student2')?.value || null;
     const subject = document.getElementById('gen-buddy-subject')?.value.trim();
@@ -2395,17 +2437,17 @@ const Admin = {
     const scheduled_time = document.getElementById('gen-buddy-time')?.value.trim();
     const expires_at = document.getElementById('gen-buddy-expires')?.value || null;
 
-    if (!student1_id || !subject || !scheduled_date || !scheduled_time) {
-      showToast('Please select a student, subject, date, and time.', 'warning');
+    if (!session_id && (!student1_id || !subject || !scheduled_date || !scheduled_time)) {
+      showToast('Please select a scheduled session, or select a student, subject, date, and time.', 'warning');
       return;
     }
     try {
       if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
       const res = await apiRequest('/admin/buddy-sessions/generate-code', {
         method: 'POST',
-        body: { student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code, expires_at }
+        body: { session_id, student1_id, student2_id, subject, topic, scheduled_date, scheduled_time, session_code, meeting_link, expires_at }
       });
-      showToast(res.message || `Code ${res.session_code} sent to student via email & notification!`, 'success');
+      showToast(res.message || `Code ${res.session_code} sent to participant(s) via email & notification!`, 'success');
       this.closeGenerateBuddyCodeModal();
       await this.loadBuddySessions(this.currentBuddyFilter || 'all');
     } catch (err) {

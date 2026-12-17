@@ -18230,9 +18230,58 @@ app.post('/api/admin/inquiries/:id/respond', authenticateToken, requireAdminOrPe
 // ==========================================
 
 // Get All Buddy Sessions for Admin Inspection & Scheduling
+function notifyAdminsOfScheduledBuddySession({ sessionId, subject, topic, scheduledDate, scheduledTime, student1Name, student2Name, baseUrl }) {
+  try {
+    const admins = db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all();
+    const pairLabel = student2Name ? `${student1Name || 'Student 1'} & ${student2Name}` : (student1Name || 'Assigned Student');
+    const title = 'Aviora Buddy Session Scheduled — Prepare Meeting Code/Link';
+    const message = `Buddy Session #${sessionId} ("${subject || 'Peer Co-Learning'}"${topic ? ' — ' + topic : ''}) is confirmed for ${pairLabel} on ${scheduledDate} at ${scheduledTime}. Reminder: Please generate and send the meeting code or Google Meet/Zoom link to both participants before the session starts.`;
+    for (const a of admins) {
+      sendNotification(a.id, title, message, 'buddy', '#admin-portal?section=buddy', { baseUrl, forceInApp: true, forceEmail: true });
+    }
+  } catch (e) {}
+}
+
+function dispatchUpcomingBuddyAdminReminders() {
+  try {
+    const rows = db.prepare(`
+      SELECT bs.*, s1.name as s1_name, s2.name as s2_name
+      FROM buddy_sessions bs
+      LEFT JOIN users s1 ON bs.student1_id = s1.id
+      LEFT JOIN users s2 ON bs.student2_id = s2.id
+      WHERE bs.status = 'active'
+        AND bs.code_sent_at IS NULL
+        AND bs.admin_reminder_sent_at IS NULL
+    `).all();
+    const nowMs = Date.now();
+    const admins = rows.length > 0 ? db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all() : [];
+    for (const bs of rows) {
+      const cleanDate = String(bs.scheduled_date || '').split('T')[0].trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) continue;
+      const sp = parseSessionStartTime(bs.scheduled_time);
+      if (!sp) continue;
+      const tz = bs.scheduled_timezone || 'UTC';
+      const startMs = computeUtcTimestampFromZone(cleanDate, sp.hour, sp.minute, tz);
+      if (!startMs) continue;
+      const diffMins = (startMs - nowMs) / 60000;
+      if (diffMins <= 60 && diffMins >= -15) {
+        const claimed = db.prepare('UPDATE buddy_sessions SET admin_reminder_sent_at = CURRENT_TIMESTAMP WHERE id = ? AND admin_reminder_sent_at IS NULL').run(bs.id);
+        if (claimed.changes === 1) {
+          const pairLabel = bs.s2_name ? `${bs.s1_name || 'Student 1'} & ${bs.s2_name}` : (bs.s1_name || 'Assigned Student');
+          const msg = `Reminder: Aviora Buddy session "${bs.subject}" for ${pairLabel} starts soon (${cleanDate} at ${bs.scheduled_time}). Please generate and send the meeting code/link now.`;
+          for (const a of admins) {
+            sendNotification(a.id, 'Upcoming Aviora Buddy Session Reminder', msg, 'buddy', '#admin-portal?section=buddy', { forceInApp: true, forceEmail: true });
+          }
+        }
+      }
+    }
+  } catch (e) {}
+}
+
 app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission('buddy'), (req, res) => {
   try {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    dispatchUpcomingBuddyAdminReminders();
     const { status } = req.query;
     let query = `
       SELECT 
@@ -18252,8 +18301,12 @@ app.get('/api/admin/buddy-sessions', authenticateToken, requireAdminOrPermission
     `;
     const params = [];
     if (status && status !== 'all') {
-      query += ` WHERE bs.status = ?`;
-      params.push(status);
+      if (status === 'code_sent') {
+        query += ` WHERE bs.status = 'active' AND bs.code_sent_at IS NOT NULL`;
+      } else {
+        query += ` WHERE bs.status = ?`;
+        params.push(status);
+      }
     }
     query += ` ORDER BY CASE WHEN bs.status = 'pending' THEN 0 WHEN bs.status = 'active' THEN 1 ELSE 2 END, bs.id DESC`;
 
@@ -18447,6 +18500,17 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
       );
     }
 
+    notifyAdminsOfScheduledBuddySession({
+      sessionId,
+      subject: session.subject,
+      topic: finalTopic,
+      scheduledDate: scheduled_date.trim(),
+      scheduledTime: scheduled_time.trim(),
+      student1Name: s1?.name,
+      student2Name: s2?.name,
+      baseUrl
+    });
+
     if (typeof flushPendingEmails === 'function') {
       try { await flushPendingEmails(2500); } catch (e) {}
     }
@@ -18458,7 +18522,7 @@ app.post('/api/admin/buddy-sessions/:id/schedule', authenticateToken, requireAdm
         scheduled_date: scheduled_date.trim(),
         scheduled_time: scheduled_time.trim(),
         session_code: finalCode
-      });
+      }, { includeAdminStaff: true });
     }
 
     // Broadcast system message in buddy chat
@@ -18544,6 +18608,17 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
         { baseUrl, forceInApp: true, forceEmail: true }
       );
     }
+    notifyAdminsOfScheduledBuddySession({
+      sessionId: insert.lastInsertRowid,
+      subject: finalSubject,
+      topic: finalTopic,
+      scheduledDate: scheduled_date.trim(),
+      scheduledTime: scheduled_time.trim(),
+      student1Name: s1?.name,
+      student2Name: s2?.name,
+      baseUrl
+    });
+
     if (typeof flushPendingEmails === 'function') {
       try { await flushPendingEmails(2500); } catch (e) {}
     }
@@ -18555,7 +18630,7 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
         scheduled_date: scheduled_date.trim(),
         scheduled_time: scheduled_time.trim(),
         session_code: code
-      });
+      }, { includeAdminStaff: true });
     }
 
     res.status(201).json({
@@ -18570,10 +18645,11 @@ app.post('/api/admin/buddy-sessions/create', authenticateToken, requireAdminOrPe
   }
 });
 
-// Admin: Generate Unique Aviora Buddy Session Code & Notify Assigned Student(s)
+// Admin: Generate Unique Aviora Buddy Session Code / Link & Notify Assigned Participant(s)
 app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAdminOrPermission('buddy'), async (req, res) => {
   try {
     const {
+      session_id,
       student1_id,
       student2_id,
       subject,
@@ -18581,9 +18657,97 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
       scheduled_date,
       scheduled_time,
       session_code,
+      meeting_link,
       expires_at,
       scheduled_timezone
     } = req.body || {};
+
+    const cleanMeetingLink = meeting_link ? String(meeting_link).trim().slice(0, 300) : null;
+    const cleanExpires = (expires_at && String(expires_at).trim()) ? String(expires_at).trim() : null;
+    const baseUrl = getPublicAppBaseUrl(req);
+
+    // Mode A: Generate/Attach Code or Meeting Link to an existing Confirmed Scheduled Session
+    if (session_id) {
+      const targetId = parseInt(session_id, 10);
+      const existingSess = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(targetId);
+      if (!existingSess) {
+        return res.status(404).json({ error: 'Selected Buddy session was not found.' });
+      }
+      if (existingSess.status === 'pending' || !existingSess.scheduled_date || existingSess.scheduled_date === 'Pending Admin Scheduling') {
+        return res.status(400).json({ error: 'Please confirm and set the session schedule before generating or sending meeting details.' });
+      }
+      if (existingSess.status === 'cancelled' || existingSess.status === 'completed') {
+        return res.status(400).json({ error: `Cannot send meeting details for a ${existingSess.status} session.` });
+      }
+
+      let code = (session_code && String(session_code).trim().toUpperCase()) || existingSess.session_code || `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const dup = db.prepare('SELECT id FROM buddy_sessions WHERE UPPER(session_code) = ? AND id != ?').get(code, targetId);
+      if (dup) {
+        code = `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        while (db.prepare('SELECT id FROM buddy_sessions WHERE UPPER(session_code) = ? AND id != ?').get(code, targetId)) {
+          code = `BUDDY-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        }
+      }
+
+      db.prepare(`
+        UPDATE buddy_sessions
+        SET session_code = ?,
+            meeting_link = COALESCE(?, meeting_link),
+            expires_at = COALESCE(?, expires_at),
+            admin_generated = 1,
+            code_sent_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(code, cleanMeetingLink, cleanExpires, targetId);
+
+      const s1 = existingSess.student1_id ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(existingSess.student1_id) : null;
+      const s2 = existingSess.student2_id ? db.prepare('SELECT id, name, email FROM users WHERE id = ?').get(existingSess.student2_id) : null;
+      const linkDetail = cleanMeetingLink ? ` Meeting Link: ${cleanMeetingLink}.` : '';
+      const joinLink = `#aviora-buddy?code=${encodeURIComponent(code)}`;
+
+      if (s1) {
+        sendNotification(
+          s1.id,
+          'Aviora Buddy Session Code & Meeting Details',
+          `Your Aviora Buddy session "${existingSess.subject}" on ${existingSess.scheduled_date} at ${existingSess.scheduled_time}${s2 ? ' with ' + s2.name : ''} is ready! Session Code: ${code}.${linkDetail} Enter this code or open the link in your Aviora Buddy Setup.`,
+          'buddy',
+          joinLink,
+          { baseUrl, forceInApp: true, forceEmail: true }
+        );
+      }
+      if (s2 && (!s1 || s2.id !== s1.id)) {
+        sendNotification(
+          s2.id,
+          'Aviora Buddy Session Code & Meeting Details',
+          `Your Aviora Buddy session "${existingSess.subject}" on ${existingSess.scheduled_date} at ${existingSess.scheduled_time}${s1 ? ' with ' + s1.name : ''} is ready! Session Code: ${code}.${linkDetail} Enter this code or open the link in your Aviora Buddy Setup.`,
+          'buddy',
+          joinLink,
+          { baseUrl, forceInApp: true, forceEmail: true }
+        );
+      }
+
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([s1?.id, s2?.id].filter(Boolean), {
+          type: 'buddy_schedule_updated',
+          session_id: targetId,
+          session_code: code,
+          meeting_link: cleanMeetingLink || existingSess.meeting_link || null,
+          code_sent_at: new Date().toISOString()
+        }, { includeAdminStaff: true });
+      }
+      if (typeof flushPendingEmails === 'function') {
+        try { await flushPendingEmails(2500); } catch (e) {}
+      }
+
+      const updatedSess = db.prepare('SELECT * FROM buddy_sessions WHERE id = ?').get(targetId);
+      return res.json({
+        success: true,
+        message: `Session code/link sent to ${[s1?.name, s2?.name].filter(Boolean).join(' & ')}!`,
+        session_id: targetId,
+        session_code: code,
+        session: updatedSess
+      });
+    }
 
     const s1Id = parseInt(student1_id, 10);
     const s2Id = student2_id ? parseInt(student2_id, 10) : null;
@@ -18611,23 +18775,23 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
     const finalTopic = (topic && String(topic).trim()) || 'Collaborative Co-Learning & Practice';
     const cleanDate = String(scheduled_date).trim();
     const cleanTime = String(scheduled_time).trim();
-    const cleanExpires = (expires_at && String(expires_at).trim()) ? String(expires_at).trim() : null;
     const resolvedTz = resolveEffectiveTimezone(scheduled_timezone, s1Id);
 
     const insert = db.prepare(`
       INSERT INTO buddy_sessions (
-        session_code, session_type, tutor_id, student1_id, student2_id,
+        session_code, meeting_link, session_type, tutor_id, student1_id, student2_id,
         subject, topic, scheduled_date, scheduled_time, scheduled_timezone,
         fee_per_student, total_fee, status, room_status, room_started_at,
-        admin_generated, expires_at
+        admin_generated, code_sent_at, expires_at
       ) VALUES (
-        ?, 'peer_study', NULL, ?, ?,
+        ?, ?, 'peer_study', NULL, ?, ?,
         ?, ?, ?, ?, ?,
         0.00, 0.00, 'active', 'open', CURRENT_TIMESTAMP,
-        1, ?
+        1, CURRENT_TIMESTAMP, ?
       )
     `).run(
       code,
+      cleanMeetingLink,
       s1Id,
       s2 ? s2.id : null,
       finalSubject,
@@ -18641,12 +18805,12 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
     const sessionId = Number(insert.lastInsertRowid);
     const joinLink = `#aviora-buddy?code=${encodeURIComponent(code)}`;
     const expiryNote = cleanExpires ? ` Expires: ${cleanExpires.slice(0, 16).replace('T', ' ')}.` : '';
-    const baseUrl = getPublicAppBaseUrl(req);
+    const linkDetail = cleanMeetingLink ? ` Meeting Link: ${cleanMeetingLink}.` : '';
 
     sendNotification(
       s1.id,
       'Your Aviora Buddy Session Code is Ready!',
-      `You have been assigned an Aviora Buddy session for "${finalSubject}" (${finalTopic}) on ${cleanDate} at ${cleanTime}${s2 ? ' with ' + s2.name : ''}. Your exclusive Session Code: ${code}. Enter this exact code in the Aviora Buddy Join Code box to enter your session.${expiryNote}`,
+      `You have been assigned an Aviora Buddy session for "${finalSubject}" (${finalTopic}) on ${cleanDate} at ${cleanTime}${s2 ? ' with ' + s2.name : ''}. Session Code: ${code}.${linkDetail} Enter this code in Aviora Buddy to join.${expiryNote}`,
       'buddy',
       joinLink,
       { baseUrl, forceInApp: true, forceEmail: true }
@@ -18656,7 +18820,7 @@ app.post('/api/admin/buddy-sessions/generate-code', authenticateToken, requireAd
       sendNotification(
         s2.id,
         'Your Aviora Buddy Session Code is Ready!',
-        `You have been paired with ${s1.name} for an Aviora Buddy session for "${finalSubject}" (${finalTopic}) on ${cleanDate} at ${cleanTime}. Your exclusive Session Code: ${code}. Enter this exact code in the Aviora Buddy Join Code box to enter your session.${expiryNote}`,
+        `You have been paired with ${s1.name} for an Aviora Buddy session for "${finalSubject}" (${finalTopic}) on ${cleanDate} at ${cleanTime}. Session Code: ${code}.${linkDetail} Enter this code in Aviora Buddy to join.${expiryNote}`,
         'buddy',
         joinLink,
         { baseUrl, forceInApp: true, forceEmail: true }

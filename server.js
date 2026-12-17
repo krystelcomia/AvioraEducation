@@ -8040,18 +8040,52 @@ app.post('/api/account/restore', authenticateToken, (req, res) => {
 
 // Platform real stats
 app.get('/api/public/stats', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
-    const totalTutors = db.prepare("SELECT COUNT(*) as count FROM tutor_profiles tp JOIN users u ON tp.user_id = u.id WHERE tp.is_active = 1 AND u.status = 'active'").get().count;
-    const totalStudents = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student' AND status = 'active'").get().count;
-    const totalSessions = db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE status = 'completed'").get().count;
-    const avgRatingRow = db.prepare('SELECT AVG(rating) as avg_rating FROM tutor_profiles WHERE is_active = 1').get();
-    const avgRating = avgRatingRow.avg_rating ? parseFloat(avgRatingRow.avg_rating).toFixed(1) : '4.9';
+    const totalTutors = Number(db.prepare(`
+      SELECT COUNT(*) as count
+      FROM tutor_profiles tp
+      JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
+      WHERE tp.is_active = 1
+        AND LOWER(COALESCE(u.status, 'active')) = 'active'
+        AND (ta.status = 'approved' OR ta.id IS NULL)
+    `).get()?.count || 0);
+    const totalStudents = Number(db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student' AND LOWER(COALESCE(status, 'active')) = 'active'").get()?.count || 0);
+    const totalSessions = Number(db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE LOWER(COALESCE(status, '')) = 'completed'").get()?.count || 0);
+    const avgRatingRow = db.prepare(`
+      SELECT AVG(tp.rating) as avg_rating
+      FROM tutor_profiles tp
+      JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
+      WHERE tp.is_active = 1
+        AND LOWER(COALESCE(u.status, 'active')) = 'active'
+        AND (ta.status = 'approved' OR ta.id IS NULL)
+        AND tp.reviews_count > 0
+    `).get();
+    const avgRating = avgRatingRow && avgRatingRow.avg_rating != null ? parseFloat(avgRatingRow.avg_rating).toFixed(1) : '0.0';
+    const rateRow = db.prepare(`
+      SELECT
+        MIN(tp.hourly_rate) as min_rate,
+        MAX(tp.hourly_rate) as max_rate,
+        AVG(tp.hourly_rate) as avg_rate
+      FROM tutor_profiles tp
+      JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
+      WHERE tp.is_active = 1
+        AND LOWER(COALESCE(u.status, 'active')) = 'active'
+        AND (ta.status = 'approved' OR ta.id IS NULL)
+        AND tp.hourly_rate > 0
+    `).get();
 
     res.json({
       totalTutors,
       totalStudents,
-      totalSessions: totalSessions + 350, // Real base + completed
-      avgRating
+      totalSessions,
+      avgRating,
+      minHourlyRate: rateRow && rateRow.min_rate != null ? Math.round(Number(rateRow.min_rate) * 100) / 100 : 0,
+      maxHourlyRate: rateRow && rateRow.max_rate != null ? Math.round(Number(rateRow.max_rate) * 100) / 100 : 0,
+      avgHourlyRate: rateRow && rateRow.avg_rate != null ? Math.round(Number(rateRow.avg_rate) * 100) / 100 : 0
     });
   } catch (error) {
     console.error('Public stats error:', error);
@@ -8065,7 +8099,15 @@ app.get('/api/public/analytics', (req, res) => {
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
     const totalStudents = Number(db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student' AND LOWER(COALESCE(status, 'active')) = 'active'").get()?.count || 0);
-    const totalTutors = Number(db.prepare("SELECT COUNT(*) as count FROM tutor_profiles WHERE is_active = 1 AND COALESCE(is_public, 1) = 1").get()?.count || 0);
+    const totalTutors = Number(db.prepare(`
+      SELECT COUNT(*) as count
+      FROM tutor_profiles tp
+      JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
+      WHERE tp.is_active = 1
+        AND LOWER(COALESCE(u.status, 'active')) = 'active'
+        AND (ta.status = 'approved' OR ta.id IS NULL)
+    `).get()?.count || 0);
     const liveRoomSessions = Number(db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE room_status = 'open'").get()?.count || 0);
     const liveBuddySessions = Number(db.prepare("SELECT COUNT(*) as count FROM buddy_sessions WHERE room_status = 'open'").get()?.count || 0);
     const liveActiveSessions = liveRoomSessions + liveBuddySessions;
@@ -8082,7 +8124,15 @@ app.get('/api/public/analytics', (req, res) => {
     `).get();
     const totalStudyHoursThisMonth = Math.round((Number(monthRow?.total_hours || 0)) * 10) / 10;
 
-    const activeTutorProfiles = db.prepare("SELECT subjects FROM tutor_profiles WHERE is_active = 1 AND COALESCE(is_public, 1) = 1").all();
+    const activeTutorProfiles = db.prepare(`
+      SELECT tp.subjects
+      FROM tutor_profiles tp
+      JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
+      WHERE tp.is_active = 1
+        AND LOWER(COALESCE(u.status, 'active')) = 'active'
+        AND (ta.status = 'approved' OR ta.id IS NULL)
+    `).all();
     const subjectRows = db.prepare(`
       SELECT
         TRIM(subject) as name,

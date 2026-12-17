@@ -304,8 +304,12 @@ const Auth = {
           if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
             Tutors.fetchTutors().catch(() => {});
           }
-          if (typeof Admin !== 'undefined' && document.getElementById('admin-panel-tutors')?.style.display !== 'none' && typeof Admin.loadTutors === 'function') {
-            Admin.loadTutors().catch(() => {});
+          if (typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+            if (document.getElementById('admin-panel-tutors')?.style.display !== 'none' && typeof Admin.loadTutors === 'function') {
+              Admin.loadTutors().catch(() => {});
+            }
+            if (typeof Admin.loadUsers === 'function') Admin.loadUsers().catch(() => {});
+            if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
           }
         }
         if (ev.type === 'user_registered' && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
@@ -319,8 +323,18 @@ const Auth = {
             Admin.loadDashboardMetrics().catch(() => {});
           }
         }
-        if (['payment_updated', 'subscription_updated', 'tutor_updated', 'academic_story_updated', 'achievement_updated'].includes(ev.type) && typeof window.refreshPlatformAnalytics === 'function') {
-          window.refreshPlatformAnalytics();
+        if (['payment_updated', 'subscription_updated', 'tutor_updated', 'user_registered', 'booking_updated', 'class_updated', 'academic_story_updated', 'achievement_updated'].includes(ev.type)) {
+          if (typeof window.refreshPlatformAnalytics === 'function') window.refreshPlatformAnalytics();
+          if (typeof window.refreshPublicStats === 'function') window.refreshPublicStats();
+        }
+        if ((ev.type === 'payment_updated' || ev.type === 'subscription_updated') && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+          if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-subscriptions')?.style.display !== 'none' && typeof AdminModules.loadSubscriptionsModule === 'function') {
+            AdminModules.loadSubscriptionsModule().catch(() => {});
+          }
+          if (typeof AvioraPayments !== 'undefined' && document.getElementById('admin-panel-payments')?.style.display !== 'none' && typeof AvioraPayments.loadAdminPayments === 'function') {
+            AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
+          }
+          if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
         }
         if (ev.type === 'voucher_updated' && typeof Student !== 'undefined' && this.currentUser?.role === 'student' && typeof Student.loadStudentVouchers === 'function') {
           Student.loadStudentVouchers().catch(() => {});

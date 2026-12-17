@@ -827,21 +827,46 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // Fetch Public Stats
-  try {
-    const stats = await API.getStats();
-    const statTutors = document.getElementById('stat-counter-tutors');
-    const statStudents = document.getElementById('stat-counter-students');
-    const statSessions = document.getElementById('stat-counter-sessions');
-    const statRating = document.getElementById('stat-counter-rating');
+  // Fetch Public Stats (100% database-driven, auto-refreshes via window.refreshPublicStats)
+  window.refreshPublicStats = async function refreshPublicStats() {
+    try {
+      const stats = await API.getStats();
+      if (!stats) return;
+      const statTutors = document.getElementById('stat-counter-tutors');
+      const statStudents = document.getElementById('stat-counter-students');
+      const statSessions = document.getElementById('stat-counter-sessions');
+      const statRating = document.getElementById('stat-counter-rating');
 
-    if (statTutors) statTutors.textContent = `${stats.totalTutors || 6}+`;
-    if (statStudents) statStudents.textContent = `${stats.totalStudents || 35}+`;
-    if (statSessions) statSessions.textContent = `${stats.totalSessions || 450}+`;
-    if (statRating) statRating.innerHTML = `${stats.avgRating || '4.9'} <span style="color: #F59E0B; display: inline-flex; vertical-align: middle;">${Icons.star(16)}</span>`;
-  } catch (e) {
-    console.warn('Could not load stats counters:', e);
-  }
+      const totalTutors = Number(stats.totalTutors ?? 0);
+      const totalStudents = Number(stats.totalStudents ?? 0);
+      const totalSessions = Number(stats.totalSessions ?? 0);
+      const avgRating = stats.avgRating ?? '0.0';
+
+      if (statTutors) statTutors.textContent = totalTutors.toLocaleString();
+      if (statStudents) statStudents.textContent = totalStudents.toLocaleString();
+      if (statSessions) statSessions.textContent = totalSessions.toLocaleString();
+      if (statRating) statRating.innerHTML = `${avgRating} <span style="color: #F59E0B; display: inline-flex; vertical-align: middle;">${Icons.star(16)}</span>`;
+
+      const avgRateEl = document.getElementById('stat-educator-avg-rate');
+      const eduTutorsEl = document.getElementById('stat-educator-tutors-count');
+      const eduSessionsEl = document.getElementById('stat-educator-sessions-count');
+      if (avgRateEl) {
+        const minR = Number(stats.minHourlyRate || 0);
+        const maxR = Number(stats.maxHourlyRate || 0);
+        const fmtRate = (n) => `$${Number(n).toFixed(2).replace(/\.00$/, '')}`;
+        if (minR > 0 && maxR > 0) {
+          avgRateEl.textContent = Math.abs(minR - maxR) < 0.01 ? `${fmtRate(minR)}/hr` : `${fmtRate(minR)} - ${fmtRate(maxR)}/hr`;
+        } else {
+          avgRateEl.textContent = '$0/hr';
+        }
+      }
+      if (eduTutorsEl) eduTutorsEl.textContent = totalTutors.toLocaleString();
+      if (eduSessionsEl) eduSessionsEl.textContent = totalSessions.toLocaleString();
+    } catch (e) {
+      console.warn('Could not load stats counters:', e);
+    }
+  };
+  await window.refreshPublicStats();
 
   // Policy Modals (Terms & Privacy)
   document.querySelectorAll('.open-policy-btn').forEach(btn => {
@@ -1347,7 +1372,15 @@ async function initRealTimeAnalytics() {
   window.refreshPlatformAnalytics = updateAnalytics;
   await updateAnalytics();
   // Real-time automatic update every 15 seconds while on homepage
-  setInterval(updateAnalytics, 15000);
+  setInterval(() => {
+    updateAnalytics();
+    if (typeof window.refreshPublicStats === 'function' && document.visibilityState !== 'hidden') {
+      const viewHome = document.getElementById('view-home');
+      if (!viewHome || viewHome.style.display !== 'none') {
+        window.refreshPublicStats();
+      }
+    }
+  }, 15000);
 }
 
 // STUDENT WORK SHOWCASE MODULE

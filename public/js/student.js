@@ -2325,7 +2325,7 @@ const Student = {
     }
 
     const durMins = (session.duration_hours === 0.5 || session.payment_method === 'free_trial') ? '30' : '50';
-    const baseHours = [8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20];
+    const baseHours = Array.from({ length: 24 }, (_, idx) => idx);
     const tutor = this._rescheduleTutorData;
     const now = Date.now();
     const parts = dateStr.split('-').map(Number);

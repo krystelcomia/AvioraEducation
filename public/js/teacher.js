@@ -1850,9 +1850,15 @@ const Teacher = {
     const requested_time = timeEl ? timeEl.value.trim() : '';
     const note = noteEl ? noteEl.value.trim() : undefined;
 
-    if (action === 'reschedule' && (!requested_date || !requested_time)) {
-      showToast('Please provide both a valid Date and Time for the class schedule.', 'warning');
-      return;
+    if (action === 'reschedule') {
+      if (!requested_date || !/^\d{4}-\d{2}-\d{2}$/.test(requested_date)) {
+        showToast('Please select a valid date for the class schedule.', 'warning');
+        return;
+      }
+      if (!requested_time || !/^\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/.test(requested_time)) {
+        showToast('Please click an available 24-hour time slot before saving.', 'warning');
+        return;
+      }
     }
 
     const existingClass = (this.classes || []).find(c => Number(c.id) === Number(requestId));
@@ -1866,6 +1872,95 @@ const Teacher = {
       requested_time,
       ...(note !== undefined && note !== '' ? { note } : {})
     });
+  },
+
+  buildClassUpdateTimeGridHtml(requestId, dateStr, selectedTime = '', durationMins = 50) {
+    const cleanDate = String(dateStr || '').split('T')[0].trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      return '<div style="grid-column: 1 / -1; font-size: 0.72rem; color: var(--text-secondary);">Select a valid date first.</div>';
+    }
+    const dur = Number(durationMins) === 25 ? '25' : '50';
+    const dObj = new Date(`${cleanDate}T00:00:00Z`);
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayName = !isNaN(dObj.getTime()) ? dayNames[dObj.getUTCDay()] : null;
+
+    const unavailDates = this.scheduleData?.unavailableDates || [];
+    if (unavailDates.includes(cleanDate)) {
+      return '<div style="grid-column: 1 / -1; font-size: 0.72rem; color: #B91C1C; font-weight: 600;">You marked this date as unavailable on your calendar.</div>';
+    }
+
+    const appointments = (this.scheduleData?.appointments || []).filter(a => Number(a.id) !== Number(requestId) && a.requested_date === cleanDate);
+    const occupiedSlots = this.scheduleData?.occupiedSlots || [];
+    const sched = this.scheduleData?.availabilitySchedule || this.tutorProfile?.availability_schedule || {};
+    const hasDateOverride = Array.isArray(sched.date_hours?.[cleanDate]);
+    const activeBlocks = hasDateOverride ? sched.date_hours[cleanDate] : (dayName ? (sched[dayName] || []) : []);
+    const allowedHours = new Set();
+    if (Array.isArray(activeBlocks)) {
+      activeBlocks.forEach(b => {
+        const parts = String(b).split('-').map(p => parseInt(p.trim().split(':')[0], 10));
+        if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          for (let h = parts[0]; h < parts[1]; h++) allowedHours.add(h);
+        }
+      });
+    }
+
+    const selStart = String(selectedTime || '').split('-')[0].trim();
+    const curRec = (this.classes || []).find(c => Number(c.id) === Number(requestId));
+    const curStart = (curRec && curRec.requested_date === cleanDate) ? String(curRec.requested_time || '').split('-')[0].trim() : '';
+
+    return Array.from({ length: 24 }, (_, h) => {
+      const hStr = String(h).padStart(2, '0');
+      const slotKey = `${hStr}:00 - ${hStr}:${dur}`;
+      const isBooked = appointments.some(a => String(a.requested_time || '').startsWith(`${hStr}:`));
+      const isOccupied = occupiedSlots.some(o => (o.date === cleanDate || (!o.date && dayName && o.day_of_week === dayName)) && (o.time_slot === 'ALL_DAY' || String(o.time_slot || '').startsWith(`${hStr}:`)));
+      const isOutsideSchedule = allowedHours.size > 0 && !allowedHours.has(h);
+      const isCurrent = curStart.startsWith(`${hStr}:`);
+      const isSelected = selStart.startsWith(`${hStr}:`);
+      const blocked = !isCurrent && (isBooked || isOccupied || isOutsideSchedule);
+      const statusText = isCurrent ? 'Current' : (isBooked ? 'Booked' : (isOccupied || isOutsideSchedule ? 'Unavailable' : 'Open'));
+
+      return `
+        <button type="button"
+          class="booking-slot-btn ${isSelected ? 'selected' : ''} ${blocked ? 'disabled slot-occupied' : ''}"
+          ${blocked ? 'disabled' : `onclick="Teacher.selectClassUpdateTimeSlot(${requestId}, '${slotKey}', this)"`}
+          style="padding: 0.4rem 0.5rem; text-align: left; border-radius: 7px; font-size: 0.68rem; border: 1px solid ${isSelected ? '#C68A28' : 'rgba(198,138,40,0.22)'}; background: ${isSelected ? 'rgba(198,138,40,0.16)' : (blocked ? 'rgba(0,0,0,0.04)' : '#FFFFFF')}; cursor: ${blocked ? 'not-allowed' : 'pointer'}; opacity: ${blocked ? '0.55' : '1'};">
+          <div style="font-weight: 800; color: #1F2937;">${hStr}:00 - ${hStr}:${dur}</div>
+          <div style="font-size: 0.60rem; font-weight: 700; color: ${blocked ? '#B91C1C' : '#047857'};">${statusText}</div>
+        </button>
+      `;
+    }).join('');
+  },
+
+  onClassUpdateDateChange(requestId, dateStr) {
+    const grid = document.getElementById(`class-update-time-grid-${requestId}`);
+    const hidden = document.getElementById(`class-update-time-${requestId}`);
+    const label = document.getElementById(`class-update-time-selected-${requestId}`);
+    if (hidden) hidden.value = '';
+    if (label) label.textContent = 'Selected: Choose an available time slot below';
+    if (grid) {
+      const dur = Number(grid.dataset.duration) || 50;
+      grid.innerHTML = this.buildClassUpdateTimeGridHtml(requestId, dateStr, '', dur);
+    }
+  },
+
+  selectClassUpdateTimeSlot(requestId, slotKey, btnEl) {
+    const hidden = document.getElementById(`class-update-time-${requestId}`);
+    const label = document.getElementById(`class-update-time-selected-${requestId}`);
+    const grid = document.getElementById(`class-update-time-grid-${requestId}`);
+    if (hidden) hidden.value = slotKey;
+    if (label) label.textContent = `Selected: ${slotKey}`;
+    if (grid) {
+      grid.querySelectorAll('.booking-slot-btn').forEach(b => {
+        b.classList.remove('selected');
+        b.style.background = b.disabled ? 'rgba(0,0,0,0.04)' : '#FFFFFF';
+        b.style.borderColor = 'rgba(198,138,40,0.22)';
+      });
+    }
+    if (btnEl) {
+      btnEl.classList.add('selected');
+      btnEl.style.background = 'rgba(198,138,40,0.16)';
+      btnEl.style.borderColor = '#C68A28';
+    }
   },
 
   viewClassOnCalendar(dateStr) {
@@ -2605,14 +2700,18 @@ const Teacher = {
                   <option value="decline">Cancel Class (Remove from Schedule)</option>
                 </select>
               </div>
-              <div class="class-update-fields-grid" id="class-update-schedule-fields-${c.id}">
+              <div class="class-update-fields-grid" id="class-update-schedule-fields-${c.id}" style="display: grid; grid-template-columns: 1fr; gap: 0.75rem;">
                 <div class="class-update-field">
                   <label for="class-update-date-${c.id}">Set Date</label>
-                  <input type="date" id="class-update-date-${c.id}" class="form-control" value="${cleanDateVal}" />
+                  <input type="date" id="class-update-date-${c.id}" class="form-control" value="${cleanDateVal}" onchange="Teacher.onClassUpdateDateChange(${c.id}, this.value)" />
                 </div>
                 <div class="class-update-field">
-                  <label for="class-update-time-${c.id}">Set Time</label>
-                  <input type="text" id="class-update-time-${c.id}" class="form-control" value="${this.escapeSubjectAttr(c.requested_time || '10:00')}" placeholder="e.g. 10:00 or 14:00" />
+                  <label>Set Time (24-Hour Slot Picker: 00:00–23:59)</label>
+                  <input type="hidden" id="class-update-time-${c.id}" value="${this.escapeSubjectAttr(c.requested_time || '')}" />
+                  <div id="class-update-time-selected-${c.id}" style="font-size: 0.72rem; font-weight: 700; color: #9A6B16; margin-bottom: 0.35rem;">Selected: ${this.escapeHtml(c.requested_time || 'Choose an available time slot below')}</div>
+                  <div id="class-update-time-grid-${c.id}" data-duration="${Number(c.duration_hours) <= 0.5 ? 25 : 50}" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 0.35rem; max-height: 210px; overflow-y: auto; padding: 0.45rem; background: #FAF7F2; border: 1px solid rgba(198,138,40,0.22); border-radius: 8px;">
+                    ${this.buildClassUpdateTimeGridHtml(c.id, cleanDateVal, c.requested_time, Number(c.duration_hours) <= 0.5 ? 25 : 50)}
+                  </div>
                 </div>
               </div>
               <div class="class-update-field" id="class-update-note-wrap-${c.id}">

@@ -14075,6 +14075,19 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
     const finalDate = requested_date && String(requested_date).trim() ? String(requested_date).trim() : request.requested_date;
     const finalTime = requested_time && String(requested_time).trim() ? String(requested_time).trim() : request.requested_time;
     const scheduleChanged = (finalDate !== request.requested_date || finalTime !== request.requested_time) || rawAction === 'reschedule' || rawAction === 'update';
+    const tutorTz = resolveTutorTimezone(teacherId);
+    const studentTz = request.student_timezone || resolveEffectiveTimezone(null, request.student_id);
+
+    if (scheduleChanged && (finalStatus === 'accepted' || finalStatus === 'pending')) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(finalDate))) {
+        return res.status(400).json({ error: 'Invalid date format. Please select a valid date.' });
+      }
+      const cleanFinalTime = String(finalTime || '').trim();
+      const timeRangeValid = /^\d{2}:\d{2}(\s*-\s*\d{2}:\d{2})?$/.test(cleanFinalTime) && Boolean(parseSessionStartTime(cleanFinalTime));
+      if (!timeRangeValid) {
+        return res.status(400).json({ error: 'Invalid time format. Please select a valid 24-hour time slot (HH:MM - HH:MM).' });
+      }
+    }
 
     let defaultActionNote = request.tutor_response_note;
     if (rawAction === 'start_class') {
@@ -14086,7 +14099,7 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
         requestedDate: finalDate,
         requestedTime: finalTime,
         excludeRequestId: requestId,
-        studentTimezone: request.student_timezone || resolveEffectiveTimezone(null, request.student_id)
+        studentTimezone: tutorTz
       });
       if (conflictCheck.hasConflict) {
         return res.status(400).json({ error: conflictCheck.error });
@@ -14101,6 +14114,7 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
     }
 
     const finalNote = (note !== undefined && String(note).trim() !== '') ? String(note).trim() : defaultActionNote;
+    const nextStudentTimezone = (scheduleChanged && (finalStatus === 'accepted' || finalStatus === 'pending')) ? tutorTz : (request.student_timezone || tutorTz);
 
     if (rawAction === 'start_class') {
       db.prepare(`
@@ -14108,6 +14122,7 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
         SET status = 'accepted',
             requested_date = ?,
             requested_time = ?,
+            student_timezone = ?,
             tutor_response_note = ?,
             room_status = 'open',
             room_started_at = CASE WHEN room_status = 'open' THEN room_started_at ELSE NULL END,
@@ -14118,18 +14133,19 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
             duration_limit_notified_at = NULL,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(finalDate, finalTime, finalNote, requestId);
+      `).run(finalDate, finalTime, nextStudentTimezone, finalNote, requestId);
     } else {
       db.prepare(`
         UPDATE tutoring_requests 
         SET status = ?,
             requested_date = ?,
             requested_time = ?,
+            student_timezone = ?,
             tutor_response_note = ?,
             room_status = CASE WHEN ? IN ('declined', 'completed') THEN 'closed' ELSE room_status END,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
-      `).run(finalStatus, finalDate, finalTime, finalNote, finalStatus, requestId);
+      `).run(finalStatus, finalDate, finalTime, nextStudentTimezone, finalNote, finalStatus, requestId);
     }
 
     if (finalStatus === 'completed' && request.status !== 'completed') {
@@ -14163,17 +14179,23 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
     let notifMessage = `${req.user.name} updated your ${request.subject} lesson (${finalDate} at ${finalTime}).`;
     let notifLink = '/#student-lessons';
 
+    const studentView = localizeAppointmentForViewer({
+      requested_date: finalDate,
+      requested_time: finalTime,
+      student_timezone: nextStudentTimezone
+    }, studentTz);
+
     if (rawAction === 'start_class') {
       notifTitle = 'Virtual Class Started — Join Now!';
       notifMessage = `${req.user.name} has started your virtual class for ${request.subject}! Click to enter the live virtual classroom now.`;
       notifLink = `/#virtual-room?session=${requestId}`;
     } else if (finalStatus === 'accepted' && scheduleChanged) {
       notifTitle = 'Virtual Class Rescheduled & Confirmed!';
-      notifMessage = `${req.user.name} rescheduled and confirmed your ${request.subject} lesson for ${finalDate} at ${finalTime}. Simply wait for the schedule of your virtual class.`;
+      notifMessage = `${req.user.name} rescheduled and confirmed your ${request.subject} lesson for ${studentView.requested_date} at ${studentView.requested_time}. Simply wait for the schedule of your virtual class.`;
       notifLink = '/#student-lessons';
     } else if (finalStatus === 'accepted') {
       notifTitle = 'Tutoring Request Accepted — Scheduled on Calendar!';
-      notifMessage = `Great news! ${req.user.name} accepted your ${request.subject} request for ${finalDate} at ${finalTime}. Simply wait for the schedule of your virtual class—your tutor will launch the room at class time.`;
+      notifMessage = `Great news! ${req.user.name} accepted your ${request.subject} request for ${studentView.requested_date} at ${studentView.requested_time}. Simply wait for the schedule of your virtual class—your tutor will launch the room at class time.`;
       notifLink = '/#student-lessons';
     } else if (finalStatus === 'declined') {
       notifTitle = 'Tutoring Request Declined';
@@ -14193,7 +14215,7 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
       notifLink
     );
 
-    const updatedRequest = db.prepare(`
+    const rawUpdatedRequest = db.prepare(`
       SELECT 
         tr.*,
         u.name as student_name,
@@ -14206,6 +14228,16 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
       LEFT JOIN student_profiles sp ON sp.user_id = u.id
       WHERE tr.id = ?
     `).get(requestId);
+    const updatedRequest = localizeAppointmentForViewer(rawUpdatedRequest, tutorTz);
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, teacherId], {
+        type: 'payment_updated',
+        request_id: Number(requestId),
+        user_id: Number(request.student_id),
+        status: finalStatus
+      }, { includeAdminStaff: true });
+    }
 
     const responseMsg = rawAction === 'start_class'
       ? `Virtual class started for ${updatedRequest.student_name}! Student has been notified.`

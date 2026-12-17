@@ -939,39 +939,44 @@ function getTutorEffectiveSchedule(teacherId) {
     }
   } catch (e) { }
 
-  // Merge dedicated tutor_date_hours table if present
+  // Merge dedicated tutor_date_hours table if present (ordered oldest->newest so latest wins)
   try {
-    const hourRows = db.prepare('SELECT date, day_of_week, mode, hours_json FROM tutor_date_hours WHERE tutor_id = ?').all(teacherId);
+    const hourRows = db.prepare('SELECT date, day_of_week, mode, hours_json FROM tutor_date_hours WHERE tutor_id = ? ORDER BY updated_at ASC, id ASC').all(teacherId);
     for (const r of hourRows) {
       const blks = safeParseArray(r.hours_json);
-      if (r.date && blks.length > 0) {
-        merged.date_hours[r.date] = blks;
-        if (r.mode) merged.date_modes[r.date] = r.mode;
+      if (r.date) {
+        if (r.mode === 'unavailable') {
+          merged.date_modes[r.date] = 'unavailable';
+        } else if (blks.length > 0) {
+          merged.date_hours[r.date] = blks;
+          if (r.mode) merged.date_modes[r.date] = r.mode;
+        }
       }
-      if (r.day_of_week && blks.length > 0) {
-        merged[r.day_of_week] = blks;
-        if (r.mode) merged.day_modes[r.day_of_week] = r.mode;
+      if (r.day_of_week) {
+        if (r.mode === 'unavailable' || blks.length === 0) {
+          merged[r.day_of_week] = [];
+          merged.day_modes[r.day_of_week] = 'unavailable';
+        } else {
+          merged[r.day_of_week] = blks;
+          if (r.mode) merged.day_modes[r.day_of_week] = r.mode;
+        }
       }
     }
   } catch (e) { }
 
-  const unavailSet = new Set([
-    ...(Array.isArray(p2.unavailable_dates) ? p2.unavailable_dates : []),
-    ...(Array.isArray(p1.unavailable_dates) ? p1.unavailable_dates : [])
-  ]);
-  merged.unavailable_dates = Array.from(unavailSet);
+  if (Array.isArray(p1.unavailable_dates)) {
+    merged.unavailable_dates = Array.from(new Set(p1.unavailable_dates));
+  } else {
+    merged.unavailable_dates = Array.from(new Set(Array.isArray(p2.unavailable_dates) ? p2.unavailable_dates : []));
+  }
 
   for (const day of WEEKDAY_NAMES) {
     const lowerDay = day.toLowerCase();
     const val1 = p1[day] !== undefined ? p1[day] : p1[lowerDay];
     const val2 = p2[day] !== undefined ? p2[day] : p2[lowerDay];
-    if (Array.isArray(val1) && val1.length > 0) {
+    if (Array.isArray(val1)) {
       merged[day] = val1;
-    } else if (Array.isArray(val2) && val2.length > 0) {
-      merged[day] = val2;
-    } else if (val1 !== undefined) {
-      merged[day] = val1;
-    } else if (val2 !== undefined) {
+    } else if (Array.isArray(val2)) {
       merged[day] = val2;
     }
   }
@@ -7163,6 +7168,9 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
     const updatedStudentProfile = sanitizedUpdatedUser && sanitizedUpdatedUser.role === 'student'
       ? db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(userId)
       : null;
+    if (isRemoteDbSyncConfigured()) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
     return res.json({
       message: 'Profile updated successfully.',
       ...(refreshedToken ? { token: refreshedToken } : {}),
@@ -8633,6 +8641,7 @@ app.get('/api/public/academic-stories', (req, res) => {
 
 // Public Tutor Directory (Only APPROVED and ACTIVE tutors)
 app.get('/api/tutors', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const { q, subject, grade, max_rate, min_rating, sort } = req.query;
 
@@ -8755,6 +8764,7 @@ app.get('/api/tutors', (req, res) => {
 
 // Single Tutor Profile with Reviews
 app.get('/api/tutors/:id', (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const tutorId = req.params.id;
     let tutor = db.prepare(`
@@ -13639,6 +13649,7 @@ app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireRole('teacher
 
 // Teacher Schedule & Occupied Slots
 app.get('/api/teacher/schedule', authenticateToken, requireRole('teacher'), (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     checkAndAutoEndElapsedRooms();
     const teacherId = req.user.id;
@@ -13728,25 +13739,25 @@ function saveTutorAvailabilitySchedule(teacherId, scheduleObj) {
     } catch (e) { }
   }
 
-  // Sync weekday hours to tutor_date_hours table
+  // Sync weekday hours to tutor_date_hours table (delete NULL-date rows first because SQLite treats NULL != NULL in UNIQUE)
   try {
-    const stmt = db.prepare(`
+    const delStmt = db.prepare('DELETE FROM tutor_date_hours WHERE tutor_id = ? AND date IS NULL AND day_of_week = ?');
+    const insStmt = db.prepare(`
       INSERT INTO tutor_date_hours (tutor_id, date, day_of_week, mode, hours_json, scope, updated_at)
       VALUES (?, NULL, ?, ?, ?, 'weekday', CURRENT_TIMESTAMP)
-      ON CONFLICT(tutor_id, date, day_of_week) DO UPDATE SET
-        mode = excluded.mode, hours_json = excluded.hours_json, scope = excluded.scope, updated_at = CURRENT_TIMESTAMP
     `);
     for (const day of WEEKDAY_NAMES) {
       if (Array.isArray(scheduleObj[day])) {
         const modeVal = scheduleObj.day_modes?.[day] || (scheduleObj[day].length === 0 ? 'unavailable' : 'specific');
-        stmt.run(teacherId, day, modeVal, JSON.stringify(scheduleObj[day]));
+        delStmt.run(teacherId, day);
+        insStmt.run(teacherId, day, modeVal, JSON.stringify(scheduleObj[day]));
       }
     }
   } catch (e) { }
 }
 
 // Toggle Occupied Time Slot (Mark as Unavailable / Available)
-app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('teacher'), (req, res) => {
+app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('teacher'), async (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT status, availability_schedule FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13805,6 +13816,12 @@ app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('te
         }
         saveTutorAvailabilitySchedule(teacherId, schedule);
       }
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
+      }
+      if (isRemoteDbSyncConfigured()) {
+        await flushRemoteDbSnapshot().catch(() => {});
+      }
       res.json({ message: `${time_slot} is now marked as Available for student bookings.`, isOccupied: false });
     } else {
       db.prepare(`
@@ -13823,6 +13840,12 @@ app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('te
       const preservedNote = matchingBookings > 0
         ? ` Note: ${matchingBookings} existing confirmed/scheduled booking(s) for this slot remain preserved.`
         : '';
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
+      }
+      if (isRemoteDbSyncConfigured()) {
+        await flushRemoteDbSnapshot().catch(() => {});
+      }
       res.json({
         message: `${time_slot} is now marked as Occupied (Unavailable).${preservedNote}`,
         isOccupied: true,
@@ -13836,7 +13859,7 @@ app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('te
 });
 
 // Bulk Set Day Availability (Mark Date Unavailable / Date Occupied, Set Available, or Save Available Hours)
-app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requireRole('teacher'), (req, res) => {
+app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requireRole('teacher'), async (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT status, availability_schedule FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13885,6 +13908,12 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
       }
       saveTutorAvailabilitySchedule(teacherId, schedule);
       const live = getTutorLiveAvailability(teacherId, schedule);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
+      }
+      if (isRemoteDbSyncConfigured()) {
+        await flushRemoteDbSnapshot().catch(() => {});
+      }
       return res.json({
         message: `${date || dayName} is now marked as Available for student bookings.`,
         isDateOccupied: false,
@@ -13911,6 +13940,12 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
       }
       saveTutorAvailabilitySchedule(teacherId, schedule);
       const live = getTutorLiveAvailability(teacherId, schedule);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
+      }
+      if (isRemoteDbSyncConfigured()) {
+        await flushRemoteDbSnapshot().catch(() => {});
+      }
       const preservedCount = date
         ? (live.booked_slots || []).filter(b => b.date === date).length
         : (live.booked_slots || []).length;
@@ -13993,6 +14028,12 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
 
       saveTutorAvailabilitySchedule(teacherId, schedule);
       const live = getTutorLiveAvailability(teacherId, schedule);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
+      }
+      if (isRemoteDbSyncConfigured()) {
+        await flushRemoteDbSnapshot().catch(() => {});
+      }
       const modeDesc = chosenMode === 'all_day' ? 'Available All Day (08:00 AM – 08:00 PM)' : `Specific Time Slots (${blocks.join(', ')})`;
       const scopeDesc = scope === 'date' ? `${date}` : (scope === 'all_days' ? 'all days' : `every ${dayName}${date ? ` (including ${date})` : ''}`);
       const preservedCount = date
@@ -14052,10 +14093,18 @@ app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requir
         if (schedule.day_modes[d] === 'unavailable' || (Array.isArray(schedule[d]) && schedule[d].length === 0)) {
           schedule[d] = [];
           schedule.day_modes[d] = 'unavailable';
+        } else {
+          db.prepare('DELETE FROM tutor_occupied_slots WHERE tutor_id = ? AND day_of_week = ? AND date IS NULL').run(teacherId, d);
         }
       }
       saveTutorAvailabilitySchedule(teacherId, schedule);
       const live = getTutorLiveAvailability(teacherId, schedule);
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([teacherId], { type: 'tutor_updated', tutor_user_id: Number(teacherId) }, { includeAllConnected: true });
+      }
+      if (isRemoteDbSyncConfigured()) {
+        await flushRemoteDbSnapshot().catch(() => {});
+      }
       const preservedCount = (live.booked_slots || []).length;
       const preservedNote = preservedCount > 0
         ? ` ${preservedCount} existing confirmed/scheduled booking(s) remain preserved.`

@@ -4127,56 +4127,17 @@ const Teacher = {
         try { localStorage.setItem(localKey, JSON.stringify(this.dateNotes)); } catch (e) {}
       }
 
-      // Load educator hours modifications (both from server & localStorage to prevent loss upon refresh)
-      const localHoursKey = user ? `aviora_teacher_hours_${user.id}` : null;
-      let localHours = {};
-      if (localHoursKey) {
-        try { localHours = JSON.parse(localStorage.getItem(localHoursKey) || '{}'); } catch (e) {}
-      }
+      // Database schedule is the single source of truth across refreshes and logins
       if (this.scheduleData && this.scheduleData.availabilitySchedule) {
         if (!this.scheduleData.availabilitySchedule.date_hours) this.scheduleData.availabilitySchedule.date_hours = {};
         if (!this.scheduleData.availabilitySchedule.date_modes) this.scheduleData.availabilitySchedule.date_modes = {};
         if (!this.scheduleData.availabilitySchedule.day_modes) this.scheduleData.availabilitySchedule.day_modes = {};
-
-        if (localHours.date_hours) {
-          for (const [d, blks] of Object.entries(localHours.date_hours)) {
-            if (!this.scheduleData.availabilitySchedule.date_hours[d]) {
-              this.scheduleData.availabilitySchedule.date_hours[d] = blks;
-            }
-          }
-        }
-        if (localHours.date_modes) {
-          for (const [d, m] of Object.entries(localHours.date_modes)) {
-            if (!this.scheduleData.availabilitySchedule.date_modes[d]) {
-              this.scheduleData.availabilitySchedule.date_modes[d] = m;
-            }
-          }
-        }
-        if (localHours.day_hours) {
-          for (const [d, blks] of Object.entries(localHours.day_hours)) {
-            if (!this.scheduleData.availabilitySchedule[d] || this.scheduleData.availabilitySchedule[d].length === 0) {
-              this.scheduleData.availabilitySchedule[d] = blks;
-            }
-          }
-        }
-        if (localHours.day_modes) {
-          for (const [d, m] of Object.entries(localHours.day_modes)) {
-            if (!this.scheduleData.availabilitySchedule.day_modes[d]) {
-              this.scheduleData.availabilitySchedule.day_modes[d] = m;
-            }
-          }
-        }
-
-        if (localHoursKey) {
-          try {
-            const cacheObj = {
-              date_hours: this.scheduleData.availabilitySchedule.date_hours,
-              date_modes: this.scheduleData.availabilitySchedule.date_modes,
-              day_modes: this.scheduleData.availabilitySchedule.day_modes
-            };
-            localStorage.setItem(localHoursKey, JSON.stringify(cacheObj));
-          } catch (e) {}
-        }
+      }
+      if (user) {
+        try {
+          localStorage.removeItem(`aviora_teacher_hours_${user.id}`);
+          localStorage.removeItem(`aviora_teacher_weekly_${user.id}`);
+        } catch (e) {}
       }
 
       this.renderSchedule();
@@ -4418,6 +4379,7 @@ const Teacher = {
   },
 
   async saveWeeklyAvailability(btnEl = null) {
+    if (this._savingWeeklyAvailability) return;
     if (this.application?.status !== 'approved') {
       showToast('Operational Lock: Schedule availability unlocks once approved.', 'warning');
       return;
@@ -4461,18 +4423,11 @@ const Teacher = {
       }
     }
 
+    this._savingWeeklyAvailability = true;
     const origText = btnEl ? btnEl.innerHTML : '';
     if (btnEl) {
       btnEl.disabled = true;
-      btnEl.innerHTML = `${Icons.loader(14)} Saving...`;
-    }
-
-    const user = Auth.currentUser;
-    const localWeeklyKey = user ? `aviora_teacher_weekly_${user.id}` : null;
-    if (localWeeklyKey) {
-      try {
-        localStorage.setItem(localWeeklyKey, JSON.stringify({ weeklySchedule, dayModes }));
-      } catch (e) {}
+      btnEl.innerHTML = `${Icons.loader(14)} Saving Changes...`;
     }
 
     try {
@@ -4490,15 +4445,16 @@ const Teacher = {
 
       this.isEditingWeekly = false;
       this.focusedWeeklyDay = null;
-      this.renderSchedule();
+      await this.loadSchedule();
       if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
         Tutors.fetchTutors().catch(() => { });
       }
-      showToast(res?.message || 'Weekly availability successfully updated! Operating hours are now live.', 'success');
+      showToast(res?.message || 'Weekly availability permanently saved! Operating hours are now live.', 'success');
     } catch (err) {
       console.error('Failed to save weekly availability:', err);
       showToast(err.message || 'Failed to save weekly schedule.', 'error');
     } finally {
+      this._savingWeeklyAvailability = false;
       if (btnEl) {
         btnEl.disabled = false;
         btnEl.innerHTML = origText;
@@ -5331,10 +5287,12 @@ const Teacher = {
   },
 
   async saveTimeSlotAvailabilityHours(modeOverride) {
+    if (this._savingDayHours) return;
     if (this.application?.status !== 'approved') {
       showToast('Operational Lock: Schedule availability unlocks once your account has been approved by the Administrator following your virtual interview.', 'warning');
       return;
     }
+    this._savingDayHours = true;
     try {
       const mode = modeOverride || this.editingHoursMode || 'specific';
       const dateObj = new Date((this.selectedDate || '') + 'T00:00:00');
@@ -5356,42 +5314,6 @@ const Teacher = {
         }
       }
 
-      // Persist in localStorage as immediate client cache so it survives refreshes
-      const user = Auth.currentUser;
-      const localHoursKey = user ? `aviora_teacher_hours_${user.id}` : null;
-      if (localHoursKey) {
-        try {
-          const stored = JSON.parse(localStorage.getItem(localHoursKey) || '{}');
-          if (!stored.date_hours) stored.date_hours = {};
-          if (!stored.date_modes) stored.date_modes = {};
-          if (!stored.day_hours) stored.day_hours = {};
-          if (!stored.day_modes) stored.day_modes = {};
-          const blocks = mode === 'all_day' ? ['08:00 - 20:00'] : [`${startTime} - ${endTime}`];
-          if (applyScope === 'date' && this.selectedDate) {
-            stored.date_hours[this.selectedDate] = blocks;
-            stored.date_modes[this.selectedDate] = mode;
-          } else if (applyScope === 'all_days') {
-            const allDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-            allDays.forEach(d => {
-              stored.day_hours[d] = blocks;
-              stored.day_modes[d] = mode;
-            });
-            if (this.selectedDate) {
-              stored.date_hours[this.selectedDate] = blocks;
-              stored.date_modes[this.selectedDate] = mode;
-            }
-          } else {
-            stored.day_hours[dayOfWeekName] = blocks;
-            stored.day_modes[dayOfWeekName] = mode;
-            if (this.selectedDate) {
-              stored.date_hours[this.selectedDate] = blocks;
-              stored.date_modes[this.selectedDate] = mode;
-            }
-          }
-          localStorage.setItem(localHoursKey, JSON.stringify(stored));
-        } catch (e) {}
-      }
-
       const res = await API.setDayAvailability({
         date: this.selectedDate,
         day_of_week: dayOfWeekName,
@@ -5405,11 +5327,16 @@ const Teacher = {
       this.editingHoursMode = mode;
       showToast(res.message || 'Available hours saved and reflected for students!', 'success');
       await this.loadSchedule();
+      if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+        Tutors.fetchTutors().catch(() => {});
+      }
       if (typeof Tutors !== 'undefined' && typeof Tutors.loadTutors === 'function') {
         Tutors.loadTutors();
       }
     } catch (err) {
       showToast(err.message || 'Failed to save available hours.', 'error');
+    } finally {
+      this._savingDayHours = false;
     }
   },
 
@@ -6246,6 +6173,8 @@ const Teacher = {
 
   async handleProfileSettingsSubmit(e) {
     e.preventDefault();
+    if (this._savingProfileSettings) return;
+    this._savingProfileSettings = true;
     const hasPendingPhoto = typeof Profile !== 'undefined' && Profile.hasPendingAvatar && Profile.hasPendingAvatar('teacher');
     const submitBtn = e.target.querySelector('button[type="submit"]');
 
@@ -6344,6 +6273,7 @@ const Teacher = {
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
+      this._savingProfileSettings = false;
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Save Changes';

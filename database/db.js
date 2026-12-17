@@ -4982,6 +4982,104 @@ function ensureBuddyDemoAccounts() {
   }
 }
 
+function ensureJoshuaStephanieTrialLesson() {
+  try {
+    _db.exec(`
+      CREATE TABLE IF NOT EXISTS system_migrations (
+        key TEXT PRIMARY KEY,
+        applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    const migKey = 'joshua_stephanie_trial_lesson_v1';
+    const already = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (already) return;
+
+    const joshua = _db.prepare(`
+      SELECT id, name, email FROM users
+      WHERE role = 'student'
+        AND (LOWER(email) = 'joshuajayverildimabayao@gmail.com'
+             OR (LOWER(name) LIKE '%joshua%' AND LOWER(name) LIKE '%dimabayao%'))
+      ORDER BY id ASC LIMIT 1
+    `).get();
+
+    const stephanie = _db.prepare(`
+      SELECT u.id, u.name, u.email, COALESCE(tp.hourly_rate, 4.0) AS rate
+      FROM users u
+      LEFT JOIN tutor_profiles tp ON tp.user_id = u.id
+      WHERE u.role IN ('teacher', 'tutor')
+        AND (LOWER(u.email) = 'snmanalo26@gmail.com'
+             OR LOWER(u.name) LIKE '%stephanie manalo%')
+      ORDER BY u.id ASC LIMIT 1
+    `).get();
+
+    if (!joshua || !stephanie) return;
+
+    const todayManila = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+
+    const rateVal = Number(stephanie.rate) || 4.0;
+
+    _db.transaction(() => {
+      // Ensure Joshua's account is eligible to use this new trial lesson
+      try {
+        _db.prepare('UPDATE users SET trial_used = 0 WHERE id = ?').run(joshua.id);
+      } catch (e) {}
+
+      // 1. Create a new active, unused Trial Lesson subscription starting today
+      const subIns = _db.prepare(`
+        INSERT INTO student_subscriptions (
+          user_id, plan_name, plan_key, lessons_total, lessons_remaining, price_paid,
+          original_price, duration_days, purchase_date, approved_at, expires_at, status, is_trial
+        ) VALUES (
+          ?, 'Trial Lesson (50-Min)', 'trial', 1, 1, ?,
+          ?, 60, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, datetime('now', '+60 days'), 'active', 1
+        )
+      `).run(joshua.id, rateVal, rateVal);
+      const subId = subIns.lastInsertRowid;
+
+      // 2. Create a new Pending / Unused Trial Lesson booking with Stephanie Manalo
+      _db.prepare(`
+        INSERT INTO tutoring_requests (
+          student_id, tutor_id, subject, grade_level, requested_date, requested_time,
+          duration_hours, hourly_rate, total_amount, status, payment_method,
+          student_timezone, subscription_id, notes
+        ) VALUES (
+          ?, ?, 'English Language', 'High School', ?, '23:00 - 23:50',
+          1.0, ?, ?, 'pending', 'trial',
+          'Asia/Manila', ?, 'New Trial Lesson with Stephanie Manalo (Pending / Unused)'
+        )
+      `).run(joshua.id, stephanie.id, todayManila, rateVal, rateVal, subId);
+
+      // 3. Notify both Joshua and Stephanie
+      _db.prepare(`
+        INSERT INTO notifications (user_id, title, message, type, is_read, in_app_visible, link)
+        VALUES (?, ?, ?, 'booking', 0, 1, '/#student-lessons')
+      `).run(
+        joshua.id,
+        'New Trial Lesson Available with Stephanie Manalo',
+        `A new Trial Lesson with Stephanie Manalo has been booked under your account starting today (${todayManila}) and is set to Pending / Unused until conducted.`
+      );
+
+      _db.prepare(`
+        INSERT INTO notifications (user_id, title, message, type, is_read, in_app_visible, link)
+        VALUES (?, ?, ?, 'booking', 0, 1, '/#teacher-classes')
+      `).run(
+        stephanie.id,
+        'New Trial Lesson Booking Assigned',
+        `A new Trial Lesson booking from ${joshua.name} has been assigned to you starting today (${todayManila}, Status: Pending / Unused).`
+      );
+
+      _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+    })();
+  } catch (err) {
+    console.warn('[Aviora DB] ensureJoshuaStephanieTrialLesson notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -4995,6 +5093,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureStephanieManaloApproved();
   pruneAccountsExceptKrystelAndStephanie();
   ensureBuddyDemoAccounts();
+  ensureJoshuaStephanieTrialLesson();
   fixStephanieManaloUsdRate();
   try {
     _db.pragma('wal_checkpoint(TRUNCATE)');

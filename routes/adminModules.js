@@ -2278,6 +2278,7 @@ module.exports = function createAdminModulesRouter(deps) {
 
   router.get('/api/admin/modules/inquiries', authenticateToken, requireModuleAccess('inquiries'), (req, res) => {
     try {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       const statusFilter = String(req.query.status || 'all').toLowerCase().trim();
       const categoryFilter = String(req.query.category || 'all').toLowerCase().trim();
       const priorityFilter = String(req.query.priority || 'all').toLowerCase().trim();

@@ -308,6 +308,17 @@ const Auth = {
             Admin.loadTutors().catch(() => {});
           }
         }
+        if (ev.type === 'user_registered' && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+          if (typeof Admin.loadUsers === 'function') {
+            Admin.loadUsers().catch(() => {});
+          }
+          if (typeof Admin.loadStudents === 'function') {
+            Admin.loadStudents().catch(() => {});
+          }
+          if (typeof Admin.loadDashboardMetrics === 'function') {
+            Admin.loadDashboardMetrics().catch(() => {});
+          }
+        }
         if (['payment_updated', 'subscription_updated', 'tutor_updated', 'academic_story_updated', 'achievement_updated'].includes(ev.type) && typeof window.refreshPlatformAnalytics === 'function') {
           window.refreshPlatformAnalytics();
         }

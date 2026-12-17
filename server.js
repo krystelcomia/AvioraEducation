@@ -235,8 +235,9 @@ app.use(async (req, res, next) => {
   if (req.path.startsWith('/api') && !skipHydration && !isHighFreqRoomRt) {
     try {
       const isAuthPath = req.path.startsWith('/api/auth/');
+      const isAdminPath = req.path.startsWith('/api/admin/');
       const isRoomMetaPath = req.path.includes('/room') && !isHighFreqRoomRt;
-      await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomMetaPath });
+      await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomMetaPath || isAdminPath });
     } catch (e) { }
   }
   if (!isVercel && !isRemoteDbSyncConfigured()) {
@@ -4957,6 +4958,16 @@ app.post('/api/auth/register', async (req, res) => {
       }
     }
 
+    try {
+      emitRealtimeMessage([], {
+        type: 'user_registered',
+        user_id: userId,
+        role: designatedRole,
+        name: cleanName,
+        email: cleanEmail
+      }, { includeAdminStaff: true });
+    } catch (e) { }
+
     const welcomeLink = (designatedRole === 'tutor' || designatedRole === 'teacher') ? '#teacher-application' : '#student-portal';
     sendNotification(
       userId,
@@ -4966,6 +4977,9 @@ app.post('/api/auth/register', async (req, res) => {
       welcomeLink,
       { baseUrl: getPublicAppBaseUrl(req) }
     );
+    if (isRemoteDbSyncConfigured()) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
     if (isVercel) {
       await flushPendingEmails(2500);
     }
@@ -17356,6 +17370,7 @@ app.get('/api/admin/dashboard', authenticateToken, requireAdminOrPermission('ove
 
 // Admin: Get All User Accounts (Students, Teachers, Admins)
 app.get('/api/admin/users', authenticateToken, requireAdminOrPermission('users'), (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const { role } = req.query;
     let query = `

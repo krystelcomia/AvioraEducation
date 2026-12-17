@@ -2604,30 +2604,36 @@ const Teacher = {
     }
 
     container.innerHTML = filtered.map(c => {
-      const isLive = c.room_status === 'open';
-      const isCompleted = c.status === 'completed' || c.status === 'done' || c.room_status === 'ended';
+      const isLive = false;
+      const isAbsent = c.class_outcome === 'student_absent';
+      const isCompleted = c.status === 'completed' || c.status === 'done' || isAbsent;
       const isDeclined = !isCompleted && (c.status === 'declined' || c.status === 'cancelled');
-      const isAccepted = !isCompleted && c.status === 'accepted';
-      const isPending = !isCompleted && c.status === 'pending';
-      const isEditing = !isCompleted && this.editingClassId === Number(c.id);
+      const isRescheduled = !isCompleted && !isDeclined && (c.class_outcome === 'rescheduled' || Number(c.reschedule_count || 0) > 0);
+      const isAccepted = !isCompleted && !isDeclined && c.status === 'accepted';
+      const isPending = !isCompleted && !isDeclined && c.status === 'pending';
+      const isEditing = !isCompleted && !isDeclined && this.editingClassId === Number(c.id);
       const cleanDateVal = String(c.requested_date || '').split('T')[0];
 
-      const statusBadgeText = isCompleted 
-        ? 'DONE' 
-        : (isDeclined 
-          ? 'CANCELLED' 
-          : (isAccepted 
-            ? 'ACCEPTED' 
-            : (isPending 
-              ? 'PENDING' 
-              : String(c.status || 'PENDING').toUpperCase())));
+      const statusBadgeText = isAbsent
+        ? 'STUDENT ABSENT'
+        : (isCompleted
+          ? 'COMPLETED'
+          : (isDeclined
+            ? 'CANCELLED'
+            : (isRescheduled
+              ? 'RESCHEDULED'
+              : (isAccepted
+                ? 'ACCEPTED'
+                : (isPending
+                  ? 'PENDING'
+                  : String(c.status || 'PENDING').toUpperCase())))));
 
-      const statusClass = isCompleted 
-        ? 'completed' 
-        : (isDeclined 
-          ? 'declined' 
-          : (isAccepted 
-            ? 'accepted' 
+      const statusClass = isCompleted
+        ? 'completed'
+        : (isDeclined
+          ? 'declined'
+          : (isAccepted
+            ? 'accepted'
             : 'pending'));
 
       return `
@@ -2729,46 +2735,147 @@ const Teacher = {
             </div>
           ` : ''}
 
-          <!-- Action Launch Pad (Compact) -->
-          <div class="class-card-actions">
+          <!-- Google Meet Link/Code & Class Status Controls -->
+          <div class="class-card-actions" style="flex-direction: column; align-items: stretch; gap: 0.6rem;">
             ${!this.isApproved() ? `
               <button type="button" class="btn btn-secondary btn-sm" style="flex: 1; opacity: 0.7; cursor: not-allowed; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.35rem 0.6rem; font-size: 0.7166rem;" disabled title="Classroom operations locked while application is under review">
                 ${Icons.lock(12)} Operations Locked (Under Review)
               </button>
             ` : isCompleted ? `
-              <div class="class-status-summary-pill is-completed-summary" style="flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.38rem 0.65rem; font-size: 0.7366rem; font-weight: 700; border-radius: 6px;" title="This class has concluded (allotted 50-minute duration elapsed)">
-                ${Icons.check(14)} Done
+              <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <div class="class-status-summary-pill is-completed-summary" style="flex: 1; justify-content: center; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.38rem 0.65rem; font-size: 0.7366rem; font-weight: 700; border-radius: 6px;">
+                  ${isAbsent ? `${Icons.x(14)} Student Absent` : `${Icons.check(14)} Completed`}
+                </div>
+                <button type="button" class="btn btn-outline-gold btn-sm" style="justify-content: center; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.7366rem;" onclick="Teacher.openClassRecordModal(${c.id})" title="View class record, history, and send lesson summary to student">
+                  ${Icons.fileText(13)} Class Record &amp; Summary
+                </button>
               </div>
-              <button type="button" class="btn btn-outline-gold btn-sm" style="justify-content: center; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.7366rem;" onclick="Teacher.openClassRecordModal(${c.id})" title="View class record, history, and send lesson summary to student">
-                ${Icons.fileText(13)} Class Record &amp; Summary
-              </button>
-            ` : isLive ? `
-              <button type="button" class="btn btn-primary btn-sm btn-vroom-live-pulse" style="flex: 1; justify-content: center; background: #10B981; border-color: #10B981; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.7366rem;" onclick="VirtualRoom.joinRoom(${c.id}, 'tutor')">
-                ${Icons.video(13)} Enter Live Room
-              </button>
-              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.7366rem;" title="Update class schedule" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
-                ${isEditing ? 'Close' : 'Update'}
-              </button>
             ` : !isDeclined ? `
-              <button type="button" class="btn btn-primary btn-sm btn-start-virtual-class" style="flex: 1; justify-content: center; font-weight: 700; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; font-size: 0.7366rem;" onclick="Teacher.startVirtualClassSession(${c.id}, this)">
-                ${Icons.video(13)} Start Virtual Class
-              </button>
-              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.7366rem;" title="Update class schedule" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
-                ${isEditing ? 'Close' : 'Update'}
-              </button>
-            ` : `
-              <div class="class-status-summary-pill is-declined-summary" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.6rem; font-size: 0.7166rem;">
-                ${Icons.x(12)} Class Cancelled
+              <div style="display: grid; grid-template-columns: minmax(260px, 1.4fr) minmax(220px, 1fr); gap: 0.65rem; align-items: start; background: #FAF7F2; border: 1px solid rgba(198,138,40,0.22); border-radius: 10px; padding: 0.7rem 0.85rem;">
+                <div>
+                  <label for="class-gmeet-input-${c.id}" style="display: block; font-size: 0.68rem; font-weight: 800; color: #1F2937; margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.03em;">Google Meet Link / Code</label>
+                  <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <input type="text" id="class-gmeet-input-${c.id}" class="form-control" value="${this.escapeSubjectAttr(c.google_meet_link || '')}" placeholder="https://meet.google.com/xxx-xxxx-xxx or code" style="font-size: 0.74rem; padding: 0.38rem 0.6rem;" />
+                    <button type="button" class="btn btn-primary btn-sm" style="white-space: nowrap; font-weight: 700; padding: 0.4rem 0.75rem;" onclick="Teacher.saveGoogleMeetLink(${c.id}, this)">
+                      ${c.google_meet_link ? 'Update / Resend' : 'Save / Send'}
+                    </button>
+                  </div>
+                  <p style="margin: 0.35rem 0 0; font-size: 0.64rem; color: #4B5563; line-height: 1.4;">
+                    Google Meet Link/Code – This is the link or meeting code you will use to join your scheduled class through Google Meet. Please keep it accessible before your class starts.
+                  </p>
+                </div>
+
+                <div>
+                  <label for="class-status-select-${c.id}" style="display: block; font-size: 0.68rem; font-weight: 800; color: #1F2937; margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.03em;">Class Status</label>
+                  <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <select id="class-status-select-${c.id}" class="form-control" style="font-size: 0.74rem; padding: 0.38rem 0.55rem;">
+                      <option value="rescheduled">Rescheduled</option>
+                      <option value="completed">Completed</option>
+                      <option value="student_absent">Student Absent</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                    <button type="button" class="btn btn-outline-gold btn-sm" style="white-space: nowrap; font-weight: 700; padding: 0.4rem 0.75rem;" onclick="Teacher.applyClassStatus(${c.id}, this)">
+                      Apply
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="white-space: nowrap; padding: 0.4rem 0.65rem; font-size: 0.72rem;" title="Reschedule date &amp; time" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
+                      ${isEditing ? 'Close' : 'Schedule'}
+                    </button>
+                  </div>
+                </div>
               </div>
-              <button type="button" class="btn btn-outline-gold btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="padding: 0.35rem 0.65rem; font-size: 0.7366rem;" title="Reschedule class" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
-                ${isEditing ? 'Close' : 'Update'}
-              </button>
+            ` : `
+              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <div class="class-status-summary-pill is-declined-summary" style="display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.35rem 0.6rem; font-size: 0.7166rem;">
+                  ${Icons.x(12)} Class Cancelled
+                </div>
+              </div>
             `}
           </div>
 
         </div>
       `;
     }).join('');
+  },
+
+  async saveGoogleMeetLink(requestId, btnEl = null) {
+    if (!this.isApproved()) {
+      showToast('Account Under Review: Sending Google Meet links is locked until your application is approved.', 'warning');
+      return;
+    }
+    const input = document.getElementById(`class-gmeet-input-${requestId}`);
+    const google_meet_link = input ? input.value.trim() : '';
+    if (!google_meet_link) {
+      showToast('Please enter a Google Meet link or meeting code.', 'warning');
+      if (input) input.focus();
+      return;
+    }
+    const origText = btnEl ? btnEl.textContent : '';
+    try {
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Sending...'; }
+      const res = await apiRequest(`/teacher/classes/${requestId}/google-meet`, {
+        method: 'POST',
+        body: { google_meet_link }
+      });
+      showToast(res.message || 'Google Meet link/code sent to student!', 'success');
+      if (res.request && Array.isArray(this.classes)) {
+        this.classes = this.classes.map(c => Number(c.id) === Number(requestId) ? { ...c, ...res.request } : c);
+        this.renderClasses();
+      } else {
+        await this.loadClasses();
+      }
+    } catch (err) {
+      showToast(err.message || 'Failed to save Google Meet link/code.', 'error');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
+    }
+  },
+
+  applyClassStatus(requestId, btnEl = null) {
+    if (!this.isApproved()) {
+      showToast('Account Under Review: Updating class status is locked until your application is approved.', 'warning');
+      return;
+    }
+    const sel = document.getElementById(`class-status-select-${requestId}`);
+    const chosen = sel ? sel.value : 'rescheduled';
+    if (chosen === 'rescheduled') {
+      if (this.editingClassId !== Number(requestId)) {
+        this.toggleClassUpdatePanel(requestId);
+      }
+      showToast('Select the new date and 24-hour time slot below, then click Save Update to confirm rescheduling.', 'info');
+      return;
+    }
+
+    const executeUpdate = async () => {
+      const origText = btnEl ? btnEl.textContent : '';
+      try {
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Updating...'; }
+        const res = await apiRequest(`/teacher/classes/${requestId}/status`, {
+          method: 'POST',
+          body: { class_status: chosen }
+        });
+        showToast(res.message || 'Class status updated!', chosen === 'cancelled' ? 'warning' : 'success');
+        await Promise.all([this.loadClasses(), this.loadSchedule()]);
+      } catch (err) {
+        showToast(err.message || 'Failed to update class status.', 'error');
+      } finally {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
+      }
+    };
+
+    if (chosen === 'cancelled' || chosen === 'student_absent') {
+      const title = chosen === 'cancelled' ? 'Confirm Class Cancellation' : 'Confirm Student Absent';
+      const msg = chosen === 'cancelled'
+        ? 'Are you sure you want to cancel this scheduled class? The student will be notified via in-app notification and email, and the class will be closed.'
+        : 'Mark the student as absent for this class? The class will be closed immediately and the student will be notified.';
+      if (typeof showConfirm === 'function') {
+        showConfirm(title, msg, executeUpdate, { confirmText: 'Confirm', cancelText: 'Cancel' });
+      } else if (confirm(msg)) {
+        executeUpdate();
+      }
+      return;
+    }
+
+    executeUpdate();
   },
 
   async startVirtualClassSession(requestId, btnEl = null) {

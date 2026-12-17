@@ -201,6 +201,9 @@ function initSchema() {
       status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'accepted', 'declined', 'completed', 'cancelled')),
       notes TEXT,
       tutor_response_note TEXT,
+      google_meet_link TEXT,
+      google_meet_sent_at DATETIME,
+      class_outcome TEXT,
       room_status TEXT DEFAULT 'closed',
       room_started_at DATETIME,
       lesson_summary TEXT,
@@ -1514,6 +1517,20 @@ function initSchema() {
         db.prepare(`ALTER TABLE student_subscriptions ADD COLUMN ${colName} ${colType}`).run();
       }
     }
+    try {
+      const trCols = db.prepare("PRAGMA table_info(tutoring_requests)").all();
+      const addTrCols = [
+        ['google_meet_link', 'TEXT'],
+        ['google_meet_sent_at', 'DATETIME'],
+        ['class_outcome', 'TEXT']
+      ];
+      for (const [colName, colDef] of addTrCols) {
+        if (!trCols.some(c => c.name === colName)) {
+          db.prepare(`ALTER TABLE tutoring_requests ADD COLUMN ${colName} ${colDef}`).run();
+        }
+      }
+    } catch (e) {}
+
     try {
       const bsCols = db.prepare("PRAGMA table_info(buddy_sessions)").all();
       const addBsCol = [

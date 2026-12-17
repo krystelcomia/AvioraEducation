@@ -12546,6 +12546,37 @@ app.get('/api/teacher/ratings', authenticateToken, requireRole('teacher'), (req,
 // Notify tutor and student once scheduled class duration (50m / 30m) is reached WITHOUT ending the call
 function checkAndAutoEndElapsedRooms() {
   try {
+    // 1. Automatically close scheduled classes whose scheduled date/time window has passed
+    try {
+      const scheduledActive = db.prepare(`
+        SELECT id, requested_date, requested_time, duration_hours, payment_method, student_timezone, tutor_id
+        FROM tutoring_requests
+        WHERE status = 'accepted' AND (room_status IS NULL OR room_status != 'ended')
+      `).all();
+      const nowMs = Date.now();
+      for (const r of scheduledActive) {
+        const cleanDate = String(r.requested_date || '').split('T')[0].trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) continue;
+        const startParsed = parseSessionStartTime(r.requested_time);
+        if (!startParsed) continue;
+        const tz = r.student_timezone || resolveTutorTimezone(r.tutor_id);
+        const startMs = computeUtcTimestampFromZone(cleanDate, startParsed.hour, startParsed.minute, tz);
+        if (!startMs) continue;
+        const durMins = (Number(r.duration_hours) === 0.5 || r.payment_method === 'free_trial') ? 30 : Math.round((Number(r.duration_hours) || 1) * 60);
+        const endMs = startMs + durMins * 60 * 1000;
+        if (nowMs > endMs) {
+          db.prepare(`
+            UPDATE tutoring_requests
+            SET status = 'completed',
+                class_outcome = COALESCE(class_outcome, 'completed'),
+                room_status = 'ended',
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'accepted'
+          `).run(r.id);
+        }
+      }
+    } catch (autoErr) { }
+
     const openRooms = db.prepare(`
       SELECT id, subject, room_started_at, duration_hours, payment_method, status, tutor_id, student_id, duration_limit_notified_at
       FROM tutoring_requests
@@ -14259,6 +14290,214 @@ app.post('/api/teacher/requests/:id/status', authenticateToken, requireRole('tea
   } catch (error) {
     console.error('Update request status error:', error);
     res.status(500).json({ error: 'Failed to update request status.' });
+  }
+});
+
+// Tutor saves/sends Google Meet Link or Code for a specific scheduled class & student
+app.post('/api/teacher/classes/:id/google-meet', authenticateToken, requireRole('teacher'), async (req, res) => {
+  try {
+    const teacherId = req.user.id;
+    const requestId = parseInt(req.params.id, 10);
+    const rawLink = String(req.body?.google_meet_link || '').trim();
+    if (!rawLink) {
+      return res.status(400).json({ error: 'Please enter a valid Google Meet link or meeting code.' });
+    }
+    if (rawLink.length > 300) {
+      return res.status(400).json({ error: 'Google Meet link or code is too long.' });
+    }
+
+    const request = db.prepare(`
+      SELECT tr.*, u.name as student_name, u.email as student_email
+      FROM tutoring_requests tr
+      JOIN users u ON tr.student_id = u.id
+      WHERE tr.id = ?
+    `).get(requestId);
+    if (!request) {
+      return res.status(404).json({ error: 'Class record not found.' });
+    }
+    if (Number(request.tutor_id) !== Number(teacherId)) {
+      return res.status(403).json({ error: 'Unauthorized to update Google Meet details for this class.' });
+    }
+
+    const isUpdate = Boolean(request.google_meet_link && String(request.google_meet_link).trim());
+    db.prepare(`
+      UPDATE tutoring_requests
+      SET google_meet_link = ?,
+          google_meet_sent_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(rawLink, requestId);
+
+    const tutorTz = resolveTutorTimezone(teacherId);
+    const studentTz = request.student_timezone || resolveEffectiveTimezone(null, request.student_id);
+    const studentView = localizeAppointmentForViewer(request, studentTz);
+    const baseUrl = getPublicAppBaseUrl(req);
+    const meetNote = 'Google Meet Link/Code – This is the link or meeting code you will use to join your scheduled class through Google Meet. Please keep it accessible before your class starts.';
+
+    sendNotification(
+      request.student_id,
+      isUpdate ? 'Google Meet Link/Code Updated' : 'Your Google Meet Link/Code is Ready',
+      `${req.user.name} ${isUpdate ? 'updated' : 'sent'} your Google Meet Link/Code for ${request.subject} on ${studentView.requested_date} (${studentView.requested_time}): ${rawLink}. ${meetNote}`,
+      'lesson',
+      '/#student-lessons',
+      { baseUrl, forceInApp: true, forceEmail: true }
+    );
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, teacherId], {
+        type: 'payment_updated',
+        request_id: requestId,
+        user_id: Number(request.student_id),
+        google_meet_link: rawLink
+      }, { includeAdminStaff: true });
+    }
+
+    if (typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(2500); } catch (e) {}
+    }
+
+    const rawUpdated = db.prepare(`
+      SELECT tr.*, u.name as student_name, u.email as student_email, u.avatar_url as student_avatar,
+             sp.school as student_school, sp.grade_level as student_grade
+      FROM tutoring_requests tr
+      JOIN users u ON tr.student_id = u.id
+      LEFT JOIN student_profiles sp ON sp.user_id = u.id
+      WHERE tr.id = ?
+    `).get(requestId);
+    const updatedRequest = localizeAppointmentForViewer(rawUpdated, tutorTz);
+
+    res.json({
+      success: true,
+      message: `Google Meet link/code saved and sent to ${request.student_name}!`,
+      request: updatedRequest
+    });
+  } catch (error) {
+    console.error('Save Google Meet link error:', error);
+    res.status(500).json({ error: 'Failed to save and send Google Meet link.' });
+  }
+});
+
+// Tutor updates Class Status (Rescheduled, Cancelled, Completed, Student Absent)
+app.post('/api/teacher/classes/:id/status', authenticateToken, requireRole('teacher'), async (req, res) => {
+  try {
+    const teacherId = req.user.id;
+    const requestId = parseInt(req.params.id, 10);
+    const rawClassStatus = String(req.body?.class_status || '').toLowerCase().trim();
+    const reason = String(req.body?.reason || '').trim();
+
+    const request = db.prepare(`
+      SELECT tr.*, u.name as student_name, u.email as student_email
+      FROM tutoring_requests tr
+      JOIN users u ON tr.student_id = u.id
+      WHERE tr.id = ?
+    `).get(requestId);
+    if (!request) {
+      return res.status(404).json({ error: 'Class record not found.' });
+    }
+    if (Number(request.tutor_id) !== Number(teacherId)) {
+      return res.status(403).json({ error: 'Unauthorized to update this class status.' });
+    }
+    if (!['completed', 'cancelled', 'student_absent', 'rescheduled'].includes(rawClassStatus)) {
+      return res.status(400).json({ error: 'Invalid class status.' });
+    }
+
+    const tutorTz = resolveTutorTimezone(teacherId);
+    const studentTz = request.student_timezone || resolveEffectiveTimezone(null, request.student_id);
+    const baseUrl = getPublicAppBaseUrl(req);
+    let notifTitle = 'Class Status Updated';
+    let notifMessage = '';
+    let dbStatus = request.status;
+
+    if (rawClassStatus === 'completed') {
+      dbStatus = 'completed';
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET status = 'completed',
+            class_outcome = 'completed',
+            room_status = 'ended',
+            tutor_response_note = COALESCE(NULLIF(?, ''), 'Class completed via Google Meet.'),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(reason, requestId);
+      const sv = localizeAppointmentForViewer(request, studentTz);
+      notifTitle = 'Class Marked as Completed';
+      notifMessage = `${req.user.name} marked your ${request.subject} class (${sv.requested_date} at ${sv.requested_time}) as Completed.`;
+    } else if (rawClassStatus === 'cancelled') {
+      dbStatus = 'cancelled';
+      const cancelNote = reason || 'Cancelled by tutor.';
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET status = 'cancelled',
+            class_outcome = 'cancelled',
+            room_status = 'ended',
+            cancelled_by = ?,
+            cancellation_reason = ?,
+            cancelled_at = CURRENT_TIMESTAMP,
+            tutor_response_note = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(teacherId, cancelNote, cancelNote, requestId);
+      const sv = localizeAppointmentForViewer(request, studentTz);
+      notifTitle = 'Scheduled Class Cancelled';
+      notifMessage = `${req.user.name} cancelled your ${request.subject} class scheduled for ${sv.requested_date} at ${sv.requested_time}. Reason: ${cancelNote}`;
+    } else if (rawClassStatus === 'student_absent') {
+      dbStatus = 'completed';
+      const absentNote = reason || 'Student did not attend the scheduled Google Meet class.';
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET status = 'completed',
+            class_outcome = 'student_absent',
+            room_status = 'ended',
+            tutor_response_note = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(absentNote, requestId);
+      const sv = localizeAppointmentForViewer(request, studentTz);
+      notifTitle = 'Class Closed — Marked Student Absent';
+      notifMessage = `Your ${request.subject} class on ${sv.requested_date} at ${sv.requested_time} with ${req.user.name} was closed and marked as Student Absent.`;
+    }
+
+    sendNotification(
+      request.student_id,
+      notifTitle,
+      notifMessage,
+      'status',
+      '/#student-lessons',
+      { baseUrl, forceInApp: true, forceEmail: true }
+    );
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([request.student_id, teacherId], {
+        type: 'payment_updated',
+        request_id: requestId,
+        user_id: Number(request.student_id),
+        status: dbStatus,
+        class_outcome: rawClassStatus
+      }, { includeAdminStaff: true });
+    }
+
+    if (typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(2500); } catch (e) {}
+    }
+
+    const rawUpdated = db.prepare(`
+      SELECT tr.*, u.name as student_name, u.email as student_email, u.avatar_url as student_avatar,
+             sp.school as student_school, sp.grade_level as student_grade
+      FROM tutoring_requests tr
+      JOIN users u ON tr.student_id = u.id
+      LEFT JOIN student_profiles sp ON sp.user_id = u.id
+      WHERE tr.id = ?
+    `).get(requestId);
+    const updatedRequest = localizeAppointmentForViewer(rawUpdated, tutorTz);
+
+    res.json({
+      success: true,
+      message: `Class status updated to ${rawClassStatus.replace('_', ' ').toUpperCase()} and ${request.student_name} has been notified.`,
+      request: updatedRequest
+    });
+  } catch (error) {
+    console.error('Update class status error:', error);
+    res.status(500).json({ error: 'Failed to update class status.' });
   }
 });
 
@@ -18528,6 +18767,7 @@ function normalizeCalendarDateYmd(rawVal) {
 }
 
 function getStudentAcademicCalendarData(studentId) {
+  checkAndAutoEndElapsedRooms();
   const live = getStudentLiveAvailability(studentId);
   const subOverview = getStudentSubscriptionOverview(studentId);
 

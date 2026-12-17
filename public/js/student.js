@@ -629,25 +629,26 @@ const Student = {
               </div>
             ` : ''}
 
-            ${nextSession.room_status !== 'open' ? `
-              <div class="mission-room-status-pill closed mission-room-closed-badge" style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: #F9FAFB; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 8px; font-size: 0.7166rem; color: #1F2937; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
-                ${Icons.clock(13)} Classroom is closed until your educator opens the virtual room (${nextSession.requested_date} at ${nextSession.requested_time}).
+            ${nextSession.google_meet_link ? `
+              <div style="margin-top: 0.45rem; padding: 0.55rem 0.75rem; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px; font-size: 0.7166rem; color: #065F46;">
+                <div style="font-weight: 800; margin-bottom: 0.2rem;">Google Meet Link/Code: <span style="font-family: monospace; color: #047857;">${escapeHtmlStr(nextSession.google_meet_link)}</span></div>
+                <div style="font-size: 0.65rem; color: #374151;">Google Meet Link/Code – This is the link or meeting code you will use to join your scheduled class through Google Meet. Please keep it accessible before your class starts.</div>
               </div>
             ` : `
-              <div style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: rgba(16, 185, 129, 0.09); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px; font-size: 0.7166rem; color: #059669; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
-                ${Icons.checkCircle(13)} Virtual classroom is live! Click "Join Class" to enter now.
+              <div class="mission-room-status-pill closed mission-room-closed-badge" style="margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: #F9FAFB; border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 8px; font-size: 0.7166rem; color: #1F2937; font-weight: 600; display: inline-flex; align-items: center; gap: 0.35rem;">
+                ${Icons.clock(13)} Awaiting Google Meet Link/Code from your tutor (${nextSession.requested_date} at ${nextSession.requested_time}).
               </div>
             `}
           </div>
 
           <div class="mission-action-column">
-            ${nextSession.room_status === 'open' ? `
-              <button class="btn btn-primary btn-sm btn-vroom-live" onclick="VirtualRoom.joinRoom(${nextSession.id}, 'student')">
-                ${Icons.video(14)} Join Class
-              </button>
-            ` : `
-              <button class="btn btn-secondary btn-sm" style="opacity: 0.7; cursor: not-allowed; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;" onclick="showToast('Class is currently closed. Your tutor will open the virtual classroom from their account when the session begins.', 'info')">
-                ${Icons.lock(14)} Closed
+            ${nextSession.google_meet_link ? (
+              String(nextSession.google_meet_link).trim().startsWith('http')
+                ? `<a class="btn btn-primary btn-sm" href="${escapeHtmlStr(nextSession.google_meet_link)}" target="_blank" rel="noopener noreferrer">${Icons.video(14)} Open Google Meet</a>`
+                : `<button class="btn btn-primary btn-sm" onclick="navigator.clipboard && navigator.clipboard.writeText('${escapeHtmlStr(nextSession.google_meet_link)}').then(() => showToast('Google Meet code copied!', 'success'))">${Icons.video(14)} Copy Meet Code</button>`
+            ) : `
+              <button class="btn btn-secondary btn-sm" style="opacity: 0.75; cursor: not-allowed;" onclick="showToast('Your tutor will send your Google Meet link/code before class starts.', 'info')">
+                ${Icons.clock(14)} Awaiting Meet Link
               </button>
             `}
             <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${nextSession.tutor_id})">
@@ -1832,10 +1833,12 @@ const Student = {
           </div>
 
           <div class="schedule-actions-col">
-            ${r.status === 'accepted' ? (r.room_status === 'open' ? `
-              <button class="btn btn-primary btn-sm btn-vroom-live" onclick="VirtualRoom.joinRoom(${r.id}, 'student')" style="background: #10B981; border-color: #10B981;">${Icons.video(14)} Join Class</button>
-            ` : `
-              <button class="btn btn-secondary btn-sm" style="opacity: 0.7; cursor: not-allowed;" onclick="showToast('Class is currently closed. Your tutor will open the virtual classroom from their account when the session begins.', 'info')">${Icons.lock(14)} Closed</button>
+            ${r.status === 'accepted' ? (r.google_meet_link ? (
+              String(r.google_meet_link).trim().startsWith('http')
+                ? `<a class="btn btn-primary btn-sm" href="${escapeHtmlStr(r.google_meet_link)}" target="_blank" rel="noopener noreferrer" title="Google Meet Link/Code – Use this to join your scheduled class through Google Meet">${Icons.video(14)} Open Google Meet</a>`
+                : `<button class="btn btn-primary btn-sm" onclick="navigator.clipboard && navigator.clipboard.writeText('${escapeHtmlStr(r.google_meet_link)}').then(() => showToast('Google Meet code ${escapeHtmlStr(r.google_meet_link)} copied!', 'success'))">${Icons.video(14)} Meet Code: ${escapeHtmlStr(r.google_meet_link)}</button>`
+            ) : `
+              <button class="btn btn-secondary btn-sm" style="opacity: 0.75; cursor: not-allowed;" onclick="showToast('Your tutor will send your Google Meet link/code before class starts.', 'info')">${Icons.clock(14)} Awaiting Meet Link</button>
             `) : ''}
             <button class="btn btn-outline-gold btn-sm" onclick="Tutors.openMessageModal(${r.tutor_id})">${Icons.message(14)} Message</button>
             ${r.status === 'pending' || r.status === 'accepted' ? `${this.renderRescheduleActionButton(r, false)} ${this.renderCancelActionButton(r, false)}` : ''}

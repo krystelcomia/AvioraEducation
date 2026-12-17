@@ -132,18 +132,6 @@ const Profile = {
       return;
     }
 
-    if (persistToServer && u.role !== 'admin') {
-      const lockedLang = this.userPreferences?.language || u.language || localStorage.getItem(`aviora_language_${u.id}`) || 'en-US';
-      ['profile-language-select', 'teacher-language-select'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = lockedLang;
-      });
-      if (notify) {
-        showToast('Language preference set during account creation is immutable and cannot be changed.', 'info');
-      }
-      return;
-    }
-
     const activeLang = lang || 'en-US';
     const langSelect = document.getElementById('profile-language-select');
     if (langSelect) langSelect.value = activeLang;
@@ -1417,11 +1405,6 @@ const Profile = {
       el.title = msg;
       el.dataset.registrationLocked = '1';
     };
-
-    // Language preference chosen during registration remains immutable
-    ['profile-language-select', 'teacher-language-select'].forEach(id => {
-      lockElement(id, 'Configured during account creation — cannot be modified');
-    });
 
     // Core identity fields are always immutable
     ['profile-name', 'profile-email', 'profile-grade',

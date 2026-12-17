@@ -3544,3 +3544,33 @@ body.account-suspended.admin-portal-active .admin-layout {
 
 
 
+
+/* ==========================================================================
+   RTL SUPPORT (ARABIC / RIGHT-TO-LEFT LANGUAGES)
+   ========================================================================== */
+html[dir="rtl"] body {
+  direction: rtl;
+  text-align: right;
+}
+
+html[dir="rtl"] .admin-table th,
+html[dir="rtl"] .admin-table td,
+html[dir="rtl"] table th,
+html[dir="rtl"] table td {
+  text-align: right;
+}
+
+html[dir="rtl"] .admin-sidebar,
+html[dir="rtl"] .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--border-color);
+}
+
+html[dir="rtl"] .modal-header {
+  flex-direction: row-reverse;
+}
+
+html[dir="rtl"] .form-group label,
+html[dir="rtl"] .form-label {
+  text-align: right;
+}

@@ -7325,6 +7325,7 @@ app.post('/api/auth/upload-avatar', authenticateToken, (req, res) => {
 
 // Get user preferences
 app.get('/api/user/preferences', authenticateToken, (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const preferences = getUserPreferences(req.user.id);
     return res.json({ preferences });
@@ -7335,10 +7336,9 @@ app.get('/api/user/preferences', authenticateToken, (req, res) => {
 });
 
 // Update user preferences
-app.put('/api/user/preferences', authenticateToken, (req, res) => {
+app.put('/api/user/preferences', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
-    const isAdmin = req.user.role === 'admin';
     const {
       theme, language, font_size, timezone, country, preferred_currency,
       notif_website, notif_gmail, notif_security_emails, notif_announcements, notif_transactions,
@@ -7348,14 +7348,6 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
     const currentPrefs = getUserPreferences(userId); // ensure row exists
     const normStr = (v) => (v === undefined || v === null) ? '' : String(v).trim();
 
-    if (!isAdmin && currentPrefs) {
-      if (language !== undefined && normStr(language) !== normStr(currentPrefs.language || 'en-US')) {
-        return res.status(403).json({
-          error: 'Language preference set during account creation is immutable and cannot be changed.'
-        });
-      }
-    }
-
     const updates = [];
     const params = [];
 
@@ -7363,9 +7355,9 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
       updates.push('theme = ?');
       params.push('light');
     }
-    if (isAdmin && language !== undefined) {
+    if (language !== undefined && normStr(language)) {
       updates.push('language = ?');
-      params.push(language);
+      params.push(normStr(language));
     }
     if (font_size !== undefined) {
       const validSizes = ['small', 'normal', 'large'];
@@ -7460,6 +7452,9 @@ app.put('/api/user/preferences', authenticateToken, (req, res) => {
     const updated = db.prepare('SELECT * FROM user_preferences WHERE user_id = ?').get(userId);
     const filterClause = getNotificationFilterClause(updated);
     const unreadCount = db.prepare(`SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = 0 ${filterClause}`).get(userId).count;
+    if (isRemoteDbSyncConfigured()) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
     return res.json({ message: 'Preferences updated successfully.', preferences: updated, unreadNotifications: unreadCount });
   } catch (error) {
     console.error('Update preferences error:', error);

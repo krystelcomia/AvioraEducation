@@ -3869,9 +3869,6 @@ function ensureAdminModulesSeedData() {
 
 // Automatically ensure account and seed data on startup
 ensureAdminAccount();
-ensureKrystelAccount();
-ensureKrystelAssignedClass();
-ensureKrystelCurrentTimeClass();
 ensureInquirySeedData();
 ensureTutorLocations();
 ensurePaymentSettings();
@@ -5080,19 +5077,75 @@ function ensureJoshuaStephanieTrialLesson() {
   }
 }
 
+function cleanupKrystelAndBuddyDemoAccounts() {
+  try {
+    const targets = _db.prepare(`
+      SELECT id, name, email FROM users
+      WHERE LOWER(COALESCE(email, '')) IN (
+        'buddy.demo1@aviora.edu',
+        'buddy.demo2@aviora.edu',
+        'comiakrystel65@gmail.com'
+      )
+      OR (LOWER(TRIM(COALESCE(name, ''))) = 'krystel comia' AND role = 'student')
+    `).all();
+
+    if (targets.length === 0) return;
+
+    const ids = targets.map(u => Number(u.id)).filter(Boolean);
+    const ph = ids.map(() => '?').join(', ');
+
+    _db.pragma('foreign_keys = OFF');
+    try {
+      _db.transaction(() => {
+        const safeRun = (sql, params) => {
+          try { _db.prepare(sql).run(...params); } catch (e) {}
+        };
+        safeRun(`DELETE FROM payment_audit_logs WHERE actor_id IN (${ph}) OR invoice_id IN (SELECT id FROM invoices WHERE student_id IN (${ph})) OR payment_id IN (SELECT id FROM paypal_payments WHERE student_id IN (${ph}))`, [...ids, ...ids, ...ids]);
+        safeRun(`DELETE FROM paypal_payments WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM voucher_redemptions WHERE student_id IN (${ph})`, ids);
+        safeRun(`UPDATE vouchers SET assigned_student_id = NULL WHERE assigned_student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM invoices WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM wallet_transactions WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM student_wallets WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM subscription_schedule_slots WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM student_subscriptions WHERE user_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM tutoring_requests WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM buddy_messages WHERE sender_id IN (${ph}) OR session_id IN (SELECT id FROM buddy_sessions WHERE student1_id IN (${ph}) OR student2_id IN (${ph}))`, [...ids, ...ids, ...ids]);
+        safeRun(`DELETE FROM buddy_ratings WHERE reviewer_id IN (${ph}) OR reviewed_user_id IN (${ph})`, [...ids, ...ids]);
+        safeRun(`DELETE FROM buddy_sessions WHERE student1_id IN (${ph}) OR student2_id IN (${ph})`, [...ids, ...ids]);
+        safeRun(`DELETE FROM student_certifications WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM student_achievements WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM student_occupied_slots WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM student_profiles WHERE user_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM reviews WHERE student_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM messages WHERE sender_id IN (${ph}) OR receiver_id IN (${ph})`, [...ids, ...ids]);
+        safeRun(`DELETE FROM notifications WHERE user_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM email_notifications_log WHERE user_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM user_preferences WHERE user_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM user_avatars WHERE user_id IN (${ph})`, ids);
+        safeRun(`DELETE FROM inquiries WHERE LOWER(COALESCE(email, '')) IN ('buddy.demo1@aviora.edu', 'buddy.demo2@aviora.edu', 'comiakrystel65@gmail.com')`, []);
+        safeRun(`DELETE FROM users WHERE id IN (${ph})`, ids);
+      })();
+    } finally {
+      _db.pragma('foreign_keys = ON');
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] cleanupKrystelAndBuddyDemoAccounts notice:', err.message);
+  }
+}
+
+cleanupKrystelAndBuddyDemoAccounts();
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
-  ensureKrystelAccount();
-  ensureKrystelAssignedClass();
-  ensureKrystelCurrentTimeClass();
   ensureInquirySeedData();
   ensureTutorLocations();
   ensurePaymentSettings();
   ensureAdminModulesSeedData();
   ensureStephanieManaloApproved();
   pruneAccountsExceptKrystelAndStephanie();
-  ensureBuddyDemoAccounts();
+  cleanupKrystelAndBuddyDemoAccounts();
   ensureJoshuaStephanieTrialLesson();
   fixStephanieManaloUsdRate();
   try {

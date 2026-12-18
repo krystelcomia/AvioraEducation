@@ -12366,8 +12366,38 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
   }
 });
 
+function computeLessonFinancials(r) {
+  const pm = String(r?.payment_method || '').toLowerCase().trim();
+  const planName = String(r?.subscription_plan_name || '').toLowerCase();
+  const notes = String(r?.notes || '').toLowerCase();
+  const isTrial = pm === 'trial'
+    || pm === 'free_trial'
+    || Number(r?.subscription_is_trial || 0) === 1
+    || /\btrial\b/i.test(planName)
+    || /\btrial\s+lesson\b/i.test(notes);
+
+  const commissionRate = isTrial ? 0.50 : 0.30;
+  const tutorShareRate = isTrial ? 0.50 : 0.70;
+  const grossCents = Math.max(0, Math.round(Number(r?.total_amount || 0) * 100));
+  const commissionCents = Math.round(grossCents * commissionRate);
+  const netCents = grossCents - commissionCents;
+
+  return {
+    isTrial,
+    commissionRate,
+    tutorShareRate,
+    grossCents,
+    commissionCents,
+    netCents,
+    gross: grossCents / 100,
+    commission: commissionCents / 100,
+    net: netCents / 100
+  };
+}
+
 // Teacher Dashboard (Monthly Earnings, Student Revenue & Platform Commission / Cut)
 app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const teacherId = req.user.id;
 
@@ -12388,21 +12418,48 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), asy
         u.email as student_email,
         u.avatar_url as student_avatar,
         sp.school as student_school,
-        sp.grade_level as student_grade
+        sp.grade_level as student_grade,
+        ss.is_trial as subscription_is_trial,
+        ss.plan_name as subscription_plan_name,
+        ss.lessons_total as subscription_lessons_total
       FROM tutoring_requests tr
       JOIN users u ON tr.student_id = u.id
       LEFT JOIN student_profiles sp ON sp.user_id = u.id
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
       WHERE tr.tutor_id = ?
       ORDER BY tr.requested_date DESC, tr.requested_time DESC
     `).all(teacherId);
     const requests = applyResolvedAvatarOnRows(rawRequests, 'student_id', 'student_avatar');
 
-    const completed = requests.filter(r => r.status === 'completed');
-    const getSessionCommissionRate = (r) => (r.payment_method === 'trial' || r.payment_method === 'free_trial') ? 0.50 : 0.30;
-    const grossRevenue = completed.reduce((sum, r) => sum + r.total_amount, 0);
-    const platformCommissionRate = 0.30; // 30% standard platform cut for company (50% for trial sessions)
-    const platformCommissionAmount = Math.round(completed.reduce((sum, r) => sum + (r.total_amount * getSessionCommissionRate(r)), 0) * 100) / 100;
-    const netEarnings = Math.round((grossRevenue - platformCommissionAmount) * 100) / 100;
+    // Only completed sessions with valid paid/settled amounts count toward finalized earnings
+    const completed = requests.filter(r => String(r.status || '').toLowerCase() === 'completed');
+    let grossCentsTotal = 0;
+    let commissionCentsTotal = 0;
+    let netCentsTotal = 0;
+    let trialCount = 0, trialGrossCents = 0, trialCommCents = 0, trialNetCents = 0;
+    let regularCount = 0, regularGrossCents = 0, regularCommCents = 0, regularNetCents = 0;
+
+    for (const r of completed) {
+      const f = computeLessonFinancials(r);
+      grossCentsTotal += f.grossCents;
+      commissionCentsTotal += f.commissionCents;
+      netCentsTotal += f.netCents;
+      if (f.isTrial) {
+        trialCount++;
+        trialGrossCents += f.grossCents;
+        trialCommCents += f.commissionCents;
+        trialNetCents += f.netCents;
+      } else {
+        regularCount++;
+        regularGrossCents += f.grossCents;
+        regularCommCents += f.commissionCents;
+        regularNetCents += f.netCents;
+      }
+    }
+
+    const grossRevenue = grossCentsTotal / 100;
+    const platformCommissionAmount = commissionCentsTotal / 100;
+    const netEarnings = netCentsTotal / 100;
 
     // Check existing payout request status
     let latestPayout = null;
@@ -12422,41 +12479,78 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), asy
     const now = new Date();
     const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const currentMonthCompleted = completed.filter(r => (r.requested_date || '').startsWith(currentMonthPrefix));
-    const currentMonthGross = currentMonthCompleted.reduce((sum, r) => sum + r.total_amount, 0);
-    const currentMonthCommission = Math.round(currentMonthCompleted.reduce((sum, r) => sum + (r.total_amount * getSessionCommissionRate(r)), 0) * 100) / 100;
-    const currentMonthNet = Math.round((currentMonthGross - currentMonthCommission) * 100) / 100;
+    let cmGrossCents = 0;
+    let cmCommCents = 0;
+    let cmNetCents = 0;
+    for (const r of currentMonthCompleted) {
+      const f = computeLessonFinancials(r);
+      cmGrossCents += f.grossCents;
+      cmCommCents += f.commissionCents;
+      cmNetCents += f.netCents;
+    }
+    const currentMonthGross = cmGrossCents / 100;
+    const currentMonthCommission = cmCommCents / 100;
+    const currentMonthNet = cmNetCents / 100;
 
     // Monthly breakdown (grouped by month YYYY-MM)
     const monthlyGroups = {};
     for (const r of completed) {
+      const f = computeLessonFinancials(r);
       const monthKey = (r.requested_date || '').substring(0, 7) || currentMonthPrefix;
       if (!monthlyGroups[monthKey]) {
         monthlyGroups[monthKey] = {
           month: monthKey,
-          gross: 0,
-          commission_sum: 0,
+          grossCents: 0,
+          commCents: 0,
+          netCents: 0,
           sessions_count: 0,
+          trial_count: 0,
+          regular_count: 0,
+          purchased_map: new Map(),
           students_set: new Set()
         };
       }
-      monthlyGroups[monthKey].gross += r.total_amount;
-      monthlyGroups[monthKey].commission_sum += (r.total_amount * getSessionCommissionRate(r));
-      monthlyGroups[monthKey].sessions_count += 1;
-      monthlyGroups[monthKey].students_set.add(r.student_id);
+      const g = monthlyGroups[monthKey];
+      g.grossCents += f.grossCents;
+      g.commCents += f.commissionCents;
+      g.netCents += f.netCents;
+      g.sessions_count += 1;
+      if (f.isTrial) g.trial_count += 1;
+      else g.regular_count += 1;
+      const subKey = r.subscription_id ? `sub_${r.subscription_id}` : `req_${r.id}`;
+      if (!g.purchased_map.has(subKey)) {
+        g.purchased_map.set(subKey, Number(r.subscription_lessons_total) || 1);
+      }
+      g.students_set.add(r.student_id);
     }
 
     const monthlyFinancials = Object.values(monthlyGroups).map(m => {
-      const gross = Math.round(m.gross * 100) / 100;
-      const commission = Math.round(m.commission_sum * 100) / 100;
-      const net = Math.round((gross - commission) * 100) / 100;
+      const gross = m.grossCents / 100;
+      const commission = m.commCents / 100;
+      const net = m.netCents / 100;
       const isPastMonth = m.month < currentMonthPrefix;
+      const hasTrial = m.trial_count > 0;
+      const hasReg = m.regular_count > 0;
+      const subTypeLabel = hasTrial && hasReg
+        ? 'Trial (50%) & Regular (30%/lesson)'
+        : (hasTrial ? 'Trial Lesson (50%)' : 'Regular Subscription (30%/lesson)');
+      const commRateLabel = hasTrial && hasReg ? '50% Trial / 30% Reg' : (hasTrial ? '50%' : '30%');
+      const tutorRateLabel = hasTrial && hasReg ? '50% Trial / 70% Reg' : (hasTrial ? '50%' : '70%');
+      const lessonsPurchased = Array.from(m.purchased_map.values()).reduce((a, b) => a + b, 0);
       return {
         month_key: m.month,
         month_label: new Date(`${m.month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
         students_count: m.students_set.size,
+        subscription_type: subTypeLabel,
+        lessons_purchased: lessonsPurchased,
+        lessons_completed: m.sessions_count,
         sessions_count: m.sessions_count,
+        trial_sessions: m.trial_count,
+        regular_sessions: m.regular_count,
         gross_amount: gross,
-        commission_rate: gross > 0 ? Math.round((commission / gross) * 100) : 30,
+        commission_rate: (hasTrial && !hasReg) ? 50 : 30,
+        commission_rate_label: commRateLabel,
+        tutor_rate_label: tutorRateLabel,
         commission_cut: commission,
         net_payout: net,
         status: hasPendingPayout ? 'Payout Requested' : (isPastMonth ? 'Disbursed' : 'Pending Settlement')
@@ -12466,6 +12560,7 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), asy
     // Per-Student Revenue Breakdown
     const studentGroups = {};
     for (const r of completed) {
+      const f = computeLessonFinancials(r);
       if (!studentGroups[r.student_id]) {
         studentGroups[r.student_id] = {
           student_id: r.student_id,
@@ -12475,23 +12570,54 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), asy
           student_grade: r.student_grade,
           subject: r.subject,
           sessions_count: 0,
-          gross_amount: 0,
-          commission_sum: 0
+          trial_count: 0,
+          regular_count: 0,
+          purchased_map: new Map(),
+          grossCents: 0,
+          commCents: 0,
+          netCents: 0
         };
       }
-      studentGroups[r.student_id].sessions_count += 1;
-      studentGroups[r.student_id].gross_amount += r.total_amount;
-      studentGroups[r.student_id].commission_sum += (r.total_amount * getSessionCommissionRate(r));
+      const sg = studentGroups[r.student_id];
+      sg.sessions_count += 1;
+      if (f.isTrial) sg.trial_count += 1;
+      else sg.regular_count += 1;
+      const subKey = r.subscription_id ? `sub_${r.subscription_id}` : `req_${r.id}`;
+      if (!sg.purchased_map.has(subKey)) {
+        sg.purchased_map.set(subKey, Number(r.subscription_lessons_total) || 1);
+      }
+      sg.grossCents += f.grossCents;
+      sg.commCents += f.commissionCents;
+      sg.netCents += f.netCents;
     }
 
     const studentRevenueBreakdown = Object.values(studentGroups).map(s => {
-      const gross = Math.round(s.gross_amount * 100) / 100;
-      const commission = Math.round(s.commission_sum * 100) / 100;
-      const net = Math.round((gross - commission) * 100) / 100;
+      const gross = s.grossCents / 100;
+      const commission = s.commCents / 100;
+      const net = s.netCents / 100;
+      const hasTrial = s.trial_count > 0;
+      const hasReg = s.regular_count > 0;
+      const subType = hasTrial && hasReg
+        ? 'Trial (50%) & Regular (30%/lesson)'
+        : (hasTrial ? 'Trial Lesson (50%)' : 'Regular Subscription (30%/lesson)');
+      const commRateLabel = hasTrial && hasReg ? '50% Trial / 30% Reg' : (hasTrial ? '50%' : '30%');
+      const tutorRateLabel = hasTrial && hasReg ? '50% Trial / 70% Reg' : (hasTrial ? '50%' : '70%');
+      const lessonsPurchased = Array.from(s.purchased_map.values()).reduce((a, b) => a + b, 0);
       return {
-        ...s,
+        student_id: s.student_id,
+        student_name: s.student_name,
+        student_avatar: s.student_avatar,
+        student_email: s.student_email,
+        student_grade: s.student_grade,
+        subject: s.subject,
+        subscription_type: subType,
+        lessons_purchased: lessonsPurchased,
         completed_sessions: s.sessions_count,
         sessions_count: s.sessions_count,
+        trial_sessions: s.trial_count,
+        regular_sessions: s.regular_count,
+        commission_rate_label: commRateLabel,
+        tutor_rate_label: tutorRateLabel,
         gross_amount: gross,
         platform_cut: commission,
         commission_cut: commission,
@@ -12517,6 +12643,18 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), asy
       trial_commission_rate: 50,
       platform_commission_amount: platformCommissionAmount,
       net_earnings_tutor: netEarnings,
+      trial_summary: {
+        completed_lessons: trialCount,
+        gross: trialGrossCents / 100,
+        commission: trialCommCents / 100,
+        net: trialNetCents / 100
+      },
+      regular_summary: {
+        completed_lessons: regularCount,
+        gross: regularGrossCents / 100,
+        commission: regularCommCents / 100,
+        net: regularNetCents / 100
+      },
       current_month_gross: currentMonthGross,
       current_month_commission: currentMonthCommission,
       current_month_net: currentMonthNet,
@@ -12542,17 +12680,23 @@ app.post('/api/teacher/payout/request', authenticateToken, requireApprovedTutor,
 
     // Check tutor's completed tutoring sessions
     const completed = db.prepare(`
-      SELECT total_amount, duration_hours, payment_method 
-      FROM tutoring_requests 
-      WHERE tutor_id = ? AND status = 'completed'
+      SELECT tr.total_amount, tr.duration_hours, tr.payment_method, tr.notes,
+             ss.is_trial as subscription_is_trial, ss.plan_name as subscription_plan_name
+      FROM tutoring_requests tr
+      LEFT JOIN student_subscriptions ss ON ss.id = tr.subscription_id
+      WHERE tr.tutor_id = ? AND tr.status = 'completed'
     `).all(teacherId);
 
-    const grossRevenue = completed.reduce((sum, r) => sum + r.total_amount, 0);
-    const platformCommissionAmount = Math.round(completed.reduce((sum, r) => {
-      const rate = (r.payment_method === 'trial' || r.payment_method === 'free_trial') ? 0.50 : 0.30;
-      return sum + (r.total_amount * rate);
-    }, 0) * 100) / 100;
-    const netEarnings = Math.round((grossRevenue - platformCommissionAmount) * 100) / 100;
+    let grossCents = 0;
+    let commCents = 0;
+    for (const r of completed) {
+      const f = computeLessonFinancials(r);
+      grossCents += f.grossCents;
+      commCents += f.commissionCents;
+    }
+    const grossRevenue = grossCents / 100;
+    const platformCommissionAmount = commCents / 100;
+    const netEarnings = (grossCents - commCents) / 100;
 
     if (netEarnings <= 0) {
       return res.status(400).json({ error: 'No completed session earnings available to withdraw.' });

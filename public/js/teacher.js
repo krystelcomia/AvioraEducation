@@ -1293,15 +1293,45 @@ const Teacher = {
     const grossVal = stats.gross_revenue_students || 0;
     if (grossEl) grossEl.textContent = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(grossVal) : `$${grossVal.toFixed(2)}`;
 
-    // 2. Aviora Platform Commission / Cut (30%)
-    const cutEl = document.getElementById('teacher-stat-commission-cut');
-    const cutVal = stats.platform_commission_amount != null ? stats.platform_commission_amount : (grossVal * 0.30);
-    if (cutEl) cutEl.textContent = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(cutVal) : `$${cutVal.toFixed(2)}`;
+    const fmtCurr = (v) => (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(v) : `$${Number(v || 0).toFixed(2)}`;
+    const ts = stats.trial_summary || { completed_lessons: 0, gross: 0, commission: 0, net: 0 };
+    const rs = stats.regular_summary || { completed_lessons: 0, gross: 0, commission: 0, net: 0 };
 
-    // 3. Net Tutor Take-Home Earnings (70%)
+    // 2. Company Commission / Platform Cut (50% Trial / 30% per completed Regular Lesson)
+    const cutEl = document.getElementById('teacher-stat-commission-cut');
+    const cutVal = stats.platform_commission_amount != null ? stats.platform_commission_amount : 0;
+    if (cutEl) cutEl.textContent = fmtCurr(cutVal);
+    const cutRateBadge = document.getElementById('teacher-stat-commission-rate-badge');
+    if (cutRateBadge) {
+      if (ts.completed_lessons > 0 && rs.completed_lessons === 0) cutRateBadge.textContent = '50% Trial Commission';
+      else if (rs.completed_lessons > 0 && ts.completed_lessons === 0) cutRateBadge.textContent = '30% per Lesson';
+      else cutRateBadge.textContent = '50% Trial / 30% Regular';
+    }
+    const cutFormulaEl = document.getElementById('teacher-stat-commission-formula');
+    if (cutFormulaEl) {
+      const parts = [];
+      if (ts.completed_lessons > 0) parts.push(`Trial (50%): ${fmtCurr(ts.commission)}`);
+      if (rs.completed_lessons > 0) parts.push(`Regular (30% × ${rs.completed_lessons}): ${fmtCurr(rs.commission)}`);
+      cutFormulaEl.textContent = parts.length > 0 ? parts.join(' + ') : 'Company platform deduction';
+    }
+
+    // 3. Net Tutor Take-Home Earnings (50% Trial / 70% per completed Regular Lesson)
     const netEl = document.getElementById('teacher-stat-net-earnings');
-    const netVal = stats.net_earnings_tutor != null ? stats.net_earnings_tutor : (grossVal * 0.70);
-    if (netEl) netEl.textContent = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(netVal) : `$${netVal.toFixed(2)}`;
+    const netVal = stats.net_earnings_tutor != null ? stats.net_earnings_tutor : 0;
+    if (netEl) netEl.textContent = fmtCurr(netVal);
+    const netRateBadge = document.getElementById('teacher-stat-net-rate-badge');
+    if (netRateBadge) {
+      if (ts.completed_lessons > 0 && rs.completed_lessons === 0) netRateBadge.textContent = '50% Trial Tutor Share';
+      else if (rs.completed_lessons > 0 && ts.completed_lessons === 0) netRateBadge.textContent = '70% Net Tutor Share';
+      else netRateBadge.textContent = '50% Trial / 70% Regular';
+    }
+    const netFormulaEl = document.getElementById('teacher-stat-net-formula');
+    if (netFormulaEl) {
+      const parts = [];
+      if (ts.completed_lessons > 0) parts.push(`Trial (50%): ${fmtCurr(ts.net)}`);
+      if (rs.completed_lessons > 0) parts.push(`Regular (70% × ${rs.completed_lessons}): ${fmtCurr(rs.net)}`);
+      netFormulaEl.textContent = parts.length > 0 ? parts.join(' + ') : 'Available for withdrawal';
+    }
 
     // Update Request Withdrawal button state next to salary amount
     const requestBtn = document.getElementById('btn-request-payout-dashboard');
@@ -1382,7 +1412,8 @@ const Teacher = {
       }
 
       const formattedNet = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(netVal) : `$${netVal.toFixed(2)}`;
-      const confirmed = confirm(`Submit a salary withdrawal request for ${formattedNet} (70% net tutor share after 30% company commission)?\n\nThis will immediately notify the administrator to review and process your payout.`);
+      const formattedCut = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(stats.platform_commission_amount || 0) : `$${Number(stats.platform_commission_amount || 0).toFixed(2)}`;
+      const confirmed = confirm(`Submit a salary withdrawal request for ${formattedNet} (after ${formattedCut} total company commission)?\n\nThis will immediately notify the administrator to review and process your payout.`);
       if (!confirmed) return;
 
       const btn = document.getElementById('btn-request-payout-dashboard');
@@ -1436,11 +1467,15 @@ const Teacher = {
 
     container.innerHTML = monthlyList.map(m => {
       const gross = Number(m.gross_amount || 0);
-      const commission = Number(m.commission_cut || (gross * 0.30));
-      const net = Number(m.net_payout || (gross - commission));
+      const commission = Number(m.commission_cut ?? 0);
+      const net = Number(m.net_payout ?? (gross - commission));
       const grossFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`;
       const cutFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`;
       const netFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`;
+      const commRateLabel = m.commission_rate_label || `${m.commission_rate || 30}%`;
+      const tutorRateLabel = m.tutor_rate_label || `${Math.max(0, 100 - (m.commission_rate || 30))}%`;
+      const purchased = m.lessons_purchased ?? m.sessions_count ?? 0;
+      const completed = m.lessons_completed ?? m.sessions_count ?? 0;
       const isRequested = hasPendingPayout || m.status === 'Payout Requested' || m.status === 'Pending Admin Review';
       const isDisbursed = m.status === 'Disbursed' || m.status === 'Paid Out';
 
@@ -1452,11 +1487,12 @@ const Teacher = {
               <strong style="color: var(--text-primary); font-size: 0.84rem;">${this.escapeHtml(m.month_label)}</strong>
             </div>
           </td>
-          <td style="color: var(--text-secondary); white-space: nowrap;">
-            ${m.students_count} active student${m.students_count === 1 ? '' : 's'}
+          <td style="color: var(--text-secondary);">
+            <div style="font-weight: 600; color: var(--text-primary); font-size: 0.78rem;">${m.students_count} active student${m.students_count === 1 ? '' : 's'}</div>
+            <div style="font-size: 0.68rem; color: var(--text-secondary);">${this.escapeHtml(m.subscription_type || 'Regular Subscription')}</div>
           </td>
           <td style="white-space: nowrap;">
-            <span class="srd-sessions-pill">${m.sessions_count} lesson${m.sessions_count === 1 ? '' : 's'}</span>
+            <span class="srd-sessions-pill">${completed} / ${purchased} completed</span>
           </td>
           <td class="srd-td-num">
             <strong class="srd-amount-gross">${grossFmt}</strong>
@@ -1464,13 +1500,13 @@ const Teacher = {
           <td class="srd-td-num">
             <span class="srd-money-group">
               <span class="srd-amount-cut">-${cutFmt}</span>
-              <span class="srd-pct-tag srd-pct-cut">(30%)</span>
+              <span class="srd-pct-tag srd-pct-cut">(${this.escapeHtml(commRateLabel)})</span>
             </span>
           </td>
           <td class="srd-td-num srd-td-net">
             <span class="srd-money-group">
               <strong class="srd-amount-net">${netFmt}</strong>
-              <span class="srd-pct-tag srd-pct-net">(70%)</span>
+              <span class="srd-pct-tag srd-pct-net">(${this.escapeHtml(tutorRateLabel)})</span>
             </span>
           </td>
           <td class="srd-td-num">
@@ -1533,13 +1569,13 @@ const Teacher = {
     container.innerHTML = breakdownList.map(item => {
       const sessions = item.completed_sessions ?? item.sessions_count ?? 1;
       const gross = Number(item.gross_amount || 0);
-      const commission = Number(item.platform_cut ?? item.commission_cut ?? (gross * 0.30));
+      const commission = Number(item.platform_cut ?? item.commission_cut ?? 0);
       const net = Number(item.tutor_net ?? item.net_tutor_share ?? (gross - commission));
       const grossFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(gross) : `$${gross.toFixed(2)}`;
       const cutFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(commission) : `$${commission.toFixed(2)}`;
       const netFmt = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(net) : `$${net.toFixed(2)}`;
-      const cutPct = gross > 0 ? Math.round((commission / gross) * 100) : 30;
-      const netPct = Math.max(0, 100 - cutPct);
+      const cutPctLabel = item.commission_rate_label || `${gross > 0 ? Math.round((commission / gross) * 100) : 30}%`;
+      const netPctLabel = item.tutor_rate_label || `${Math.max(0, 100 - (gross > 0 ? Math.round((commission / gross) * 100) : 30))}%`;
 
       return `
         <tr>
@@ -1554,6 +1590,7 @@ const Teacher = {
           </td>
           <td>
             <span class="srd-subject-pill" title="${this.escapeHtml(item.subject || 'Tutoring')}">${this.escapeHtml(item.subject || 'Tutoring')}</span>
+            <div style="font-size: 0.67rem; color: var(--text-secondary); margin-top: 0.25rem;">${this.escapeHtml(item.subscription_type || 'Regular Subscription')}</div>
           </td>
           <td style="white-space: nowrap;">
             <span class="srd-sessions-pill">
@@ -1566,13 +1603,13 @@ const Teacher = {
           <td class="srd-td-num">
             <span class="srd-money-group">
               <span class="srd-amount-cut">-${cutFmt}</span>
-              <span class="srd-pct-tag srd-pct-cut">(${cutPct}%)</span>
+              <span class="srd-pct-tag srd-pct-cut">(${this.escapeHtml(cutPctLabel)})</span>
             </span>
           </td>
           <td class="srd-td-num srd-td-net">
             <span class="srd-money-group">
               <strong class="srd-amount-net">${netFmt}</strong>
-              <span class="srd-pct-tag srd-pct-net">(${netPct}%)</span>
+              <span class="srd-pct-tag srd-pct-net">(${this.escapeHtml(netPctLabel)})</span>
             </span>
           </td>
         </tr>

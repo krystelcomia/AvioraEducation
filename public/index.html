@@ -6302,17 +6302,17 @@
                   <tr>
                     <td>
                       <div class="srd-field-stack">
-                        <span class="srd-cat-title">Company Cut / Commission (30%)</span>
-                        <span class="srd-cat-sub">Website's platform cut • Infrastructure &amp; matching</span>
+                        <span class="srd-cat-title">Company Commission / Platform Cut</span>
+                        <span class="srd-cat-sub" id="teacher-stat-commission-desc">50% on Trial Lesson • 30% per completed Regular Lesson</span>
                       </div>
                     </td>
                     <td>
-                      <span style="color: #EF4444; font-weight: 700; font-size: 0.75rem;">30% Platform Cut</span>
+                      <span id="teacher-stat-commission-rate-badge" style="color: #EF4444; font-weight: 700; font-size: 0.75rem;">50% Trial / 30% Regular</span>
                     </td>
                     <td>
                       <div class="srd-field-stack">
                         <strong id="teacher-stat-commission-cut" class="srd-stat-value" style="color: #EF4444;">$0.00</strong>
-                        <span class="srd-stat-sub" style="color: #EF4444;">Company platform deduction</span>
+                        <span class="srd-stat-sub" id="teacher-stat-commission-formula" style="color: #EF4444;">Total company deductions</span>
                       </div>
                     </td>
                     <td class="srd-td-num">
@@ -6323,16 +6323,16 @@
                     <td>
                       <div class="srd-field-stack">
                         <span class="srd-cat-title">Net Tutor Take-Home Earnings</span>
-                        <span class="srd-cat-sub">70% Net tutor payout • Available for bank withdrawal</span>
+                        <span class="srd-cat-sub" id="teacher-stat-net-desc">50% Trial • 70% per completed Regular Lesson • Available for Withdrawal</span>
                       </div>
                     </td>
                     <td>
-                      <span style="color: #10B981; font-weight: 700; font-size: 0.75rem;">70% Net Tutor Share</span>
+                      <span id="teacher-stat-net-rate-badge" style="color: #10B981; font-weight: 700; font-size: 0.75rem;">50% Trial / 70% Regular</span>
                     </td>
                     <td class="srd-td-net">
                       <div class="srd-field-stack">
                         <strong id="teacher-stat-net-earnings" class="srd-stat-value" style="color: #10B981;">$0.00</strong>
-                        <span class="srd-stat-sub">Direct bank deposit ready</span>
+                        <span class="srd-stat-sub" id="teacher-stat-net-formula">Available for withdrawal</span>
                       </div>
                     </td>
                     <td class="srd-td-num">
@@ -6390,7 +6390,7 @@
                   Monthly Financial Statements &amp; Commission Breakdown
                 </h3>
                 <p class="srd-subtitle">
-                  Official financial ledger displaying student billing, Aviora's 30% platform cut, and net educator take-home earnings.
+                  Official financial ledger displaying student billing, 50% Trial / 30% per-lesson Regular company commission, and net tutor take-home earnings.
                 </p>
               </div>
               <span class="badge-gold srd-toolbar-badge">Automated Settlement</span>
@@ -6400,11 +6400,11 @@
                 <thead>
                   <tr>
                     <th>Billing Month</th>
-                    <th>Students Taught</th>
+                    <th>Students &amp; Plan</th>
                     <th>Completed Lessons</th>
-                    <th class="srd-th-num">Gross Generated</th>
-                    <th class="srd-th-num">Aviora Cut (30%)</th>
-                    <th class="srd-th-num">Net Payout (70%)</th>
+                    <th class="srd-th-num">Gross Amount</th>
+                    <th class="srd-th-num">Company Commission</th>
+                    <th class="srd-th-num">Net Tutor Earnings</th>
                     <th class="srd-th-num">Settlement Status</th>
                   </tr>
                 </thead>
@@ -6433,12 +6433,12 @@
               <table class="srd-word-table">
                 <thead>
                   <tr>
-                    <th style="width: 28%;">Student</th>
-                    <th style="width: 16%;">Respective Subject</th>
-                    <th style="width: 17%;">Completed Sessions</th>
+                    <th style="width: 26%;">Student</th>
+                    <th style="width: 20%;">Subject &amp; Subscription</th>
+                    <th style="width: 15%;">Completed Sessions</th>
                     <th class="srd-th-num" style="width: 13%;">Gross Payment</th>
-                    <th class="srd-th-num" style="width: 13%;">Aviora Cut (30%)</th>
-                    <th class="srd-th-num" style="width: 13%;">Net Tutor Payout (70%)</th>
+                    <th class="srd-th-num" style="width: 13%;">Company Commission</th>
+                    <th class="srd-th-num" style="width: 13%;">Net Tutor Earnings</th>
                   </tr>
                 </thead>
                 <tbody id="teacher-student-revenue-tbody">

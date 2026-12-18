@@ -6,6 +6,7 @@ module.exports = function createAdminModulesRouter(deps) {
   const {
     db,
     resolveConversationId,
+    syncRemoteMessageRecord,
     bcrypt,
     fs,
     path,
@@ -673,6 +674,9 @@ module.exports = function createAdminModulesRouter(deps) {
       );
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
+      if (typeof syncRemoteMessageRecord === 'function') {
+        syncRemoteMessageRecord(created).catch(() => {});
+      }
       if (typeof emitRealtimeMessage === 'function') {
         emitRealtimeMessage([adminUser.id, req.user.id], {
           type: 'message_new',
@@ -959,6 +963,9 @@ module.exports = function createAdminModulesRouter(deps) {
       );
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
+      if (typeof syncRemoteMessageRecord === 'function') {
+        syncRemoteMessageRecord(created).catch(() => {});
+      }
       const enrichedCreated = {
         ...created,
         is_from_admin: true,

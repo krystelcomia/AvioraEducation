@@ -1114,6 +1114,9 @@ const Tutors = {
           );
           const merged = [...serverMsgs, ...pendingLocal];
           this.activeChatThread = merged;
+          try {
+            localStorage.setItem(`aviora_tutor_chat_${tutor.id}`, JSON.stringify(serverMsgs));
+          } catch (_) {}
           const tutorIsOnline = res.tutor ? !!res.tutor.is_online : false;
           this.updateMessengerTutorStatus(tutorIsOnline);
           this.renderMessengerThread(merged, tutor, tutorIsOnline);

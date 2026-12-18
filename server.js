@@ -22,6 +22,7 @@ const {
   db,
   checkpointDb,
   resolveConversationId,
+  syncRemoteMessageRecord,
   normalizeCanonicalEmail: dbNormalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,
@@ -238,7 +239,8 @@ app.use(async (req, res, next) => {
       const isAuthPath = req.path.startsWith('/api/auth/');
       const isAdminPath = req.path.startsWith('/api/admin/');
       const isRoomMetaPath = req.path.includes('/room') && !isHighFreqRoomRt;
-      await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomMetaPath || isAdminPath });
+      const isMessagingOrRealtimePath = req.path.includes('message') || req.path.startsWith('/api/realtime/') || req.path.startsWith('/api/notifications');
+      await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomMetaPath || isAdminPath || isMessagingOrRealtimePath });
     } catch (e) { }
   }
   if (!isVercel && !isRemoteDbSyncConfigured()) {
@@ -11688,6 +11690,9 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
     );
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
+    if (typeof syncRemoteMessageRecord === 'function') {
+      syncRemoteMessageRecord(insertedMsg).catch(() => {});
+    }
 
     emitRealtimeMessage(
       [targetStudentId, teacherId],
@@ -11849,6 +11854,9 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
     );
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(insertInfo.lastInsertRowid);
+    if (typeof syncRemoteMessageRecord === 'function') {
+      syncRemoteMessageRecord(insertedMsg).catch(() => {});
+    }
 
     emitRealtimeMessage(
       [targetTutorUserId, studentId],
@@ -23122,6 +23130,7 @@ adminModulesHooks = createAdminModulesRouter({
   db,
   checkpointDb,
   resolveConversationId,
+  syncRemoteMessageRecord,
   bcrypt,
   fs,
   path,

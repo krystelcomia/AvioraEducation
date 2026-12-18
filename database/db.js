@@ -4110,6 +4110,27 @@ async function ensurePgRemoteSchema(connStr) {
           blob_url TEXT,
           updated_at BIGINT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS aviora_messages (
+          msg_key TEXT PRIMARY KEY,
+          sqlite_id BIGINT,
+          conversation_id TEXT,
+          sender_id BIGINT,
+          receiver_id BIGINT NOT NULL,
+          sender_name TEXT,
+          sender_email TEXT,
+          subject TEXT,
+          content TEXT NOT NULL,
+          status TEXT DEFAULT 'sent',
+          delivered_at TEXT,
+          read_at TEXT,
+          is_read INTEGER DEFAULT 0,
+          attachment_url TEXT,
+          attachment_name TEXT,
+          attachment_type TEXT,
+          attachment_size TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_pg_messages_conv ON aviora_messages(conversation_id, created_at);
       `);
       return pool;
     })().catch((err) => {
@@ -5463,12 +5484,14 @@ async function ensureRemoteDbHydrated(options = {}) {
         // Upgrade schema additively ONLY without overwriting existing user state
         runAdditiveSchemaAndPreserveSeeds();
         await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
+        await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
         _localSnapshotDigest = incomingDigest;
         _localSyncedRevision = fetched.revision || incomingDigest;
         return true;
       }
       if (provider && provider.type === 'postgres' && (!_remoteHydrateCompleted || forceCheck)) {
         await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
+        await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
       }
       return false;
     } catch (err) {
@@ -5517,6 +5540,109 @@ async function reconcilePgAvatarsIntoSqlite(provider) {
     }
   } catch (err) {
     console.warn('[Aviora DB] reconcilePgAvatarsIntoSqlite notice:', err.message);
+  }
+}
+
+function buildRemoteMessageKey(row) {
+  const hash = crypto.createHash('sha1').update(String(row?.content || '')).digest('hex').slice(0, 12);
+  return `${Number(row?.sender_id || 0)}:${Number(row?.receiver_id || 0)}:${String(row?.created_at || '')}:${hash}`;
+}
+
+async function syncRemoteMessageRecord(msgRow) {
+  try {
+    if (!msgRow || !msgRow.receiver_id) return;
+    const provider = getRemoteSyncProvider();
+    if (!provider || provider.type !== 'postgres') return;
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    if (!pool) return;
+    const msgKey = buildRemoteMessageKey(msgRow);
+    const convId = msgRow.conversation_id || resolveConversationId(msgRow.sender_id, msgRow.receiver_id);
+    await pool.query(`
+      INSERT INTO aviora_messages (
+        msg_key, sqlite_id, conversation_id, sender_id, receiver_id, sender_name, sender_email,
+        subject, content, status, delivered_at, read_at, is_read,
+        attachment_url, attachment_name, attachment_type, attachment_size, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+      ON CONFLICT (msg_key) DO UPDATE SET
+        status = CASE WHEN EXCLUDED.is_read = 1 OR aviora_messages.is_read = 1 THEN 'seen' ELSE EXCLUDED.status END,
+        is_read = GREATEST(aviora_messages.is_read, EXCLUDED.is_read),
+        read_at = COALESCE(aviora_messages.read_at, EXCLUDED.read_at)
+    `, [
+      msgKey,
+      msgRow.id ? Number(msgRow.id) : null,
+      convId || null,
+      msgRow.sender_id ? Number(msgRow.sender_id) : null,
+      Number(msgRow.receiver_id),
+      msgRow.sender_name || null,
+      msgRow.sender_email || null,
+      msgRow.subject || null,
+      String(msgRow.content || ''),
+      msgRow.status || 'sent',
+      msgRow.delivered_at ? String(msgRow.delivered_at) : null,
+      msgRow.read_at ? String(msgRow.read_at) : null,
+      Number(msgRow.is_read || 0),
+      msgRow.attachment_url || null,
+      msgRow.attachment_name || null,
+      msgRow.attachment_type || null,
+      msgRow.attachment_size ? String(msgRow.attachment_size) : null,
+      String(msgRow.created_at || new Date().toISOString())
+    ]);
+  } catch (err) {
+    console.warn('[Aviora DB] syncRemoteMessageRecord notice:', err.message);
+  }
+}
+
+async function reconcilePgMessagesIntoSqlite(provider) {
+  if (!provider || provider.type !== 'postgres') return;
+  try {
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    if (!pool) return;
+    const r = await pool.query('SELECT * FROM aviora_messages ORDER BY created_at ASC');
+    const remoteRows = Array.isArray(r.rows) ? r.rows : [];
+    const findLocalStmt = _db.prepare(`
+      SELECT id, is_read, status FROM messages
+      WHERE COALESCE(sender_id, 0) = COALESCE(?, 0)
+        AND receiver_id = ?
+        AND content = ?
+        AND created_at = ?
+      LIMIT 1
+    `);
+    const insLocalStmt = _db.prepare(`
+      INSERT INTO messages (
+        conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content,
+        status, delivered_at, read_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    for (const row of remoteRows) {
+      const local = findLocalStmt.get(row.sender_id || 0, Number(row.receiver_id), row.content, row.created_at);
+      if (!local) {
+        const recvExists = _db.prepare('SELECT id FROM users WHERE id = ?').get(Number(row.receiver_id));
+        if (!recvExists) continue;
+        insLocalStmt.run(
+          row.conversation_id || resolveConversationId(row.sender_id, row.receiver_id),
+          row.sender_id ? Number(row.sender_id) : null,
+          Number(row.receiver_id),
+          row.sender_name || null,
+          row.sender_email || null,
+          row.subject || null,
+          row.content,
+          row.status || 'sent',
+          row.delivered_at || null,
+          row.read_at || null,
+          Number(row.is_read || 0),
+          row.attachment_url || null,
+          row.attachment_name || null,
+          row.attachment_type || null,
+          row.attachment_size || null,
+          row.created_at
+        );
+      } else if (Number(row.is_read) === 1 && Number(local.is_read) === 0) {
+        _db.prepare("UPDATE messages SET is_read = 1, status = 'seen', read_at = COALESCE(read_at, ?) WHERE id = ?").run(row.read_at || row.created_at, local.id);
+      }
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] reconcilePgMessagesIntoSqlite notice:', err.message);
   }
 }
 
@@ -5665,6 +5791,7 @@ module.exports = {
   initSchema,
   checkpointDb,
   resolveConversationId,
+  syncRemoteMessageRecord,
   normalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,

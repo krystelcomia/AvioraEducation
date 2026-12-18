@@ -996,67 +996,146 @@ const AvioraPayments = {
     }
   },
 
+  normalizeProofImageSrc(rawData, mimeType = 'image/png') {
+    const val = String(rawData || '').trim();
+    if (!val) return '';
+    if (/^(data:image\/|https?:\/\/|\/|blob:)/i.test(val)) return val;
+    return `data:${mimeType || 'image/png'};base64,${val}`;
+  },
+
   async viewProofScreenshot(paymentId) {
     try {
       showToast('Loading protected payment proof...', 'info');
       const res = await API.getPaymentProofImage(paymentId);
-      if (res && res.proof_image_data) {
+      const src = this.normalizeProofImageSrc(res?.proof_image_data, res?.proof_mime_type);
+      if (src) {
         this.openImageModal(
-          res.proof_image_data,
+          src,
           `Proof of Payment — Invoice ${res.invoice_number || ''} (${res.transaction_code || ''}) • ${res.proof_filename || 'proof'}`
         );
       } else {
-        showToast('No payment proof image was uploaded for this transaction.', 'warning');
+        showToast('No payment proof image was uploaded or the file is missing for this transaction.', 'warning');
       }
     } catch (err) {
       showToast(err.message || 'Unable to load proof screenshot.', 'error');
     }
   },
 
-  setImageModalZoom(zoomed) {
+  setImageModalFit() {
     const img = document.getElementById('paypal-lightbox-img');
-    const zoomBtn = document.getElementById('paypal-lightbox-zoom-btn');
     if (!img) return;
+    this._lightboxScale = 1;
+    this._lightboxMode = 'fit';
+    img.dataset.zoomed = '0';
+    img.style.cursor = 'zoom-in';
+    img.style.maxWidth = '100%';
+    img.style.maxHeight = '72vh';
+    img.style.width = 'auto';
+    img.style.height = 'auto';
+  },
+
+  setImageModalOriginalSize() {
+    const img = document.getElementById('paypal-lightbox-img');
+    if (!img) return;
+    this._lightboxScale = 1;
+    this._lightboxMode = 'original';
+    img.dataset.zoomed = '1';
+    img.style.cursor = 'zoom-out';
+    img.style.maxWidth = 'none';
+    img.style.maxHeight = 'none';
+    img.style.width = img.naturalWidth ? `${img.naturalWidth}px` : 'auto';
+    img.style.height = 'auto';
+  },
+
+  adjustImageModalZoom(delta) {
+    const img = document.getElementById('paypal-lightbox-img');
+    if (!img) return;
+    const baseW = img.naturalWidth || img.clientWidth || 720;
+    const current = this._lightboxScale || 1;
+    const next = Math.min(3, Math.max(0.5, Math.round((current + delta) * 100) / 100));
+    this._lightboxScale = next;
+    if (next <= 1 && this._lightboxMode !== 'original' && delta < 0) {
+      this.setImageModalFit();
+      return;
+    }
+    this._lightboxMode = 'zoom';
+    img.dataset.zoomed = next > 1 ? '1' : '0';
+    img.style.cursor = next > 1 ? 'zoom-out' : 'zoom-in';
+    img.style.maxWidth = 'none';
+    img.style.maxHeight = 'none';
+    img.style.width = `${Math.round(baseW * next)}px`;
+    img.style.height = 'auto';
+  },
+
+  setImageModalZoom(zoomed) {
     if (zoomed) {
-      img.dataset.zoomed = '1';
-      img.style.cursor = 'zoom-out';
-      img.style.maxHeight = 'none';
-      img.style.width = '100%';
-      if (zoomBtn) zoomBtn.textContent = 'Zoom Out (Fit)';
+      this._lightboxScale = 1.35;
+      this.adjustImageModalZoom(0);
     } else {
-      img.dataset.zoomed = '0';
-      img.style.cursor = 'zoom-in';
-      img.style.maxHeight = '75vh';
-      img.style.width = 'auto';
-      if (zoomBtn) zoomBtn.textContent = 'Zoom In';
+      this.setImageModalFit();
     }
   },
 
   toggleImageModalZoom() {
     const img = document.getElementById('paypal-lightbox-img');
     if (!img) return;
-    this.setImageModalZoom(img.dataset.zoomed !== '1');
+    if (img.dataset.zoomed === '1') {
+      this.setImageModalFit();
+    } else {
+      this.setImageModalOriginalSize();
+    }
   },
 
   openImageModal(src, caption = '') {
     const modal = document.getElementById('paypal-image-lightbox-modal');
     const img = document.getElementById('paypal-lightbox-img');
     const cap = document.getElementById('paypal-lightbox-caption');
+    const errBox = document.getElementById('paypal-lightbox-error');
+    const dimsEl = document.getElementById('paypal-lightbox-dims');
     if (!modal || !img) {
       if (typeof AdminModules !== 'undefined' && typeof AdminModules.openModal === 'function') {
-        AdminModules.openModal(caption || 'Proof of Payment', `<div style="text-align:center;"><img src="${src}" alt="Proof of Payment" style="max-width:100%;max-height:75vh;border-radius:8px;" /></div>`, '820px');
+        AdminModules.openModal(caption || 'Proof of Payment', `<div style="text-align:center;"><img src="${src}" alt="Proof of Payment" style="max-width:100%;max-height:75vh;border-radius:8px;" /></div>`, '880px');
       }
       return;
     }
+    if (modal.parentNode !== document.body) {
+      document.body.appendChild(modal);
+    }
+    if (errBox) {
+      errBox.style.display = 'none';
+      errBox.textContent = '';
+    }
+    img.style.display = 'block';
+    img.onload = () => {
+      if (dimsEl && img.naturalWidth && img.naturalHeight) {
+        dimsEl.textContent = `Original dimensions: ${img.naturalWidth} × ${img.naturalHeight} px • Click image or use zoom controls`;
+      }
+    };
+    img.onerror = () => {
+      img.style.display = 'none';
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = 'Unable to render this payment proof image. The file may be missing, corrupted, or in an unsupported format.';
+      }
+      showToast('Failed to load payment proof image.', 'error');
+    };
     img.src = src;
     img.style.transform = 'none';
-    this.setImageModalZoom(false);
+    this.setImageModalFit();
     img.onclick = () => this.toggleImageModalZoom();
     if (cap) cap.textContent = caption;
     modal.style.display = 'flex';
     modal.style.zIndex = '10080';
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
+
+    if (this._lightboxEscHandler) {
+      document.removeEventListener('keydown', this._lightboxEscHandler);
+    }
+    this._lightboxEscHandler = (ev) => {
+      if (ev.key === 'Escape') this.closeImageModal();
+    };
+    document.addEventListener('keydown', this._lightboxEscHandler);
   },
 
   closeImageModal() {
@@ -1065,6 +1144,10 @@ const AvioraPayments = {
       modal.classList.remove('active');
       modal.style.display = '';
       document.body.style.overflow = '';
+    }
+    if (this._lightboxEscHandler) {
+      document.removeEventListener('keydown', this._lightboxEscHandler);
+      this._lightboxEscHandler = null;
     }
   },
 
@@ -1190,7 +1273,7 @@ const AvioraPayments = {
 
           <div style="margin-top: 0.55rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; min-width: 0;">
-              <div class="paypal-proof-thumb-box" onclick="AvioraPayments.viewProofScreenshot(${p.id})" title="Click to open and enlarge proof screenshot">
+              <div class="paypal-proof-thumb-box" role="button" tabindex="0" style="cursor: pointer;" onclick="AvioraPayments.viewProofScreenshot(${p.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();AvioraPayments.viewProofScreenshot(${p.id});}" title="Click to open and enlarge proof screenshot">
                 <img id="admin-proof-thumb-${p.id}" class="paypal-proof-thumb-img" alt="Proof" style="display: none;" />
                 <div style="min-width: 0;">
                   <div style="font-size: 0.70rem; font-weight: 700; color: #9A6B16;">View &amp; Enlarge Proof Screenshot</div>
@@ -1241,8 +1324,9 @@ const AvioraPayments = {
       if (!img) continue;
       try {
         const res = await API.getPaymentProofImage(p.id);
-        if (res && res.proof_image_data) {
-          img.src = res.proof_image_data;
+        const src = this.normalizeProofImageSrc(res?.proof_image_data, res?.proof_mime_type);
+        if (src) {
+          img.src = src;
           img.style.display = 'block';
         }
       } catch (e) {}

@@ -21223,6 +21223,7 @@ app.get('/api/payments/qr-image', authenticateToken, (req, res) => {
 
 // Secure proof-of-payment screenshot retrieval (strict owner student or admin only)
 app.get('/api/payments/proof/:paymentId', authenticateToken, (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const paymentId = parseInt(req.params.paymentId, 10);
     const payment = db.prepare('SELECT * FROM paypal_payments WHERE id = ?').get(paymentId);
@@ -21233,13 +21234,21 @@ app.get('/api/payments/proof/:paymentId', authenticateToken, (req, res) => {
     if (!isAuthorizedAdminOrStaff && payment.student_id !== req.user.id) {
       return res.status(403).json({ error: 'Access denied. You are not authorized to view this proof of payment.' });
     }
+    const rawProof = String(payment.proof_image_data || '').trim();
+    if (!rawProof) {
+      return res.status(404).json({ error: 'No payment proof image is stored for this transaction.' });
+    }
+    const mime = payment.proof_mime_type || 'image/png';
+    const normalizedProof = /^(data:image\/|https?:\/\/|\/|blob:)/i.test(rawProof)
+      ? rawProof
+      : `data:${mime};base64,${rawProof}`;
     return res.json({
       payment_id: payment.id,
       transaction_code: payment.transaction_code,
       invoice_number: payment.invoice_number,
-      proof_image_data: payment.proof_image_data,
+      proof_image_data: normalizedProof,
       proof_filename: payment.proof_filename,
-      proof_mime_type: payment.proof_mime_type
+      proof_mime_type: mime
     });
   } catch (err) {
     console.error('Get proof screenshot error:', err);

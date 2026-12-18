@@ -304,7 +304,9 @@ const Auth = {
         }
         if (ev.type === 'tutor_updated') {
           if (Number(ev.tutor_user_id) === Number(this.currentUser?.id)) {
-            this.checkSession?.().catch(() => {});
+            if (this.currentUser?.role === 'tutor_applicant' && typeof this.restoreSession === 'function') {
+              this.restoreSession().catch(() => {});
+            }
             if (typeof Teacher !== 'undefined' && typeof Teacher.ensureTeacherStatus === 'function') {
               Teacher.ensureTeacherStatus().catch(() => {});
             }
@@ -577,7 +579,9 @@ const Auth = {
       if (prefs && prefs.language && typeof I18n !== 'undefined') {
         localStorage.setItem('aviora_language_' + uid, prefs.language);
         localStorage.removeItem('aviora_language');
-        I18n.applyLanguage(prefs.language);
+        if (I18n.currentLanguage !== I18n.normalizeLanguage(prefs.language)) {
+          I18n.applyLanguage(prefs.language, false);
+        }
       }
     }
   },
@@ -2304,54 +2308,26 @@ const Auth = {
         if (oauthBanner) oauthBanner.style.display = 'none';
       }
 
-      Storage.setToken(res.token);
-      Storage.setUser(res.user);
-      this.currentUser = res.user;
-      if (res.tutorDraftProfile && typeof Teacher !== 'undefined') {
-        Teacher.tutorDraftProfile = res.tutorDraftProfile;
-      }
-      if (typeof Profile !== 'undefined') {
-        Profile.currentUser = res.user;
-        if (res.studentProfile) Profile.studentProfile = res.studentProfile;
-        if (res.preferences) Profile.userPreferences = res.preferences;
-      }
-      if (res.preferences) {
-        this.syncUserPreferences(res.preferences);
-      }
-
       if (isPage) {
         this.resetSignupFlow();
       }
       this.closeModal();
-      this.updateNavUI(res.user);
-      if (res.user && res.user.role === 'student') {
-        this.refreshWallet();
-      }
-      if (typeof AvioraGeo !== 'undefined' && typeof AvioraGeo.updateLiveClocks === 'function') {
-        AvioraGeo.updateLiveClocks();
-      }
-      if (typeof AvioraCurrency !== 'undefined' && typeof AvioraCurrency.updateDOM === 'function') {
-        AvioraCurrency.updateDOM();
-      }
-      const registeredLang = res.preferences?.language || res.user?.language || payload.language;
-      if (registeredLang && typeof I18n !== 'undefined' && typeof I18n.applyLanguage === 'function') {
-        I18n.applyLanguage(registeredLang, false);
-      }
-      
-      if (res.user.role === 'teacher' || res.user.role === 'tutor' || res.user.role === 'tutor_applicant') {
-        showToast(`Account created successfully! Welcome to Aviora, ${res.user.name}. Your Tutor Dashboard is ready—please complete your credential application to unlock live tutoring operations.`, 'success');
-        if (window.location.hash === '#teacher-dashboard') {
-          if (typeof Router !== 'undefined' && Router.handleRoute) Router.handleRoute();
-        } else {
-          window.location.hash = '#teacher-dashboard';
-        }
+
+      const registeredEmail = res.user?.email || email;
+      ['page-login-email', 'login-email'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && registeredEmail) el.value = registeredEmail;
+      });
+      ['page-login-password', 'login-password'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+
+      showToast('Account created successfully! Please log in to continue.', 'success');
+      if (window.location.hash === '#login') {
+        if (typeof Router !== 'undefined' && Router.handleRoute) Router.handleRoute();
       } else {
-        showToast(`Account created successfully! Welcome to Aviora, ${res.user.name}.`, 'success');
-        if (window.location.hash === '#student-portal') {
-          if (typeof Router !== 'undefined' && Router.handleRoute) Router.handleRoute();
-        } else {
-          window.location.hash = '#student-portal';
-        }
+        window.location.hash = '#login';
       }
     } catch (err) {
       showToast(err.message, 'error');

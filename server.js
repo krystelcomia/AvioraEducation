@@ -8757,7 +8757,10 @@ app.get('/api/tutors', (req, res) => {
         tp.total_sessions,
         tp.is_featured,
         tp.availability_schedule,
-        ta.subject_rates as app_subject_rates
+        ta.subject_rates as app_subject_rates,
+        ta.intro_video_file,
+        ta.intro_video_filename,
+        ta.intro_video_duration
       FROM tutor_profiles tp
       JOIN users u ON tp.user_id = u.id
       LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
@@ -8862,6 +8865,9 @@ app.get('/api/tutors/:id', (req, res) => {
         u.name,
         u.avatar_url,
         u.email,
+        ta.intro_video_file,
+        ta.intro_video_filename,
+        ta.intro_video_duration,
         COALESCE(tp.country, u.country, 'United States') as country,
         COALESCE(tp.timezone, 'America/New_York') as timezone
       FROM tutor_profiles tp
@@ -8878,6 +8884,9 @@ app.get('/api/tutors/:id', (req, res) => {
           u.name,
           u.avatar_url,
           u.email,
+          ta.intro_video_file,
+          ta.intro_video_filename,
+          ta.intro_video_duration,
         COALESCE(tp.country, u.country, 'United States') as country,
         COALESCE(tp.timezone, 'America/New_York') as timezone
         FROM tutor_profiles tp

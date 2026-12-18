@@ -776,6 +776,24 @@ const Tutors = {
               </div>
             </div>
 
+            ${tutor.intro_video_file ? `
+              <!-- Tutor Introduction Video -->
+              <div class="tutor-profile-card">
+                <h2 class="tutor-profile-card-title">
+                  <span style="display: inline-flex; align-items: center; color: var(--gold-700);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+                  </span>
+                  <span>Tutor Introduction Video</span>
+                </h2>
+                <div style="border-radius: 12px; overflow: hidden; border: 1px solid rgba(198,138,40,0.25); background: #0F172A;">
+                  <video src="${escapeHtmlStr(tutor.intro_video_file)}" controls playsinline preload="metadata"
+                    style="width: 100%; max-height: 440px; display: block; object-fit: contain; background: #0F172A;">
+                  </video>
+                </div>
+                ${tutor.intro_video_filename ? `<div style="margin-top: 0.45rem; font-size: 0.72rem; color: var(--text-secondary);">${escapeHtmlStr(tutor.intro_video_filename)}</div>` : ''}
+              </div>
+            ` : ''}
+
             <!-- Academic Qualifications Card -->
             <div class="tutor-profile-card">
               <h2 class="tutor-profile-card-title">

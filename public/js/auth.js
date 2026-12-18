@@ -1897,13 +1897,14 @@ const Auth = {
     if (user.role === 'admin' || user.role === 'employee') {
       window.location.hash = '#admin-portal';
       Router.handleRoute();
-    } else if (user.role === 'teacher' || user.role === 'tutor') {
-      // If tutor has not submitted an application yet, direct to application form; otherwise go to dashboard
+    } else if (user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant') {
+      // If tutor/applicant has submitted an application, route directly to dashboard so they don't keep seeing the form
       try {
         const statusData = await API.getTeacherStatus();
         const app = statusData?.application;
-        const hasSubmitted = !!(app && (app.status || app.id || app.resume_file));
-        if (!hasSubmitted) {
+        const status = String(app?.status || '').toLowerCase();
+        const hasSubmitted = !!(app && (['approved', 'pending', 'pending_review', 'under_review', 'under_verification', 'rejected'].includes(status) || app.id || app.resume_file || app.intro_video_file));
+        if (!hasSubmitted && user.role === 'tutor_applicant') {
           window.location.hash = '#teacher-application';
         } else {
           window.location.hash = '#teacher-dashboard';

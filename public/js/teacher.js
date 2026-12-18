@@ -312,18 +312,20 @@ const Teacher = {
 
   hasSubmittedApplication() {
     if (!this.application) return false;
-    if (this.application.status === 'approved' || this.application.status === 'pending' || this.application.status === 'under_review' || this.application.status === 'rejected') {
+    const status = String(this.application.status || '').toLowerCase();
+    if (['approved', 'pending', 'pending_review', 'under_review', 'under_verification', 'rejected'].includes(status)) {
       return true;
     }
-    return !!(this.application.id || this.application.resume_file);
+    return !!(this.application.id || this.application.resume_file || this.application.intro_video_file || this.application.diploma_file);
   },
 
-  // Application stage for the tutor: not_submitted -> under_review -> approved (or rejected)
+  // Application stage for the tutor: not_submitted -> pending_verification / under_review -> approved (or rejected)
   getApplicationStage() {
     const app = this.application;
     if (!app) return 'not_submitted';
-    if (app.status === 'approved') return 'approved';
-    if (app.status === 'rejected') return 'rejected';
+    const status = String(app.status || '').toLowerCase();
+    if (status === 'approved') return 'approved';
+    if (status === 'rejected') return 'rejected';
     if (!this.hasSubmittedApplication()) return 'not_submitted';
     return 'under_review';
   },
@@ -486,15 +488,16 @@ const Teacher = {
       return;
     }
 
-    // Pending Review or Under Verification stage: operations remain locked
-    const isUnderVerification = String(this.application?.status || '').toLowerCase() === 'under_review' || String(this.application?.status || '').toLowerCase() === 'under_verification';
+    // Pending Verification or Under Review stage: operations remain locked
+    const statusRaw = String(this.application?.status || '').toLowerCase();
+    const isUnderVerification = statusRaw === 'under_review' || statusRaw === 'under_verification';
     const accent = '#F59E0B';
     const accentBg = 'rgba(245, 158, 11, 0.08)';
     const accentBorder = 'rgba(245, 158, 11, 0.35)';
 
     const steps = [
-      { key: 'submitted', label: '1. Pending Review' },
-      { key: 'under_review', label: '2. Under Verification' },
+      { key: 'submitted', label: '1. Pending Verification' },
+      { key: 'under_review', label: '2. Under Review' },
       { key: 'approved', label: '3. Approved' }
     ];
     const currentIndex = isUnderVerification ? 1 : 0;
@@ -513,11 +516,9 @@ const Teacher = {
       `;
     }).join('');
 
-    const title = isUnderVerification ? 'Application Status: Under Verification' : 'Application Status: Pending Review';
-    const statusPill = `<span class="status-pill pending" style="font-size: 0.6666rem;">Status: ${isUnderVerification ? 'Under Verification' : 'Pending Review'}</span>`;
-    const message = isUnderVerification
-      ? 'Our administration team is currently reviewing your qualifications and submitted information.'
-      : 'Your application has been submitted and is waiting for admin review.';
+    const title = isUnderVerification ? 'Application Status: Under Review' : 'Application Status: Pending Verification';
+    const statusPill = `<span class="status-pill pending" style="font-size: 0.6666rem;">Status: ${isUnderVerification ? 'Under Review' : 'Pending Verification'}</span>`;
+    const message = 'Your tutor application has been successfully submitted and is currently under review by our Academic Administration Team. You can explore your dashboard while waiting for the verification result. We will notify you once your application status changes.';
     const operationalNotice = `<strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(14, 'color: #D97706;')} Operational Notice:</strong> Submitted: ${submittedAt} • Last Updated: ${updatedAt}. While your application is pending approval, tutor scheduling, subject rates, and public listings remain locked.${this.application?.admin_notes ? `<div style="margin-top:0.35rem;"><strong>Admin Review Note:</strong> ${this.escapeHtml(this.application.admin_notes)}</div>` : ''}`;
 
     bannerContainer.innerHTML = `
@@ -6028,7 +6029,8 @@ const Teacher = {
       const res = await API.submitTeacherApplication(formData);
       showToast('Application submitted! Your documents are undergoing review and you will be notified once an administrator completes your review. You can now explore the platform.', 'success');
 
-      // Update application state
+      // Update application state and hide/close the application form
+      this.showEditApplicationForm = false;
       await this.ensureTeacherStatus();
       if (typeof Auth !== 'undefined' && typeof Auth.updateUI === 'function') Auth.updateUI();
       if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {

@@ -254,20 +254,10 @@ const Router = {
           return;
         }
 
-        // If tutor has not submitted their credentials, resume, and diploma yet,
-        // direct them to the application form first
-        if (hash !== '#teacher-application') {
-          if (typeof Teacher !== 'undefined') {
-            if (!Teacher.application) {
-              await Teacher.ensureTeacherStatus();
-              if (seq !== this._routeSeq) return;
-            }
-            if (!Teacher.hasSubmittedApplication()) {
-              showToast('Please complete and submit your application with your resume and diploma first.', 'info');
-              window.location.hash = '#teacher-application';
-              return;
-            }
-          }
+        // Preload teacher application status for banner & privilege checks without forcing a redirect to the application form
+        if (hash !== '#teacher-application' && typeof Teacher !== 'undefined' && !Teacher.application) {
+          await Teacher.ensureTeacherStatus().catch(() => {});
+          if (seq !== this._routeSeq) return;
         }
       }
 

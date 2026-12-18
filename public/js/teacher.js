@@ -3329,6 +3329,7 @@ const Teacher = {
     try {
       const data = await API.getTeacherStudents();
       this.students = data.students || [];
+      this.conversations = data.conversations || [];
       this.renderStudents();
       this.renderStudentInquiries();
     } catch (err) {
@@ -3393,30 +3394,6 @@ const Teacher = {
             </div>
           </div>
 
-          <!-- Student Inquiry / Question Preview -->
-          ${s.latest_inquiry ? `
-            <div class="student-inquiry-box" style="margin-top: 0.85rem; padding: 0.75rem 0.9rem; background: rgba(198, 138, 40, 0.07); border: 1.5px solid rgba(198, 138, 40, 0.25); border-radius: 10px;">
-              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.3rem;">
-                <span style="font-size: 0.6366rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); letter-spacing: 0.04em; display: inline-flex; align-items: center; gap: 4px;">
-                  ${Icons.message(12)} Student Inquiry / Question
-                </span>
-                <span style="font-size: 0.6366rem; color: var(--text-secondary);">${new Date(s.latest_inquiry.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-              <div style="font-size: 0.7766rem; color: var(--charcoal-900); font-weight: 600; line-height: 1.4;">
-                "${this.escapeHtml(s.latest_inquiry.content || s.latest_inquiry.subject || 'Student inquiry')}"
-              </div>
-              ${s.latest_reply ? `
-                <div style="margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed rgba(198, 138, 40, 0.25); font-size: 0.7166rem; color: var(--charcoal-700);">
-                  <strong style="color: var(--gold-800);">Your Response:</strong> "${this.escapeHtml(s.latest_reply.content)}"
-                </div>
-              ` : `
-                <div style="margin-top: 0.4rem; font-size: 0.6666rem; color: #B45309; font-weight: 700;">
-                  ● Needs Response
-                </div>
-              `}
-            </div>
-          ` : ''}
-
           <!-- Actions -->
           <div class="student-card-actions">
             ${!this.isApproved() ? `
@@ -3447,26 +3424,39 @@ const Teacher = {
     const badge = document.getElementById('teacher-students-inquiries-count-badge');
     if (!container) return;
 
-    const studentsWithInquiries = (this.students || []).filter(s => s.inquiries && s.inquiries.length > 0);
-    const unansweredCount = studentsWithInquiries.filter(s => s.has_unanswered_inquiry).length;
+    const threads = (this.conversations && this.conversations.length > 0)
+      ? this.conversations
+      : (this.students || []).filter(s => s.inquiries && s.inquiries.length > 0).map(s => ({
+          partner_id: s.student_id,
+          partner_name: s.student_name,
+          partner_email: s.student_email,
+          partner_avatar: s.student_avatar,
+          is_admin: false,
+          is_enrolled: true,
+          is_online: s.is_online,
+          has_unanswered: s.has_unanswered_inquiry,
+          messages: s.inquiries || []
+        }));
+
+    const unansweredCount = threads.filter(t => t.has_unanswered).length;
 
     if (badge) {
       if (unansweredCount > 0) {
-        badge.textContent = `${unansweredCount} Needs Response (${studentsWithInquiries.length} Total)`;
+        badge.textContent = `${unansweredCount} Needs Response (${threads.length} Total)`;
         badge.className = 'badge-accent';
       } else {
-        badge.textContent = `${studentsWithInquiries.length} Inquir${studentsWithInquiries.length === 1 ? 'y' : 'ies'}`;
+        badge.textContent = `${threads.length} Conversation${threads.length === 1 ? '' : 's'}`;
         badge.className = 'badge-gold';
       }
     }
 
-    if (studentsWithInquiries.length === 0) {
+    if (threads.length === 0) {
       container.innerHTML = `
         <div style="text-align: center; padding: 2.5rem 1rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-xl);">
           <div style="margin-bottom: 0.5rem; color: var(--gold-600);">${Icons.message(32)}</div>
-          <h4 style="color: var(--text-primary); font-size: 0.9666rem;">No Student Inquiries Yet</h4>
+          <h4 style="color: var(--text-primary); font-size: 0.9666rem;">No Messages or Inquiries Yet</h4>
           <p style="color: var(--text-secondary); font-size: 0.7666rem; max-width: 440px; margin: 0.4rem auto 0; line-height: 1.45;">
-            When students submit questions or inquiries about your subjects, they will appear here where you can respond directly.
+            Messages from System Administration and inquiries submitted by students will appear here so you can reply directly.
           </p>
         </div>
       `;
@@ -3475,31 +3465,34 @@ const Teacher = {
 
     const currentTeacherId = (typeof Auth !== 'undefined' && Auth.currentUser) ? Auth.currentUser.id : null;
 
-    container.innerHTML = studentsWithInquiries.map(s => {
-      const messages = s.inquiries || [];
-      const studentAvatar = s.student_avatar || '/assets/favicon.png';
-      const isOnline = !!s.is_online;
-      const statusPill = s.has_unanswered_inquiry 
+    container.innerHTML = threads.map(t => {
+      const messages = t.messages || [];
+      const partnerAvatar = t.partner_avatar || '/assets/favicon.png';
+      const isOnline = !!t.is_online;
+      const sourceBadge = t.is_admin
+        ? `<span class="badge-gold" style="background: rgba(154, 107, 22, 0.14); color: #9A6B16; border: 1px solid rgba(154, 107, 22, 0.35); font-size: 0.6366rem;">Admin / System Administration</span>`
+        : `<span class="badge-gold" style="font-size: 0.6366rem;">Student Inquiry${t.is_enrolled ? ' • Enrolled' : ' • Not Enrolled'}</span>`;
+      const statusPill = t.has_unanswered
         ? `<span class="badge-accent" style="background: rgba(245, 158, 11, 0.15); color: #B45309; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.6666rem;">● Needs Response</span>`
         : `<span class="badge-gold" style="background: rgba(16, 185, 129, 0.15); color: #047857; font-weight: 700; padding: 3px 8px; border-radius: 6px; font-size: 0.6666rem;">✓ Answered</span>`;
 
       return `
-        <div class="student-inquiry-card" id="student-inquiry-card-${s.student_id}" style="background: var(--bg-card); border: 1.5px solid var(--border-color); border-radius: var(--radius-xl); padding: 1.5rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 1rem;">
-          <!-- Inquiry Card Header -->
+        <div class="student-inquiry-card" id="student-inquiry-card-${t.partner_id}" style="background: var(--bg-card); border: 1.5px solid var(--border-color); border-radius: var(--radius-xl); padding: 1.5rem; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 1rem;">
+          <!-- Conversation Header -->
           <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
             <div style="display: flex; align-items: center; gap: 0.85rem;">
               <div style="position: relative;">
-                <img src="${studentAvatar}" alt="${this.escapeHtml(s.student_name || 'Student')}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; border: 2px solid var(--gold-500);" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
+                <img src="${partnerAvatar}" alt="${this.escapeHtml(t.partner_name || 'User')}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; border: 2px solid var(--gold-500);" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
                 <span style="position: absolute; bottom: 0; right: 0; width: 12px; height: 12px; border-radius: 50%; background: ${isOnline ? '#10B981' : '#94A3B8'}; border: 2px solid #FFFFFF;"></span>
               </div>
               <div>
                 <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                  <h4 style="margin: 0; font-size: 0.9666rem; color: var(--text-primary); font-weight: 700;">${this.escapeHtml(s.student_name)}</h4>
-                  <span class="badge-gold" style="font-size: 0.6366rem;">${(s.enrolled_subjects || [])[0] || 'Academic Inquiry'}</span>
+                  <h4 style="margin: 0; font-size: 0.9666rem; color: var(--text-primary); font-weight: 700;">${this.escapeHtml(t.partner_name)}</h4>
+                  ${sourceBadge}
                   ${statusPill}
                 </div>
                 <div style="font-size: 0.7166rem; color: var(--text-secondary); margin-top: 2px;">
-                  ${this.escapeHtml(s.student_email)} • ${isOnline ? '<strong style="color: #10B981;">● Online (Account Open)</strong>' : '○ Offline'}
+                  ${this.escapeHtml(t.partner_email)} • ${isOnline ? '<strong style="color: #10B981;">● Online (Account Open)</strong>' : '○ Offline'}
                 </div>
               </div>
             </div>
@@ -3508,18 +3501,18 @@ const Teacher = {
             </div>
           </div>
 
-          <!-- Messages Stream (Question & Responses) -->
+          <!-- Messages Stream -->
           <div style="display: flex; flex-direction: column; gap: 0.85rem; max-height: 380px; overflow-y: auto; padding-right: 0.5rem;">
             ${messages.map(m => {
               const isTeacher = m.sender_role === 'teacher' || (currentTeacherId && Number(m.sender_id) === Number(currentTeacherId));
-              const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+              const dtStr = m.created_at ? new Date(m.created_at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
               
               if (isTeacher) {
                 return `
                   <div style="display: flex; justify-content: flex-end; width: 100%;">
                     <div style="max-width: 80%;">
                       <div style="font-size: 0.6466rem; color: var(--text-secondary); margin-bottom: 2px; text-align: right;">
-                        <strong>You (Educator)</strong> • ${timeStr}
+                        <strong>You (Educator)</strong> • ${dtStr}
                       </div>
                       <div style="background: #1E293B; border: 1px solid #334155; border-radius: 12px; border-top-right-radius: 2px; padding: 0.75rem 1rem; color: #FFFFFF; font-size: 0.7966rem; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                         ${this.formatMessageBody(m)}
@@ -3530,10 +3523,10 @@ const Teacher = {
               } else {
                 return `
                   <div style="display: flex; gap: 0.65rem; align-items: flex-start; max-width: 80%;">
-                    <img src="${studentAvatar}" alt="${this.escapeHtml(s.student_name || 'Student')}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; margin-top: 2px;" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
+                    <img src="${partnerAvatar}" alt="${this.escapeHtml(t.partner_name || 'Sender')}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: center 22%; aspect-ratio: 1 / 1; flex-shrink: 0; margin-top: 2px;" onerror="this.onerror=null;this.src='/assets/favicon.png';" />
                     <div style="flex: 1;">
                       <div style="font-size: 0.6466rem; color: var(--text-secondary); margin-bottom: 2px;">
-                        <strong>${this.escapeHtml(s.student_name)}</strong> • ${timeStr}
+                        <strong>${this.escapeHtml(t.partner_name)}</strong> (${t.is_admin ? 'Admin' : 'Student'}) • ${dtStr}
                       </div>
                       <div style="background: #FFFFFF; border: 1.5px solid var(--border-color); border-radius: 12px; border-top-left-radius: 2px; padding: 0.75rem 1rem; color: var(--charcoal-900); font-size: 0.7966rem; line-height: 1.45; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
                         ${m.subject ? `<div style="font-size: 0.6466rem; font-weight: 800; text-transform: uppercase; color: var(--gold-800); margin-bottom: 0.25rem;">${this.escapeHtml(m.subject)}</div>` : ''}
@@ -3555,34 +3548,34 @@ const Teacher = {
             ` : `
               <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                 <textarea 
-                  id="inquiry-reply-input-${s.student_id}" 
+                  id="inquiry-reply-input-${t.partner_id}" 
                   class="form-control" 
                   rows="2" 
-                  placeholder="Type your response to ${this.escapeHtml(s.student_name)}'s question..." 
+                  placeholder="Type your response to ${this.escapeHtml(t.partner_name)}..." 
                   style="resize: vertical; font-size: 0.7966rem; border-radius: 8px;"
-                  onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); Teacher.sendInquiryReply(${s.student_id}); }"
+                  onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); Teacher.sendInquiryReply(${t.partner_id}); }"
                 ></textarea>
 
                 <!-- Attachment preview -->
-                <div id="inquiry-attachment-preview-${s.student_id}" style="display: none;"></div>
+                <div id="inquiry-attachment-preview-${t.partner_id}" style="display: none;"></div>
 
                 <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
                   <div style="display: flex; align-items: center; gap: 0.4rem;">
-                    <input type="file" id="inquiry-doc-input-${s.student_id}" accept="*/*" style="display: none;" onchange="Teacher.handleInquiryFileSelected(this, ${s.student_id}, false)" />
-                    <input type="file" id="inquiry-pic-input-${s.student_id}" accept="image/*" style="display: none;" onchange="Teacher.handleInquiryFileSelected(this, ${s.student_id}, true)" />
+                    <input type="file" id="inquiry-doc-input-${t.partner_id}" accept="*/*" style="display: none;" onchange="Teacher.handleInquiryFileSelected(this, ${t.partner_id}, false)" />
+                    <input type="file" id="inquiry-pic-input-${t.partner_id}" accept="image/*" style="display: none;" onchange="Teacher.handleInquiryFileSelected(this, ${t.partner_id}, true)" />
 
-                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-pic-input-${s.student_id}').click()" title="Attach Photo" style="font-size: 0.6666rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-pic-input-${t.partner_id}').click()" title="Attach Photo" style="font-size: 0.6666rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
                       ${Icons.image(13)} Picture
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-doc-input-${s.student_id}').click()" title="Attach Document" style="font-size: 0.6666rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="document.getElementById('inquiry-doc-input-${t.partner_id}').click()" title="Attach Document" style="font-size: 0.6666rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
                       ${Icons.paperclip(13)} File
                     </button>
-                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="Teacher.insertInquiryLinkPrompt(${s.student_id})" title="Insert URL Link" style="font-size: 0.6666rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-outline-secondary btn-xs" onclick="Teacher.insertInquiryLinkPrompt(${t.partner_id})" title="Insert URL Link" style="font-size: 0.6666rem; padding: 0.25rem 0.55rem; display: inline-flex; align-items: center; gap: 3px;">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg> Link
                     </button>
                   </div>
 
-                  <button type="button" class="btn btn-primary btn-sm" onclick="Teacher.sendInquiryReply(${s.student_id})" style="font-weight: 700; padding: 0.4rem 1rem; display: inline-flex; align-items: center; gap: 0.35rem;">
+                  <button type="button" class="btn btn-primary btn-sm" onclick="Teacher.sendInquiryReply(${t.partner_id})" style="font-weight: 700; padding: 0.4rem 1rem; display: inline-flex; align-items: center; gap: 0.35rem;">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg> Send Response
                   </button>
                 </div>

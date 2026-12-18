@@ -13446,10 +13446,11 @@ app.post('/api/teacher/classes/launch-instant', authenticateToken, requireApprov
 
 // Teacher Students Directory (Roster, Subjects, Tasks)
 app.get('/api/teacher/students', authenticateToken, requireRole('teacher'), (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const teacherId = req.user.id;
 
-    // Get unique students from tutoring requests OR from direct messages/inquiries sent to this tutor
+    // 1. Enrolled Students ONLY: strictly students with an approved/completed booking (never Admin or message-only senders)
     const students = db.prepare(`
       SELECT 
         u.id as student_id,
@@ -13458,61 +13459,27 @@ app.get('/api/teacher/students', authenticateToken, requireRole('teacher'), (req
         u.avatar_url as student_avatar,
         sp.school as student_school,
         sp.grade_level as student_grade,
-        COALESCE(GROUP_CONCAT(DISTINCT tr.subject), 'Academic Mentorship') as enrolled_subjects,
+        COALESCE(NULLIF(GROUP_CONCAT(DISTINCT CASE WHEN tr.status IN ('accepted', 'completed') THEN tr.subject END), ''), 'Academic Mentorship') as enrolled_subjects,
         COUNT(CASE WHEN tr.status = 'completed' THEN 1 END) as completed_sessions,
-        COUNT(CASE WHEN tr.status IN ('pending', 'accepted') THEN 1 END) as upcoming_sessions
+        COUNT(CASE WHEN tr.status = 'accepted' THEN 1 END) as upcoming_sessions
       FROM users u
-      LEFT JOIN tutoring_requests tr ON tr.student_id = u.id AND tr.tutor_id = ?
+      JOIN tutoring_requests tr ON tr.student_id = u.id AND tr.tutor_id = ? AND tr.status IN ('accepted', 'completed')
       LEFT JOIN student_profiles sp ON sp.user_id = u.id
-      WHERE (tr.tutor_id = ?)
-         OR (u.id IN (SELECT sender_id FROM messages WHERE receiver_id = ?))
-         OR (u.id IN (SELECT receiver_id FROM messages WHERE sender_id = ?))
+      WHERE u.role = 'student'
       GROUP BY u.id
       ORDER BY u.name ASC
-    `).all(teacherId, teacherId, teacherId, teacherId);
+    `).all(teacherId);
     applyResolvedAvatarOnRows(students, 'student_id', 'student_avatar').forEach((resolved, idx) => {
       students[idx].student_avatar = resolved.student_avatar;
     });
 
-    // Attach tasks and messages/inquiries per student
-    const studentIds = students.map(s => s.student_id);
-    let tasks = [];
-    let messages = [];
-
-    if (studentIds.length > 0) {
-      tasks = db.prepare(`
-        SELECT * FROM tutor_tasks 
-        WHERE tutor_id = ? 
-        ORDER BY created_at DESC
-      `).all(teacherId);
-
-      messages = db.prepare(`
-        SELECT * FROM messages
-        WHERE (receiver_id = ? OR sender_id = ?)
-        ORDER BY created_at ASC
-      `).all(teacherId, teacherId);
-    }
+    const enrolledIdSet = new Set(students.map(s => Number(s.student_id)));
+    const tasks = students.length > 0
+      ? db.prepare('SELECT * FROM tutor_tasks WHERE tutor_id = ? ORDER BY created_at DESC').all(teacherId)
+      : [];
 
     const studentsWithData = students.map(s => {
-      const studentTasks = tasks.filter(t => t.student_id === s.student_id);
-      const studentMsgs = messages.filter(m =>
-        (m.sender_id === s.student_id && m.receiver_id === teacherId) ||
-        (m.sender_id === teacherId && m.receiver_id === s.student_id)
-      );
-
-      const inquiries = studentMsgs.filter(m => m.sender_id === s.student_id);
-      const latestInquiry = inquiries[inquiries.length - 1] || null;
-      const latestTutorReply = studentMsgs.filter(m => m.sender_id === teacherId).pop() || null;
-
-      let hasUnansweredInquiry = false;
-      if (latestInquiry) {
-        if (!latestTutorReply) {
-          hasUnansweredInquiry = true;
-        } else {
-          hasUnansweredInquiry = new Date(latestInquiry.created_at) > new Date(latestTutorReply.created_at);
-        }
-      }
-
+      const studentTasks = tasks.filter(t => Number(t.student_id) === Number(s.student_id));
       return {
         ...s,
         is_online: isUserOnline(s.student_id),
@@ -13520,15 +13487,77 @@ app.get('/api/teacher/students', authenticateToken, requireRole('teacher'), (req
         total_tasks: studentTasks.length,
         pending_grade_tasks: studentTasks.filter(t => t.status === 'submitted').length,
         completed_tasks: studentTasks.filter(t => t.status === 'graded').length,
-        tasks: studentTasks,
-        inquiries: studentMsgs,
-        latest_inquiry: latestInquiry,
-        latest_reply: latestTutorReply,
-        has_unanswered_inquiry: hasUnansweredInquiry
+        tasks: studentTasks
       };
     });
 
-    res.json({ students: studentsWithData });
+    // 2. Separate Messages & Inquiries Conversations (Admin Messages + Student Inquiries, completely separate from enrollment)
+    const allMsgs = db.prepare(`
+      SELECT * FROM messages
+      WHERE (receiver_id = ? OR sender_id = ?)
+      ORDER BY created_at ASC
+    `).all(teacherId, teacherId);
+
+    const partnerIds = Array.from(new Set(
+      allMsgs
+        .map(m => Number(m.sender_id) === Number(teacherId) ? Number(m.receiver_id) : Number(m.sender_id))
+        .filter(id => id && id !== Number(teacherId))
+    ));
+
+    let conversations = [];
+    if (partnerIds.length > 0) {
+      const ph = partnerIds.map(() => '?').join(', ');
+      const partnerRows = db.prepare(`
+        SELECT u.id as partner_id, u.name as partner_name, u.email as partner_email, u.role as partner_role, u.avatar_url as partner_avatar
+        FROM users u
+        WHERE u.id IN (${ph})
+      `).all(...partnerIds);
+      applyResolvedAvatarOnRows(partnerRows, 'partner_id', 'partner_avatar').forEach((resolved, idx) => {
+        partnerRows[idx].partner_avatar = resolved.partner_avatar;
+      });
+
+      conversations = partnerRows.map(p => {
+        const thread = allMsgs.filter(m =>
+          (Number(m.sender_id) === Number(p.partner_id) && Number(m.receiver_id) === Number(teacherId)) ||
+          (Number(m.sender_id) === Number(teacherId) && Number(m.receiver_id) === Number(p.partner_id))
+        );
+        const incoming = thread.filter(m => Number(m.sender_id) === Number(p.partner_id));
+        const latestIncoming = incoming[incoming.length - 1] || null;
+        const latestReply = thread.filter(m => Number(m.sender_id) === Number(teacherId)).pop() || null;
+        const latestMsg = thread[thread.length - 1] || null;
+
+        let hasUnanswered = false;
+        if (latestIncoming) {
+          hasUnanswered = !latestReply || new Date(latestIncoming.created_at) > new Date(latestReply.created_at);
+        }
+        const roleLower = String(p.partner_role || '').toLowerCase();
+        const isAdmin = ['admin', 'staff', 'employee'].includes(roleLower);
+        const unreadCount = incoming.filter(m => Number(m.is_read || 0) === 0).length;
+
+        return {
+          partner_id: p.partner_id,
+          partner_name: p.partner_name,
+          partner_email: p.partner_email,
+          partner_role: p.partner_role,
+          partner_avatar: p.partner_avatar,
+          conversation_type: isAdmin ? 'admin_message' : 'student_inquiry',
+          is_admin: isAdmin,
+          is_enrolled: enrolledIdSet.has(Number(p.partner_id)),
+          is_online: isUserOnline(p.partner_id),
+          unread_count: unreadCount,
+          has_unanswered: hasUnanswered,
+          latest_message: latestMsg,
+          messages: thread
+        };
+      }).sort((a, b) => {
+        if (a.has_unanswered !== b.has_unanswered) return a.has_unanswered ? -1 : 1;
+        const ta = a.latest_message ? Date.parse(a.latest_message.created_at) : 0;
+        const tb = b.latest_message ? Date.parse(b.latest_message.created_at) : 0;
+        return tb - ta;
+      });
+    }
+
+    res.json({ students: studentsWithData, conversations });
   } catch (error) {
     console.error('Teacher students error:', error);
     res.status(500).json({ error: 'Failed to retrieve student roster.' });

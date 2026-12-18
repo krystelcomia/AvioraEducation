@@ -257,8 +257,10 @@ const AdminModules = {
       if (!portal || (!portal.classList.contains('active') && getComputedStyle(portal).display === 'none')) return;
       if (!panel || panel.style.display === 'none') return;
       if (document.visibilityState === 'hidden') return;
+      const sseActive = typeof Auth !== 'undefined' && Auth.realtimeMsgSource && Auth.realtimeMsgSource.readyState === EventSource.OPEN && !Auth._sseDisabledServerless;
+      if (sseActive) return;
       this.syncMessagesRealtime(false);
-    }, 2000);
+    }, 3000);
   },
 
   stopMessagePolling() {
@@ -369,6 +371,27 @@ const AdminModules = {
     const panel = document.getElementById('admin-panel-messages');
     const isMsgsVisible = !!(panel && panel.style.display !== 'none');
     if (isMsgsVisible) {
+      if (ev.type === 'message_new' && ev.message && this.state.activePeerId) {
+        const peerId = Number(this.state.activePeerId);
+        if (Number(ev.sender_id) === peerId || Number(ev.receiver_id) === peerId) {
+          const msgs = Array.isArray(this.state.activeMessages) ? [...this.state.activeMessages] : [];
+          if (!msgs.some(m => String(m.id) === String(ev.message.id))) {
+            msgs.push({
+              ...ev.message,
+              is_from_admin: Number(ev.message.sender_id) !== peerId,
+              display_status: Number(ev.message.is_read) === 1 ? 'Read' : (ev.message.status === 'delivered' ? 'Delivered' : 'Sent')
+            });
+            this.state.activeMessages = msgs;
+            const peer = this.state.activePeer || { id: peerId, name: 'Recipient' };
+            this.state._lastThreadSig = this.buildThreadSignature(peer, msgs);
+            const scroller = document.getElementById('admin-msg-chat-scroll');
+            if (scroller) {
+              scroller.innerHTML = this.renderMessagesListHtml(msgs, peer);
+              scroller.scrollTop = scroller.scrollHeight;
+            }
+          }
+        }
+      }
       this.syncMessagesRealtime(true);
     } else {
       try {

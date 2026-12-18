@@ -6978,7 +6978,11 @@ const Teacher = {
     }
 
     if (!this.teacherMessagesPollInterval) {
-      this.teacherMessagesPollInterval = setInterval(() => this.syncTeacherMessagesRealtime(), 4000);
+      this.teacherMessagesPollInterval = setInterval(() => {
+        const sseActive = typeof Auth !== 'undefined' && Auth.realtimeMsgSource && Auth.realtimeMsgSource.readyState === EventSource.OPEN && !Auth._sseDisabledServerless;
+        if (sseActive) return;
+        this.syncTeacherMessagesRealtime();
+      }, 4000);
     }
   },
 
@@ -7035,7 +7039,7 @@ const Teacher = {
   },
 
   handleRealtimeMessageEvent(ev) {
-    if (!ev) return;
+    if (!ev || !['message_new', 'messages_delivered', 'messages_read', 'presence_update'].includes(ev.type)) return;
     if (typeof Auth === 'undefined' || !Auth.currentUser) return;
     const role = Auth.currentUser.role;
     if (role !== 'tutor' && role !== 'teacher' && role !== 'tutor_applicant') return;

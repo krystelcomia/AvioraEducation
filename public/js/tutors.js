@@ -1139,8 +1139,13 @@ const Tutors = {
     this.refreshActiveChatFn = fetchChatMessages;
     await fetchChatMessages();
 
-    // Start real-time polling every 2.5 seconds while chat modal is open
-    this.messengerPollInterval = setInterval(fetchChatMessages, 2500);
+    // Fallback poll every 3s only when native SSE subscription is unavailable/closed
+    this.messengerPollInterval = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      const sseActive = typeof Auth !== 'undefined' && Auth.realtimeMsgSource && Auth.realtimeMsgSource.readyState === EventSource.OPEN && !Auth._sseDisabledServerless;
+      if (sseActive) return;
+      fetchChatMessages();
+    }, 3000);
 
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
@@ -1160,6 +1165,28 @@ const Tutors = {
 
   handleRealtimeMessageEvent(ev) {
     if (!ev || !['message_new', 'messages_delivered', 'messages_read', 'presence_update'].includes(ev.type)) return;
+    const modal = document.getElementById('tutor-message-modal');
+    const isModalOpen = Boolean(modal && modal.classList.contains('active') && this.currentChatTutor);
+    if (isModalOpen && ev.type === 'message_new' && ev.message) {
+      const targetUid = Number(this.currentChatTutor.user_id || this.currentChatTutor.id);
+      const isForThisChat = Number(ev.sender_id) === targetUid || Number(ev.receiver_id) === targetUid;
+      if (isForThisChat) {
+        const myId = Number((typeof Auth !== 'undefined' && Auth.currentUser?.id) || 0);
+        const incoming = {
+          ...ev.message,
+          sender: Number(ev.message.sender_id) === myId ? 'student' : 'tutor',
+          senderName: ev.message.sender_name || ev.message.senderName || this.currentChatTutor.name,
+          text: ev.message.content || ev.message.text || '',
+          time: ev.message.time || (ev.message.created_at ? new Date(ev.message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+        };
+        const thread = Array.isArray(this.activeChatThread) ? [...this.activeChatThread] : [];
+        if (!thread.some(m => String(m.id) === String(incoming.id))) {
+          thread.push(incoming);
+          this.activeChatThread = thread;
+          this.renderMessengerThread(thread, this.currentChatTutor, this.currentChatTutorOnline);
+        }
+      }
+    }
     this.refreshActiveChatFromStream();
   },
 

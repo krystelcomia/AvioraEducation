@@ -249,7 +249,7 @@ const Router = {
           window.location.hash = '#login';
           return;
         }
-        if (user.role !== 'teacher' && user.role !== 'tutor') {
+        if (user.role !== 'teacher' && user.role !== 'tutor' && user.role !== 'tutor_applicant') {
           showToast('You are currently signed in as ' + user.role + '. Please switch to an educator account.', 'warning');
           return;
         }
@@ -488,7 +488,7 @@ const Router = {
         window.location.hash = '#login';
         return;
       }
-      if (user.role !== 'teacher' && user.role !== 'tutor') {
+      if (user.role !== 'teacher' && user.role !== 'tutor' && user.role !== 'tutor_applicant') {
         window.location.hash = (user.role === 'admin') ? '#admin-settings' : '#student-settings';
         return;
       }
@@ -528,7 +528,7 @@ const Router = {
         window.location.hash = '#login';
         return;
       }
-      if (user.role !== 'teacher' && user.role !== 'tutor') {
+      if (user.role !== 'teacher' && user.role !== 'tutor' && user.role !== 'tutor_applicant') {
         if (user.role === 'admin') {
           window.location.hash = '#admin-profile';
         } else {

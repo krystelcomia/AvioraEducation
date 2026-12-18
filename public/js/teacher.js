@@ -2795,33 +2795,35 @@ const Teacher = {
                 </button>
               </div>
             ` : !isDeclined ? `
-              <div style="display: grid; grid-template-columns: minmax(260px, 1.4fr) minmax(220px, 1fr); gap: 0.65rem; align-items: start; background: #FAF7F2; border: 1px solid rgba(198,138,40,0.22); border-radius: 10px; padding: 0.7rem 0.85rem;">
-                <div>
+              <div style="display: flex; flex-direction: column; gap: 0.7rem; width: 100%; box-sizing: border-box; background: #FAF7F2; border: 1px solid rgba(198,138,40,0.22); border-radius: 10px; padding: 0.75rem 0.85rem; overflow: hidden;">
+                <div style="width: 100%; min-width: 0;">
                   <label for="class-gmeet-input-${c.id}" style="display: block; font-size: 0.68rem; font-weight: 800; color: #1F2937; margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.03em;">Google Meet Link / Code</label>
-                  <div style="display: flex; gap: 0.4rem; align-items: center;">
-                    <input type="text" id="class-gmeet-input-${c.id}" class="form-control" value="${this.escapeSubjectAttr(c.google_meet_link || '')}" placeholder="https://meet.google.com/xxx-xxxx-xxx or code" style="font-size: 0.74rem; padding: 0.38rem 0.6rem;" />
-                    <button type="button" class="btn btn-primary btn-sm" style="white-space: nowrap; font-weight: 700; padding: 0.4rem 0.75rem;" onclick="Teacher.saveGoogleMeetLink(${c.id}, this)">
+                  <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; width: 100%;">
+                    <input type="text" id="class-gmeet-input-${c.id}" class="form-control" value="${this.escapeSubjectAttr(c.google_meet_link || '')}" placeholder="https://meet.google.com/xxx-xxxx-xxx or code" style="flex: 1 1 160px; min-width: 0; width: 100%; font-size: 0.74rem; padding: 0.38rem 0.6rem; box-sizing: border-box;" />
+                    <button type="button" class="btn btn-primary btn-sm" style="white-space: nowrap; font-weight: 700; padding: 0.4rem 0.75rem; flex-shrink: 0;" onclick="Teacher.saveGoogleMeetLink(${c.id}, this)">
                       ${c.google_meet_link ? 'Update / Resend' : 'Save / Send'}
                     </button>
                   </div>
-                  <p style="margin: 0.35rem 0 0; font-size: 0.64rem; color: #4B5563; line-height: 1.4;">
+                  <p style="margin: 0.35rem 0 0; font-size: 0.64rem; color: #4B5563; line-height: 1.4; word-break: break-word;">
                     Google Meet Link/Code – This is the link or meeting code you will use to join your scheduled class through Google Meet. Please keep it accessible before your class starts.
                   </p>
                 </div>
 
-                <div>
+                <div style="width: 100%; min-width: 0; border-top: 1px solid rgba(198,138,40,0.16); padding-top: 0.55rem;">
                   <label for="class-status-select-${c.id}" style="display: block; font-size: 0.68rem; font-weight: 800; color: #1F2937; margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.03em;">Class Status</label>
-                  <div style="display: flex; gap: 0.4rem; align-items: center;">
-                    <select id="class-status-select-${c.id}" class="form-control" style="font-size: 0.74rem; padding: 0.38rem 0.55rem;">
-                      <option value="rescheduled">Rescheduled</option>
-                      <option value="completed">Completed</option>
-                      <option value="student_absent">Student Absent</option>
-                      <option value="cancelled">Cancelled</option>
+                  <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; width: 100%;">
+                    <select id="class-status-select-${c.id}" class="form-control" style="flex: 1 1 135px; min-width: 120px; font-size: 0.74rem; padding: 0.38rem 0.55rem; box-sizing: border-box;">
+                      <option value="scheduled" ${(['scheduled', 'accepted', 'pending'].includes(String(c.class_outcome || c.status || '').toLowerCase()) && c.room_status !== 'open') ? 'selected' : ''}>Scheduled</option>
+                      <option value="ongoing" ${(String(c.class_outcome || '').toLowerCase() === 'ongoing' || c.room_status === 'open') ? 'selected' : ''}>Ongoing</option>
+                      <option value="completed" ${String(c.class_outcome || c.status || '').toLowerCase() === 'completed' ? 'selected' : ''}>Completed</option>
+                      <option value="student_absent" ${String(c.class_outcome || '').toLowerCase() === 'student_absent' ? 'selected' : ''}>Student Absent</option>
+                      <option value="rescheduled" ${String(c.class_outcome || '').toLowerCase() === 'rescheduled' ? 'selected' : ''}>Rescheduled</option>
+                      <option value="cancelled" ${String(c.class_outcome || c.status || '').toLowerCase() === 'cancelled' ? 'selected' : ''}>Cancelled</option>
                     </select>
-                    <button type="button" class="btn btn-outline-gold btn-sm" style="white-space: nowrap; font-weight: 700; padding: 0.4rem 0.75rem;" onclick="Teacher.applyClassStatus(${c.id}, this)">
+                    <button type="button" class="btn btn-outline-gold btn-sm" style="white-space: nowrap; font-weight: 700; padding: 0.4rem 0.75rem; flex-shrink: 0;" onclick="Teacher.applyClassStatus(${c.id}, this)">
                       Apply
                     </button>
-                    <button type="button" class="btn btn-secondary btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="white-space: nowrap; padding: 0.4rem 0.65rem; font-size: 0.72rem;" title="Reschedule date &amp; time" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
+                    <button type="button" class="btn btn-secondary btn-sm class-card-update-toggle-btn ${isEditing ? 'active' : ''}" style="white-space: nowrap; padding: 0.4rem 0.65rem; font-size: 0.72rem; flex-shrink: 0;" title="Reschedule date &amp; time" onclick="Teacher.toggleClassUpdatePanel(${c.id})">
                       ${isEditing ? 'Close' : 'Schedule'}
                     </button>
                   </div>
@@ -2875,12 +2877,13 @@ const Teacher = {
   },
 
   applyClassStatus(requestId, btnEl = null) {
+    if (this._updatingClassStatusId === Number(requestId)) return;
     if (!this.isApproved()) {
       showToast('Account Under Review: Updating class status is locked until your application is approved.', 'warning');
       return;
     }
     const sel = document.getElementById(`class-status-select-${requestId}`);
-    const chosen = sel ? sel.value : 'rescheduled';
+    const chosen = sel ? sel.value : 'scheduled';
     if (chosen === 'rescheduled') {
       if (this.editingClassId !== Number(requestId)) {
         this.toggleClassUpdatePanel(requestId);
@@ -2890,7 +2893,9 @@ const Teacher = {
     }
 
     const executeUpdate = async () => {
-      const origText = btnEl ? btnEl.textContent : '';
+      if (this._updatingClassStatusId === Number(requestId)) return;
+      this._updatingClassStatusId = Number(requestId);
+      const origText = btnEl ? btnEl.textContent : 'Apply';
       try {
         if (btnEl) { btnEl.disabled = true; btnEl.textContent = 'Updating...'; }
         const res = await apiRequest(`/teacher/classes/${requestId}/status`, {
@@ -2898,10 +2903,11 @@ const Teacher = {
           body: { class_status: chosen }
         });
         showToast(res.message || 'Class status updated!', chosen === 'cancelled' ? 'warning' : 'success');
-        await Promise.all([this.loadClasses(), this.loadSchedule()]);
+        await Promise.all([this.loadClasses(), this.loadSchedule(), this.loadTeacherDashboard?.()]);
       } catch (err) {
         showToast(err.message || 'Failed to update class status.', 'error');
       } finally {
+        this._updatingClassStatusId = null;
         if (btnEl) { btnEl.disabled = false; btnEl.textContent = origText; }
       }
     };

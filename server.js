@@ -12965,6 +12965,7 @@ Great enthusiasm and strong analytical engagement today, ${studentName.split(' '
 
 // Teacher Classes List (Virtual Classes & Sessions + Tutor Subjects & Individual Rates)
 app.get('/api/teacher/classes', authenticateToken, requireRole('teacher'), (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     checkAndAutoEndElapsedRooms();
     const teacherId = req.user.id;
@@ -14703,7 +14704,7 @@ app.post('/api/teacher/classes/:id/google-meet', authenticateToken, requireRole(
 });
 
 // Tutor updates Class Status (Rescheduled, Cancelled, Completed, Student Absent)
-app.post('/api/teacher/classes/:id/status', authenticateToken, requireRole('teacher'), async (req, res) => {
+app.post('/api/teacher/classes/:id/status', authenticateToken, requireApprovedTutor, async (req, res) => {
   try {
     const teacherId = req.user.id;
     const requestId = parseInt(req.params.id, 10);
@@ -14722,7 +14723,7 @@ app.post('/api/teacher/classes/:id/status', authenticateToken, requireRole('teac
     if (Number(request.tutor_id) !== Number(teacherId)) {
       return res.status(403).json({ error: 'Unauthorized to update this class status.' });
     }
-    if (!['completed', 'cancelled', 'student_absent', 'rescheduled'].includes(rawClassStatus)) {
+    if (!['scheduled', 'ongoing', 'completed', 'cancelled', 'student_absent', 'rescheduled'].includes(rawClassStatus)) {
       return res.status(400).json({ error: 'Invalid class status.' });
     }
 
@@ -14733,7 +14734,35 @@ app.post('/api/teacher/classes/:id/status', authenticateToken, requireRole('teac
     let notifMessage = '';
     let dbStatus = request.status;
 
-    if (rawClassStatus === 'completed') {
+    if (rawClassStatus === 'scheduled') {
+      dbStatus = 'accepted';
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET status = 'accepted',
+            class_outcome = 'scheduled',
+            room_status = 'closed',
+            tutor_response_note = COALESCE(NULLIF(?, ''), tutor_response_note),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(reason, requestId);
+      const sv = localizeAppointmentForViewer(request, studentTz);
+      notifTitle = 'Class Status: Scheduled';
+      notifMessage = `${req.user.name} confirmed your ${request.subject} class (${sv.requested_date} at ${sv.requested_time}) as Scheduled.`;
+    } else if (rawClassStatus === 'ongoing') {
+      dbStatus = 'accepted';
+      db.prepare(`
+        UPDATE tutoring_requests
+        SET status = 'accepted',
+            class_outcome = 'ongoing',
+            room_status = 'open',
+            tutor_response_note = COALESCE(NULLIF(?, ''), tutor_response_note),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(reason, requestId);
+      const sv = localizeAppointmentForViewer(request, studentTz);
+      notifTitle = 'Class Status: Ongoing';
+      notifMessage = `Your ${request.subject} class (${sv.requested_date} at ${sv.requested_time}) with ${req.user.name} is now Ongoing.`;
+    } else if (rawClassStatus === 'completed') {
       dbStatus = 'completed';
       db.prepare(`
         UPDATE tutoring_requests
@@ -14793,6 +14822,14 @@ app.post('/api/teacher/classes/:id/status', authenticateToken, requireRole('teac
 
     if (typeof emitRealtimeMessage === 'function') {
       emitRealtimeMessage([request.student_id, teacherId], {
+        type: 'class_updated',
+        request_id: requestId,
+        user_id: Number(request.student_id),
+        tutor_id: Number(teacherId),
+        status: dbStatus,
+        class_outcome: rawClassStatus
+      }, { includeAdminStaff: true });
+      emitRealtimeMessage([request.student_id, teacherId], {
         type: 'payment_updated',
         request_id: requestId,
         user_id: Number(request.student_id),
@@ -14801,6 +14838,9 @@ app.post('/api/teacher/classes/:id/status', authenticateToken, requireRole('teac
       }, { includeAdminStaff: true });
     }
 
+    if (isRemoteDbSyncConfigured()) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
     if (typeof flushPendingEmails === 'function') {
       try { await flushPendingEmails(2500); } catch (e) {}
     }

@@ -5,6 +5,7 @@ const { buildCertificatePdfBuffer } = require('../utils/pdfGenerator');
 module.exports = function createAdminModulesRouter(deps) {
   const {
     db,
+    resolveConversationId,
     bcrypt,
     fs,
     path,
@@ -568,13 +569,15 @@ module.exports = function createAdminModulesRouter(deps) {
         return res.status(404).json({ error: 'Administrator contact not found.' });
       }
       const adminOnline = typeof isUserOnline === 'function' ? isUserOnline(adminUser.id) : Number(adminUser.is_online) === 1;
+      const adminConvId = typeof resolveConversationId === 'function' ? resolveConversationId(req.user.id, adminUser.id) : `conv_admin_${req.user.id}`;
       const rows = db.prepare(`
         SELECT m.*
         FROM messages m
-        WHERE (m.sender_id = ? AND m.receiver_id = ?)
+        WHERE m.conversation_id = ?
+           OR (m.sender_id = ? AND m.receiver_id = ?)
            OR (m.sender_id = ? AND m.receiver_id = ?)
         ORDER BY datetime(m.created_at) ASC, m.id ASC
-      `).all(req.user.id, adminUser.id, adminUser.id, req.user.id);
+      `).all(adminConvId, req.user.id, adminUser.id, adminUser.id, req.user.id);
 
       const readUpd = db.prepare(`
         UPDATE messages SET is_read = 1, read_at = COALESCE(read_at, CURRENT_TIMESTAMP), status = 'seen'
@@ -632,13 +635,15 @@ module.exports = function createAdminModulesRouter(deps) {
       const initialStatus = adminOnline ? 'delivered' : 'sent';
       const deliveredAt = adminOnline ? new Date().toISOString() : null;
 
+      const convId = typeof resolveConversationId === 'function' ? resolveConversationId(req.user.id, adminUser.id) : `conv_admin_${req.user.id}`;
       const ins = db.prepare(`
         INSERT INTO messages (
-          sender_id, receiver_id, sender_name, sender_email, subject, content,
+          conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content,
           status, delivered_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
       `).run(
+        convId,
         req.user.id,
         adminUser.id,
         req.user.name,
@@ -909,14 +914,16 @@ module.exports = function createAdminModulesRouter(deps) {
       const initialStatus = recipientOnline ? 'delivered' : 'sent';
       const deliveredAt = recipientOnline ? new Date().toISOString() : null;
 
+      const convId = typeof resolveConversationId === 'function' ? resolveConversationId(req.user.id, peerId) : `conv_admin_${peerId}`;
       const ins = db.prepare(`
         INSERT INTO messages (
-          sender_id, receiver_id, sender_name, sender_email, subject, content,
+          conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content,
           status, delivered_at, is_read, is_edited,
           attachment_url, attachment_name, attachment_type, attachment_size
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
       `).run(
+        convId,
         req.user.id,
         peerId,
         req.user.name,

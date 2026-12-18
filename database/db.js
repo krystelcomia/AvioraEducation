@@ -1089,6 +1089,10 @@ function initSchema() {
       if (!msgCols.some(c => c.name === 'attachment_size')) {
         db.prepare("ALTER TABLE messages ADD COLUMN attachment_size TEXT").run();
       }
+      if (!msgCols.some(c => c.name === 'conversation_id')) {
+        db.prepare("ALTER TABLE messages ADD COLUMN conversation_id TEXT").run();
+      }
+      db.prepare("CREATE INDEX IF NOT EXISTS idx_messages_conversation_id ON messages(conversation_id)").run();
     }
   } catch (e) { }
   try {
@@ -5354,6 +5358,36 @@ function fixBongManaloAndUnapprovedApplicants() {
   }
 }
 
+function resolveConversationId(senderId, receiverId) {
+  const s = Number(senderId) || 0;
+  const r = Number(receiverId) || 0;
+  if (!s && !r) return null;
+  if (!s || !r) return `conv_user_${s || r}`;
+  try {
+    const sUser = _db.prepare('SELECT role FROM users WHERE id = ?').get(s);
+    const rUser = _db.prepare('SELECT role FROM users WHERE id = ?').get(r);
+    const sAdmin = sUser && (sUser.role === 'admin' || sUser.role === 'employee');
+    const rAdmin = rUser && (rUser.role === 'admin' || rUser.role === 'employee');
+    if (sAdmin && !rAdmin) return `conv_admin_${r}`;
+    if (rAdmin && !sAdmin) return `conv_admin_${s}`;
+  } catch (e) { }
+  return `conv_${Math.min(s, r)}_${Math.max(s, r)}`;
+}
+
+function backfillMessageConversationIds() {
+  try {
+    const rows = _db.prepare("SELECT id, sender_id, receiver_id FROM messages WHERE conversation_id IS NULL OR conversation_id = ''").all();
+    if (!rows || rows.length === 0) return;
+    const upd = _db.prepare('UPDATE messages SET conversation_id = ? WHERE id = ?');
+    for (const row of rows) {
+      const cid = resolveConversationId(row.sender_id, row.receiver_id);
+      if (cid) upd.run(cid, row.id);
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] backfillMessageConversationIds notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -5365,6 +5399,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureStephanieManaloVisible();
   fixUnapprovedTutorApplicantRoles();
   fixBongManaloAndUnapprovedApplicants();
+  backfillMessageConversationIds();
   pruneAccountsExceptKrystelAndStephanie();
   cleanupKrystelAndBuddyDemoAccounts();
   ensureJoshuaStephanieTrialLesson();
@@ -5629,6 +5664,7 @@ module.exports = {
   db,
   initSchema,
   checkpointDb,
+  resolveConversationId,
   normalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,

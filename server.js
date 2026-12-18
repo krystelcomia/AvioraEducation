@@ -21,6 +21,7 @@ try {
 const {
   db,
   checkpointDb,
+  resolveConversationId,
   normalizeCanonicalEmail: dbNormalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,
@@ -9268,10 +9269,12 @@ app.post('/api/tutors/:id/messages', (req, res) => {
     const initialStatus = tutorIsOnline ? 'delivered' : 'sent';
     const deliveredAt = tutorIsOnline ? new Date().toISOString() : null;
 
+    const convId = resolveConversationId(senderId, tutor.user_id);
     const insertInfo = db.prepare(`
-      INSERT INTO messages (sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+      INSERT INTO messages (conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
     `).run(
+      convId,
       senderId,
       tutor.user_id,
       senderName,
@@ -11543,7 +11546,7 @@ app.get('/api/teacher/messages', authenticateToken, requireRole('tutor'), (req, 
       LEFT JOIN users u_other ON u_other.id = (CASE WHEN m.sender_id = ? THEN m.receiver_id ELSE m.sender_id END)
       LEFT JOIN student_profiles sp ON sp.user_id = u_other.id
       WHERE m.receiver_id = ? OR m.sender_id = ?
-      ORDER BY m.created_at ASC
+      ORDER BY datetime(m.created_at) ASC, m.id ASC
     `).all(teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId, teacherId);
 
     const messages = rows.map(r => {
@@ -11636,10 +11639,12 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
     const deliveredAt = studentIsOnline ? new Date().toISOString() : null;
 
     // Insert real reply from this tutor with instant delivery status
+    const replyConvId = resolveConversationId(teacherId, targetStudentId);
     const info = db.prepare(`
-      INSERT INTO messages (sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, is_edited, attachment_url, attachment_name, attachment_type, attachment_size)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
+      INSERT INTO messages (conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, is_edited, attachment_url, attachment_name, attachment_type, attachment_size)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
     `).run(
+      replyConvId,
       teacherId,
       targetStudentId,
       teacherUser.name,
@@ -11749,7 +11754,7 @@ app.get('/api/student/messages', authenticateToken, (req, res) => {
       LEFT JOIN users u_tutor ON u_tutor.id = (CASE WHEN m.sender_id = ? THEN m.receiver_id ELSE m.sender_id END)
       LEFT JOIN tutor_profiles tp ON tp.user_id = u_tutor.id
       WHERE (m.receiver_id = ? OR m.sender_id = ? OR (m.sender_id IS NULL AND m.sender_email = ?))
-      ORDER BY m.created_at ASC
+      ORDER BY datetime(m.created_at) ASC, m.id ASC
     `).all(studentId, studentId, studentId, studentId, studentId, studentEmail || '');
 
     const messages = rows.map(r => ({
@@ -11801,10 +11806,12 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
     const initialStatus = tutorIsOnline ? 'delivered' : 'sent';
     const deliveredAt = tutorIsOnline ? new Date().toISOString() : null;
 
+    const studentConvId = resolveConversationId(studentId, targetTutorUserId);
     const insertInfo = db.prepare(`
-      INSERT INTO messages (sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, is_edited, attachment_url, attachment_name, attachment_type, attachment_size)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
+      INSERT INTO messages (conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, is_edited, attachment_url, attachment_name, attachment_type, attachment_size)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
     `).run(
+      studentConvId,
       studentId,
       targetTutorUserId,
       studentUser.name,
@@ -23092,6 +23099,8 @@ app.delete('/api/admin/achievements/:id', authenticateToken, requireAdminOrPermi
 // ==========================================
 adminModulesHooks = createAdminModulesRouter({
   db,
+  checkpointDb,
+  resolveConversationId,
   bcrypt,
   fs,
   path,

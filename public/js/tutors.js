@@ -921,6 +921,9 @@ const Tutors = {
 
 
 
+    if (this._messengerListenersBound) return;
+    this._messengerListenersBound = true;
+
     // Quick Prompt Chips
     document.querySelectorAll('.quick-prompt-chip').forEach(chip => {
       chip.addEventListener('click', () => {
@@ -1183,11 +1186,23 @@ const Tutors = {
           time: ev.message.time || (ev.message.created_at ? new Date(ev.message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
         };
         const thread = Array.isArray(this.activeChatThread) ? [...this.activeChatThread] : [];
-        if (!thread.some(m => String(m.id) === String(incoming.id))) {
-          thread.push(incoming);
-          this.activeChatThread = thread;
-          this.renderMessengerThread(thread, this.currentChatTutor, this.currentChatTutorOnline);
+        const existingIdx = thread.findIndex(m => String(m.id) === String(incoming.id));
+        if (existingIdx >= 0) {
+          thread[existingIdx] = { ...thread[existingIdx], ...incoming };
+        } else {
+          const pendingIdx = thread.findIndex(m =>
+            String(m.id || '').startsWith('msg-') &&
+            (m.status === 'sending' || m.status === 'sent' || m.status === 'delivered') &&
+            (m.content || m.text || '') === (incoming.content || incoming.text || '')
+          );
+          if (pendingIdx >= 0) {
+            thread[pendingIdx] = incoming;
+          } else {
+            thread.push(incoming);
+          }
         }
+        this.activeChatThread = thread;
+        this.renderMessengerThread(thread, this.currentChatTutor, this.currentChatTutorOnline);
       }
     }
     this.refreshActiveChatFromStream();
@@ -1213,7 +1228,17 @@ const Tutors = {
     const threadContainer = document.getElementById('messenger-messages-thread');
     if (!threadContainer || !tutor) return;
 
-    const sig = `${tutor.id}|${tutorIsOnline ? 1 : 0}|${(thread || []).map(m => `${m.id}:${m.status}:${m.is_read ? 1 : 0}:${(m.text || m.content || '').length}`).join(',')}`;
+    const dedupedThread = [];
+    const seenIds = new Set();
+    for (const item of (thread || [])) {
+      const k = String(item?.id || '');
+      if (k && seenIds.has(k)) continue;
+      if (k) seenIds.add(k);
+      dedupedThread.push(item);
+    }
+    thread = dedupedThread;
+
+    const sig = `${tutor.id}|${tutorIsOnline ? 1 : 0}|${thread.map(m => `${m.id}:${m.status}:${m.is_read ? 1 : 0}:${(m.text || m.content || '').length}`).join(',')}`;
     if (this._lastThreadRenderSig === sig && threadContainer.children.length > 0) {
       return;
     }
@@ -1464,16 +1489,24 @@ const Tutors = {
         res = await API.sendMessageToTutor(tutor.id, msgPayload);
       }
       if (res && res.message) {
-        studentMsg.id = res.message.id;
-        studentMsg.status = res.message.status || (isOnline ? 'delivered' : 'sent');
+        const confirmedId = res.message.id;
+        const confirmedStatus = res.message.status || (isOnline ? 'delivered' : 'sent');
+        const currentThread = Array.isArray(this.activeChatThread) ? [...this.activeChatThread] : thread;
+        const alreadyHasConfirmed = currentThread.some(m => m !== studentMsg && String(m.id) === String(confirmedId));
+        if (alreadyHasConfirmed) {
+          this.activeChatThread = currentThread.filter(m => m !== studentMsg);
+        } else {
+          studentMsg.id = confirmedId;
+          studentMsg.status = confirmedStatus;
+          this.activeChatThread = currentThread;
+        }
         if (res.tutor) {
           this.updateMessengerTutorStatus(res.tutor.is_online);
         }
-        this.activeChatThread = thread;
         try {
-          localStorage.setItem(threadKey, JSON.stringify(thread));
+          localStorage.setItem(threadKey, JSON.stringify(this.activeChatThread));
         } catch (e) { }
-        this.renderMessengerThread(thread, tutor, this.currentChatTutorOnline);
+        this.renderMessengerThread(this.activeChatThread, tutor, this.currentChatTutorOnline);
         this.refreshActiveChatFromStream();
       } else {
         throw new Error('Server did not confirm message delivery.');

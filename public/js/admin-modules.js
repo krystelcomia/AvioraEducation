@@ -376,11 +376,17 @@ const AdminModules = {
         if (Number(ev.sender_id) === peerId || Number(ev.receiver_id) === peerId) {
           const msgs = Array.isArray(this.state.activeMessages) ? [...this.state.activeMessages] : [];
           if (!msgs.some(m => String(m.id) === String(ev.message.id))) {
-            msgs.push({
+            const incomingObj = {
               ...ev.message,
               is_from_admin: Number(ev.message.sender_id) !== peerId,
               display_status: Number(ev.message.is_read) === 1 ? 'Read' : (ev.message.status === 'delivered' ? 'Delivered' : 'Sent')
-            });
+            };
+            const tempIdx = msgs.findIndex(m => Number(m.id) < 0 && (m.content || '') === (incomingObj.content || ''));
+            if (tempIdx >= 0) {
+              msgs[tempIdx] = incomingObj;
+            } else {
+              msgs.push(incomingObj);
+            }
             this.state.activeMessages = msgs;
             const peer = this.state.activePeer || { id: peerId, name: 'Recipient' };
             this.state._lastThreadSig = this.buildThreadSignature(peer, msgs);
@@ -557,6 +563,7 @@ const AdminModules = {
 
   async sendDirectMessage(e, peerId) {
     if (e) e.preventDefault();
+    if (this.state._sendingDirectMsg) return;
     const input = document.getElementById('admin-msg-composer');
     const text = input ? input.value.trim() : '';
     const att = this.state.pendingAttachment;
@@ -564,6 +571,7 @@ const AdminModules = {
       showToast('Please enter a message or attach a file.', 'warning');
       return;
     }
+    this.state._sendingDirectMsg = true;
 
     // Clear composer immediately for instant responsiveness
     if (input) {
@@ -625,6 +633,8 @@ const AdminModules = {
         errScroller.innerHTML = this.renderMessagesListHtml(this.state.activeMessages, peer);
       }
       showToast(err.message || 'Failed to send message.', 'error');
+    } finally {
+      this.state._sendingDirectMsg = false;
     }
   },
 

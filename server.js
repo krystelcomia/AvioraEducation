@@ -9272,6 +9272,29 @@ app.post('/api/tutors/:id/messages', (req, res) => {
     const deliveredAt = tutorIsOnline ? new Date().toISOString() : null;
 
     const convId = resolveConversationId(senderId, tutor.user_id);
+    const recentDup = senderId ? db.prepare(`
+      SELECT * FROM messages
+      WHERE sender_id = ? AND receiver_id = ? AND content = ?
+        AND datetime(created_at) >= datetime('now', '-5 seconds')
+      ORDER BY id DESC LIMIT 1
+    `).get(senderId, tutor.user_id, contentText) : null;
+    if (recentDup) {
+      return res.json({
+        success: true,
+        deduplicated: true,
+        messageId: recentDup.id,
+        message: {
+          id: recentDup.id,
+          sender: 'student',
+          senderName: senderName,
+          text: recentDup.content,
+          content: recentDup.content,
+          status: recentDup.status || 'sent',
+          created_at: recentDup.created_at,
+          time: new Date(recentDup.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      });
+    }
     const insertInfo = db.prepare(`
       INSERT INTO messages (conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
@@ -11642,6 +11665,27 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
 
     // Insert real reply from this tutor with instant delivery status
     const replyConvId = resolveConversationId(teacherId, targetStudentId);
+    const recentDup = db.prepare(`
+      SELECT * FROM messages
+      WHERE sender_id = ? AND receiver_id = ? AND content = ?
+        AND datetime(created_at) >= datetime('now', '-5 seconds')
+      ORDER BY id DESC LIMIT 1
+    `).get(teacherId, targetStudentId, contentText);
+    if (recentDup) {
+      return res.json({
+        success: true,
+        deduplicated: true,
+        messageId: recentDup.id,
+        message: 'Reply delivered directly in real time.',
+        data: {
+          ...recentDup,
+          sender_role: 'teacher',
+          student_id: targetStudentId,
+          student_name: teacherUser.name,
+          time: new Date(recentDup.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      });
+    }
     const info = db.prepare(`
       INSERT INTO messages (conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, is_edited, attachment_url, attachment_name, attachment_type, attachment_size)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
@@ -11812,6 +11856,32 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
     const deliveredAt = tutorIsOnline ? new Date().toISOString() : null;
 
     const studentConvId = resolveConversationId(studentId, targetTutorUserId);
+    const recentDup = db.prepare(`
+      SELECT * FROM messages
+      WHERE sender_id = ? AND receiver_id = ? AND content = ?
+        AND datetime(created_at) >= datetime('now', '-5 seconds')
+      ORDER BY id DESC LIMIT 1
+    `).get(studentId, targetTutorUserId, contentText);
+    if (recentDup) {
+      return res.json({
+        success: true,
+        deduplicated: true,
+        messageId: recentDup.id,
+        message: {
+          id: recentDup.id,
+          sender_id: studentId,
+          receiver_id: targetTutorUserId,
+          sender_role: 'student',
+          sender: 'student',
+          senderName: studentUser.name,
+          content: recentDup.content,
+          text: recentDup.content,
+          status: recentDup.status || 'sent',
+          created_at: recentDup.created_at,
+          time: new Date(recentDup.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      });
+    }
     const insertInfo = db.prepare(`
       INSERT INTO messages (conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content, status, delivered_at, is_read, is_edited, attachment_url, attachment_name, attachment_type, attachment_size)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)

@@ -637,6 +637,21 @@ module.exports = function createAdminModulesRouter(deps) {
       const deliveredAt = adminOnline ? new Date().toISOString() : null;
 
       const convId = typeof resolveConversationId === 'function' ? resolveConversationId(req.user.id, adminUser.id) : `conv_admin_${req.user.id}`;
+      const bodyContent = cleanText || (attachment_name ? `Attachment: ${attachment_name}` : '');
+      const recentDup = db.prepare(`
+        SELECT * FROM messages
+        WHERE sender_id = ? AND receiver_id = ? AND content = ?
+          AND datetime(created_at) >= datetime('now', '-5 seconds')
+        ORDER BY id DESC LIMIT 1
+      `).get(req.user.id, adminUser.id, bodyContent);
+      if (recentDup) {
+        return res.status(200).json({
+          success: true,
+          deduplicated: true,
+          message: { ...recentDup, sender: 'student', senderName: req.user.name, text: recentDup.content },
+          tutor: { id: adminUser.id, user_id: adminUser.id, isAdminContact: true, is_online: adminOnline }
+        });
+      }
       const ins = db.prepare(`
         INSERT INTO messages (
           conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content,
@@ -919,6 +934,20 @@ module.exports = function createAdminModulesRouter(deps) {
       const deliveredAt = recipientOnline ? new Date().toISOString() : null;
 
       const convId = typeof resolveConversationId === 'function' ? resolveConversationId(req.user.id, peerId) : `conv_admin_${peerId}`;
+      const bodyContent = cleanText || (attachment_name ? `Attachment: ${attachment_name}` : '');
+      const recentDup = db.prepare(`
+        SELECT * FROM messages
+        WHERE sender_id = ? AND receiver_id = ? AND content = ?
+          AND datetime(created_at) >= datetime('now', '-5 seconds')
+        ORDER BY id DESC LIMIT 1
+      `).get(req.user.id, peerId, bodyContent);
+      if (recentDup) {
+        return res.status(200).json({
+          success: true,
+          deduplicated: true,
+          message: { ...recentDup, is_from_admin: true, display_status: recentDup.status === 'delivered' ? 'Delivered' : 'Sent' }
+        });
+      }
       const ins = db.prepare(`
         INSERT INTO messages (
           conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content,

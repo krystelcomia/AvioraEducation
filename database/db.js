@@ -87,7 +87,7 @@ function initSchema() {
       email TEXT UNIQUE NOT NULL,
       canonical_email TEXT,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'admin')),
+      role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'tutor_applicant', 'admin')),
       phone TEXT,
       avatar_url TEXT,
       country TEXT DEFAULT 'United States',
@@ -153,7 +153,7 @@ function initSchema() {
       interview_reminder_24h_sent_at DATETIME,
       interview_reminder_1h_sent_at DATETIME,
       availability_schedule TEXT,
-      status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
+      status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'pending_review', 'under_review', 'under_verification', 'approved', 'rejected')),
       admin_notes TEXT,
       reviewed_by INTEGER REFERENCES users(id),
       reviewed_at DATETIME,
@@ -1642,17 +1642,17 @@ function initSchema() {
     }
   }
 
-  // 1. Allow 'employee' role & 'restricted' status in users table cleanly
+  // 1. Allow 'employee', 'tutor_applicant' roles & 'restricted' status in users table cleanly
   safeRecreateTablePreserveColumns(
     'users',
-    (sql) => !sql.includes("'employee'") || !sql.includes("'restricted'"),
+    (sql) => !sql.includes("'employee'") || !sql.includes("'restricted'") || !sql.includes("'tutor_applicant'"),
     `CREATE TABLE users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT UNIQUE NOT NULL,
       canonical_email TEXT,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'admin', 'employee')),
+      role TEXT NOT NULL CHECK(role IN ('student', 'teacher', 'tutor', 'tutor_applicant', 'admin', 'employee')),
       phone TEXT,
       avatar_url TEXT,
       country TEXT DEFAULT 'United States',
@@ -1674,6 +1674,55 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE);`
+  );
+
+  // 1b. Allow 'under_review' and 'under_verification' statuses on teacher_applications cleanly
+  safeRecreateTablePreserveColumns(
+    'teacher_applications',
+    (sql) => !sql.includes("'under_review'"),
+    `CREATE TABLE teacher_applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      headline TEXT,
+      highest_degree TEXT,
+      institution TEXT,
+      graduation_year INTEGER,
+      years_experience INTEGER,
+      subjects TEXT,
+      subject_rates TEXT,
+      grade_levels TEXT,
+      hourly_rate REAL NOT NULL DEFAULT 40.0,
+      rate_currency TEXT DEFAULT 'USD',
+      country TEXT DEFAULT 'United States',
+      timezone TEXT DEFAULT 'America/New_York',
+      bio TEXT,
+      teaching_philosophy TEXT,
+      credentials_file TEXT,
+      credentials_filename TEXT,
+      resume_file TEXT,
+      resume_filename TEXT,
+      diploma_file TEXT,
+      diploma_filename TEXT,
+      intro_video_file TEXT,
+      intro_video_filename TEXT,
+      intro_video_duration INTEGER,
+      interview_status TEXT DEFAULT 'pending' CHECK(interview_status IN ('pending', 'scheduled', 'completed', 'waived')),
+      interview_scheduled_at DATETIME,
+      interview_scheduled_iso TEXT,
+      interview_notes TEXT,
+      interview_room_status TEXT DEFAULT 'closed',
+      interview_room_started_at DATETIME,
+      interview_reminder_24h_sent_at DATETIME,
+      interview_reminder_1h_sent_at DATETIME,
+      availability_schedule TEXT,
+      status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'pending_review', 'under_review', 'under_verification', 'approved', 'rejected')),
+      admin_notes TEXT,
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_teacher_applications_user_id ON teacher_applications(user_id);`
   );
 
   // Additive auth security, canonical email, and session revocation columns
@@ -5185,6 +5234,32 @@ function ensureStephanieManaloVisible() {
   }
 }
 
+function fixUnapprovedTutorApplicantRoles() {
+  try {
+    const migKey = 'fix_unapproved_tutor_applicant_roles_v1';
+    const done = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (done) return;
+
+    const unapprovedTutors = _db.prepare(`
+      SELECT u.id
+      FROM users u
+      LEFT JOIN teacher_applications ta ON ta.user_id = u.id
+      WHERE u.role IN ('tutor', 'teacher')
+        AND LOWER(TRIM(u.email)) != 'snmanalo26@gmail.com'
+        AND (ta.id IS NULL OR LOWER(COALESCE(ta.status, 'pending')) != 'approved')
+    `).all();
+
+    for (const row of unapprovedTutors) {
+      _db.prepare("UPDATE users SET role = 'tutor_applicant', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(row.id);
+      _db.prepare("UPDATE tutor_profiles SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?").run(row.id);
+    }
+
+    _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+  } catch (err) {
+    console.warn('[Aviora DB] fixUnapprovedTutorApplicantRoles notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -5194,6 +5269,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureAdminModulesSeedData();
   ensureStephanieManaloApproved();
   ensureStephanieManaloVisible();
+  fixUnapprovedTutorApplicantRoles();
   pruneAccountsExceptKrystelAndStephanie();
   cleanupKrystelAndBuddyDemoAccounts();
   ensureJoshuaStephanieTrialLesson();

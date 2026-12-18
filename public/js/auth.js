@@ -164,7 +164,9 @@ const Auth = {
 
     const profileHash = (user.role === 'teacher' || user.role === 'tutor')
       ? '#teacher-profile'
-      : ((user.role === 'admin' || user.role === 'employee') ? '#admin-profile' : '#student-profile');
+      : (user.role === 'tutor_applicant'
+        ? '#teacher-application'
+        : ((user.role === 'admin' || user.role === 'employee') ? '#admin-profile' : '#student-profile'));
 
     banner.innerHTML = `
       <div class="aviora-suspended-banner-inner">
@@ -301,6 +303,12 @@ const Auth = {
           Student.handleRealtimeEvent(ev);
         }
         if (ev.type === 'tutor_updated') {
+          if (Number(ev.tutor_user_id) === Number(this.currentUser?.id)) {
+            this.checkSession?.().catch(() => {});
+            if (typeof Teacher !== 'undefined' && typeof Teacher.ensureTeacherStatus === 'function') {
+              Teacher.ensureTeacherStatus().catch(() => {});
+            }
+          }
           if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
             Tutors.fetchTutors().catch(() => {});
           }
@@ -975,7 +983,7 @@ const Auth = {
         const role = btn.dataset.role;
         if (role === 'student') {
           await this.fastDemoLogin('student@aviora.edu', 'student123', '#student-portal');
-        } else if (role === 'teacher' || role === 'tutor') {
+        } else if (role === 'teacher' || role === 'tutor' || role === 'tutor_applicant') {
           await this.fastDemoLogin('elena.vance@aviora.edu', 'teacher123', '#teacher-dashboard');
         } else if (role === 'admin') {
           await this.fastDemoLogin('adminaviorastephanie@gmail.com', 'adminstephanieavioraeducation2026', '#admin-portal');
@@ -2325,7 +2333,7 @@ const Auth = {
         I18n.applyLanguage(registeredLang, false);
       }
       
-      if (res.user.role === 'teacher' || res.user.role === 'tutor') {
+      if (res.user.role === 'teacher' || res.user.role === 'tutor' || res.user.role === 'tutor_applicant') {
         showToast(`Account created successfully! Welcome to Aviora, ${res.user.name}. Your Tutor Dashboard is ready—please complete your credential application to unlock live tutoring operations.`, 'success');
         if (window.location.hash === '#teacher-dashboard') {
           if (typeof Router !== 'undefined' && Router.handleRoute) Router.handleRoute();
@@ -3114,7 +3122,7 @@ const Auth = {
       if (nameEl) nameEl.textContent = this.currentUser.name || (this.currentUser.role === 'admin' ? 'Administrator' : 'User');
       if (roleEl) {
         const role = this.currentUser.role;
-        roleEl.textContent = role === 'admin' ? 'Administrator' : (role === 'teacher' || role === 'tutor' ? 'Teacher' : 'Student');
+        roleEl.textContent = role === 'admin' ? 'Administrator' : (role === 'tutor_applicant' ? 'Tutor Applicant' : ((role === 'teacher' || role === 'tutor') ? 'Approved Tutor' : 'Student'));
       }
     }
 
@@ -3954,11 +3962,11 @@ const Auth = {
       if (userActions) {
         userActions.style.display = 'flex';
         const isStudent = user.role === 'student';
-        const isTeacher = user.role === 'teacher' || user.role === 'tutor';
+        const isTeacher = user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant';
         const isAdmin = user.role === 'admin' || user.role === 'employee';
-        const profileHash = isTeacher ? '#teacher-profile' : (isAdmin ? '#admin-profile' : '#student-profile');
+        const profileHash = user.role === 'tutor_applicant' ? '#teacher-application' : (isTeacher ? '#teacher-profile' : (isAdmin ? '#admin-profile' : '#student-profile'));
         const walletBalance = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(user.wallet_balance || 0) : `$${parseFloat(user.wallet_balance || 0).toFixed(2)}`;
-        const roleLabel = isAdmin ? (user.role === 'employee' ? 'Staff' : 'Administrator') : (isTeacher ? 'Teacher' : 'Student');
+        const roleLabel = isAdmin ? (user.role === 'employee' ? 'Staff' : 'Administrator') : (user.role === 'tutor_applicant' ? 'Tutor Applicant' : (isTeacher ? 'Teacher' : 'Student'));
         const safeUserName = user.name || (isAdmin ? 'Administrator' : 'User');
         const defaultAvatar = isTeacher
           ? 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
@@ -4133,7 +4141,7 @@ const Auth = {
             <li><a href="#student-schedule" class="nav-link" id="nav-link-student-calendar">Calendar</a></li>
             <li><a href="#student-portal" class="nav-link" id="nav-link-dashboard">Dashboard</a></li>
           `;
-        } else if (user.role === 'teacher' || user.role === 'tutor') {
+        } else if (user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant') {
           mainNavLinks.innerHTML = `
             <li><a href="#home" class="nav-link" id="nav-link-home">Home</a></li>
             <li><a href="#about" class="nav-link" id="nav-link-about">About</a></li>
@@ -4185,7 +4193,7 @@ const Auth = {
 
     const tutorHomeAchieveCta = document.getElementById('tutor-homepage-achievement-cta');
     if (tutorHomeAchieveCta) {
-      const isTutorUser = Boolean(user && (user.role === 'teacher' || user.role === 'tutor'));
+      const isTutorUser = Boolean(user && (user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant'));
       tutorHomeAchieveCta.style.display = isTutorUser ? 'inline-flex' : 'none';
     }
 

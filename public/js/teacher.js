@@ -466,13 +466,17 @@ const Teacher = {
       return;
     }
 
+    const submittedAt = this.application?.created_at ? new Date(this.application.created_at).toLocaleDateString() : '—';
+    const updatedAt = (this.application?.reviewed_at || this.application?.updated_at) ? new Date(this.application.reviewed_at || this.application.updated_at).toLocaleDateString() : submittedAt;
+
     if (stage === 'rejected') {
       bannerContainer.innerHTML = `
         <div class="app-status-banner rejected" style="margin-bottom: 1.5rem;">
           <div class="status-icon-circle">${Icons.x(18)}</div>
           <div class="status-banner-content">
-            <h3 style="color: var(--text-primary);">Application Requires Revisions</h3>
-            <p style="color: var(--text-secondary);">The Academic Board reviewed your application with feedback: <em>"${this.application?.admin_notes || 'Please provide updated degree verification or teaching credentials.'}"</em></p>
+            <h3 style="color: var(--text-primary);">Application Status: Rejected</h3>
+            <p style="color: var(--text-secondary);">Unfortunately, your tutor application was not approved. Please review the administrator's feedback: <em>"${this.escapeHtml(this.application?.admin_notes || 'Please provide updated degree verification or teaching credentials.')}"</em></p>
+            <div style="font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.35rem;">Submitted: ${submittedAt} • Last Updated: ${updatedAt}</div>
             <div style="margin-top: 0.75rem;">
               <button class="btn btn-primary btn-sm" onclick="Teacher.toggleEditApplication()">Update Credentials & Resubmit</button>
             </div>
@@ -482,17 +486,18 @@ const Teacher = {
       return;
     }
 
-    // Under review stage: operations remain locked
+    // Pending Review or Under Verification stage: operations remain locked
+    const isUnderVerification = String(this.application?.status || '').toLowerCase() === 'under_review' || String(this.application?.status || '').toLowerCase() === 'under_verification';
     const accent = '#F59E0B';
     const accentBg = 'rgba(245, 158, 11, 0.08)';
     const accentBorder = 'rgba(245, 158, 11, 0.35)';
 
     const steps = [
-      { key: 'submitted', label: '1. Application Submitted' },
-      { key: 'under_review', label: '2. Requirements Review' },
+      { key: 'submitted', label: '1. Pending Review' },
+      { key: 'under_review', label: '2. Under Verification' },
       { key: 'approved', label: '3. Approved' }
     ];
-    const currentIndex = 1;
+    const currentIndex = isUnderVerification ? 1 : 0;
 
     const tracker = steps.map((s, i) => {
       const done = i < currentIndex;
@@ -508,10 +513,12 @@ const Teacher = {
       `;
     }).join('');
 
-    const title = 'Application Under Review • Pending Admin Approval';
-    const statusPill = '<span class="status-pill pending" style="font-size: 0.6666rem;">Status: Under Review</span>';
-    const message = `The submitted application is currently under review under the name of the applicant (<strong>${applicantName}</strong>). You will be notified once an administrator completes your requirements review.`;
-    const operationalNotice = `<strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(14, 'color: #D97706;')} Operational Notice:</strong> While your application is under review or pending approval, you cannot yet begin operations, though you can still view the website's content through your account.`;
+    const title = isUnderVerification ? 'Application Status: Under Verification' : 'Application Status: Pending Review';
+    const statusPill = `<span class="status-pill pending" style="font-size: 0.6666rem;">Status: ${isUnderVerification ? 'Under Verification' : 'Pending Review'}</span>`;
+    const message = isUnderVerification
+      ? 'Our administration team is currently reviewing your qualifications and submitted information.'
+      : 'Your application has been submitted and is waiting for admin review.';
+    const operationalNotice = `<strong style="display: inline-flex; align-items: center; gap: 0.35rem;">${Icons.lock(14, 'color: #D97706;')} Operational Notice:</strong> Submitted: ${submittedAt} • Last Updated: ${updatedAt}. While your application is pending approval, tutor scheduling, subject rates, and public listings remain locked.${this.application?.admin_notes ? `<div style="margin-top:0.35rem;"><strong>Admin Review Note:</strong> ${this.escapeHtml(this.application.admin_notes)}</div>` : ''}`;
 
     bannerContainer.innerHTML = `
       <div class="app-status-banner pending-dashboard" style="margin-bottom: 1.5rem; background: ${accentBg}; border: 1px solid ${accentBorder}; border-radius: var(--radius-md); padding: 1.25rem; display: flex; gap: 1rem; align-items: flex-start;">

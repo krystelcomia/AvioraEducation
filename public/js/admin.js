@@ -207,6 +207,11 @@ const Admin = {
     }
 
     // Modal Action Buttons
+    const verifyBtn = document.getElementById('admin-action-verify-btn');
+    if (verifyBtn) {
+      verifyBtn.addEventListener('click', () => this.handleReviewDecision('under_review'));
+    }
+
     const feedbackBtn = document.getElementById('admin-action-feedback-btn');
     if (feedbackBtn) {
       feedbackBtn.addEventListener('click', () => this.submitApplicationFeedback());
@@ -1072,7 +1077,7 @@ const Admin = {
       const allData = role === 'all' ? this.users : (await API.getAdminUsers('all')).users || [];
       const countAll = allData.length;
       const countStudent = allData.filter(u => u.role === 'student').length;
-      const countTeacher = allData.filter(u => u.role === 'teacher' || u.role === 'tutor').length;
+      const countTeacher = allData.filter(u => (u.role === 'teacher' || u.role === 'tutor') && (!u.application_status || u.application_status === 'approved')).length;
       const countAdmin = allData.filter(u => u.role === 'admin').length;
 
       const cAll = document.getElementById('count-all-users');
@@ -1134,7 +1139,22 @@ const Admin = {
       let roleLabel = 'Student';
       let detailsHtml = '';
 
-      if (u.role === 'teacher' || u.role === 'tutor') {
+      if (u.role === 'tutor_applicant' || ((u.role === 'teacher' || u.role === 'tutor') && u.application_status && u.application_status !== 'approved')) {
+        roleIcon = Icons.clock(14);
+        roleClass = 'pending';
+        roleLabel = 'Tutor Applicant';
+        const appStatusLabel = {
+          pending: 'Pending Review',
+          pending_review: 'Pending Review',
+          under_review: 'Under Verification',
+          under_verification: 'Under Verification',
+          rejected: 'Rejected'
+        }[String(u.application_status || 'pending').toLowerCase()] || 'Pending Review';
+        detailsHtml = `
+          <div style="font-weight: 600; color: var(--charcoal-900); font-size: 0.7666rem;">${u.highest_degree || u.teacher_headline || 'Prospective Educator'}</div>
+          <div style="font-size: 0.6916rem; color: #D97706; font-weight: 600; display: flex; align-items: center; gap: 0.25rem;">${u.institution || 'Aviora Applicant'} • ${appStatusLabel}</div>
+        `;
+      } else if (u.role === 'teacher' || u.role === 'tutor') {
         roleIcon = Icons.user(14);
         roleClass = 'teacher';
         roleLabel = 'Teacher / Tutor';
@@ -1145,7 +1165,7 @@ const Admin = {
           : '';
         detailsHtml = `
           <div style="font-weight: 600; color: var(--charcoal-900); font-size: 0.7666rem;">${u.highest_degree || u.teacher_headline || 'Educator Specialist'}</div>
-          <div style="font-size: 0.6916rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.25rem;">${u.institution || 'Aviora Faculty'} • ${u.application_status === 'approved' ? Icons.check(12) + ' Verified' : (u.application_status || 'Pending')}</div>
+          <div style="font-size: 0.6916rem; color: var(--text-secondary); display: flex; align-items: center; gap: 0.25rem;">${u.institution || 'Aviora Faculty'} • ${u.application_status === 'approved' ? Icons.check(12) + ' Verified' : (u.application_status || 'Approved')}</div>
           ${subjSummary ? `<div style="font-size: 0.6666rem; color: var(--gold-800); font-weight: 600; margin-top: 0.2rem;">${subjSummary}</div>` : ''}
         `;
       } else if (u.role === 'admin') {
@@ -1234,8 +1254,10 @@ const Admin = {
 
   getAppStageLabel(stage) {
     return {
-      pending: 'Pending',
-      under_review: 'Under Review',
+      pending: 'Pending Review',
+      pending_review: 'Pending Review',
+      under_review: 'Under Verification',
+      under_verification: 'Under Verification',
       approved: 'Approved',
       rejected: 'Rejected'
     }[stage] || stage;

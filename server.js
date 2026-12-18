@@ -4478,12 +4478,34 @@ function requireRole(...roles) {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required. Please log in.', code: 'AUTH_REQUIRED' });
     }
-    const acceptedRoles = roles.flatMap(r => (r === 'teacher' || r === 'tutor') ? ['teacher', 'tutor'] : [r]);
+    const acceptedRoles = roles.flatMap(r => (r === 'teacher' || r === 'tutor') ? ['teacher', 'tutor', 'tutor_applicant'] : [r]);
     if (!acceptedRoles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Access denied. You do not have permission to access this resource.', code: 'ACCESS_DENIED' });
     }
     next();
   };
+}
+
+function requireApprovedTutor(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Authentication required. Please log in.', code: 'AUTH_REQUIRED' });
+  }
+  if (!['teacher', 'tutor'].includes(req.user.role)) {
+    return res.status(403).json({
+      error: 'Your tutor application is pending administrator verification and approval. This feature unlocks once approved.',
+      code: 'TUTOR_APPROVAL_REQUIRED'
+    });
+  }
+  const appRecord = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(req.user.id);
+  const profRecord = db.prepare('SELECT is_active FROM tutor_profiles WHERE user_id = ?').get(req.user.id);
+  const isApproved = (appRecord && appRecord.status === 'approved') || (!appRecord && profRecord && Number(profRecord.is_active) === 1);
+  if (!isApproved) {
+    return res.status(403).json({
+      error: 'Your tutor application has not been approved by an administrator yet. Tutor features remain locked until approval.',
+      code: 'TUTOR_APPROVAL_REQUIRED'
+    });
+  }
+  next();
 }
 
 function requireAdminOrPermission(moduleKey) {
@@ -4785,8 +4807,8 @@ app.post('/api/auth/register', async (req, res) => {
     let designatedRole = (role || '').toLowerCase().trim();
     if (designatedRole === 'parent' || designatedRole === 'student') {
       designatedRole = 'student';
-    } else if (designatedRole === 'prospective tutor' || designatedRole === 'tutor' || designatedRole === 'teacher') {
-      designatedRole = 'tutor';
+    } else if (designatedRole === 'prospective tutor' || designatedRole === 'tutor' || designatedRole === 'teacher' || designatedRole === 'tutor_applicant') {
+      designatedRole = 'tutor_applicant';
     }
 
     // CRITICAL: Protect admin role from public registration
@@ -4794,7 +4816,7 @@ app.post('/api/auth/register', async (req, res) => {
       return res.status(403).json({ error: 'Administrator accounts cannot be created via public registration.' });
     }
 
-    if (!['student', 'tutor', 'teacher'].includes(designatedRole)) {
+    if (!['student', 'tutor_applicant'].includes(designatedRole)) {
       return res.status(400).json({ error: 'Invalid account type selected.' });
     }
 
@@ -4830,7 +4852,7 @@ app.post('/api/auth/register', async (req, res) => {
     const passwordHash = bcrypt.hashSync(password, salt);
 
     // Default avatars based on role
-    const defaultAvatar = (designatedRole === 'tutor' || designatedRole === 'teacher')
+    const defaultAvatar = (designatedRole === 'tutor_applicant' || designatedRole === 'tutor' || designatedRole === 'teacher')
       ? 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80'
       : 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80';
 
@@ -4916,7 +4938,7 @@ app.post('/api/auth/register', async (req, res) => {
           VALUES (?, ?, ?, ?, ?)
         `).run(newUserId, grade_level || 'Grade 11 - High School', school || '', resolvedGoals, resolvedTargetSubjects);
         sp = db.prepare('SELECT * FROM student_profiles WHERE user_id = ?').get(newUserId);
-      } else if (designatedRole === 'tutor' || designatedRole === 'teacher') {
+      } else if (designatedRole === 'tutor_applicant' || designatedRole === 'tutor' || designatedRole === 'teacher') {
         const parsedSubjects = Array.isArray(subjects)
           ? subjects.map(s => String(s).trim()).filter(Boolean)
           : (typeof subjects === 'string' ? subjects.split(',').map(s => s.trim()).filter(Boolean) : []);
@@ -4930,6 +4952,22 @@ app.post('/api/auth/register', async (req, res) => {
           country: userCountry,
           timezone: userTimezone
         };
+        db.prepare(`
+          INSERT INTO teacher_applications (
+            user_id, headline, highest_degree, institution, years_experience,
+            subjects, bio, country, timezone, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+        `).run(
+          newUserId,
+          td.headline || 'Prospective Educator',
+          td.highest_degree || '',
+          td.institution || '',
+          td.years_experience || 0,
+          JSON.stringify(parsedSubjects),
+          td.bio || '',
+          userCountry,
+          userTimezone
+        );
       }
 
       const registrationImmutable = buildRegistrationImmutableSnapshot(designatedRole, {
@@ -4979,13 +5017,13 @@ app.post('/api/auth/register', async (req, res) => {
           '/#admin'
         );
       }
-    } else if (designatedRole === 'tutor' || designatedRole === 'teacher') {
+    } else if (designatedRole === 'tutor_applicant' || designatedRole === 'tutor' || designatedRole === 'teacher') {
       const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
       if (admin) {
         sendNotification(
           admin.id,
-          'New Teacher Account Created',
-          `${cleanName} (${cleanEmail}) has created a tutor account and is directed to complete their application.`,
+          'New Tutor Applicant Registered',
+          `${cleanName} (${cleanEmail}) has registered as a Tutor Applicant (Pending Review).`,
           'application',
           '/#admin'
         );
@@ -5002,11 +5040,11 @@ app.post('/api/auth/register', async (req, res) => {
       }, { includeAdminStaff: true });
     } catch (e) { }
 
-    const welcomeLink = (designatedRole === 'tutor' || designatedRole === 'teacher') ? '#teacher-application' : '#student-portal';
+    const welcomeLink = (designatedRole === 'tutor_applicant' || designatedRole === 'tutor' || designatedRole === 'teacher') ? '#teacher-application' : '#student-portal';
     sendNotification(
       userId,
       'Welcome to Aviora Education — Account Created',
-      `Welcome ${cleanName}! Your ${designatedRole === 'tutor' ? 'Educator' : 'Student'} account (${cleanEmail}) is now active. Important account updates, verification alerts, and session notifications will be sent to this address.`,
+      `Welcome ${cleanName}! Your ${designatedRole === 'student' ? 'Student' : 'Tutor Applicant'} account (${cleanEmail}) is now active. ${designatedRole === 'student' ? 'Important account updates, verification alerts, and session notifications will be sent to this address.' : 'Your tutor application is Pending Review and requires administrator approval before tutor features unlock.'}`,
       'registration',
       welcomeLink,
       { baseUrl: getPublicAppBaseUrl(req) }
@@ -7052,6 +7090,12 @@ app.put('/api/auth/profile', authenticateToken, async (req, res) => {
       );
     }
 
+    if (req.user.role === 'tutor_applicant' && tutorData) {
+      return res.status(403).json({
+        error: 'Your tutor application is pending administrator approval. Public tutor profile settings unlock once approved.',
+        code: 'TUTOR_APPROVAL_REQUIRED'
+      });
+    }
     if ((req.user.role === 'teacher' || req.user.role === 'tutor') && tutorData) {
       const existingProf = db.prepare('SELECT headline, bio, institution, highest_degree, years_experience, subjects, subject_rates, grade_levels, hourly_rate, rate_currency, country, timezone FROM tutor_profiles WHERE user_id = ?').get(userId) || {};
       const existingApp = db.prepare('SELECT headline, bio, institution, highest_degree, years_experience, subjects, subject_rates, grade_levels, hourly_rate, rate_currency FROM teacher_applications WHERE user_id = ?').get(userId) || {};
@@ -12492,7 +12536,7 @@ app.get('/api/teacher/dashboard', authenticateToken, requireRole('teacher'), asy
 });
 
 // Request tutor salary withdrawal / payout
-app.post('/api/teacher/payout/request', authenticateToken, requireRole('teacher'), (req, res) => {
+app.post('/api/teacher/payout/request', authenticateToken, requireApprovedTutor, (req, res) => {
   try {
     const teacherId = req.user.id;
 
@@ -13017,7 +13061,7 @@ app.get('/api/teacher/subjects', authenticateToken, requireRole('teacher'), (req
 });
 
 // Teacher Subjects & Specializations Management (Add, Update Rate/Name, or Remove Subject - Synced to Student & Admin via DB)
-app.put('/api/teacher/subjects', authenticateToken, requireRole('teacher'), (req, res) => {
+app.put('/api/teacher/subjects', authenticateToken, requireApprovedTutor, (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT * FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13190,7 +13234,7 @@ app.put('/api/teacher/subjects', authenticateToken, requireRole('teacher'), (req
 });
 
 // Launch Instant 1-on-1 Class with Enrolled Student
-app.post('/api/teacher/classes/launch-instant', authenticateToken, requireRole('teacher'), (req, res) => {
+app.post('/api/teacher/classes/launch-instant', authenticateToken, requireApprovedTutor, (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13406,7 +13450,7 @@ app.get('/api/teacher/achievements', authenticateToken, requireRole('teacher'), 
 });
 
 // Teacher: Request Featuring a Student's Work on Homepage "Student's Achievement"
-app.post('/api/teacher/achievements', authenticateToken, requireRole('teacher'), (req, res) => {
+app.post('/api/teacher/achievements', authenticateToken, requireApprovedTutor, (req, res) => {
   paypalImageUpload.single('image')(req, res, (uploadErr) => {
     if (uploadErr) {
       return res.status(400).json({ error: uploadErr.message || 'Invalid image upload.' });
@@ -13562,7 +13606,7 @@ app.get('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, r
 });
 
 // Teacher Assigns New Task to Student (Subject auto-set from student's availed course; supports file upload & activity link)
-app.post('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, res, next) => {
+app.post('/api/teacher/tasks', authenticateToken, requireApprovedTutor, (req, res, next) => {
   const contentType = req.headers['content-type'] || '';
   if (contentType.includes('multipart/form-data')) {
     return taskUpload.single('activity_file')(req, res, (err) => {
@@ -13650,7 +13694,7 @@ app.post('/api/teacher/tasks', authenticateToken, requireRole('teacher'), (req, 
 });
 
 // Teacher Grades a Student Task
-app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireRole('teacher'), (req, res) => {
+app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireApprovedTutor, (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13802,7 +13846,7 @@ function saveTutorAvailabilitySchedule(teacherId, scheduleObj) {
 }
 
 // Toggle Occupied Time Slot (Mark as Unavailable / Available)
-app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('teacher'), async (req, res) => {
+app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireApprovedTutor, async (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT status, availability_schedule FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -13904,7 +13948,7 @@ app.post('/api/teacher/schedule/toggle-slot', authenticateToken, requireRole('te
 });
 
 // Bulk Set Day Availability (Mark Date Unavailable / Date Occupied, Set Available, or Save Available Hours)
-app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requireRole('teacher'), async (req, res) => {
+app.post('/api/teacher/schedule/set-day-availability', authenticateToken, requireApprovedTutor, async (req, res) => {
   try {
     const teacherId = req.user.id;
     const appRecord = db.prepare('SELECT status, availability_schedule FROM teacher_applications WHERE user_id = ?').get(teacherId);
@@ -17337,10 +17381,21 @@ app.get('/api/admin/dashboard', authenticateToken, requireAdminOrPermission('ove
   try {
     const totalUsers = db.prepare("SELECT COUNT(*) as count FROM users").get().count;
     const totalStudents = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'student'").get().count;
-    const totalTeachers = db.prepare("SELECT COUNT(*) as count FROM users WHERE (role = 'teacher' OR role = 'tutor')").get().count;
+    const approvedTutors = db.prepare(`
+      SELECT COUNT(*) as count
+      FROM tutor_profiles tp
+      JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = u.id
+      WHERE tp.is_active = 1
+        AND u.role IN ('teacher', 'tutor')
+        AND (ta.status = 'approved' OR ta.id IS NULL)
+    `).get().count;
+    const totalTeachers = approvedTutors;
     const totalAdmins = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get().count;
-    const approvedTutors = db.prepare("SELECT COUNT(*) as count FROM tutor_profiles WHERE is_active = 1").get().count;
-    const pendingApps = db.prepare("SELECT COUNT(*) as count FROM teacher_applications WHERE status = 'pending'").get().count;
+    const tutorApplicants = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'tutor_applicant'").get().count;
+    const pendingApps = db.prepare("SELECT COUNT(*) as count FROM teacher_applications WHERE status IN ('pending', 'pending_review')").get().count;
+    const underVerificationApps = db.prepare("SELECT COUNT(*) as count FROM teacher_applications WHERE status IN ('under_review', 'under_verification')").get().count;
+    const rejectedApps = db.prepare("SELECT COUNT(*) as count FROM teacher_applications WHERE status = 'rejected'").get().count;
     const totalRequests = db.prepare("SELECT COUNT(*) as count FROM tutoring_requests").get().count;
     const completedSessions = db.prepare("SELECT COUNT(*) as count FROM tutoring_requests WHERE status = 'completed'").get().count;
 
@@ -17462,7 +17517,10 @@ app.get('/api/admin/dashboard', authenticateToken, requireAdminOrPermission('ove
         totalTeachers,
         totalAdmins,
         approvedTutors,
+        tutorApplicants,
         pendingApps,
+        underVerificationApps,
+        rejectedApps,
         totalRequests,
         completedSessions,
         cancelledLessons,
@@ -17528,7 +17586,9 @@ app.get('/api/admin/users', authenticateToken, requireAdminOrPermission('users')
     const params = [];
     if (role && role !== 'all') {
       if (role === 'teacher' || role === 'tutor') {
-        query += ` WHERE (u.role = 'teacher' OR u.role = 'tutor')`;
+        query += ` WHERE u.role IN ('teacher', 'tutor') AND (ta.status = 'approved' OR (ta.id IS NULL AND tp.is_active = 1))`;
+      } else if (role === 'tutor_applicant') {
+        query += ` WHERE (u.role = 'tutor_applicant' OR (u.role IN ('teacher', 'tutor') AND ta.id IS NOT NULL AND ta.status != 'approved'))`;
       } else {
         query += ` WHERE u.role = ?`;
         params.push(role);
@@ -17746,7 +17806,10 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
     const { status, admin_notes } = req.body;
     const adminId = req.user.id;
 
-    if (!['approved', 'rejected', 'pending', 'under_review'].includes(status)) {
+    const normalizedStatus = status === 'pending_review'
+      ? 'pending'
+      : (status === 'under_verification' ? 'under_review' : status);
+    if (!['approved', 'rejected', 'pending', 'under_review'].includes(normalizedStatus)) {
       return res.status(400).json({ error: 'Invalid application status.' });
     }
 
@@ -17760,11 +17823,13 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
       UPDATE teacher_applications
       SET status = ?, admin_notes = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(status, admin_notes || null, adminId, appId);
+    `).run(normalizedStatus, admin_notes || null, adminId, appId);
 
-    if (status === 'approved') {
+    const baseUrl = typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined;
+
+    if (normalizedStatus === 'approved') {
       try {
-        db.prepare("UPDATE users SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(application.user_id);
+        db.prepare("UPDATE users SET role = 'tutor', status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(application.user_id);
       } catch (e) { }
       // Upsert into tutor_profiles so they immediately appear in the public directory!
       const normApp = normalizeSubjectRates(application.subjects, application.subject_rates, application.hourly_rate);
@@ -17833,24 +17898,56 @@ app.post('/api/admin/teacher-applications/:id/review', authenticateToken, requir
       sendNotification(
         application.user_id,
         'Application Approved! Welcome to Aviora Education',
-        'Congratulations! Your tutor application has been reviewed and approved. All features are now accessible: you can begin operations, accept student bookings, and conduct classes. Your tutor profile is now live in the Aviora directory.',
+        'Congratulations! Your tutor application has been reviewed and approved. You can now complete your tutor profile and start accepting students.',
         'approval',
-        '#teacher-dashboard'
+        '#teacher-dashboard',
+        { baseUrl, forceEmail: true, forceInApp: true }
       );
-    } else if (status === 'rejected') {
+    } else if (normalizedStatus === 'under_review') {
+      db.prepare("UPDATE users SET role = 'tutor_applicant', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role IN ('tutor', 'teacher')").run(application.user_id);
+      db.prepare('UPDATE tutor_profiles SET is_active = 0 WHERE user_id = ?').run(application.user_id);
+
+      sendNotification(
+        application.user_id,
+        'Tutor Application Under Verification',
+        `Our administration team is currently reviewing your qualifications and submitted information.${admin_notes ? ' Note: ' + admin_notes : ''}`,
+        'application',
+        '#teacher-application',
+        { baseUrl, forceEmail: true, forceInApp: true }
+      );
+    } else if (normalizedStatus === 'rejected') {
+      db.prepare("UPDATE users SET role = 'tutor_applicant', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role IN ('tutor', 'teacher')").run(application.user_id);
       // Deactivate tutor profile if previously active
       db.prepare('UPDATE tutor_profiles SET is_active = 0 WHERE user_id = ?').run(application.user_id);
 
       sendNotification(
         application.user_id,
-        'Teacher Application Status Update',
-        `Your application was reviewed. Note from Academic Board: ${admin_notes || 'Credentials could not be verified at this time.'}`,
+        'Tutor Application Status Update',
+        `Unfortunately, your tutor application was not approved. Please review the administrator's feedback: ${admin_notes || 'Credentials could not be verified at this time.'}`,
         'rejection',
-        '/#teacher-application'
+        '/#teacher-application',
+        { baseUrl, forceEmail: true, forceInApp: true }
       );
+    } else if (normalizedStatus === 'pending') {
+      db.prepare("UPDATE users SET role = 'tutor_applicant', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role IN ('tutor', 'teacher')").run(application.user_id);
+      db.prepare('UPDATE tutor_profiles SET is_active = 0 WHERE user_id = ?').run(application.user_id);
     }
 
-    res.json({ message: `Application successfully marked as ${status}.` });
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([application.user_id], {
+        type: 'tutor_updated',
+        tutor_user_id: Number(application.user_id),
+        application_status: normalizedStatus
+      }, { includeAllConnected: true });
+    }
+    if (isRemoteDbSyncConfigured()) {
+      await flushRemoteDbSnapshot().catch(() => {});
+    }
+    if (isVercel && typeof flushPendingEmails === 'function') {
+      try { await flushPendingEmails(1500); } catch (e) {}
+    }
+
+    res.json({ message: `Application successfully marked as ${normalizedStatus === 'under_review' ? 'Under Verification' : normalizedStatus}.` });
   } catch (error) {
     console.error('Review application error:', error);
     res.status(500).json({ error: 'Failed to process application review.' });

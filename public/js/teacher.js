@@ -7149,7 +7149,13 @@ const Teacher = {
           if (row) {
             const footerSpan = row.querySelector('.messenger-msg-status');
             if (footerSpan) {
-              const statusHtml = m.status === 'seen' || m.is_read === 1 ? '• Seen' : '• Delivered';
+              const statusHtml = m.status === 'sending'
+                ? '• Sending...'
+                : (m.status === 'failed'
+                  ? '• Failed'
+                  : (m.status === 'seen' || m.is_read === 1
+                    ? '• Seen'
+                    : (m.status === 'delivered' ? '• Delivered' : '• Sent')));
               footerSpan.textContent = statusHtml;
             }
           }

@@ -1080,33 +1080,60 @@ const Tutors = {
     this._lastThreadCount = 0;
 
     // Load authentic messages from server (real-time student <-> tutor or admin conversation)
+    if (this.messengerPollInterval) {
+      clearInterval(this.messengerPollInterval);
+      this.messengerPollInterval = null;
+    }
+
     const fetchChatMessages = async () => {
+      if (this._chatFetchInFlight) return;
+      this._chatFetchInFlight = true;
+      const targetKey = String(tutor.user_id || tutor.id);
       try {
         let res = null;
         if (tutor.isAdminContact) {
           const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
           const admMsgRes = await fetch(`/api/student/messages/admin/${encodeURIComponent(tutor.user_id || tutor.id)}`, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {}
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            cache: 'no-store'
           });
           if (admMsgRes.ok) res = await admMsgRes.json();
         } else {
           res = await API.getTutorMessages(tutor.id);
         }
+        // Guard against stale response if user switched or closed modal
+        if (!this.currentChatTutor || String(this.currentChatTutor.user_id || this.currentChatTutor.id) !== targetKey) {
+          return;
+        }
         if (res && Array.isArray(res.messages)) {
-          this.activeChatThread = res.messages;
+          const serverMsgs = res.messages;
+          const pendingLocal = (this.activeChatThread || []).filter(m =>
+            String(m.id || '').startsWith('msg-') &&
+            (m.status === 'sending' || m.status === 'failed') &&
+            !serverMsgs.some(sm => (sm.content || sm.text || '') === (m.content || m.text || ''))
+          );
+          const merged = [...serverMsgs, ...pendingLocal];
+          this.activeChatThread = merged;
           const tutorIsOnline = res.tutor ? !!res.tutor.is_online : false;
           this.updateMessengerTutorStatus(tutorIsOnline);
-          this.renderMessengerThread(res.messages, tutor, tutorIsOnline);
+          this.renderMessengerThread(merged, tutor, tutorIsOnline);
           return;
         }
       } catch (e) {
-        // Offline / fallback to localStorage if needed
+        // Keep currently loaded thread if already present instead of wiping it
+        if (Array.isArray(this.activeChatThread) && this.activeChatThread.length > 0) {
+          return;
+        }
+      } finally {
+        this._chatFetchInFlight = false;
       }
 
-      const threadKey = `aviora_tutor_chat_${tutor.id}`;
-      const localThread = JSON.parse(localStorage.getItem(threadKey) || '[]');
-      this.activeChatThread = localThread;
-      this.renderMessengerThread(localThread, tutor, false);
+      if (!Array.isArray(this.activeChatThread) || this.activeChatThread.length === 0) {
+        const threadKey = `aviora_tutor_chat_${tutor.id}`;
+        const localThread = JSON.parse(localStorage.getItem(threadKey) || '[]');
+        this.activeChatThread = localThread;
+        this.renderMessengerThread(localThread, tutor, false);
+      }
     };
 
     this.refreshActiveChatFn = fetchChatMessages;
@@ -1132,7 +1159,7 @@ const Tutors = {
   },
 
   handleRealtimeMessageEvent(ev) {
-    if (!ev) return;
+    if (!ev || !['message_new', 'messages_delivered', 'messages_read', 'presence_update'].includes(ev.type)) return;
     this.refreshActiveChatFromStream();
   },
 
@@ -1329,6 +1356,8 @@ const Tutors = {
     const attachment = this.pendingMessageAttachment;
 
     if (!text && !attachment) return;
+    if (this._isSendingModalMsg) return;
+    this._isSendingModalMsg = true;
 
     const tutor = this.currentChatTutor;
     const user = Auth.currentUser;
@@ -1344,10 +1373,9 @@ const Tutors = {
     this.pendingMessageAttachment = null;
     this.renderAttachmentPreview();
 
-    // Add student message immediately with real-time presence check
+    // Add student message immediately with 'sending' status until DB confirms
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const isOnline = !!this.currentChatTutorOnline;
-    const initialStatus = isOnline ? 'delivered' : 'sent';
 
     const studentMsg = {
       id: 'msg-' + Date.now(),
@@ -1360,18 +1388,11 @@ const Tutors = {
       attachment_type: attachment ? attachment.type : null,
       attachment_size: attachment ? attachment.size : null,
       time: timeStr,
-      status: initialStatus,
+      status: 'sending',
       is_read: 0
     };
 
     let thread = Array.isArray(this.activeChatThread) ? [...this.activeChatThread] : [];
-    if (thread.length === 0) {
-      try {
-        thread = JSON.parse(localStorage.getItem(threadKey) || '[]');
-      } catch (e) {
-        thread = [];
-      }
-    }
     thread.push(studentMsg);
     this.activeChatThread = thread;
     try {
@@ -1404,22 +1425,36 @@ const Tutors = {
           },
           body: JSON.stringify(msgPayload)
         });
-        if (admPost.ok) res = await admPost.json();
+        const admJson = await admPost.json().catch(() => ({}));
+        if (!admPost.ok) {
+          throw new Error(admJson.error || 'Failed to send message to Administration.');
+        }
+        res = admJson;
       } else {
         res = await API.sendMessageToTutor(tutor.id, msgPayload);
       }
       if (res && res.message) {
         studentMsg.id = res.message.id;
-        studentMsg.status = res.message.status;
+        studentMsg.status = res.message.status || (isOnline ? 'delivered' : 'sent');
         if (res.tutor) {
           this.updateMessengerTutorStatus(res.tutor.is_online);
         }
         this.activeChatThread = thread;
+        try {
+          localStorage.setItem(threadKey, JSON.stringify(thread));
+        } catch (e) { }
         this.renderMessengerThread(thread, tutor, this.currentChatTutorOnline);
         this.refreshActiveChatFromStream();
+      } else {
+        throw new Error('Server did not confirm message delivery.');
       }
     } catch (err) {
-      console.warn('Direct message sync warning:', err);
+      studentMsg.status = 'failed';
+      this.activeChatThread = thread;
+      this.renderMessengerThread(thread, tutor, isOnline);
+      showToast(err.message || 'Failed to send message. Please try again.', 'error');
+    } finally {
+      this._isSendingModalMsg = false;
     }
   },
 

@@ -362,6 +362,7 @@ const AdminModules = {
 
   async handleRealtimeMessageEvent(ev) {
     if (!ev || typeof Auth === 'undefined' || !Auth.currentUser) return;
+    if (!['message_new', 'messages_delivered', 'messages_read', 'presence_update'].includes(ev.type)) return;
     const role = Auth.currentUser.role;
     if (role !== 'admin' && role !== 'employee') return;
 
@@ -433,10 +434,12 @@ const AdminModules = {
 
   async openMessageThread(peerId, refreshList = false) {
     this.state.activePeerId = peerId;
+    const openSeq = (this.state._threadOpenSeq = (this.state._threadOpenSeq || 0) + 1);
     const pane = document.getElementById('admin-msg-thread-pane');
     if (!pane) return;
     try {
       const data = await API.getAdminMessageThread(peerId, true);
+      if (openSeq !== this.state._threadOpenSeq || Number(this.state.activePeerId) !== Number(peerId)) return;
       const peer = data.peer || {};
       const msgs = data.messages || [];
       this.state.activePeer = peer;

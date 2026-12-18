@@ -732,14 +732,18 @@ const Router = {
       window.scrollTo(0, 0);
     }
 
-    // Smooth entrance animation on newly active view without retaining transforms
+    // Smooth entrance animation only when a view transitions from hidden to visible
     document.querySelectorAll('.app-page-view').forEach(v => {
-      if (v.style.display === 'block' || v.style.display === 'flex') {
-        v.classList.remove('aviora-view-enter');
-        void v.offsetWidth;
-        v.classList.add('aviora-view-enter');
-        setTimeout(() => v.classList.remove('aviora-view-enter'), 340);
+      const isVisible = v.style.display === 'block' || v.style.display === 'flex';
+      if (isVisible) {
+        if (v.dataset.avioraVisible !== '1') {
+          v.dataset.avioraVisible = '1';
+          v.classList.remove('aviora-view-enter');
+          v.classList.add('aviora-view-enter');
+          setTimeout(() => v.classList.remove('aviora-view-enter'), 320);
+        }
       } else {
+        v.dataset.avioraVisible = '0';
         v.classList.remove('aviora-view-enter');
       }
     });
@@ -1382,12 +1386,12 @@ async function initRealTimeAnalytics() {
   await updateAnalytics();
   // Real-time automatic update every 15 seconds while on homepage
   setInterval(() => {
+    if (document.visibilityState === 'hidden') return;
+    const viewHome = document.getElementById('view-home');
+    if (viewHome && viewHome.style.display === 'none') return;
     updateAnalytics();
-    if (typeof window.refreshPublicStats === 'function' && document.visibilityState !== 'hidden') {
-      const viewHome = document.getElementById('view-home');
-      if (!viewHome || viewHome.style.display !== 'none') {
-        window.refreshPublicStats();
-      }
+    if (typeof window.refreshPublicStats === 'function') {
+      window.refreshPublicStats();
     }
   }, 15000);
 }

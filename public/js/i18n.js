@@ -8365,21 +8365,23 @@ const I18n = {
     if (this.observer || typeof MutationObserver === 'undefined') return;
     let timeout = null;
     this.observer = new MutationObserver((mutations) => {
-      if (this.isTranslating) return;
-      if (this.currentLanguage === 'en-US') return;
+      if (this.isTranslating || this.currentLanguage === 'en-US' || document.visibilityState === 'hidden') return;
 
       const shouldIgnore = mutations.every(m => {
         const target = m.target;
-        return target && target.nodeName === 'FONT';
+        if (!target) return true;
+        if (target.nodeName === 'FONT' || target.nodeName === 'INPUT' || target.nodeName === 'TEXTAREA') return true;
+        if (target.classList && target.classList.contains('live-clock')) return true;
+        return false;
       });
       if (shouldIgnore) return;
 
       clearTimeout(timeout);
       timeout = setTimeout(() => {
-        if (!this.isTranslating) {
+        if (!this.isTranslating && this.currentLanguage !== 'en-US') {
           this.applyLanguage(this.currentLanguage, false);
         }
-      }, 150);
+      }, 300);
     });
 
     if (document.body) {

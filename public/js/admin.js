@@ -37,6 +37,7 @@ const Admin = {
       this.adminSyncPollTimer = null;
     }
     const tick = async () => {
+      if (document.visibilityState === 'hidden' || this._adminPollInFlight) return;
       const user = (typeof Auth !== 'undefined' && Auth.currentUser) || null;
       if (!user || (user.role !== 'admin' && user.role !== 'employee')) return;
       if (user.role !== 'admin') return;
@@ -47,6 +48,7 @@ const Admin = {
       const isEditingInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
       const hasOpenModal = Boolean(document.querySelector('.modal-overlay.active'));
 
+      this._adminPollInFlight = true;
       try {
         const data = await API.getAdminDashboard();
         const m = data?.metrics || {};
@@ -81,23 +83,15 @@ const Admin = {
           achBadge.style.display = m.pendingAchievements > 0 ? 'inline-block' : 'none';
         }
 
-        const sig = `${pendingPayCount}|${m.totalRequests || 0}|${m.platformVolume || 0}`;
-        if (this._lastAdminSyncSig && this._lastAdminSyncSig !== sig) {
-          this._lastAdminSyncSig = sig;
-          if (this.currentSection === 'paypal-payments' && typeof AvioraPayments !== 'undefined' && AvioraPayments.loadAdminPayments) {
-            AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
-          } else if (this.currentSection === 'subscriptions' && typeof AdminModules !== 'undefined' && AdminModules.loadSubscriptionsModule) {
-            AdminModules.loadSubscriptionsModule();
-          } else if (this.currentSection === 'overview') {
-            this.loadDashboardMetrics();
-          }
-        } else {
-          this._lastAdminSyncSig = sig;
-        }
+        const sig = `${pendingPayCount}|${m.pendingInquiries || 0}|${m.unreadAdminMessages || 0}|${m.pendingCertifications || 0}|${m.pendingAchievements || 0}|${m.totalRequests || 0}|${m.platformVolume || 0}`;
+        const changed = Boolean(this._lastAdminSyncSig && this._lastAdminSyncSig !== sig);
+        this._lastAdminSyncSig = sig;
 
-        if (!isEditingInput && !hasOpenModal && typeof AdminModules !== 'undefined') {
+        // Only refresh the active section when backend metrics actually changed (prevents 6s screen flickering/resets)
+        if (changed && !isEditingInput && !hasOpenModal && typeof AdminModules !== 'undefined') {
           const sec = this.currentSection;
-          if (sec === 'inquiries') await AdminModules.loadInquiriesModule();
+          if (sec === 'overview') await this.loadDashboardMetrics();
+          else if (sec === 'inquiries') await AdminModules.loadInquiriesModule();
           else if (sec === 'certifications') await AdminModules.loadCertificationsModule();
           else if (sec === 'students') await AdminModules.loadStudentsModule();
           else if (sec === 'finance') await AdminModules.loadFinanceModule();
@@ -108,9 +102,12 @@ const Admin = {
             await AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
           }
         }
-      } catch (e) { }
+      } catch (e) {
+      } finally {
+        this._adminPollInFlight = false;
+      }
     };
-    this.adminSyncPollTimer = setInterval(tick, 6000);
+    this.adminSyncPollTimer = setInterval(tick, 8000);
   },
 
   setupEventListeners() {

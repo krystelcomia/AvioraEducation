@@ -2997,12 +2997,13 @@ const Student = {
 
     this.checkLiveClassNow();
     this.roomStatusPollTimer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       this.checkLiveClassNow();
       this._pollTickCount = (this._pollTickCount || 0) + 1;
       if (this._pollTickCount % 2 === 0) {
         syncStudentSubState();
       }
-    }, 2500);
+    }, 5000);
   },
 
   async joinCurrentLiveClass() {

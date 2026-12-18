@@ -6815,6 +6815,494 @@ Object.keys(EXTRA_PHRASE_DICTIONARY).forEach(lang => {
   Object.assign(PHRASE_DICTIONARY[lang], EXTRA_PHRASE_DICTIONARY[lang]);
 });
 
+const SETTINGS_AND_GLOBAL_PHRASES = {
+  "es-ES": {
+    "Calendar": "Calendario",
+    "Premier 1-on-1 Online Academic Mentorship": "Mentoría Académica en Línea 1 a 1 de Primer Nivel",
+    "100% Vetted University Faculty": "100% Docentes Universitarios Verificados",
+    "CONNECT": "CONECTAR",
+    "Preferred Display Currency": "Moneda de Visualización Preferida",
+    "Time in Selected Timezone": "Hora en la Zona Horaria Seleccionada",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Actualiza tu país, zona horaria o moneda preferida en cualquier momento. Los horarios y precios se adaptan automáticamente en toda tu cuenta.",
+    "Notification & Gmail Delivery Preferences": "Preferencias de Notificación y Entrega por Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Mostrar alertas en tiempo real en la campana de notificaciones de Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Enviar automáticamente notificaciones del sitio a tu correo Gmail registrado",
+    "Important security alerts (password resets and password changes are always delivered)": "Alertas de seguridad importantes (los restablecimientos y cambios de contraseña siempre se envían)",
+    "Announcements & System Updates": "Anuncios y Actualizaciones del Sistema",
+    "Receive platform announcements, feature releases, and maintenance notices": "Recibe anuncios de la plataforma, nuevas funciones y avisos de mantenimiento",
+    "Transaction & Wallet Emails": "Correos de Transacciones y Billetera",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Recibe confirmaciones de pago, actualizaciones de saldo y recibos de facturación",
+    "Ask Aviora AI": "Preguntar a Aviora AI",
+    "Pending Verification": "Verificación Pendiente",
+    "Upcoming Classes": "Próximas Clases",
+    "No Records Found": "No se Encontraron Registros",
+    "Payment Successful": "Pago Exitoso",
+    "Account Created Successfully": "Cuenta Creada Exitosamente",
+    "Account created successfully! Please log in to continue.": "¡Cuenta creada exitosamente! Por favor inicia sesión para continuar."
+  },
+  "fr-FR": {
+    "Calendar": "Calendrier",
+    "Premier 1-on-1 Online Academic Mentorship": "Mentorat Académique en Ligne 1-à-1 d'Excellence",
+    "100% Vetted University Faculty": "100% Enseignants Universitaires Vérifiés",
+    "CONNECT": "SUIVRE",
+    "Preferred Display Currency": "Devise d'Affichage Préférée",
+    "Time in Selected Timezone": "Heure dans le Fuseau Horaire Sélectionné",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Mettez à jour votre pays, fuseau horaire ou devise à tout moment. Les horaires et tarifs s'adaptent automatiquement sur votre compte.",
+    "Notification & Gmail Delivery Preferences": "Préférences de Notification et d'Envoi Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Afficher les alertes en temps réel dans la cloche de notification Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Envoyer automatiquement les notifications du site à votre adresse Gmail enregistrée",
+    "Important security alerts (password resets and password changes are always delivered)": "Alertes de sécurité importantes (réinitialisations et changements de mot de passe toujours envoyés)",
+    "Announcements & System Updates": "Annonces et Mises à Jour du Système",
+    "Receive platform announcements, feature releases, and maintenance notices": "Recevoir les annonces de la plateforme, nouveautés et avis de maintenance",
+    "Transaction & Wallet Emails": "E-mails de Transactions et Portefeuille",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Recevoir les confirmations de paiement, mises à jour de solde et reçus",
+    "Ask Aviora AI": "Demander à Aviora AI",
+    "Pending Verification": "Vérification en Attente",
+    "Upcoming Classes": "Cours à Venir",
+    "No Records Found": "Aucun Enregistrement Trouvé",
+    "Payment Successful": "Paiement Réussi",
+    "Account Created Successfully": "Compte Créé avec Succès",
+    "Account created successfully! Please log in to continue.": "Compte créé avec succès ! Veuillez vous connecter pour continuer."
+  },
+  "de-DE": {
+    "Calendar": "Kalender",
+    "Premier 1-on-1 Online Academic Mentorship": "Erstklassiges 1-zu-1 Online-Mentoring",
+    "100% Vetted University Faculty": "100% Geprüfte Universitätsdozenten",
+    "CONNECT": "VERBINDEN",
+    "Preferred Display Currency": "Bevorzugte Anzeigewährung",
+    "Time in Selected Timezone": "Uhrzeit in der ausgewählten Zeitzone",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Aktualisieren Sie Ihr Land, Ihre Zeitzone oder Währung jederzeit. Zeitpläne und Preise passen sich automatisch an.",
+    "Notification & Gmail Delivery Preferences": "Benachrichtigungs- & Gmail-Einstellungen",
+    "Show real-time alerts inside the Aviora website notification bell": "Echtzeit-Benachrichtigungen in der Aviora-Glocke anzeigen",
+    "Automatically send website notifications to your registered Gmail address": "Website-Benachrichtigungen automatisch an Ihre registrierte Gmail-Adresse senden",
+    "Important security alerts (password resets and password changes are always delivered)": "Wichtige Sicherheitswarnungen (Passwort-Resets und -Änderungen werden immer zugestellt)",
+    "Announcements & System Updates": "Ankündigungen & Systemupdates",
+    "Receive platform announcements, feature releases, and maintenance notices": "Plattform-Ankündigungen, neue Funktionen und Wartungshinweise erhalten",
+    "Transaction & Wallet Emails": "Transaktions- & Wallet-E-Mails",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Zahlungsbestätigungen, Guthaben-Updates und Rechnungen erhalten",
+    "Ask Aviora AI": "Aviora AI fragen",
+    "Pending Verification": "Überprüfung Ausstehend",
+    "Upcoming Classes": "Bevorstehende Kurse",
+    "No Records Found": "Keine Einträge Gefunden",
+    "Payment Successful": "Zahlung Erfolgreich",
+    "Account Created Successfully": "Konto Erfolgreich Erstellt",
+    "Account created successfully! Please log in to continue.": "Konto erfolgreich erstellt! Bitte melden Sie sich an, um fortzufahren."
+  },
+  "zh-CN": {
+    "Calendar": "日历",
+    "Premier 1-on-1 Online Academic Mentorship": "顶级一对一在线学术辅导",
+    "100% Vetted University Faculty": "100% 严格审核的高校师资",
+    "CONNECT": "关注我们",
+    "Preferred Display Currency": "首选显示货币",
+    "Time in Selected Timezone": "所选时区时间",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "您可以随时更新国家/地区、时区或首选显示货币。您的课程表和价格将自动同步调整。",
+    "Notification & Gmail Delivery Preferences": "通知与 Gmail 发送偏好",
+    "Show real-time alerts inside the Aviora website notification bell": "在 Aviora 网站通知铃铛中显示实时提醒",
+    "Automatically send website notifications to your registered Gmail address": "自动将网站通知发送到您注册的 Gmail 邮箱",
+    "Important security alerts (password resets and password changes are always delivered)": "重要安全提醒（密码重置和修改通知将始终发送）",
+    "Announcements & System Updates": "公告与系统更新",
+    "Receive platform announcements, feature releases, and maintenance notices": "接收平台公告、新功能发布和维护通知",
+    "Transaction & Wallet Emails": "交易与钱包邮件",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "接收付款确认、钱包余额更新和账单收据",
+    "Ask Aviora AI": "咨询 Aviora AI",
+    "Pending Verification": "待验证",
+    "Upcoming Classes": "即将开始的课程",
+    "No Records Found": "未找到记录",
+    "Payment Successful": "付款成功",
+    "Account Created Successfully": "账户创建成功",
+    "Account created successfully! Please log in to continue.": "账户创建成功！请登录以继续。"
+  },
+  "zh-TW": {
+    "Calendar": "行事曆",
+    "Premier 1-on-1 Online Academic Mentorship": "頂級一對一線上學術指導",
+    "100% Vetted University Faculty": "100% 嚴格審核的大學師資",
+    "CONNECT": "追蹤我們",
+    "Preferred Display Currency": "偏好顯示貨幣",
+    "Time in Selected Timezone": "所選時區時間",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "您可以隨時更新國家/地區、時區或偏好顯示貨幣。課表與價格將自動同步調整。",
+    "Notification & Gmail Delivery Preferences": "通知與 Gmail 寄送偏好",
+    "Show real-time alerts inside the Aviora website notification bell": "在 Aviora 網站通知鈴鐺中顯示即時提醒",
+    "Automatically send website notifications to your registered Gmail address": "自動將網站通知寄送至您註冊的 Gmail 信箱",
+    "Important security alerts (password resets and password changes are always delivered)": "重要安全警示（密碼重設與變更通知將一律寄送）",
+    "Announcements & System Updates": "公告與系統更新",
+    "Receive platform announcements, feature releases, and maintenance notices": "接收平台公告、新功能發佈及維護通知",
+    "Transaction & Wallet Emails": "交易與錢包電子郵件",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "接收付款確認、錢包餘額更新與帳單收據",
+    "Ask Aviora AI": "詢問 Aviora AI",
+    "Pending Verification": "待驗證",
+    "Upcoming Classes": "即將開始的課程",
+    "No Records Found": "找不到紀錄",
+    "Payment Successful": "付款成功",
+    "Account Created Successfully": "帳戶建立成功",
+    "Account created successfully! Please log in to continue.": "帳戶建立成功！請登入以繼續。"
+  },
+  "ja-JP": {
+    "Calendar": "カレンダー",
+    "Premier 1-on-1 Online Academic Mentorship": "最高峰の1対1オンライン学術指導",
+    "100% Vetted University Faculty": "100% 厳選された大学講師陣",
+    "CONNECT": "公式SNS",
+    "Preferred Display Currency": "表示通貨の設定",
+    "Time in Selected Timezone": "選択したタイムゾーンの現在時刻",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "国・地域、タイムゾーン、表示通貨はいつでも変更できます。スケジュールや料金はアカウント全体に自動反映されます。",
+    "Notification & Gmail Delivery Preferences": "通知および Gmail 配信設定",
+    "Show real-time alerts inside the Aviora website notification bell": "Aviora サイトの通知ベルにリアルタイム通知を表示する",
+    "Automatically send website notifications to your registered Gmail address": "サイト通知を登録済みの Gmail アドレスへ自動送信する",
+    "Important security alerts (password resets and password changes are always delivered)": "重要なセキュリティ通知（パスワード再設定・変更通知は常に送信されます）",
+    "Announcements & System Updates": "お知らせとシステムアップデート",
+    "Receive platform announcements, feature releases, and maintenance notices": "プラットフォームのお知らせ、新機能リリース、メンテナンス通知を受け取る",
+    "Transaction & Wallet Emails": "決済・ウォレット通知メール",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "お支払い確認、ウォレット残高更新、請求明細を受け取る",
+    "Ask Aviora AI": "Aviora AI に質問する",
+    "Pending Verification": "確認待ち",
+    "Upcoming Classes": "予定されているレッスン",
+    "No Records Found": "記録が見つかりません",
+    "Payment Successful": "お支払いが完了しました",
+    "Account Created Successfully": "アカウントが作成されました",
+    "Account created successfully! Please log in to continue.": "アカウントが作成されました！続行するにはログインしてください。"
+  },
+  "fil-PH": {
+    "Calendar": "Kalendaryo",
+    "Premier 1-on-1 Online Academic Mentorship": "Pangunahing 1-on-1 Online na Pagtuturo",
+    "100% Vetted University Faculty": "100% Beripikadong mga Guro sa Unibersidad",
+    "CONNECT": "KONEKTA",
+    "Preferred Display Currency": "Nais na Pera sa Pagpapakita",
+    "Time in Selected Timezone": "Oras sa Napiling Timezone",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "I-update ang iyong bansa, timezone, o pera anumang oras. Awtomatikong iaangkop ang mga iskedyul at presyo sa iyong account.",
+    "Notification & Gmail Delivery Preferences": "Mga Kagustuhan sa Abiso at Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Ipakita ang mga real-time na alerto sa notification bell ng Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Awtomatikong ipadala ang mga abiso sa iyong nakarehistrong Gmail",
+    "Important security alerts (password resets and password changes are always delivered)": "Mahalagang alerto sa seguridad (palaging ipinapadala ang pag-reset at pagpalit ng password)",
+    "Announcements & System Updates": "Mga Anunsyo at Update ng Sistema",
+    "Receive platform announcements, feature releases, and maintenance notices": "Tumanggap ng mga anunsyo, bagong feature, at abiso ng maintenance",
+    "Transaction & Wallet Emails": "Mga Email ng Transaksyon at Wallet",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Tumanggap ng kumpirmasyon ng bayad, update ng wallet, at resibo",
+    "Ask Aviora AI": "Magtanong sa Aviora AI",
+    "Pending Verification": "Naghihintay ng Beripikasyon",
+    "Upcoming Classes": "Mga Paparating na Klase",
+    "No Records Found": "Walang Nahanap na Rekord",
+    "Payment Successful": "Matagumpay ang Pagbabayad",
+    "Account Created Successfully": "Matagumpay na Nagawa ang Account",
+    "Account created successfully! Please log in to continue.": "Matagumpay na nagawa ang account! Mangyaring mag-log in upang magpatuloy."
+  },
+  "ko-KR": {
+    "Calendar": "캘린더",
+    "Premier 1-on-1 Online Academic Mentorship": "프리미엄 1:1 온라인 학업 멘토링",
+    "100% Vetted University Faculty": "100% 검증된 대학 교수진",
+    "CONNECT": "연결하기",
+    "Preferred Display Currency": "기본 표시 통화",
+    "Time in Selected Timezone": "선택한 시간대의 현재 시각",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "국가, 시간대 또는 표시 통화를 언제든지 변경할 수 있습니다. 일정과 요금이 계정에 자동으로 반영됩니다.",
+    "Notification & Gmail Delivery Preferences": "알림 및 Gmail 수신 설정",
+    "Show real-time alerts inside the Aviora website notification bell": "Aviora 웹사이트 알림 벨에 실시간 알림 표시",
+    "Automatically send website notifications to your registered Gmail address": "등록된 Gmail 주소로 웹사이트 알림 자동 전송",
+    "Important security alerts (password resets and password changes are always delivered)": "중요 보안 알림 (비밀번호 재설정 및 변경 알림은 항상 발송됩니다)",
+    "Announcements & System Updates": "공지사항 및 시스템 업데이트",
+    "Receive platform announcements, feature releases, and maintenance notices": "플랫폼 공지사항, 신규 기능 및 점검 안내 수신",
+    "Transaction & Wallet Emails": "결제 및 지갑 이메일",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "결제 확인, 지갑 잔액 업데이트 및 영수증 수신",
+    "Ask Aviora AI": "Aviora AI에게 물어보기",
+    "Pending Verification": "확인 대기 중",
+    "Upcoming Classes": "예정된 수업",
+    "No Records Found": "기록이 없습니다",
+    "Payment Successful": "결제가 완료되었습니다",
+    "Account Created Successfully": "계정이 생성되었습니다",
+    "Account created successfully! Please log in to continue.": "계정이 성공적으로 생성되었습니다! 계속하려면 로그인하세요."
+  },
+  "it-IT": {
+    "Calendar": "Calendario",
+    "Premier 1-on-1 Online Academic Mentorship": "Tutoraggio Accademico Online 1-a-1 di Eccellenza",
+    "100% Vetted University Faculty": "100% Docenti Universitari Verificati",
+    "CONNECT": "SEGUICI",
+    "Preferred Display Currency": "Valuta di Visualizzazione Preferita",
+    "Time in Selected Timezone": "Ora nel Fuso Orario Selezionato",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Aggiorna paese, fuso orario o valuta in qualsiasi momento. Orari e tariffe si adatteranno automaticamente.",
+    "Notification & Gmail Delivery Preferences": "Preferenze Notifiche e Invio Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Mostra avvisi in tempo reale nella campanella delle notifiche Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Invia automaticamente le notifiche al tuo indirizzo Gmail registrato",
+    "Important security alerts (password resets and password changes are always delivered)": "Avvisi di sicurezza importanti (reimpostazioni e cambi password vengono sempre inviati)",
+    "Announcements & System Updates": "Annunci e Aggiornamenti di Sistema",
+    "Receive platform announcements, feature releases, and maintenance notices": "Ricevi annunci della piattaforma, nuove funzioni e avvisi di manutenzione",
+    "Transaction & Wallet Emails": "Email Transazioni e Portafoglio",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Ricevi conferme di pagamento, aggiornamenti del saldo e ricevute",
+    "Ask Aviora AI": "Chiedi ad Aviora AI",
+    "Pending Verification": "Verifica in Sospeso",
+    "Upcoming Classes": "Prossime Lezioni",
+    "No Records Found": "Nessun Record Trovato",
+    "Payment Successful": "Pagamento Riuscito",
+    "Account Created Successfully": "Account Creato con Successo",
+    "Account created successfully! Please log in to continue.": "Account creato con successo! Accedi per continuare."
+  },
+  "pt-BR": {
+    "Calendar": "Calendário",
+    "Premier 1-on-1 Online Academic Mentorship": "Mentoria Acadêmica Online 1-a-1 de Excelência",
+    "100% Vetted University Faculty": "100% Professores Universitários Verificados",
+    "CONNECT": "CONECTAR",
+    "Preferred Display Currency": "Moeda de Exibição Preferida",
+    "Time in Selected Timezone": "Horário no Fuso Selecionado",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Atualize seu país, fuso horário ou moeda a qualquer momento. Horários e valores se adaptam automaticamente em sua conta.",
+    "Notification & Gmail Delivery Preferences": "Preferências de Notificação e E-mail Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Exibir alertas em tempo real no sino de notificações da Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Enviar notificações do site automaticamente para seu Gmail cadastrado",
+    "Important security alerts (password resets and password changes are always delivered)": "Alertas de segurança importantes (redefinições e alterações de senha são sempre enviadas)",
+    "Announcements & System Updates": "Anúncios e Atualizações do Sistema",
+    "Receive platform announcements, feature releases, and maintenance notices": "Receba anúncios da plataforma, novos recursos e avisos de manutenção",
+    "Transaction & Wallet Emails": "E-mails de Transações e Carteira",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Receba confirmações de pagamento, atualizações de saldo e recibos",
+    "Ask Aviora AI": "Perguntar à Aviora AI",
+    "Pending Verification": "Verificação Pendente",
+    "Upcoming Classes": "Próximas Aulas",
+    "No Records Found": "Nenhum Registro Encontrado",
+    "Payment Successful": "Pagamento Realizado com Sucesso",
+    "Account Created Successfully": "Conta Criada com Sucesso",
+    "Account created successfully! Please log in to continue.": "Conta criada com sucesso! Faça login para continuar."
+  },
+  "ru-RU": {
+    "Calendar": "Календарь",
+    "Premier 1-on-1 Online Academic Mentorship": "Премиальное индивидуальное онлайн-наставничество",
+    "100% Vetted University Faculty": "100% проверенные преподаватели вузов",
+    "CONNECT": "МЫ В СЕТИ",
+    "Preferred Display Currency": "Предпочитаемая валюта",
+    "Time in Selected Timezone": "Время в выбранном часовом поясе",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Вы можете в любое время изменить страну, часовой пояс или валюту. Расписание и цены автоматически обновятся.",
+    "Notification & Gmail Delivery Preferences": "Настройки уведомлений и Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Показывать уведомления в реальном времени на сайте Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Автоматически отправлять уведомления на ваш Gmail",
+    "Important security alerts (password resets and password changes are always delivered)": "Важные уведомления безопасности (сброс и смена пароля отправляются всегда)",
+    "Announcements & System Updates": "Объявления и обновления системы",
+    "Receive platform announcements, feature releases, and maintenance notices": "Получать новости платформы, обновления и уведомления о техработах",
+    "Transaction & Wallet Emails": "Письма об оплатах и кошельке",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Получать подтверждения оплаты, обновления баланса и квитанции",
+    "Ask Aviora AI": "Спросить Aviora AI",
+    "Pending Verification": "Ожидает проверки",
+    "Upcoming Classes": "Предстоящие занятия",
+    "No Records Found": "Записи не найдены",
+    "Payment Successful": "Оплата прошла успешно",
+    "Account Created Successfully": "Аккаунт успешно создан",
+    "Account created successfully! Please log in to continue.": "Аккаунт успешно создан! Войдите, чтобы продолжить."
+  },
+  "ar-SA": {
+    "Calendar": "التقويم",
+    "Premier 1-on-1 Online Academic Mentorship": "إرشاد أكاديمي فردي متميز عبر الإنترنت",
+    "100% Vetted University Faculty": "هيئة تدريس جامعية معتمدة 100%",
+    "CONNECT": "تواصل معنا",
+    "Preferred Display Currency": "عملة العرض المفضلة",
+    "Time in Selected Timezone": "الوقت في المنطقة الزمنية المحددة",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "يمكنك تحديث بلدك أو منطقتك الزمنية أو عملتك المفضلة في أي وقت. تتكيف الجداول والأسعار تلقائياً في حسابك.",
+    "Notification & Gmail Delivery Preferences": "تفضيلات الإشعارات والبريد الإلكتروني Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "عرض التنبيهات الفورية داخل جرس الإشعارات في موقع Aviora",
+    "Automatically send website notifications to your registered Gmail address": "إرسال إشعارات الموقع تلقائياً إلى بريد Gmail المسجل",
+    "Important security alerts (password resets and password changes are always delivered)": "تنبيهات الأمان المهمة (يتم إرسال إشعارات إعادة تعيين وتغيير كلمة المرور دائماً)",
+    "Announcements & System Updates": "الإعلانات وتحديثات النظام",
+    "Receive platform announcements, feature releases, and maintenance notices": "تلقي إعلانات المنصة والميزات الجديدة وإشعارات الصيانة",
+    "Transaction & Wallet Emails": "رسائل المعاملات والمحفظة",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "تلقي تأكيدات الدفع وتحديثات رصيد المحفظة وإيصالات الفواتير",
+    "Ask Aviora AI": "اسأل Aviora AI",
+    "Pending Verification": "بانتظار التحقق",
+    "Upcoming Classes": "الحصص القادمة",
+    "No Records Found": "لم يتم العثور على سجلات",
+    "Payment Successful": "تم الدفع بنجاح",
+    "Account Created Successfully": "تم إنشاء الحساب بنجاح",
+    "Account created successfully! Please log in to continue.": "تم إنشاء الحساب بنجاح! يرجى تسجيل الدخول للمتابعة."
+  },
+  "hi-IN": {
+    "Calendar": "कैलेंडर",
+    "Premier 1-on-1 Online Academic Mentorship": "प्रीमियर 1-ऑन-1 ऑनलाइन अकादमिक मेंटरशिप",
+    "100% Vetted University Faculty": "100% सत्यापित विश्वविद्यालय शिक्षक",
+    "CONNECT": "जुड़ें",
+    "Preferred Display Currency": "पसंदीदा प्रदर्शन मुद्रा",
+    "Time in Selected Timezone": "चयनित समय क्षेत्र में समय",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "अपना देश, समय क्षेत्र या मुद्रा कभी भी अपडेट करें। शेड्यूल और मूल्य आपके खाते में स्वचालित रूप से समायोजित हो जाते हैं।",
+    "Notification & Gmail Delivery Preferences": "सूचना और Gmail डिलीवरी प्राथमिकताएं",
+    "Show real-time alerts inside the Aviora website notification bell": "Aviora वेबसाइट सूचना घंटी में रीयल-टाइम अलर्ट दिखाएं",
+    "Automatically send website notifications to your registered Gmail address": "अपने पंजीकृत Gmail पते पर वेबसाइट सूचनाएं स्वचालित रूप से भेजें",
+    "Important security alerts (password resets and password changes are always delivered)": "महत्वपूर्ण सुरक्षा अलर्ट (पासवर्ड रीसेट और परिवर्तन हमेशा भेजे जाते हैं)",
+    "Announcements & System Updates": "घोषणाएं और सिस्टम अपडेट",
+    "Receive platform announcements, feature releases, and maintenance notices": "प्लेटफ़ॉर्म घोषणाएं, नई सुविधाएं और रखरखाव सूचनाएं प्राप्त करें",
+    "Transaction & Wallet Emails": "लेन-देन और वॉलेट ईमेल",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "भुगतान पुष्टि, वॉलेट बैलेंस अपडेट और बिलिंग रसीदें प्राप्त करें",
+    "Ask Aviora AI": "Aviora AI से पूछें",
+    "Pending Verification": "सत्यापन लंबित",
+    "Upcoming Classes": "आगामी कक्षाएं",
+    "No Records Found": "कोई रिकॉर्ड नहीं मिला",
+    "Payment Successful": "भुगतान सफल रहा",
+    "Account Created Successfully": "खाता सफलतापूर्वक बनाया गया",
+    "Account created successfully! Please log in to continue.": "खाता सफलतापूर्वक बन गया! जारी रखने के लिए कृपया लॉग इन करें।"
+  },
+  "vi-VN": {
+    "Calendar": "Lịch Học",
+    "Premier 1-on-1 Online Academic Mentorship": "Cố Vấn Học Thuật Trực Tuyến 1-kèm-1 Hàng Đầu",
+    "100% Vetted University Faculty": "100% Giảng Viên Đại Học Được Kiểm Duyệt",
+    "CONNECT": "KẾT NỐI",
+    "Preferred Display Currency": "Đơn Vị Tiền Tệ Hiển Thị",
+    "Time in Selected Timezone": "Thời Gian Theo Múi Giờ Đã Chọn",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Cập nhật quốc gia, múi giờ hoặc đơn vị tiền tệ bất kỳ lúc nào. Lịch học và học phí sẽ tự động điều chỉnh trên tài khoản của bạn.",
+    "Notification & Gmail Delivery Preferences": "Tùy Chọn Thông Báo & Gửi Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Hiển thị cảnh báo thời gian thực trên chuông thông báo Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Tự động gửi thông báo trang web đến địa chỉ Gmail đã đăng ký",
+    "Important security alerts (password resets and password changes are always delivered)": "Cảnh báo bảo mật quan trọng (đặt lại và đổi mật khẩu luôn được gửi)",
+    "Announcements & System Updates": "Thông Báo & Cập Nhật Hệ Thống",
+    "Receive platform announcements, feature releases, and maintenance notices": "Nhận thông báo nền tảng, tính năng mới và lịch bảo trì",
+    "Transaction & Wallet Emails": "Email Giao Dịch & Ví Tiền",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Nhận xác nhận thanh toán, cập nhật số dư ví và hóa đơn",
+    "Ask Aviora AI": "Hỏi Aviora AI",
+    "Pending Verification": "Chờ Xác Minh",
+    "Upcoming Classes": "Lớp Học Sắp Tới",
+    "No Records Found": "Không Tìm Thấy Dữ Liệu",
+    "Payment Successful": "Thanh Toán Thành Công",
+    "Account Created Successfully": "Tạo Tài Khoản Thành Công",
+    "Account created successfully! Please log in to continue.": "Tạo tài khoản thành công! Vui lòng đăng nhập để tiếp tục."
+  },
+  "id-ID": {
+    "Calendar": "Kalender",
+    "Premier 1-on-1 Online Academic Mentorship": "Bimbingan Akademik Online 1-on-1 Terbaik",
+    "100% Vetted University Faculty": "100% Pengajar Universitas Terverifikasi",
+    "CONNECT": "TERHUBUNG",
+    "Preferred Display Currency": "Mata Uang Tampilan Pilihan",
+    "Time in Selected Timezone": "Waktu di Zona Waktu Terpilih",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Perbarui negara, zona waktu, atau mata uang pilihan Anda kapan saja. Jadwal dan harga otomatis menyesuaikan di akun Anda.",
+    "Notification & Gmail Delivery Preferences": "Preferensi Notifikasi & Pengiriman Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Tampilkan peringatan langsung di lonceng notifikasi situs Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Kirim notifikasi situs web secara otomatis ke alamat Gmail terdaftar Anda",
+    "Important security alerts (password resets and password changes are always delivered)": "Peringatan keamanan penting (pengaturan ulang dan perubahan kata sandi selalu dikirim)",
+    "Announcements & System Updates": "Pengumuman & Pembaruan Sistem",
+    "Receive platform announcements, feature releases, and maintenance notices": "Terima pengumuman platform, rilis fitur, dan pemberitahuan pemeliharaan",
+    "Transaction & Wallet Emails": "Email Transaksi & Dompet",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Terima konfirmasi pembayaran, pembaruan saldo dompet, dan bukti tagihan",
+    "Ask Aviora AI": "Tanya Aviora AI",
+    "Pending Verification": "Menunggu Verifikasi",
+    "Upcoming Classes": "Kelas Mendatang",
+    "No Records Found": "Data Tidak Ditemukan",
+    "Payment Successful": "Pembayaran Berhasil",
+    "Account Created Successfully": "Akun Berhasil Dibuat",
+    "Account created successfully! Please log in to continue.": "Akun berhasil dibuat! Silakan masuk untuk melanjutkan."
+  },
+  "tr-TR": {
+    "Calendar": "Takvim",
+    "Premier 1-on-1 Online Academic Mentorship": "Seçkin 1'e 1 Çevrimiçi Akademik Mentorluk",
+    "100% Vetted University Faculty": "%100 Onaylı Üniversite Öğretim Üyeleri",
+    "CONNECT": "BAĞLAN",
+    "Preferred Display Currency": "Tercih Edilen Para Birimi",
+    "Time in Selected Timezone": "Seçilen Saat Dilimindeki Saat",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Ülkenizi, saat diliminizi veya para biriminizi istediğiniz zaman güncelleyin. Ders programları ve fiyatlar otomatik olarak uyarlanır.",
+    "Notification & Gmail Delivery Preferences": "Bildirim ve Gmail İletim Tercihleri",
+    "Show real-time alerts inside the Aviora website notification bell": "Aviora web sitesi bildirim zilinde gerçek zamanlı uyarıları göster",
+    "Automatically send website notifications to your registered Gmail address": "Web sitesi bildirimlerini kayıtlı Gmail adresinize otomatik olarak gönder",
+    "Important security alerts (password resets and password changes are always delivered)": "Önemli güvenlik uyarıları (şifre sıfırlama ve değişiklikleri her zaman iletilir)",
+    "Announcements & System Updates": "Duyurular ve Sistem Güncellemeleri",
+    "Receive platform announcements, feature releases, and maintenance notices": "Platform duyurularını, yeni özellikleri ve bakım bildirimlerini alın",
+    "Transaction & Wallet Emails": "İşlem ve Cüzdan E-postaları",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Ödeme onaylarını, cüzdan bakiyesi güncellemelerini ve faturaları alın",
+    "Ask Aviora AI": "Aviora AI'ya Sor",
+    "Pending Verification": "Doğrulama Bekliyor",
+    "Upcoming Classes": "Yaklaşan Dersler",
+    "No Records Found": "Kayıt Bulunamadı",
+    "Payment Successful": "Ödeme Başarılı",
+    "Account Created Successfully": "Hesap Başarıyla Oluşturuldu",
+    "Account created successfully! Please log in to continue.": "Hesabınız başarıyla oluşturuldu! Devam etmek için lütfen giriş yapın."
+  },
+  "nl-NL": {
+    "Calendar": "Kalender",
+    "Premier 1-on-1 Online Academic Mentorship": "Hoogwaardige 1-op-1 Online Academische Begeleiding",
+    "100% Vetted University Faculty": "100% Geverifieerde Universitaire Docenten",
+    "CONNECT": "VOLGEN",
+    "Preferred Display Currency": "Gewenste Weergavevaluta",
+    "Time in Selected Timezone": "Tijd in Geselecteerde Tijdzone",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Werk op elk moment uw land, tijdzone of valuta bij. Roosters en tarieven passen zich automatisch aan.",
+    "Notification & Gmail Delivery Preferences": "Meldings- & Gmail-voorkeuren",
+    "Show real-time alerts inside the Aviora website notification bell": "Toon realtime meldingen in de Aviora-meldingsbel",
+    "Automatically send website notifications to your registered Gmail address": "Stuur websitemeldingen automatisch naar uw geregistreerde Gmail-adres",
+    "Important security alerts (password resets and password changes are always delivered)": "Belangrijke beveiligingsmeldingen (wachtwoordresets en -wijzigingen worden altijd verzonden)",
+    "Announcements & System Updates": "Aankondigingen & Systeemupdates",
+    "Receive platform announcements, feature releases, and maintenance notices": "Ontvang platformaankondigingen, nieuwe functies en onderhoudsmeldingen",
+    "Transaction & Wallet Emails": "Transactie- & Portemonnee-e-mails",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Ontvang betalingsbevestigingen, saldoupdates en facturen",
+    "Ask Aviora AI": "Vraag Aviora AI",
+    "Pending Verification": "Wacht op Verificatie",
+    "Upcoming Classes": "Aankomende Lessen",
+    "No Records Found": "Geen Gegevens Gevonden",
+    "Payment Successful": "Betaling Geslaagd",
+    "Account Created Successfully": "Account Succesvol Aangemaakt",
+    "Account created successfully! Please log in to continue.": "Account succesvol aangemaakt! Log in om door te gaan."
+  },
+  "pl-PL": {
+    "Calendar": "Kalendarz",
+    "Premier 1-on-1 Online Academic Mentorship": "Elitarny Mentoring Akademicki Online 1-na-1",
+    "100% Vetted University Faculty": "100% Zweryfikowani Wykładowcy Akademiccy",
+    "CONNECT": "DOŁĄCZ",
+    "Preferred Display Currency": "Preferowana Waluta Wyświetlania",
+    "Time in Selected Timezone": "Czas w Wybranej Strefie Czasowej",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Zaktualizuj kraj, strefę czasową lub walutę w dowolnym momencie. Harmonogramy i ceny dostosują się automatycznie.",
+    "Notification & Gmail Delivery Preferences": "Preferencje Powiadomień i Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "Wyświetlaj powiadomienia na żywo w dzwonku Aviora",
+    "Automatically send website notifications to your registered Gmail address": "Automatycznie wysyłaj powiadomienia na zarejestrowany adres Gmail",
+    "Important security alerts (password resets and password changes are always delivered)": "Ważne alerty bezpieczeństwa (resety i zmiany hasła są zawsze dostarczane)",
+    "Announcements & System Updates": "Ogłoszenia i Aktualizacje Systemu",
+    "Receive platform announcements, feature releases, and maintenance notices": "Otrzymuj ogłoszenia platformy, nowości i informacje o konserwacji",
+    "Transaction & Wallet Emails": "E-maile o Transakcjach i Portfelu",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Otrzymuj potwierdzenia płatności, aktualizacje salda i rachunki",
+    "Ask Aviora AI": "Zapytaj Aviora AI",
+    "Pending Verification": "Oczekuje na Weryfikację",
+    "Upcoming Classes": "Nadchodzące Zajęcia",
+    "No Records Found": "Nie Znaleziono Danych",
+    "Payment Successful": "Płatność Zakończona Sukcesem",
+    "Account Created Successfully": "Konto Utworzone Pomyślnie",
+    "Account created successfully! Please log in to continue.": "Konto zostało utworzone! Zaloguj się, aby kontynuować."
+  },
+  "sv-SE": {
+    "Calendar": "Kalender",
+    "Premier 1-on-1 Online Academic Mentorship": "Exklusiv 1-mot-1 Akademisk Mentorskap Online",
+    "100% Vetted University Faculty": "100% Granskade Universitetslärare",
+    "CONNECT": "FÖLJ OSS",
+    "Preferred Display Currency": "Föredragen Visningsvaluta",
+    "Time in Selected Timezone": "Tid i Vald Tidszon",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "Uppdatera ditt land, din tidszon eller valuta när som helst. Scheman och priser anpassas automatiskt.",
+    "Notification & Gmail Delivery Preferences": "Aviserings- & Gmail-inställningar",
+    "Show real-time alerts inside the Aviora website notification bell": "Visa aviseringar i realtid i Avioras aviseringsklocka",
+    "Automatically send website notifications to your registered Gmail address": "Skicka webbplatsaviseringar automatiskt till din registrerade Gmail-adress",
+    "Important security alerts (password resets and password changes are always delivered)": "Viktiga säkerhetsvarningar (lösenordsåterställningar och ändringar skickas alltid)",
+    "Announcements & System Updates": "Meddelanden & Systemuppdateringar",
+    "Receive platform announcements, feature releases, and maintenance notices": "Ta emot plattformsmeddelanden, nya funktioner och underhållsinfo",
+    "Transaction & Wallet Emails": "Transaktions- & Plånboksmejl",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "Ta emot betalningsbekräftelser, saldouppdateringar och kvitton",
+    "Ask Aviora AI": "Fråga Aviora AI",
+    "Pending Verification": "Väntar på Verifiering",
+    "Upcoming Classes": "Kommande Lektioner",
+    "No Records Found": "Inga Poster Hittades",
+    "Payment Successful": "Betalning Lyckades",
+    "Account Created Successfully": "Konto Skapat",
+    "Account created successfully! Please log in to continue.": "Kontot har skapats! Logga in för att fortsätta."
+  },
+  "th-TH": {
+    "Calendar": "ปฏิทิน",
+    "Premier 1-on-1 Online Academic Mentorship": "การให้คำปรึกษาทางวิชาการออนไลน์แบบตัวต่อตัวระดับพรีเมียม",
+    "100% Vetted University Faculty": "คณาจารย์มหาวิทยาลัยที่ผ่านการคัดกรอง 100%",
+    "CONNECT": "ติดตามเรา",
+    "Preferred Display Currency": "สกุลเงินที่ต้องการแสดง",
+    "Time in Selected Timezone": "เวลาในเขตเวลาที่เลือก",
+    "Update your country, time zone, or preferred display currency anytime. Schedules and prices automatically adapt across your account.": "อัปเดตประเทศ เขตเวลา หรือสกุลเงินได้ตลอดเวลา ตารางเรียนและราคาจะปรับอัตโนมัติทั่วทั้งบัญชีของคุณ",
+    "Notification & Gmail Delivery Preferences": "การตั้งค่าการแจ้งเตือนและอีเมล Gmail",
+    "Show real-time alerts inside the Aviora website notification bell": "แสดงการแจ้งเตือนแบบเรียลไทม์ที่กระดิ่งแจ้งเตือนบนเว็บไซต์ Aviora",
+    "Automatically send website notifications to your registered Gmail address": "ส่งการแจ้งเตือนจากเว็บไซต์ไปยังอีเมล Gmail ที่ลงทะเบียนไว้โดยอัตโนมัติ",
+    "Important security alerts (password resets and password changes are always delivered)": "การแจ้งเตือนความปลอดภัยที่สำคัญ (การรีเซ็ตและเปลี่ยนรหัสผ่านจะถูกส่งเสมอ)",
+    "Announcements & System Updates": "ประกาศและการอัปเดตระบบ",
+    "Receive platform announcements, feature releases, and maintenance notices": "รับประกาศแพลตฟอร์ม ฟีเจอร์ใหม่ และการแจ้งเตือนการบำรุงรักษา",
+    "Transaction & Wallet Emails": "อีเมลธุรกรรมและกระเป๋าเงิน",
+    "Receive payment confirmations, wallet credit updates, and billing receipts": "รับการยืนยันการชำระเงิน อัปเดตยอดกระเป๋าเงิน และใบเสร็จรับเงิน",
+    "Ask Aviora AI": "ถาม Aviora AI",
+    "Pending Verification": "รอการตรวจสอบ",
+    "Upcoming Classes": "คลาสเรียนที่กำลังจะมาถึง",
+    "No Records Found": "ไม่พบข้อมูล",
+    "Payment Successful": "ชำระเงินสำเร็จ",
+    "Account Created Successfully": "สร้างบัญชีสำเร็จ",
+    "Account created successfully! Please log in to continue.": "สร้างบัญชีสำเร็จ! กรุณาเข้าสู่ระบบเพื่อดำเนินการต่อ"
+  }
+};
+
+Object.keys(SETTINGS_AND_GLOBAL_PHRASES).forEach(lang => {
+  if (!PHRASE_DICTIONARY[lang]) PHRASE_DICTIONARY[lang] = {};
+  Object.assign(PHRASE_DICTIONARY[lang], SETTINGS_AND_GLOBAL_PHRASES[lang]);
+});
+
 const SUPPORTED_LANGUAGES = [
   'en-US', 'es-ES', 'fr-FR', 'de-DE', 'zh-CN', 'zh-TW', 'ja-JP', 'fil-PH',
   'ko-KR', 'it-IT', 'pt-BR', 'ru-RU', 'ar-SA', 'hi-IN', 'vi-VN', 'id-ID',
@@ -6877,8 +7365,7 @@ const I18n = {
         const profLang = (typeof Profile !== 'undefined' && Profile.userPreferences) ? Profile.userPreferences.language : null;
         saved = (userPrefs && userPrefs.language) || profLang || user.language || localStorage.getItem('aviora_language_' + user.id) || 'en-US';
       } else {
-        saved = 'en-US';
-        try { localStorage.removeItem('aviora_language'); } catch(e){}
+        saved = localStorage.getItem('aviora_language') || 'en-US';
       }
     } catch (e) {}
 
@@ -6996,13 +7483,7 @@ const I18n = {
           if (['SCRIPT', 'STYLE', 'SVG', 'PATH', 'CODE', 'PRE', 'SELECT', 'OPTION', 'TEXTAREA'].includes(parentTag)) {
             return NodeFilter.FILTER_REJECT;
           }
-          if (node.parentNode.classList && (
-            node.parentNode.classList.contains('no-translate') ||
-            node.parentNode.classList.contains('skiptranslate') ||
-            node.parentNode.id === 'profile-language-select' ||
-            node.parentNode.id === 'teacher-language-select' ||
-            node.parentNode.id === 'admin-language-select'
-          )) {
+          if (node.parentNode.closest && node.parentNode.closest('.no-translate, .skiptranslate, .user-generated-content, .tutor-review-comment, .chat-message-text, [data-user-content="true"]')) {
             return NodeFilter.FILTER_REJECT;
           }
           if (!node.textContent || !node.textContent.trim()) {
@@ -7094,8 +7575,7 @@ const I18n = {
       user = (typeof Auth !== 'undefined' && Auth.currentUser) || ((typeof Storage !== 'undefined' && Storage.getUser) ? Storage.getUser() : null);
     } catch (e) {}
 
-    // Default language is ALWAYS English unless a logged-in user has set a preference in settings
-    const cleanLang = (user && user.id) ? this.normalizeLanguage(lang) : 'en-US';
+    const cleanLang = this.normalizeLanguage(lang);
     this.currentLanguage = cleanLang;
     document.documentElement.setAttribute('lang', cleanLang);
     const isRtl = cleanLang === 'ar-SA';
@@ -7115,8 +7595,9 @@ const I18n = {
     try {
       if (user && user.id) {
         localStorage.setItem(`aviora_language_${user.id}`, cleanLang);
+      } else {
+        localStorage.setItem('aviora_language', cleanLang);
       }
-      localStorage.removeItem('aviora_language');
     } catch (e) {}
 
     // Translate DOM elements marked with data-i18n
@@ -7303,6 +7784,17 @@ const I18n = {
     }
     const notifDesc4 = document.querySelector('#notif-reports')?.closest('.setting-switch-row')?.querySelector('.setting-switch-desc');
     if (notifDesc4) notifDesc4.textContent = this.t('settings.notif_reports_desc');
+  },
+
+  auditTranslationCompleteness(requiredPhrases = []) {
+    const basePhrases = requiredPhrases.length > 0 ? requiredPhrases : Object.keys(SETTINGS_AND_GLOBAL_PHRASES['ja-JP'] || {});
+    const report = {};
+    for (const lang of SUPPORTED_LANGUAGES) {
+      if (lang === 'en-US') continue;
+      const missing = basePhrases.filter(p => this.translatePhrase(p, lang) === p);
+      if (missing.length > 0) report[lang] = missing;
+    }
+    return { complete: Object.keys(report).length === 0, missingByLanguage: report };
   },
 
   setupObserver() {

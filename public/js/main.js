@@ -17,9 +17,13 @@ function showToast(message, type = 'info', duration = 4000) {
     info: (window.AvioraIcons ? AvioraIcons.sparkle(18) : '•')
   };
 
+  const translatedMsg = (typeof I18n !== 'undefined' && I18n.currentLanguage && I18n.currentLanguage !== 'en-US' && typeof I18n.translatePhrase === 'function')
+    ? I18n.translatePhrase(String(message || ''), I18n.currentLanguage)
+    : message;
+
   toast.innerHTML = `
     <span class="toast-icon" style="display: inline-flex; align-items: center; justify-content: center;">${iconMap[type] || '•'}</span>
-    <span class="toast-content">${message}</span>
+    <span class="toast-content">${translatedMsg}</span>
   `;
 
   container.appendChild(toast);
@@ -42,13 +46,17 @@ function showConfirm(title, message, onConfirm, options = {}) {
   const cancelBtn = document.getElementById('confirm-modal-cancel-btn');
   const closeBtn = document.getElementById('confirm-modal-close-btn');
 
+  const trText = (txt) => (typeof I18n !== 'undefined' && I18n.currentLanguage && I18n.currentLanguage !== 'en-US' && typeof I18n.translatePhrase === 'function')
+    ? I18n.translatePhrase(String(txt || ''), I18n.currentLanguage)
+    : txt;
+
   if (!modal) {
-    if (confirm(message)) onConfirm();
+    if (confirm(trText(message))) onConfirm();
     return;
   }
 
-  if (titleElem) titleElem.textContent = title;
-  if (msgElem) msgElem.textContent = message;
+  if (titleElem) titleElem.textContent = trText(title);
+  if (msgElem) msgElem.textContent = trText(message);
 
   const defaultConfirmText = (typeof I18n !== 'undefined' && I18n.t) ? I18n.t('common.confirm', 'Confirm') : 'Confirm';
   const defaultCancelText = (typeof I18n !== 'undefined' && I18n.t) ? I18n.t('common.cancel', 'Cancel') : 'Cancel';

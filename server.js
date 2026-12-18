@@ -8765,6 +8765,7 @@ app.get('/api/tutors', (req, res) => {
       JOIN users u ON tp.user_id = u.id
       LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
       WHERE tp.is_active = 1 AND u.status = 'active'
+        AND u.role IN ('teacher', 'tutor')
         AND (ta.status = 'approved' OR ta.id IS NULL)
     `;
 
@@ -8874,6 +8875,7 @@ app.get('/api/tutors/:id', (req, res) => {
       JOIN users u ON tp.user_id = u.id
       LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
       WHERE tp.id = ? AND tp.is_active = 1 AND u.status = 'active'
+        AND u.role IN ('teacher', 'tutor')
         AND (ta.status = 'approved' OR ta.id IS NULL)
     `).get(tutorId);
 
@@ -8893,6 +8895,7 @@ app.get('/api/tutors/:id', (req, res) => {
         JOIN users u ON tp.user_id = u.id
         LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
         WHERE tp.user_id = ? AND tp.is_active = 1 AND u.status = 'active'
+          AND u.role IN ('teacher', 'tutor')
           AND (ta.status = 'approved' OR ta.id IS NULL)
       `).get(tutorId);
     }
@@ -10408,9 +10411,11 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
       return res.status(400).json({ error: 'Please provide tutor, subject, date, and preferred time slot.' });
     }
 
-    const tutorUser = db.prepare('SELECT name FROM users WHERE id = ?').get(tutor_user_id);
+    const tutorUser = db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(tutor_user_id);
+    const tutorApp = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(tutor_user_id);
     const tutorProfile = db.prepare('SELECT hourly_rate, is_active, subjects, subject_rates FROM tutor_profiles WHERE user_id = ?').get(tutor_user_id);
-    if (!tutorProfile || !tutorProfile.is_active) {
+    const isApprovedTutor = tutorUser && ['teacher', 'tutor'].includes(tutorUser.role) && (!tutorApp || tutorApp.status === 'approved');
+    if (!isApprovedTutor || !tutorProfile || !tutorProfile.is_active) {
       return res.status(400).json({ error: 'Selected tutor is not currently accepting requests.' });
     }
 
@@ -10673,9 +10678,11 @@ app.post('/api/student/requests/batch-wallet', authenticateToken, requireRole('s
       return res.status(400).json({ error: 'You can book up to 20 lessons in a single batch.' });
     }
 
-    const tutorUser = db.prepare('SELECT id, name FROM users WHERE id = ?').get(tutor_user_id);
+    const tutorUser = db.prepare('SELECT id, name, role FROM users WHERE id = ?').get(tutor_user_id);
+    const tutorApp = db.prepare('SELECT status FROM teacher_applications WHERE user_id = ?').get(tutor_user_id);
     const tutorProfile = db.prepare('SELECT hourly_rate, is_active, subjects, subject_rates FROM tutor_profiles WHERE user_id = ?').get(tutor_user_id);
-    if (!tutorUser || !tutorProfile || !tutorProfile.is_active) {
+    const isApprovedTutor = tutorUser && ['teacher', 'tutor'].includes(tutorUser.role) && (!tutorApp || tutorApp.status === 'approved');
+    if (!isApprovedTutor || !tutorProfile || !tutorProfile.is_active) {
       return res.status(400).json({ error: 'Selected tutor is not currently accepting requests.' });
     }
 
@@ -17985,8 +17992,15 @@ app.get('/api/admin/teacher-applications', authenticateToken, requireAdminOrPerm
     const params = [];
 
     if (status && status !== 'all') {
-      query += ` WHERE ta.status = ?`;
-      params.push(status);
+      const normalizedFilter = String(status).toLowerCase();
+      if (normalizedFilter === 'pending' || normalizedFilter === 'pending_review') {
+        query += ` WHERE LOWER(COALESCE(ta.status, 'pending')) IN ('pending', 'pending_review')`;
+      } else if (normalizedFilter === 'under_review' || normalizedFilter === 'under_verification') {
+        query += ` WHERE LOWER(COALESCE(ta.status, '')) IN ('under_review', 'under_verification')`;
+      } else {
+        query += ` WHERE LOWER(ta.status) = ?`;
+        params.push(normalizedFilter);
+      }
     }
 
     query += ` ORDER BY CASE WHEN ta.status = 'pending' THEN 0 ELSE 1 END, ta.created_at DESC`;
@@ -18234,6 +18248,9 @@ app.get('/api/admin/tutors', authenticateToken, requireAdminOrPermission('tutors
         u.status as user_status
       FROM tutor_profiles tp
       JOIN users u ON tp.user_id = u.id
+      LEFT JOIN teacher_applications ta ON ta.user_id = tp.user_id
+      WHERE u.role IN ('teacher', 'tutor')
+        AND (ta.id IS NULL OR LOWER(COALESCE(ta.status, 'pending')) = 'approved')
       ORDER BY tp.created_at DESC
     `).all();
 

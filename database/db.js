@@ -5260,6 +5260,89 @@ function fixUnapprovedTutorApplicantRoles() {
   }
 }
 
+function fixBongManaloAndUnapprovedApplicants() {
+  try {
+    const migKey = 'fix_bong_manalo_and_unapproved_applicants_v2';
+    const done = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (done) return;
+
+    const ensureAppForApplicant = (userRow, forcePending = false) => {
+      if (!userRow) return;
+      _db.prepare("UPDATE users SET role = 'tutor_applicant', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role IN ('tutor', 'teacher', 'tutor_applicant')").run(userRow.id);
+      _db.prepare("UPDATE tutor_profiles SET is_active = 0, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?").run(userRow.id);
+
+      const existingApp = _db.prepare('SELECT id, status FROM teacher_applications WHERE user_id = ?').get(userRow.id);
+      const prof = _db.prepare('SELECT * FROM tutor_profiles WHERE user_id = ?').get(userRow.id);
+
+      if (existingApp) {
+        if (forcePending) {
+          _db.prepare(`
+            UPDATE teacher_applications
+            SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(existingApp.id);
+        }
+      } else {
+        _db.prepare(`
+          INSERT INTO teacher_applications (
+            user_id, headline, bio, highest_degree, institution, years_experience,
+            subjects, subject_rates, grade_levels, hourly_rate, rate_currency,
+            country, timezone, availability_schedule, status
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+        `).run(
+          userRow.id,
+          prof?.headline || 'Educator Specialist',
+          prof?.bio || 'Prospective educator awaiting administrator review and verification.',
+          prof?.highest_degree || '',
+          prof?.institution || '',
+          prof?.years_experience || 0,
+          prof?.subjects || '[]',
+          prof?.subject_rates || '{}',
+          prof?.grade_levels || '[]',
+          Number(prof?.hourly_rate) || 40,
+          prof?.rate_currency || 'USD',
+          prof?.country || userRow.country || 'United States',
+          prof?.timezone || 'America/New_York',
+          prof?.availability_schedule || '{}'
+        );
+      }
+    };
+
+    // 1. Explicitly ensure Bong Manalo is classified as Tutor Applicant with Pending Review status
+    const bongUsers = _db.prepare(`
+      SELECT id, country, role FROM users
+      WHERE LOWER(TRIM(email)) = 'iambongmanalo@gmail.com'
+         OR LOWER(TRIM(name)) = 'bong manalo'
+    `).all();
+    for (const bong of bongUsers) {
+      ensureAppForApplicant(bong, true);
+    }
+
+    // 2. Ensure every tutor_applicant has a teacher_applications record and inactive tutor_profiles
+    const applicants = _db.prepare("SELECT id, country, role FROM users WHERE role = 'tutor_applicant'").all();
+    for (const appUser of applicants) {
+      ensureAppForApplicant(appUser, false);
+    }
+
+    // 3. Demote any other unapproved tutor/teacher accounts back to tutor_applicant
+    const unapprovedTutors = _db.prepare(`
+      SELECT u.id, u.country, u.role
+      FROM users u
+      LEFT JOIN teacher_applications ta ON ta.user_id = u.id
+      WHERE u.role IN ('tutor', 'teacher')
+        AND LOWER(TRIM(u.email)) != 'snmanalo26@gmail.com'
+        AND (ta.id IS NULL OR LOWER(COALESCE(ta.status, 'pending')) != 'approved')
+    `).all();
+    for (const row of unapprovedTutors) {
+      ensureAppForApplicant(row, false);
+    }
+
+    _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+  } catch (err) {
+    console.warn('[Aviora DB] fixBongManaloAndUnapprovedApplicants notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -5270,6 +5353,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   ensureStephanieManaloApproved();
   ensureStephanieManaloVisible();
   fixUnapprovedTutorApplicantRoles();
+  fixBongManaloAndUnapprovedApplicants();
   pruneAccountsExceptKrystelAndStephanie();
   cleanupKrystelAndBuddyDemoAccounts();
   ensureJoshuaStephanieTrialLesson();

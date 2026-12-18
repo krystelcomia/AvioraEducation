@@ -7036,7 +7036,7 @@ const Teacher = {
     if (!ev) return;
     if (typeof Auth === 'undefined' || !Auth.currentUser) return;
     const role = Auth.currentUser.role;
-    if (role !== 'tutor' && role !== 'teacher') return;
+    if (role !== 'tutor' && role !== 'teacher' && role !== 'tutor_applicant') return;
     this.syncTeacherMessagesRealtime();
     this.syncStudentsInquiriesRealtime();
   },

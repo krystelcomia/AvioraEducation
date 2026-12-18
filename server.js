@@ -9290,7 +9290,7 @@ app.post('/api/tutors/:id/messages', (req, res) => {
     const isAdminTarget = !!(msgTargetUser && (msgTargetUser.role === 'admin' || msgTargetUser.role === 'employee'));
     const msgTargetLink = isAdminTarget
       ? '#admin-portal?section=messages'
-      : '#teacher-students';
+      : '#teacher-dashboard';
     if (isAdminTarget && senderId) {
       try {
         db.prepare(`
@@ -11533,6 +11533,7 @@ app.get('/api/teacher/messages', authenticateToken, requireRole('tutor'), (req, 
         u_other.email as other_email,
         u_other.phone as other_phone,
         u_other.country as other_country,
+        u_other.role as other_role,
         sp.grade_level as student_grade_level,
         sp.school as student_school,
         sp.learning_goals as student_learning_goals,
@@ -11558,6 +11559,7 @@ app.get('/api/teacher/messages', authenticateToken, requireRole('tutor'), (req, 
         sender_id: r.sender_id,
         receiver_id: r.receiver_id,
         sender_role: r.sender_role,
+        other_role: r.other_role || 'student',
         student_id: studentId,
         student_name: studentName,
         student_email: studentEmail,
@@ -11821,7 +11823,7 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
     const isAdminTarget = !!(sTargetUser && (sTargetUser.role === 'admin' || sTargetUser.role === 'employee'));
     const sNotifLink = isAdminTarget
       ? '#admin-portal?section=messages'
-      : '#teacher-students';
+      : '#teacher-dashboard';
     if (isAdminTarget) {
       try {
         db.prepare(`

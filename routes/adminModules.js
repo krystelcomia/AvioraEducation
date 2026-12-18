@@ -940,7 +940,7 @@ module.exports = function createAdminModulesRouter(deps) {
 
       const notifLink = recipient.role === 'student'
         ? `#messages?admin=${req.user.id}`
-        : ((recipient.role === 'tutor' || recipient.role === 'teacher') ? '#teacher-students' : '#admin-portal?section=messages');
+        : ((recipient.role === 'tutor' || recipient.role === 'teacher' || recipient.role === 'tutor_applicant') ? '#teacher-dashboard' : '#admin-portal?section=messages');
 
       sendNotification(
         peerId,

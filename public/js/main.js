@@ -618,23 +618,34 @@ const Router = {
       }
     } else if (hash === '#student-messages' || hash === '#messages') {
       const user = Auth.currentUser;
-      if (user && (user.role === 'teacher' || user.role === 'tutor')) {
-        window.location.hash = '#teacher-students';
+      if (user && (user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant')) {
+        window.location.hash = user.role === 'tutor_applicant' ? '#teacher-application' : '#teacher-dashboard';
         return;
       }
-      // Students do not have a dedicated messages page.
-      // If a tutor parameter is present, redirect to student portal and open the message modal directly.
       const adminParam = params.get('admin');
       const tutorParam = params.get('tutor');
-      window.location.hash = '#student-portal';
-      if (adminParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
-        setTimeout(() => {
-          Tutors.openMessageModal({ userId: adminParam, isAdminContact: true });
-        }, 150);
-      } else if (tutorParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
-        setTimeout(() => {
-          Tutors.openMessageModal(tutorParam);
-        }, 150);
+      if (adminParam || tutorParam) {
+        window.location.hash = '#student-portal';
+        if (adminParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+          setTimeout(() => {
+            Tutors.openMessageModal({ userId: adminParam, isAdminContact: true });
+          }, 150);
+        } else if (tutorParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+          setTimeout(() => {
+            Tutors.openMessageModal(tutorParam);
+          }, 150);
+        }
+        return;
+      }
+      const view = document.getElementById('view-student-messages');
+      if (view) {
+        view.style.display = 'block';
+        window.scrollTo(0, 0);
+        if (typeof Student !== 'undefined' && Student.loadMessagesPage) {
+          await Student.loadMessagesPage();
+        }
+      } else {
+        window.location.hash = '#student-portal';
       }
       return;
     } else if (hash === '#virtual-room') {
@@ -681,7 +692,7 @@ const Router = {
         await Teacher.loadAchievementsPage();
       }
     } else if (hash === '#teacher-messages') {
-      window.location.hash = '#teacher-students';
+      window.location.hash = '#teacher-dashboard';
       return;
     } else if (hash === '#teacher-buddy') {
       window.location.hash = '#teacher-dashboard';

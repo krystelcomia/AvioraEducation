@@ -2446,6 +2446,31 @@ const Auth = {
       }
       this.closeModal();
 
+      const isTutorSignup = ['tutor', 'teacher', 'tutor_applicant'].includes(role) || res.user?.role === 'tutor_applicant';
+      if (isTutorSignup && res.token && res.user) {
+        if (typeof Storage !== 'undefined' && Storage.setToken) {
+          Storage.setToken(res.token);
+        } else {
+          localStorage.setItem('aviora_token', res.token);
+        }
+        this.currentUser = res.user;
+        this.updateNavUI(res.user, 0);
+        this.connectRealtimeMessages();
+        if (typeof Teacher !== 'undefined') {
+          Teacher.showEditApplicationForm = false;
+          if (Teacher.ensureTeacherStatus) {
+            await Teacher.ensureTeacherStatus().catch(() => {});
+          }
+        }
+        showToast('Account and profile setup saved! Please complete your Tutor Credential Application to submit for verification.', 'success');
+        if (window.location.hash === '#teacher-application') {
+          if (typeof Router !== 'undefined' && Router.handleRoute) Router.handleRoute();
+        } else {
+          window.location.hash = '#teacher-application';
+        }
+        return;
+      }
+
       const registeredEmail = res.user?.email || email;
       ['page-login-email', 'login-email'].forEach(id => {
         const el = document.getElementById(id);

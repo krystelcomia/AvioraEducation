@@ -313,10 +313,10 @@ const Teacher = {
   hasSubmittedApplication() {
     if (!this.application) return false;
     const status = String(this.application.status || '').toLowerCase();
-    if (['approved', 'pending', 'pending_review', 'under_review', 'under_verification', 'rejected'].includes(status)) {
+    if (['approved', 'under_review', 'under_verification', 'rejected'].includes(status)) {
       return true;
     }
-    return !!(this.application.id || this.application.resume_file || this.application.intro_video_file || this.application.diploma_file);
+    return !!(this.application.resume_file || this.application.intro_video_file || this.application.diploma_file);
   },
 
   // Application stage for the tutor: not_submitted -> pending_verification / under_review -> approved (or rejected)

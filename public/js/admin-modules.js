@@ -325,12 +325,16 @@ const AdminModules = {
       if (threadData && Number(threadData.peer?.id) === Number(this.state.activePeerId) && (this.state._threadSeq || 0) === syncStartThreadSeq) {
         const peer = threadData.peer || {};
         const serverMsgs = threadData.messages || [];
-        const tempMsgs = (this.state.activeMessages || []).filter(m => Number(m.id) < 0 && !serverMsgs.some(sm =>
-          sm.is_from_admin &&
-          (sm.content || '') === (m.content || '') &&
-          (sm.attachment_url || null) === (m.attachment_url || null)
-        ));
-        const merged = [...serverMsgs, ...tempMsgs];
+        const preservedMsgs = (this.state.activeMessages || []).filter(m => {
+          const isTemp = Number(m.id) < 0;
+          const isRecentConfirmed = Number(m.id) > 0 && m._confirmedAt && (Date.now() - m._confirmedAt < 15000);
+          if (!isTemp && !isRecentConfirmed) return false;
+          return !serverMsgs.some(sm =>
+            (Number(m.id) > 0 && Number(sm.id) === Number(m.id)) ||
+            (sm.is_from_admin && (sm.content || '') === (m.content || '') && (sm.attachment_url || null) === (m.attachment_url || null))
+          );
+        });
+        const merged = [...serverMsgs, ...preservedMsgs];
 
         const presEl = document.getElementById('admin-msg-peer-presence');
         if (presEl) {
@@ -379,6 +383,7 @@ const AdminModules = {
           if (!msgs.some(m => String(m.id) === String(ev.message.id))) {
             const incomingObj = {
               ...ev.message,
+              _confirmedAt: Date.now(),
               is_from_admin: Number(ev.message.sender_id) !== peerId,
               display_status: Number(ev.message.is_read) === 1 ? 'Read' : (ev.message.status === 'delivered' ? 'Delivered' : 'Sent')
             };
@@ -388,6 +393,7 @@ const AdminModules = {
             } else {
               msgs.push(incomingObj);
             }
+            this.state._threadSeq = (this.state._threadSeq || 0) + 1;
             this.state.activeMessages = msgs;
             const peer = this.state.activePeer || { id: peerId, name: 'Recipient' };
             this.state._lastThreadSig = this.buildThreadSignature(peer, msgs);
@@ -397,6 +403,7 @@ const AdminModules = {
               scroller.scrollTop = scroller.scrollHeight;
             }
           }
+          return;
         }
       }
       this.syncMessagesRealtime(true);
@@ -624,7 +631,7 @@ const AdminModules = {
       if (res && res.message) {
         this.state._threadSeq = (this.state._threadSeq || 0) + 1;
         this.state.activeMessages = (this.state.activeMessages || []).map(m =>
-          m.id === tempId ? { ...res.message, sender_display_name: senderName } : m
+          m.id === tempId ? { ...res.message, _confirmedAt: Date.now(), sender_display_name: senderName } : m
         );
       }
       await this.syncMessagesRealtime(true);

@@ -618,7 +618,7 @@ module.exports = function createAdminModulesRouter(deps) {
     }
   });
 
-  router.post('/api/student/messages/admin/:userId', authenticateToken, (req, res) => {
+  router.post('/api/student/messages/admin/:userId', authenticateToken, async (req, res) => {
     try {
       const targetUserId = Number(req.params.userId);
       const adminUser = db.prepare(`
@@ -690,7 +690,7 @@ module.exports = function createAdminModulesRouter(deps) {
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
       if (typeof syncRemoteMessageRecord === 'function') {
-        syncRemoteMessageRecord(created).catch(() => {});
+        await syncRemoteMessageRecord(created).catch(() => {});
       }
       if (typeof emitRealtimeMessage === 'function') {
         emitRealtimeMessage([adminUser.id, req.user.id], {
@@ -993,7 +993,7 @@ module.exports = function createAdminModulesRouter(deps) {
 
       const created = db.prepare('SELECT * FROM messages WHERE id = ?').get(ins.lastInsertRowid);
       if (typeof syncRemoteMessageRecord === 'function') {
-        syncRemoteMessageRecord(created).catch(() => {});
+        await syncRemoteMessageRecord(created).catch(() => {});
       }
       const enrichedCreated = {
         ...created,

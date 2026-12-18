@@ -5452,6 +5452,9 @@ async function ensureRemoteDbHydrated(options = {}) {
       if (_remoteHydrateCompleted && provider && (provider.type === 'upstash' || provider.type === 'postgres' || provider.type === 'blob') && _localSyncedRevision) {
         const remoteRev = await fetchRemoteSnapshotRevision(provider).catch(() => null);
         if (remoteRev && remoteRev === _localSyncedRevision) {
+          if (provider.type === 'postgres' && forceCheck) {
+            await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
+          }
           _lastHydrateCheckAt = Date.now();
           return false;
         }
@@ -5619,24 +5622,53 @@ async function reconcilePgMessagesIntoSqlite(provider) {
       if (!local) {
         const recvExists = _db.prepare('SELECT id FROM users WHERE id = ?').get(Number(row.receiver_id));
         if (!recvExists) continue;
-        insLocalStmt.run(
-          row.conversation_id || resolveConversationId(row.sender_id, row.receiver_id),
-          row.sender_id ? Number(row.sender_id) : null,
-          Number(row.receiver_id),
-          row.sender_name || null,
-          row.sender_email || null,
-          row.subject || null,
-          row.content,
-          row.status || 'sent',
-          row.delivered_at || null,
-          row.read_at || null,
-          Number(row.is_read || 0),
-          row.attachment_url || null,
-          row.attachment_name || null,
-          row.attachment_type || null,
-          row.attachment_size || null,
-          row.created_at
-        );
+        const desiredId = row.sqlite_id ? Number(row.sqlite_id) : null;
+        const idOccupied = desiredId ? _db.prepare('SELECT id FROM messages WHERE id = ?').get(desiredId) : true;
+        if (desiredId && !idOccupied) {
+          _db.prepare(`
+            INSERT INTO messages (
+              id, conversation_id, sender_id, receiver_id, sender_name, sender_email, subject, content,
+              status, delivered_at, read_at, is_read, attachment_url, attachment_name, attachment_type, attachment_size, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            desiredId,
+            row.conversation_id || resolveConversationId(row.sender_id, row.receiver_id),
+            row.sender_id ? Number(row.sender_id) : null,
+            Number(row.receiver_id),
+            row.sender_name || null,
+            row.sender_email || null,
+            row.subject || null,
+            row.content,
+            row.status || 'sent',
+            row.delivered_at || null,
+            row.read_at || null,
+            Number(row.is_read || 0),
+            row.attachment_url || null,
+            row.attachment_name || null,
+            row.attachment_type || null,
+            row.attachment_size || null,
+            row.created_at
+          );
+        } else {
+          insLocalStmt.run(
+            row.conversation_id || resolveConversationId(row.sender_id, row.receiver_id),
+            row.sender_id ? Number(row.sender_id) : null,
+            Number(row.receiver_id),
+            row.sender_name || null,
+            row.sender_email || null,
+            row.subject || null,
+            row.content,
+            row.status || 'sent',
+            row.delivered_at || null,
+            row.read_at || null,
+            Number(row.is_read || 0),
+            row.attachment_url || null,
+            row.attachment_name || null,
+            row.attachment_type || null,
+            row.attachment_size || null,
+            row.created_at
+          );
+        }
       } else if (Number(row.is_read) === 1 && Number(local.is_read) === 0) {
         _db.prepare("UPDATE messages SET is_read = 1, status = 'seen', read_at = COALESCE(read_at, ?) WHERE id = ?").run(row.read_at || row.created_at, local.id);
       }

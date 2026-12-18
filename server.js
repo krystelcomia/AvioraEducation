@@ -9214,7 +9214,7 @@ app.post('/api/messages/upload', (req, res) => {
 });
 
 // Send Message to Tutor (Supports text, pictures, files, links)
-app.post('/api/tutors/:id/messages', (req, res) => {
+app.post('/api/tutors/:id/messages', async (req, res) => {
   try {
     const tutorId = req.params.id;
     const { name, email, subject, message, attachment_url, attachment_name, attachment_type, attachment_size } = req.body;
@@ -11622,7 +11622,7 @@ app.get('/api/teacher/messages', authenticateToken, requireRole('tutor'), (req, 
 });
 
 // Teacher Reply to Student Message (Real-Time Messenger Delivery)
-app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'), (req, res) => {
+app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'), async (req, res) => {
   try {
     const teacherId = req.user.id;
     const { student_id, message_id, message, subject, attachment_url, attachment_name, attachment_type, attachment_size } = req.body;
@@ -11735,7 +11735,7 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(info.lastInsertRowid);
     if (typeof syncRemoteMessageRecord === 'function') {
-      syncRemoteMessageRecord(insertedMsg).catch(() => {});
+      await syncRemoteMessageRecord(insertedMsg).catch(() => {});
     }
 
     emitRealtimeMessage(
@@ -11821,7 +11821,7 @@ app.get('/api/student/messages', authenticateToken, (req, res) => {
 });
 
 // Student Send Direct Inquiry / Message to Tutor (Real-Time Bi-Directional Delivery)
-app.post('/api/student/messages', authenticateToken, (req, res) => {
+app.post('/api/student/messages', authenticateToken, async (req, res) => {
   try {
     const studentId = req.user.id;
     const { tutor_id, tutor_user_id, subject, message, content, attachment_url, attachment_name, attachment_type, attachment_size } = req.body;
@@ -11925,7 +11925,7 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
 
     const insertedMsg = db.prepare('SELECT * FROM messages WHERE id = ?').get(insertInfo.lastInsertRowid);
     if (typeof syncRemoteMessageRecord === 'function') {
-      syncRemoteMessageRecord(insertedMsg).catch(() => {});
+      await syncRemoteMessageRecord(insertedMsg).catch(() => {});
     }
 
     emitRealtimeMessage(

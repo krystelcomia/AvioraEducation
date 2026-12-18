@@ -1116,12 +1116,17 @@ const Tutors = {
         }
         if (res && Array.isArray(res.messages)) {
           const serverMsgs = res.messages;
-          const pendingLocal = (this.activeChatThread || []).filter(m =>
-            String(m.id || '').startsWith('msg-') &&
-            (m.status === 'sending' || m.status === 'failed') &&
-            !serverMsgs.some(sm => (sm.content || sm.text || '') === (m.content || m.text || ''))
-          );
-          const merged = [...serverMsgs, ...pendingLocal];
+          const preservedLocal = (this.activeChatThread || []).filter(m => {
+            const idStr = String(m?.id || '');
+            const isPending = idStr.startsWith('msg-') && (m.status === 'sending' || m.status === 'failed');
+            const isRecentConfirmed = !idStr.startsWith('msg-') && m._confirmedAt && (Date.now() - m._confirmedAt < 15000);
+            if (!isPending && !isRecentConfirmed) return false;
+            return !serverMsgs.some(sm =>
+              String(sm.id) === idStr ||
+              ((sm.content || sm.text || '') === (m.content || m.text || '') && (sm.attachment_url || null) === (m.attachment_url || null))
+            );
+          });
+          const merged = [...serverMsgs, ...preservedLocal];
           this.activeChatThread = merged;
           try {
             localStorage.setItem(`aviora_tutor_chat_${tutor.id}`, JSON.stringify(serverMsgs));
@@ -1210,10 +1215,12 @@ const Tutors = {
         this._chatStateSeq = (this._chatStateSeq || 0) + 1;
         this.activeChatThread = thread;
         this.renderMessengerThread(thread, this.currentChatTutor, this.currentChatTutorOnline);
-        if (Number(ev.sender_id) === myId) return;
+        return;
       }
     }
-    this.refreshActiveChatFromStream();
+    if (ev.type !== 'message_new') {
+      this.refreshActiveChatFromStream();
+    }
   },
 
   closeMessageModal() {
@@ -1238,10 +1245,17 @@ const Tutors = {
 
     const dedupedThread = [];
     const seenIds = new Set();
+    const seenContentTime = new Set();
     for (const item of (thread || [])) {
       const k = String(item?.id || '');
       if (k && seenIds.has(k)) continue;
+      const body = String(item?.text || item?.content || '').trim();
+      const attUrl = String(item?.attachment_url || '');
+      const tBucket = item?.created_at ? String(item.created_at).slice(0, 19) : String(item?.time || '');
+      const contentKey = `${item?.sender || ''}|${body}|${attUrl}|${tBucket}`;
+      if ((body || attUrl) && tBucket && seenContentTime.has(contentKey)) continue;
       if (k) seenIds.add(k);
+      if (tBucket) seenContentTime.add(contentKey);
       dedupedThread.push(item);
     }
     thread = dedupedThread;
@@ -1508,6 +1522,7 @@ const Tutors = {
         } else {
           studentMsg.id = confirmedId;
           studentMsg.status = confirmedStatus;
+          studentMsg._confirmedAt = Date.now();
           this.activeChatThread = currentThread;
         }
         if (res.tutor) {

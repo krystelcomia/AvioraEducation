@@ -12259,6 +12259,26 @@ const teacherUploadMiddleware = (req, res, next) => {
   });
 };
 
+async function persistApplicationUploadFile(fileObj, folderPrefix = 'doc') {
+  if (!fileObj || !fileObj.filename) return null;
+  const fallbackUrl = `/uploads/${fileObj.filename}`;
+  try {
+    if (isBlobStorageConfigured() && vercelBlob && typeof vercelBlob.put === 'function' && fileObj.path && fs.existsSync(fileObj.path)) {
+      const buf = fs.readFileSync(fileObj.path);
+      const blobPath = `applications/${folderPrefix}-${Date.now()}-${fileObj.filename}`;
+      const putRes = await vercelBlob.put(blobPath, buf, {
+        access: 'public',
+        contentType: fileObj.mimetype || 'application/octet-stream',
+        addRandomSuffix: true
+      });
+      if (putRes && putRes.url) return putRes.url;
+    }
+  } catch (err) {
+    console.warn('[Aviora Upload] Blob upload fallback to local /uploads:', err.message);
+  }
+  return fallbackUrl;
+}
+
 // Teacher submits/updates their application with required resume, diploma, and introductory video
 app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teacherUploadMiddleware, async (req, res) => {
   try {
@@ -12310,7 +12330,7 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
           }
           return res.status(400).json({ error: check.error });
         }
-        resumeFile = `/uploads/${rf.filename}`;
+        resumeFile = await persistApplicationUploadFile(rf, 'resume');
         resumeFilename = rf.originalname;
       }
 
@@ -12329,7 +12349,7 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
           }
           return res.status(400).json({ error: check.error });
         }
-        diplomaFile = `/uploads/${df.filename}`;
+        diplomaFile = await persistApplicationUploadFile(df, 'diploma');
         diplomaFilename = df.originalname;
       }
 
@@ -12340,7 +12360,7 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
           try { fs.unlinkSync(cf.path); } catch (e) { }
           return res.status(400).json({ error: check.error });
         }
-        diplomaFile = `/uploads/${cf.filename}`;
+        diplomaFile = await persistApplicationUploadFile(cf, 'credential');
         diplomaFilename = cf.originalname;
       }
 
@@ -12352,7 +12372,7 @@ app.post('/api/teacher/apply', authenticateToken, requireRole('teacher'), teache
           try { fs.unlinkSync(vf.path); } catch (e) { }
           return res.status(400).json({ error: 'Introductory video must be 3 minutes (3:00) or shorter.' });
         }
-        introVideoFile = `/uploads/${vf.filename}`;
+        introVideoFile = await persistApplicationUploadFile(vf, 'intro-video');
         introVideoFilename = vf.originalname;
         if (!isNaN(parsedDur) && parsedDur > 0) {
           introVideoDuration = parsedDur;
@@ -18119,6 +18139,7 @@ app.get('/api/admin/teacher-applications', authenticateToken, requireAdminOrPerm
         u.phone,
         u.avatar_url,
         u.country as user_country,
+        u.timezone as user_timezone,
         u.status as user_status
       FROM teacher_applications ta
       JOIN users u ON ta.user_id = u.id

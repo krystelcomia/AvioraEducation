@@ -1373,106 +1373,176 @@ const Admin = {
     if (notesInput) notesInput.value = app.admin_notes || '';
 
     const stage = this.getAppStage(app);
-    const isResumeImg = /\.(png|jpg|jpeg|gif|webp)$/i.test(app.resume_file || '');
-    const isResumePdf = /\.pdf$/i.test(app.resume_file || '');
+    const isResumeImg = /\.(png|jpg|jpeg|gif|webp)(\?|$)/i.test(app.resume_file || '');
+    const isResumePdf = /\.pdf(\?|$)/i.test(app.resume_file || '') || /\.pdf$/i.test(app.resume_filename || '');
+    const isDiplomaImg = /\.(png|jpg|jpeg|gif|webp)(\?|$)/i.test(app.diploma_file || '');
+    const isDiplomaPdf = /\.pdf(\?|$)/i.test(app.diploma_file || '') || /\.pdf$/i.test(app.diploma_filename || '');
     const videoDurLabel = app.intro_video_duration
       ? `${Math.floor(app.intro_video_duration / 60)}:${String(app.intro_video_duration % 60).padStart(2, '0')} / 3:00 max`
       : 'Up to 3:00';
     const appCountry = app.country || app.user_country || 'United States';
-    const appTimezone = app.timezone || 'Not specified';
+    const appTimezone = app.timezone || app.user_timezone || 'Not specified';
+    const adminCurrCode = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.getAdminCurrency().code : 'USD';
+    const targetRateDisplay = (typeof AvioraCurrency !== 'undefined')
+      ? AvioraCurrency.format(app.hourly_rate, { to: adminCurrCode, perHour: true })
+      : `$${app.hourly_rate}/hr`;
+    const submittedDateStr = app.created_at ? new Date(app.created_at).toLocaleString() : 'Not recorded';
+    const updatedDateStr = (app.reviewed_at || app.updated_at) ? new Date(app.reviewed_at || app.updated_at).toLocaleString() : submittedDateStr;
+    const escapeVal = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
     if (content) {
       content.innerHTML = `
-        <div style="display: flex; gap: 1.15rem; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap;">
-          <img src="${app.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}" style="width: 68px; height: 68px; border-radius: var(--radius-md); object-fit: cover; border: 2px solid var(--gold-500);" />
-          <div style="flex: 1; min-width: 220px;">
-            <h3 style="color: var(--charcoal-900); font-size: 1.1666rem; margin: 0;">${app.name}</h3>
-            <p style="color: var(--text-secondary); font-size: 0.7666rem; margin: 0.2rem 0;">${app.email} • ${app.phone || 'No phone provided'}</p>
-            <p style="color: var(--text-secondary); font-size: 0.7166rem; margin: 0.15rem 0 0.45rem;">Location: <strong>${appCountry}</strong> • Timezone: <strong>${appTimezone}</strong></p>
-            <span class="status-pill ${app.status === 'under_review' ? 'pending' : app.status}">${this.getAppStageLabel(stage)}</span>
-            ${app.created_at ? `<span style="font-size: 0.6666rem; color: var(--text-secondary); margin-left: 0.5rem;">Applied ${new Date(app.created_at).toLocaleDateString()}</span>` : ''}
+        <!-- 1. Personal Information -->
+        <div style="background: rgba(198,138,40,0.05); border: 1px solid rgba(198,138,40,0.22); border-radius: var(--radius-md); padding: 1rem 1.15rem; margin-bottom: 1rem;">
+          <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.6rem;">1. Personal Information</div>
+          <div style="display: flex; gap: 1.15rem; align-items: center; flex-wrap: wrap;">
+            <img src="${app.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'}" style="width: 72px; height: 72px; border-radius: var(--radius-md); object-fit: cover; border: 2px solid var(--gold-500);" />
+            <div style="flex: 1; min-width: 220px;">
+              <h3 style="color: var(--charcoal-900); font-size: 1.1666rem; margin: 0 0 0.25rem;">${escapeVal(app.name)}</h3>
+              <p style="color: var(--text-secondary); font-size: 0.7666rem; margin: 0.15rem 0;"><strong>Email:</strong> ${escapeVal(app.email)} &nbsp;•&nbsp; <strong>Contact:</strong> ${escapeVal(app.phone || 'Not provided')}</p>
+              <p style="color: var(--text-secondary); font-size: 0.7366rem; margin: 0.15rem 0;"><strong>Country / Location:</strong> ${escapeVal(appCountry)} &nbsp;•&nbsp; <strong>Timezone:</strong> ${escapeVal(appTimezone)}</p>
+              <p style="color: var(--text-secondary); font-size: 0.7rem; margin: 0.15rem 0 0;"><strong>User ID:</strong> #${app.user_id} &nbsp;•&nbsp; <strong>Application ID:</strong> #${app.id}</p>
+            </div>
           </div>
-        </div>
-
-        <div style="background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 1rem 1.15rem; margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.5rem; font-size: 0.8366rem;">Academic Qualifications &amp; Headline</h4>
-          ${app.headline ? `<p style="font-size: 0.7766rem; color: var(--charcoal-900); font-weight: 600; margin-bottom: 0.45rem;">"${app.headline}"</p>` : ''}
-          <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
-            ${Icons.graduationCap(15)} <strong>Degree:</strong> ${app.highest_degree || 'N/A'} (Graduated: ${app.graduation_year || 'N/A'})
-          </p>
-          <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin-bottom: 0.3rem; display: flex; align-items: center; gap: 0.4rem;">
-            ${Icons.landmark(15)} <strong>University / Alma Mater:</strong> ${app.institution || 'N/A'}
-          </p>
-          <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0; display: flex; align-items: center; gap: 0.4rem;">
-            ${Icons.clock(15)} <strong>Experience:</strong> ${app.years_experience ?? 0} years • <strong>Target Hourly Rate:</strong> ${(typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(app.hourly_rate, { to: (typeof AvioraCurrency !== 'undefined' ? AvioraCurrency.getAdminCurrency().code : 'USD'), perHour: true }) : `$${app.hourly_rate}/hr`} (${app.rate_currency || 'USD'})
-          </p>
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
-          <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.8166rem;">Subjects, Rates &amp; Grade Levels</h4>
-            <p style="color: var(--gold-800); font-size: 0.7466rem; font-weight: 600; margin-bottom: 0.35rem;">
-              ${(app.subjects || []).map(s => {
-        const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
-        const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: AvioraCurrency.getAdminCurrency().code, perHour: true }) : `$${r}/hr`;
-        return `${s} (${f})`;
-      }).join(' • ') || 'None specified'}
+          <!-- 2. Educational Background -->
+          <div style="background: rgba(0,0,0,0.025); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
+            <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.45rem;">2. Educational Background</div>
+            <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0 0 0.35rem; display: flex; align-items: center; gap: 0.4rem;">
+              ${Icons.graduationCap(15)} <strong>Degree &amp; Qualifications:</strong> ${escapeVal(app.highest_degree || 'N/A')}
             </p>
-            <p style="color: var(--text-secondary); font-size: 0.7166rem; margin: 0;"><strong>Grade Levels:</strong> ${(app.grade_levels || []).join(', ') || 'None specified'}</p>
+            <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0 0 0.35rem; display: flex; align-items: center; gap: 0.4rem;">
+              ${Icons.landmark(15)} <strong>University / Alma Mater:</strong> ${escapeVal(app.institution || 'N/A')}
+            </p>
+            <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0;">
+              <strong>Graduation Year:</strong> ${escapeVal(app.graduation_year || 'N/A')}
+            </p>
           </div>
+
+          <!-- 3. Teaching Experience -->
+          <div style="background: rgba(0,0,0,0.025); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
+            <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.45rem;">3. Teaching Experience</div>
+            <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0 0 0.35rem; display: flex; align-items: center; gap: 0.4rem;">
+              ${Icons.clock(15)} <strong>Years of Experience:</strong> ${app.years_experience ?? 0} years
+            </p>
+            <p style="font-size: 0.7666rem; color: var(--charcoal-700); margin: 0;">
+              <strong>Preferred Rate Currency:</strong> ${escapeVal(app.rate_currency || 'USD')}
+            </p>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+          <!-- 4. Subjects and Specializations -->
           <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
-            <h4 style="color: var(--charcoal-900); margin-bottom: 0.35rem; font-size: 0.8166rem;">Availability Schedule</h4>
+            <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.45rem;">4. Subjects and Specializations</div>
+            <p style="color: var(--gold-800); font-size: 0.7466rem; font-weight: 600; margin: 0 0 0.35rem;">
+              ${(app.subjects || []).map(s => {
+                const r = (app.subject_rates && app.subject_rates[s] !== undefined) ? app.subject_rates[s] : app.hourly_rate;
+                const f = (typeof AvioraCurrency !== 'undefined') ? AvioraCurrency.format(r, { to: adminCurrCode, perHour: true }) : `$${r}/hr`;
+                return `${escapeVal(s)} (${f})`;
+              }).join(' • ') || 'None specified'}
+            </p>
+            <p style="color: var(--text-secondary); font-size: 0.7166rem; margin: 0;"><strong>Specializations / Grade Levels:</strong> ${escapeVal((app.grade_levels || []).join(', ') || 'None specified')}</p>
+          </div>
+
+          <!-- 5. Teaching Rates and Availability -->
+          <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem;">
+            <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.45rem;">5. Teaching Rates and Availability</div>
+            <p style="font-size: 0.7566rem; color: var(--charcoal-900); margin: 0 0 0.35rem;"><strong>Target Hourly Rate:</strong> ${targetRateDisplay}</p>
             ${this.formatAvailabilityHtml(app.availability_schedule)}
           </div>
         </div>
 
-        <div style="margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.8366rem;">Tutor Biography</h4>
-          <p style="color: var(--charcoal-700); font-size: 0.7666rem; line-height: 1.5; margin-bottom: 0.75rem;">${app.bio || 'None provided.'}</p>
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.3rem; font-size: 0.8366rem;">Teaching Philosophy &amp; Approach</h4>
-          <p style="color: var(--charcoal-700); font-size: 0.7666rem; line-height: 1.5; margin: 0;">${app.teaching_philosophy || 'None provided.'}</p>
+        <!-- 6. Professional Introduction -->
+        <div style="background: rgba(0,0,0,0.02); border: 1px solid rgba(0,0,0,0.07); border-radius: var(--radius-md); padding: 0.9rem 1rem; margin-bottom: 1rem;">
+          <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.45rem;">6. Professional Introduction</div>
+          <p style="font-size: 0.7766rem; color: var(--charcoal-900); font-weight: 600; margin: 0 0 0.45rem;"><strong>Headline:</strong> ${escapeVal(app.headline || 'None provided.')}</p>
+          <p style="color: var(--charcoal-700); font-size: 0.7666rem; line-height: 1.5; margin: 0 0 0.55rem;"><strong>Biography:</strong> ${escapeVal(app.bio || 'None provided.')}</p>
+          <p style="color: var(--charcoal-700); font-size: 0.7666rem; line-height: 1.5; margin: 0;"><strong>Teaching Philosophy &amp; Approach:</strong> ${escapeVal(app.teaching_philosophy || 'None provided.')}</p>
         </div>
 
+        <!-- 7. Resume / CV and Supporting Documents -->
         <div style="margin-bottom: 1rem;">
-          <h4 style="color: var(--charcoal-900); margin-bottom: 0.55rem; font-size: 0.8366rem;">Submitted Supporting Documents &amp; 3-Minute Intro Video</h4>
+          <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.5rem;">7. Resume / CV and Supporting Documents</div>
           <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-            <!-- Resume Document -->
             ${(app.resume_file || app.resume_filename) ? `
               <div style="background: rgba(59, 130, 246, 0.06); border: 1px solid rgba(59, 130, 246, 0.28); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
-                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
                   <span style="display: inline-flex; align-items: center; justify-content: center; color: #3B82F6;">${Icons.fileText(22)}</span>
-                  <div style="flex: 1;">
-                    <div style="font-size: 0.7666rem; font-weight: 600; color: #1D4ED8;">${app.resume_filename || 'Applicant_Resume_CV.pdf'}</div>
-                    <div style="font-size: 0.6666rem; color: var(--text-secondary);">1. Applicant Resume / Curriculum Vitae</div>
+                  <div style="flex: 1; min-width: 180px;">
+                    <div style="font-size: 0.7666rem; font-weight: 600; color: #1D4ED8;">${escapeVal(app.resume_filename || 'Applicant_Resume_CV.pdf')}</div>
+                    <div style="font-size: 0.6666rem; color: var(--text-secondary);">Applicant Resume / Curriculum Vitae</div>
                   </div>
-                  ${app.resume_file ? `<a href="${app.resume_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open / Inspect Resume</a>` : ''}
-                </div>
-                ${isResumeImg && app.resume_file ? `<div style="margin-top: 0.65rem;"><img src="${app.resume_file}" alt="Applicant Resume" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isResumePdf && app.resume_file ? `<div style="margin-top: 0.65rem;"><iframe src="${app.resume_file}" title="Applicant Resume PDF" style="width: 100%; height: 240px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
-              </div>
-            ` : `
-              <div style="font-size: 0.7366rem; color: var(--text-muted); font-style: italic;">No separate resume uploaded.</div>
-            `}
-
-            <!-- 3-Minute Introductory Video -->
-            ${app.intro_video_file ? `
-              <div style="background: rgba(198, 138, 40, 0.07); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.85rem 1rem; border-radius: var(--radius-md);">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.65rem; flex-wrap: wrap;">
-                  <div style="display: flex; align-items: center; gap: 0.65rem;">
-                    <span style="display: inline-flex; align-items: center; justify-content: center; color: var(--gold-700);">${Icons.video(22)}</span>
-                    <div>
-                      <div style="font-size: 0.7666rem; font-weight: 700; color: var(--charcoal-900);">${app.intro_video_filename || 'Introductory_Video.mp4'}</div>
-                      <div style="font-size: 0.6666rem; color: var(--text-secondary);">2. Candidate Introductory Video (${videoDurLabel}) — Verify name &amp; credentials stated</div>
+                  ${app.resume_file ? `
+                    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                      <a href="${app.resume_file}" target="_blank" rel="noopener" class="btn btn-outline-gold btn-sm">View Resume</a>
+                      <a href="${app.resume_file}" download="${escapeVal(app.resume_filename || 'Applicant_Resume.pdf')}" class="btn btn-primary btn-sm">Download</a>
                     </div>
-                  </div>
-                  <a href="${app.intro_video_file}" target="_blank" class="btn btn-outline-gold btn-sm">Open Video</a>
+                  ` : ''}
                 </div>
-                <video src="${app.intro_video_file}" controls preload="metadata" class="admin-review-video-player"></video>
+                ${isResumeImg && app.resume_file ? `<div style="margin-top: 0.65rem;"><img src="${app.resume_file}" alt="Applicant Resume" style="max-width: 100%; max-height: 300px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isResumePdf && app.resume_file ? `<div style="margin-top: 0.65rem;"><iframe src="${app.resume_file}" title="Applicant Resume PDF" style="width: 100%; height: 320px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
               </div>
             ` : `
-              <div style="background: rgba(0,0,0,0.03); border: 1px dashed rgba(0,0,0,0.15); border-radius: var(--radius-md); padding: 0.75rem 1rem; font-size: 0.7366rem; color: var(--text-secondary);">
-                ${Icons.video(16)} <strong>3-Minute Introductory Video:</strong> No introductory video attached.
-              </div>
+              <div style="font-size: 0.7366rem; color: var(--text-muted); font-style: italic;">No resume uploaded by applicant.</div>
             `}
+            ${(app.diploma_file || app.diploma_filename) ? `
+              <div style="background: rgba(16, 185, 129, 0.05); border: 1px solid rgba(16, 185, 129, 0.25); padding: 0.75rem 1rem; border-radius: var(--radius-md);">
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                  <span style="display: inline-flex; align-items: center; justify-content: center; color: #059669;">${Icons.fileText(20)}</span>
+                  <div style="flex: 1; min-width: 180px;">
+                    <div style="font-size: 0.7666rem; font-weight: 600; color: #047857;">${escapeVal(app.diploma_filename || 'Supporting_Credential.pdf')}</div>
+                    <div style="font-size: 0.6666rem; color: var(--text-secondary);">Supporting Diploma / Academic Credential</div>
+                  </div>
+                  ${app.diploma_file ? `
+                    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                      <a href="${app.diploma_file}" target="_blank" rel="noopener" class="btn btn-outline-gold btn-sm">View Document</a>
+                      <a href="${app.diploma_file}" download="${escapeVal(app.diploma_filename || 'Supporting_Credential.pdf')}" class="btn btn-primary btn-sm">Download</a>
+                    </div>
+                  ` : ''}
+                </div>
+                ${isDiplomaImg && app.diploma_file ? `<div style="margin-top: 0.65rem;"><img src="${app.diploma_file}" alt="Supporting Credential" style="max-width: 100%; max-height: 260px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.1);" /></div>` : (isDiplomaPdf && app.diploma_file ? `<div style="margin-top: 0.65rem;"><iframe src="${app.diploma_file}" title="Supporting Credential PDF" style="width: 100%; height: 260px; border: 1px solid rgba(0,0,0,0.12); border-radius: 6px; background: #fff;"></iframe></div>` : '')}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+
+        <!-- 8. Introduction Video -->
+        <div style="margin-bottom: 1rem;">
+          <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.5rem;">8. Introduction Video</div>
+          ${app.intro_video_file ? `
+            <div style="background: rgba(198, 138, 40, 0.07); border: 1px solid rgba(198, 138, 40, 0.35); padding: 0.85rem 1rem; border-radius: var(--radius-md);">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.65rem; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                  <span style="display: inline-flex; align-items: center; justify-content: center; color: var(--gold-700);">${Icons.video(22)}</span>
+                  <div>
+                    <div style="font-size: 0.7666rem; font-weight: 700; color: var(--charcoal-900);">${escapeVal(app.intro_video_filename || 'Introductory_Video.mp4')}</div>
+                    <div style="font-size: 0.6666rem; color: var(--text-secondary);">Candidate Introductory Video (${videoDurLabel})</div>
+                  </div>
+                </div>
+                <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                  <a href="${app.intro_video_file}" target="_blank" rel="noopener" class="btn btn-outline-gold btn-sm">Open Video</a>
+                  <a href="${app.intro_video_file}" download="${escapeVal(app.intro_video_filename || 'Introductory_Video.mp4')}" class="btn btn-primary btn-sm">Download</a>
+                </div>
+              </div>
+              <video src="${app.intro_video_file}" controls playsinline preload="metadata" class="admin-review-video-player" style="width: 100%; max-height: 360px; object-fit: contain; background: #000; border-radius: 8px;" onerror="this.nextElementSibling.style.display='block'"></video>
+              <div style="display:none; margin-top:0.5rem; font-size:0.74rem; color:#B91C1C;">Video preview unavailable in this browser. Use "Open Video" or "Download" above to inspect the file.</div>
+            </div>
+          ` : `
+            <div style="background: rgba(0,0,0,0.03); border: 1px dashed rgba(0,0,0,0.15); border-radius: var(--radius-md); padding: 0.75rem 1rem; font-size: 0.7366rem; color: var(--text-secondary);">
+              ${Icons.video(16)} <strong>3-Minute Introductory Video:</strong> No introductory video attached.
+            </div>
+          `}
+        </div>
+
+        <!-- 9. Application Status and Submission Date -->
+        <div style="background: rgba(0,0,0,0.025); border: 1px solid rgba(0,0,0,0.08); border-radius: var(--radius-md); padding: 0.85rem 1rem;">
+          <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold-800); margin-bottom: 0.45rem;">9. Application Status and Submission Date</div>
+          <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <span class="status-pill ${app.status === 'under_review' || app.status === 'under_verification' ? 'pending' : app.status}">${this.getAppStageLabel(stage)}</span>
+            <span style="font-size: 0.7366rem; color: var(--text-secondary);"><strong>Submitted:</strong> ${escapeVal(submittedDateStr)}</span>
+            <span style="font-size: 0.7366rem; color: var(--text-secondary);"><strong>Last Updated:</strong> ${escapeVal(updatedDateStr)}</span>
           </div>
         </div>
       `;

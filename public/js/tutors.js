@@ -1088,9 +1088,12 @@ const Tutors = {
       this.messengerPollInterval = null;
     }
 
+    this._chatStateSeq = (this._chatStateSeq || 0) + 1;
+
     const fetchChatMessages = async () => {
       if (this._chatFetchInFlight) return;
       this._chatFetchInFlight = true;
+      const fetchStartSeq = this._chatStateSeq || 0;
       const targetKey = String(tutor.user_id || tutor.id);
       try {
         let res = null;
@@ -1104,8 +1107,11 @@ const Tutors = {
         } else {
           res = await API.getTutorMessages(tutor.id);
         }
-        // Guard against stale response if user switched or closed modal
+        // Guard against stale response if user switched/closed modal or sent a newer message while fetch was in flight
         if (!this.currentChatTutor || String(this.currentChatTutor.user_id || this.currentChatTutor.id) !== targetKey) {
+          return;
+        }
+        if ((this._chatStateSeq || 0) !== fetchStartSeq) {
           return;
         }
         if (res && Array.isArray(res.messages)) {
@@ -1201,8 +1207,10 @@ const Tutors = {
             thread.push(incoming);
           }
         }
+        this._chatStateSeq = (this._chatStateSeq || 0) + 1;
         this.activeChatThread = thread;
         this.renderMessengerThread(thread, this.currentChatTutor, this.currentChatTutorOnline);
+        if (Number(ev.sender_id) === myId) return;
       }
     }
     this.refreshActiveChatFromStream();
@@ -1429,6 +1437,7 @@ const Tutors = {
     this.renderAttachmentPreview();
 
     // Add student message immediately with 'sending' status until DB confirms
+    this._chatStateSeq = (this._chatStateSeq || 0) + 1;
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const isOnline = !!this.currentChatTutorOnline;
 
@@ -1489,6 +1498,7 @@ const Tutors = {
         res = await API.sendMessageToTutor(tutor.id, msgPayload);
       }
       if (res && res.message) {
+        this._chatStateSeq = (this._chatStateSeq || 0) + 1;
         const confirmedId = res.message.id;
         const confirmedStatus = res.message.status || (isOnline ? 'delivered' : 'sent');
         const currentThread = Array.isArray(this.activeChatThread) ? [...this.activeChatThread] : thread;
@@ -1507,7 +1517,6 @@ const Tutors = {
           localStorage.setItem(threadKey, JSON.stringify(this.activeChatThread));
         } catch (e) { }
         this.renderMessengerThread(this.activeChatThread, tutor, this.currentChatTutorOnline);
-        this.refreshActiveChatFromStream();
       } else {
         throw new Error('Server did not confirm message delivery.');
       }

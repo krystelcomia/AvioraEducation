@@ -278,6 +278,7 @@ const AdminModules = {
       return;
     }
     this.state._isSyncingMsgs = true;
+    const syncStartThreadSeq = this.state._threadSeq || 0;
     try {
       const peerId = this.state.activePeerId;
       const [convData, threadData] = await Promise.all([
@@ -321,7 +322,7 @@ const AdminModules = {
         }
       }
 
-      if (threadData && Number(threadData.peer?.id) === Number(this.state.activePeerId)) {
+      if (threadData && Number(threadData.peer?.id) === Number(this.state.activePeerId) && (this.state._threadSeq || 0) === syncStartThreadSeq) {
         const peer = threadData.peer || {};
         const serverMsgs = threadData.messages || [];
         const tempMsgs = (this.state.activeMessages || []).filter(m => Number(m.id) < 0 && !serverMsgs.some(sm =>
@@ -602,6 +603,7 @@ const AdminModules = {
 
     const currentMsgs = Array.isArray(this.state.activeMessages) ? [...this.state.activeMessages] : [];
     currentMsgs.push(optimisticMsg);
+    this.state._threadSeq = (this.state._threadSeq || 0) + 1;
     this.state.activeMessages = currentMsgs;
     this.state._lastThreadSig = this.buildThreadSignature(peer, currentMsgs);
     const scroller = document.getElementById('admin-msg-chat-scroll');
@@ -620,6 +622,7 @@ const AdminModules = {
         attachment_size: att?.fileSize || null
       });
       if (res && res.message) {
+        this.state._threadSeq = (this.state._threadSeq || 0) + 1;
         this.state.activeMessages = (this.state.activeMessages || []).map(m =>
           m.id === tempId ? { ...res.message, sender_display_name: senderName } : m
         );

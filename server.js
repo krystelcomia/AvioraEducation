@@ -2261,11 +2261,40 @@ const realtimeMessageSubscribers = new Map();
 
 function emitRealtimeMessage(targetUserIds, payload = {}, opts = {}) {
   try {
-    const ids = new Set(
-      (Array.isArray(targetUserIds) ? targetUserIds : [targetUserIds])
-        .map(v => Number(v))
-        .filter(Boolean)
-    );
+    const rawIds = (Array.isArray(targetUserIds) ? targetUserIds : [targetUserIds])
+      .map(v => Number(v))
+      .filter(Boolean);
+    const ids = new Set(rawIds);
+
+    const eventType = String((payload && payload.type) || 'update');
+    const eventObj = { ts: Date.now(), ...payload };
+    let insertedEventId = null;
+
+    // Persist into DB realtime_events so Vercel serverless & reconnecting clients receive every update
+    try {
+      const insertStmt = db.prepare(`
+        INSERT INTO realtime_events (target_user_id, target_role, event_type, payload)
+        VALUES (?, ?, ?, ?)
+      `);
+      const serialized = JSON.stringify(eventObj);
+      if (opts && (opts.broadcastAll || opts.includeAllConnected)) {
+        const r = insertStmt.run(null, 'all', eventType, serialized);
+        insertedEventId = Number(r.lastInsertRowid);
+      } else {
+        if (opts && opts.includeAdminStaff) {
+          const rAdmin = insertStmt.run(null, 'admin_staff', eventType, serialized);
+          insertedEventId = Number(rAdmin.lastInsertRowid);
+        }
+        for (const uid of new Set(rawIds)) {
+          const rUser = insertStmt.run(uid, null, eventType, serialized);
+          if (!insertedEventId) insertedEventId = Number(rUser.lastInsertRowid);
+        }
+      }
+      if (insertedEventId && insertedEventId % 50 === 0) {
+        db.prepare(`DELETE FROM realtime_events WHERE id <= ?`).run(Math.max(0, insertedEventId - 1000));
+      }
+    } catch (_) { }
+
     if (opts && opts.includeAllConnected) {
       for (const [uid] of realtimeMessageSubscribers.entries()) {
         ids.add(uid);
@@ -2280,7 +2309,7 @@ function emitRealtimeMessage(targetUserIds, payload = {}, opts = {}) {
         }
       }
     }
-    const eventData = `data: ${JSON.stringify({ ts: Date.now(), ...payload })}\n\n`;
+    const eventData = `data: ${JSON.stringify({ ...eventObj, _rt_id: insertedEventId })}\n\n`;
     for (const uid of ids) {
       const clients = realtimeMessageSubscribers.get(uid);
       if (!clients || clients.size === 0) continue;
@@ -10637,6 +10666,16 @@ app.post('/api/student/requests', authenticateToken, requireRole('student'), (re
       '#student-portal'
     );
 
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([tutor_user_id, studentId], {
+        type: 'booking_updated',
+        request_id: Number(insertedRequestId),
+        student_id: Number(studentId),
+        tutor_id: Number(tutor_user_id),
+        sender_id: Number(studentId)
+      }, { includeAdminStaff: true });
+    }
+
     res.status(201).json({
       message: `Tutoring lesson scheduled successfully! ${paymentMsg}`,
       requestId: insertedRequestId,
@@ -10893,6 +10932,15 @@ app.post('/api/student/requests/batch-wallet', authenticateToken, requireRole('s
       'booking',
       '#student-lessons'
     );
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([tutor_user_id, studentId], {
+        type: 'booking_updated',
+        student_id: Number(studentId),
+        tutor_id: Number(tutor_user_id),
+        sender_id: Number(studentId)
+      }, { includeAdminStaff: true });
+    }
 
     res.status(201).json({
       success: true,
@@ -11904,6 +11952,63 @@ app.get('/api/messages/stream', (req, res) => {
       if (set.size === 0) realtimeMessageSubscribers.delete(uid);
     }
   });
+});
+
+// DB-backed Real-Time Event Feed (works on Vercel serverless + reconnect catch-up)
+app.get('/api/realtime/events', authenticateToken, (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  try {
+    const uid = Number(req.user.id);
+    const isAdminStaff = req.user.role === 'admin' || req.user.role === 'employee';
+    const sinceId = parseInt(req.query.since_id, 10) || 0;
+
+    const latestRow = db.prepare('SELECT COALESCE(MAX(id), 0) as latestId FROM realtime_events').get();
+    const latestId = Number(latestRow?.latestId || 0);
+    const unreadRow = db.prepare('SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = 0').get(uid);
+    const unreadNotifications = Number(unreadRow?.count || 0);
+
+    if (sinceId <= 0) {
+      return res.json({ latestId, events: [], unreadNotifications, serverTime: Date.now() });
+    }
+
+    const rows = isAdminStaff
+      ? db.prepare(`
+          SELECT id, event_type, payload, created_at
+          FROM realtime_events
+          WHERE id > ?
+            AND (target_user_id = ? OR target_role = 'all' OR target_role = 'admin_staff')
+          ORDER BY id ASC
+          LIMIT 100
+        `).all(sinceId, uid)
+      : db.prepare(`
+          SELECT id, event_type, payload, created_at
+          FROM realtime_events
+          WHERE id > ?
+            AND (target_user_id = ? OR target_role = 'all')
+          ORDER BY id ASC
+          LIMIT 100
+        `).all(sinceId, uid);
+
+    const events = rows.map(r => {
+      let parsed = {};
+      try { parsed = JSON.parse(r.payload || '{}'); } catch (_) {}
+      return {
+        ...parsed,
+        type: parsed.type || r.event_type,
+        _rt_id: Number(r.id)
+      };
+    });
+
+    res.json({
+      latestId: events.length > 0 ? events[events.length - 1]._rt_id : latestId,
+      events,
+      unreadNotifications,
+      serverTime: Date.now()
+    });
+  } catch (error) {
+    console.error('Realtime events poll error:', error);
+    res.status(500).json({ error: 'Failed to poll real-time events.' });
+  }
 });
 
 // Mark conversation messages as read
@@ -13871,6 +13976,16 @@ app.post('/api/teacher/tasks', authenticateToken, requireApprovedTutor, (req, re
       '/#student-portal'
     );
 
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([student_id, teacherId], {
+        type: 'task_updated',
+        task_id: Number(result.lastInsertRowid),
+        student_id: Number(student_id),
+        tutor_id: Number(teacherId),
+        sender_id: Number(teacherId)
+      });
+    }
+
     const createdTask = db.prepare('SELECT * FROM tutor_tasks WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json({
       message: `Task successfully assigned to ${student.name} (${autoSubject})!`,
@@ -13917,6 +14032,16 @@ app.post('/api/teacher/tasks/:id/grade', authenticateToken, requireApprovedTutor
       'status',
       '/#student-portal'
     );
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([task.student_id, teacherId], {
+        type: 'task_updated',
+        task_id: Number(taskId),
+        student_id: Number(task.student_id),
+        tutor_id: Number(teacherId),
+        sender_id: Number(teacherId)
+      });
+    }
 
     const updatedTask = db.prepare('SELECT * FROM tutor_tasks WHERE id = ?').get(taskId);
     res.json({ message: 'Task successfully graded and feedback returned to student!', task: updatedTask });
@@ -18362,6 +18487,22 @@ app.post('/api/admin/users/:id/status', authenticateToken, requireRole('admin'),
       sendNotification(targetUser.id, notifTitle, notifBody, status === 'active' ? 'success' : 'warning', targetLink);
     } catch (notifErr) {
       console.warn('User status notification notice:', notifErr.message);
+    }
+
+    if (typeof emitRealtimeMessage === 'function') {
+      emitRealtimeMessage([targetUser.id], {
+        type: 'user_status_updated',
+        user_id: Number(targetUser.id),
+        status,
+        sender_id: Number(req.user.id)
+      }, { includeAdminStaff: true });
+      if (['teacher', 'tutor', 'tutor_applicant'].includes(targetUser.role)) {
+        emitRealtimeMessage([targetUser.id], {
+          type: 'tutor_updated',
+          tutor_user_id: Number(targetUser.id),
+          sender_id: Number(req.user.id)
+        }, { includeAllConnected: true });
+      }
     }
 
     res.json({ message: `User account status updated to ${status}.`, status });

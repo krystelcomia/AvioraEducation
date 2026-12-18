@@ -261,13 +261,17 @@ const Auth = {
   },
 
   connectRealtimeMessages() {
-    if (this._sseDisabledServerless || typeof EventSource === 'undefined' || !this.currentUser) return;
+    if (!this.currentUser) return;
     const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
     if (!token) return;
+
+    this.startRealtimeFallbackPolling();
+
+    if (this._sseDisabledServerless || typeof EventSource === 'undefined') return;
     if (this.realtimeMsgSource && this.realtimeConnectedToken === token && this.realtimeMsgSource.readyState !== EventSource.CLOSED) {
       return;
     }
-    this.disconnectRealtimeMessages();
+    this.closeRealtimeEventSource();
     this.realtimeConnectedToken = token;
     try {
       const es = new EventSource(`/api/messages/stream?token=${encodeURIComponent(token)}`);
@@ -280,129 +284,17 @@ const Auth = {
         if (ev.type === 'connected') {
           if (ev.serverless) {
             this._sseDisabledServerless = true;
-            this.disconnectRealtimeMessages();
+            this.closeRealtimeEventSource();
           }
           return;
         }
-        if (typeof AdminModules !== 'undefined' && typeof AdminModules.handleRealtimeMessageEvent === 'function') {
-          AdminModules.handleRealtimeMessageEvent(ev);
-        }
-        if (typeof Tutors !== 'undefined' && typeof Tutors.handleRealtimeMessageEvent === 'function') {
-          Tutors.handleRealtimeMessageEvent(ev);
-        }
-        if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeMessageEvent === 'function') {
-          Teacher.handleRealtimeMessageEvent(ev);
-        }
-        if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeInterviewEvent === 'function') {
-          Teacher.handleRealtimeInterviewEvent(ev);
-        }
-        if (typeof VirtualRoom !== 'undefined' && typeof VirtualRoom.handleRealtimeEvent === 'function') {
-          VirtualRoom.handleRealtimeEvent(ev);
-        }
-        if (typeof Student !== 'undefined' && typeof Student.handleRealtimeEvent === 'function') {
-          Student.handleRealtimeEvent(ev);
-        }
-        if (ev.type === 'tutor_updated') {
-          if (Number(ev.tutor_user_id) === Number(this.currentUser?.id)) {
-            if (this.currentUser?.role === 'tutor_applicant' && typeof this.restoreSession === 'function') {
-              this.restoreSession().catch(() => {});
-            }
-            if (typeof Teacher !== 'undefined' && typeof Teacher.ensureTeacherStatus === 'function') {
-              Teacher.ensureTeacherStatus().catch(() => {});
-            }
-          }
-          if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
-            Tutors.fetchTutors().catch(() => {});
-          }
-          if (typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
-            if (document.getElementById('admin-panel-tutors')?.style.display !== 'none' && typeof Admin.loadTutors === 'function') {
-              Admin.loadTutors().catch(() => {});
-            }
-            if (typeof Admin.loadUsers === 'function') Admin.loadUsers().catch(() => {});
-            if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
-          }
-        }
-        if (ev.type === 'user_registered' && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
-          if (typeof Admin.loadUsers === 'function') {
-            Admin.loadUsers().catch(() => {});
-          }
-          if (typeof Admin.loadStudents === 'function') {
-            Admin.loadStudents().catch(() => {});
-          }
-          if (typeof Admin.loadDashboardMetrics === 'function') {
-            Admin.loadDashboardMetrics().catch(() => {});
-          }
-        }
-        if (['payment_updated', 'subscription_updated', 'tutor_updated', 'user_registered', 'booking_updated', 'class_updated', 'academic_story_updated', 'achievement_updated'].includes(ev.type)) {
-          if (typeof window.refreshPlatformAnalytics === 'function') window.refreshPlatformAnalytics();
-          if (typeof window.refreshPublicStats === 'function') window.refreshPublicStats();
-        }
-        if ((ev.type === 'payment_updated' || ev.type === 'subscription_updated') && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
-          if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-subscriptions')?.style.display !== 'none' && typeof AdminModules.loadSubscriptionsModule === 'function') {
-            AdminModules.loadSubscriptionsModule().catch(() => {});
-          }
-          if (typeof AvioraPayments !== 'undefined' && document.getElementById('admin-panel-payments')?.style.display !== 'none' && typeof AvioraPayments.loadAdminPayments === 'function') {
-            AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
-          }
-          if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
-        }
-        if (ev.type === 'voucher_updated' && typeof Student !== 'undefined' && this.currentUser?.role === 'student' && typeof Student.loadStudentVouchers === 'function') {
-          Student.loadStudentVouchers().catch(() => {});
-        }
-        if (ev.type === 'academic_tiers_updated' && typeof window.refreshAcademicRateTiers === 'function') {
-          window.refreshAcademicRateTiers();
-        }
-        if (ev.type === 'academic_story_updated' && typeof refreshAcademicStories === 'function') {
-          refreshAcademicStories();
-        }
-        if (ev.type === 'certification_updated' && typeof StudentCerts !== 'undefined' && typeof StudentCerts.load === 'function' && this.currentUser?.role === 'student') {
-          StudentCerts.load().catch(() => {});
-        }
-        if (ev.type === 'achievement_updated') {
-          if (typeof StudentCerts !== 'undefined' && typeof StudentCerts.load === 'function' && this.currentUser?.role === 'student') {
-            StudentCerts.load().catch(() => {});
-          }
-          if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-achievements')?.style.display !== 'none' && typeof AdminModules.loadAchievementsModule === 'function') {
-            AdminModules.loadAchievementsModule().catch(() => {});
-          }
-          if (typeof Teacher !== 'undefined' && document.getElementById('view-teacher-achievements')?.style.display !== 'none' && typeof Teacher.loadAchievementsPage === 'function') {
-            Teacher.loadAchievementsPage().catch(() => {});
-          }
-          if (typeof refreshStudentWorkShowcase === 'function') {
-            refreshStudentWorkShowcase();
-          }
-        }
-        if (ev.type === 'payment_settings_updated' && typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.handleRealtimeSettingsUpdate === 'function') {
-          AvioraPayments.handleRealtimeSettingsUpdate(ev);
-        }
-        if ((ev.type === 'payment_updated' || ev.type === 'subscription_updated' || ev.type === 'class_updated') && typeof Teacher !== 'undefined' && ['teacher', 'tutor'].includes(this.currentUser?.role)) {
-          if (typeof Teacher.loadClasses === 'function') Teacher.loadClasses().catch(() => {});
-          if (typeof Teacher.loadSchedule === 'function') Teacher.loadSchedule().catch(() => {});
-          if (typeof Teacher.loadTeacherDashboard === 'function') Teacher.loadTeacherDashboard().catch(() => {});
-        }
-        if (ev.type === 'class_updated' && typeof Student !== 'undefined' && this.currentUser?.role === 'student') {
-          if (typeof Student.loadDashboard === 'function') Student.loadDashboard().catch(() => {});
-          if (typeof Student.loadCalendar === 'function') Student.loadCalendar().catch(() => {});
-        }
-        if ((ev.type === 'message_new' || ev.type === 'interview_call_started' || ev.type === 'buddy_schedule_updated' || ev.type === 'notification_new' || ev.type === 'subscription_updated' || ev.type === 'payment_updated') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && NotificationsUI.fetchNotifications) {
-          NotificationsUI.fetchNotifications();
-        }
-        if (ev.type === 'buddy_schedule_updated') {
-          if (typeof AvioraBuddy !== 'undefined' && window.location.hash.startsWith('#aviora-buddy') && typeof AvioraBuddy.loadPage === 'function') {
-            AvioraBuddy.loadPage();
-          }
-          if (typeof Admin !== 'undefined' && document.getElementById('admin-panel-buddy')?.style.display !== 'none' && typeof Admin.loadBuddySessions === 'function') {
-            Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all');
-          }
-        }
+        this.dispatchRealtimeEvent(ev);
       };
       es.onerror = () => {
         if (this.realtimeMsgSource === es) {
-          try { es.close(); } catch (_) {}
-          this.realtimeMsgSource = null;
-          this.realtimeConnectedToken = null;
+          this.closeRealtimeEventSource();
           clearTimeout(this.realtimeReconnectTimer);
-          if (this.currentUser) {
+          if (this.currentUser && !this._sseDisabledServerless) {
             this.realtimeReconnectTimer = setTimeout(() => {
               if (this.currentUser) this.connectRealtimeMessages();
             }, 2500);
@@ -412,7 +304,7 @@ const Auth = {
     } catch (e) {}
   },
 
-  disconnectRealtimeMessages() {
+  closeRealtimeEventSource() {
     clearTimeout(this.realtimeReconnectTimer);
     this.realtimeReconnectTimer = null;
     this.realtimeConnectedToken = null;
@@ -420,6 +312,246 @@ const Auth = {
       try { this.realtimeMsgSource.close(); } catch (_) {}
       this.realtimeMsgSource = null;
     }
+  },
+
+  startRealtimeFallbackPolling() {
+    if (!this._seenRealtimeIds) this._seenRealtimeIds = new Set();
+    if (typeof this._lastRealtimeEventId !== 'number') this._lastRealtimeEventId = 0;
+
+    if (!this._realtimeLifecycleBound && typeof window !== 'undefined') {
+      this._realtimeLifecycleBound = true;
+      this._onRealtimeWake = () => {
+        if (this.currentUser && document.visibilityState !== 'hidden') {
+          this.pollRealtimeEvents(true);
+        }
+      };
+      window.addEventListener('online', this._onRealtimeWake);
+      window.addEventListener('focus', this._onRealtimeWake);
+      document.addEventListener('visibilitychange', this._onRealtimeWake);
+    }
+
+    if (this.realtimePollTimer) return;
+    this.pollRealtimeEvents(true);
+    this.realtimePollTimer = setInterval(() => {
+      if (!this.currentUser || document.visibilityState === 'hidden') return;
+      // When SSE is open and healthy on local server, only do a light periodic catch-up every 15s;
+      // when SSE is disabled (Vercel serverless) or closed, poll every 3s for instant cross-account sync.
+      const sseOpen = this.realtimeMsgSource && this.realtimeMsgSource.readyState === EventSource.OPEN && !this._sseDisabledServerless;
+      if (sseOpen) {
+        this._sseHealthyTicks = (this._sseHealthyTicks || 0) + 1;
+        if (this._sseHealthyTicks < 5) return;
+        this._sseHealthyTicks = 0;
+      }
+      this.pollRealtimeEvents(false);
+    }, 3000);
+  },
+
+  stopRealtimeFallbackPolling() {
+    if (this.realtimePollTimer) {
+      clearInterval(this.realtimePollTimer);
+      this.realtimePollTimer = null;
+    }
+    this._lastRealtimeEventId = 0;
+    if (this._seenRealtimeIds) this._seenRealtimeIds.clear();
+  },
+
+  async pollRealtimeEvents(force = false) {
+    if (!this.currentUser || this._realtimePollInFlight) return;
+    const token = (typeof Storage !== 'undefined' && Storage.getToken) ? Storage.getToken() : localStorage.getItem('aviora_token');
+    if (!token) return;
+    this._realtimePollInFlight = true;
+    try {
+      const res = await fetch(`/api/realtime/events?since_id=${encodeURIComponent(this._lastRealtimeEventId || 0)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (!data) return;
+
+      if (typeof data.latestId === 'number' && data.latestId > (this._lastRealtimeEventId || 0)) {
+        this._lastRealtimeEventId = data.latestId;
+      }
+      if (typeof data.unreadNotifications === 'number' && typeof NotificationsUI !== 'undefined') {
+        if (data.unreadNotifications !== NotificationsUI.unreadCount && NotificationsUI.fetchRealtimeUpdates) {
+          NotificationsUI.fetchRealtimeUpdates();
+        } else if (NotificationsUI.updateBadge) {
+          NotificationsUI.updateBadge(data.unreadNotifications);
+        }
+      }
+      if (Array.isArray(data.events) && data.events.length > 0) {
+        for (const ev of data.events) {
+          this.dispatchRealtimeEvent(ev);
+        }
+      }
+    } catch (_) {
+    } finally {
+      this._realtimePollInFlight = false;
+    }
+  },
+
+  dispatchRealtimeEvent(ev) {
+    if (!ev || !ev.type) return;
+    if (ev._rt_id) {
+      if (!this._seenRealtimeIds) this._seenRealtimeIds = new Set();
+      if (this._seenRealtimeIds.has(ev._rt_id)) return;
+      this._seenRealtimeIds.add(ev._rt_id);
+      if (this._seenRealtimeIds.size > 500) {
+        const first = this._seenRealtimeIds.values().next().value;
+        this._seenRealtimeIds.delete(first);
+      }
+    }
+
+    if (typeof AdminModules !== 'undefined' && typeof AdminModules.handleRealtimeMessageEvent === 'function') {
+      AdminModules.handleRealtimeMessageEvent(ev);
+    }
+    if (typeof Tutors !== 'undefined' && typeof Tutors.handleRealtimeMessageEvent === 'function') {
+      Tutors.handleRealtimeMessageEvent(ev);
+    }
+    if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeMessageEvent === 'function') {
+      Teacher.handleRealtimeMessageEvent(ev);
+    }
+    if (typeof Teacher !== 'undefined' && typeof Teacher.handleRealtimeInterviewEvent === 'function') {
+      Teacher.handleRealtimeInterviewEvent(ev);
+    }
+    if (typeof VirtualRoom !== 'undefined' && typeof VirtualRoom.handleRealtimeEvent === 'function') {
+      VirtualRoom.handleRealtimeEvent(ev);
+    }
+    if (typeof Student !== 'undefined' && typeof Student.handleRealtimeEvent === 'function') {
+      Student.handleRealtimeEvent(ev);
+    }
+
+    if (ev.type === 'user_status_updated' && Number(ev.user_id) === Number(this.currentUser?.id)) {
+      if (typeof this.restoreSession === 'function') {
+        this.restoreSession().catch(() => {});
+      }
+    }
+
+    if (ev.type === 'tutor_updated') {
+      if (Number(ev.tutor_user_id) === Number(this.currentUser?.id)) {
+        if (this.currentUser?.role === 'tutor_applicant' && typeof this.restoreSession === 'function') {
+          this.restoreSession().catch(() => {});
+        }
+        if (typeof Teacher !== 'undefined' && typeof Teacher.ensureTeacherStatus === 'function') {
+          Teacher.ensureTeacherStatus().catch(() => {});
+        }
+        if (typeof Teacher !== 'undefined' && typeof Teacher.loadTeacherDashboard === 'function') {
+          Teacher.loadTeacherDashboard().catch(() => {});
+        }
+      }
+      if (typeof Tutors !== 'undefined' && typeof Tutors.fetchTutors === 'function') {
+        Tutors.fetchTutors().catch(() => {});
+      }
+      if (typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+        if (document.getElementById('admin-panel-applications')?.style.display !== 'none' && typeof Admin.loadApplications === 'function') {
+          Admin.loadApplications(Admin.currentAppFilter || 'pending').catch(() => {});
+        }
+        if (document.getElementById('admin-panel-tutors')?.style.display !== 'none' && typeof Admin.loadTutors === 'function') {
+          Admin.loadTutors().catch(() => {});
+        }
+        if (typeof Admin.loadUsers === 'function') Admin.loadUsers().catch(() => {});
+        if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
+      }
+    }
+
+    if (ev.type === 'user_registered' && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+      if (typeof Admin.loadUsers === 'function') Admin.loadUsers().catch(() => {});
+      if (typeof Admin.loadStudents === 'function') Admin.loadStudents().catch(() => {});
+      if (typeof Admin.loadApplications === 'function') Admin.loadApplications(Admin.currentAppFilter || 'pending').catch(() => {});
+      if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
+    }
+
+    if (['payment_updated', 'subscription_updated', 'tutor_updated', 'user_registered', 'booking_updated', 'class_updated', 'academic_story_updated', 'achievement_updated'].includes(ev.type)) {
+      if (typeof window.refreshPlatformAnalytics === 'function') window.refreshPlatformAnalytics();
+      if (typeof window.refreshPublicStats === 'function') window.refreshPublicStats();
+    }
+
+    if ((ev.type === 'payment_updated' || ev.type === 'subscription_updated') && typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+      if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-subscriptions')?.style.display !== 'none' && typeof AdminModules.loadSubscriptionsModule === 'function') {
+        AdminModules.loadSubscriptionsModule().catch(() => {});
+      }
+      if (typeof AvioraPayments !== 'undefined' && document.getElementById('admin-panel-payments')?.style.display !== 'none' && typeof AvioraPayments.loadAdminPayments === 'function') {
+        AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
+      }
+      if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
+    }
+
+    if ((ev.type === 'booking_updated' || ev.type === 'class_updated' || ev.type === 'payment_updated' || ev.type === 'subscription_updated')) {
+      if (typeof Teacher !== 'undefined' && ['teacher', 'tutor'].includes(this.currentUser?.role)) {
+        if (typeof Teacher.loadClasses === 'function') Teacher.loadClasses().catch(() => {});
+        if (typeof Teacher.loadSchedule === 'function') Teacher.loadSchedule().catch(() => {});
+        if (typeof Teacher.loadStudents === 'function') Teacher.loadStudents().catch(() => {});
+        if (typeof Teacher.loadTeacherDashboard === 'function') Teacher.loadTeacherDashboard().catch(() => {});
+      }
+      if (typeof Student !== 'undefined' && this.currentUser?.role === 'student') {
+        if (typeof Student.loadDashboard === 'function') Student.loadDashboard().catch(() => {});
+        if (typeof Student.loadCalendar === 'function') Student.loadCalendar().catch(() => {});
+        if (typeof this.refreshWallet === 'function') this.refreshWallet();
+      }
+      if (typeof Admin !== 'undefined' && ['admin', 'staff', 'employee'].includes(this.currentUser?.role)) {
+        if (document.getElementById('admin-panel-requests')?.style.display !== 'none' && typeof Admin.loadRequests === 'function') {
+          Admin.loadRequests().catch(() => {});
+        }
+        if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
+      }
+    }
+
+    if (ev.type === 'task_updated') {
+      if (typeof Student !== 'undefined' && this.currentUser?.role === 'student' && typeof Student.loadDashboard === 'function') {
+        Student.loadDashboard().catch(() => {});
+      }
+      if (typeof Teacher !== 'undefined' && ['teacher', 'tutor'].includes(this.currentUser?.role)) {
+        if (typeof Teacher.loadStudents === 'function') Teacher.loadStudents().catch(() => {});
+        if (typeof Teacher.loadTeacherDashboard === 'function') Teacher.loadTeacherDashboard().catch(() => {});
+      }
+    }
+
+    if (ev.type === 'voucher_updated' && typeof Student !== 'undefined' && this.currentUser?.role === 'student' && typeof Student.loadStudentVouchers === 'function') {
+      Student.loadStudentVouchers().catch(() => {});
+    }
+    if (ev.type === 'academic_tiers_updated' && typeof window.refreshAcademicRateTiers === 'function') {
+      window.refreshAcademicRateTiers();
+    }
+    if (ev.type === 'academic_story_updated' && typeof refreshAcademicStories === 'function') {
+      refreshAcademicStories();
+    }
+    if (ev.type === 'certification_updated' && typeof StudentCerts !== 'undefined' && typeof StudentCerts.load === 'function' && this.currentUser?.role === 'student') {
+      StudentCerts.load().catch(() => {});
+    }
+    if (ev.type === 'achievement_updated') {
+      if (typeof StudentCerts !== 'undefined' && typeof StudentCerts.load === 'function' && this.currentUser?.role === 'student') {
+        StudentCerts.load().catch(() => {});
+      }
+      if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-achievements')?.style.display !== 'none' && typeof AdminModules.loadAchievementsModule === 'function') {
+        AdminModules.loadAchievementsModule().catch(() => {});
+      }
+      if (typeof Teacher !== 'undefined' && document.getElementById('view-teacher-achievements')?.style.display !== 'none' && typeof Teacher.loadAchievementsPage === 'function') {
+        Teacher.loadAchievementsPage().catch(() => {});
+      }
+      if (typeof refreshStudentWorkShowcase === 'function') {
+        refreshStudentWorkShowcase();
+      }
+    }
+    if (ev.type === 'payment_settings_updated' && typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.handleRealtimeSettingsUpdate === 'function') {
+      AvioraPayments.handleRealtimeSettingsUpdate(ev);
+    }
+    if ((ev.type === 'message_new' || ev.type === 'interview_call_started' || ev.type === 'buddy_schedule_updated' || ev.type === 'notification_new' || ev.type === 'subscription_updated' || ev.type === 'payment_updated' || ev.type === 'booking_updated' || ev.type === 'class_updated' || ev.type === 'task_updated' || ev.type === 'tutor_updated') && Number(ev.sender_id) !== Number(this.currentUser?.id) && typeof NotificationsUI !== 'undefined' && (NotificationsUI.fetchRealtimeUpdates || NotificationsUI.fetchNotifications)) {
+      if (NotificationsUI.fetchRealtimeUpdates) NotificationsUI.fetchRealtimeUpdates();
+      else NotificationsUI.fetchNotifications();
+    }
+    if (ev.type === 'buddy_schedule_updated') {
+      if (typeof AvioraBuddy !== 'undefined' && window.location.hash.startsWith('#aviora-buddy') && typeof AvioraBuddy.loadPage === 'function') {
+        AvioraBuddy.loadPage();
+      }
+      if (typeof Admin !== 'undefined' && document.getElementById('admin-panel-buddy')?.style.display !== 'none' && typeof Admin.loadBuddySessions === 'function') {
+        Admin.loadBuddySessions(Admin.currentBuddyFilter || 'all');
+      }
+    }
+  },
+
+  disconnectRealtimeMessages() {
+    this.closeRealtimeEventSource();
+    this.stopRealtimeFallbackPolling();
   },
 
   async init() {

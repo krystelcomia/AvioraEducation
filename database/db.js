@@ -751,6 +751,17 @@ function initSchema() {
     CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON student_subscriptions(user_id);
     CREATE INDEX IF NOT EXISTS idx_oauth_linked_user ON oauth_linked_accounts(user_id);
 
+    CREATE TABLE IF NOT EXISTS realtime_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      target_user_id INTEGER,
+      target_role TEXT,
+      event_type TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_realtime_events_target ON realtime_events(target_user_id, id);
+    CREATE INDEX IF NOT EXISTS idx_realtime_events_role ON realtime_events(target_role, id);
+
     CREATE TABLE IF NOT EXISTS password_reset_codes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL,

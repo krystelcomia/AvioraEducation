@@ -608,12 +608,17 @@ const Router = {
       }
     } else if (hash === '#student-messages' || hash === '#messages') {
       const user = Auth.currentUser;
-      if (user && (user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant')) {
-        window.location.hash = user.role === 'tutor_applicant' ? '#teacher-application' : '#teacher-dashboard';
-        return;
-      }
       const adminParam = params.get('admin');
       const tutorParam = params.get('tutor');
+      if (user && (user.role === 'teacher' || user.role === 'tutor' || user.role === 'tutor_applicant')) {
+        window.location.hash = user.role === 'tutor_applicant' ? '#teacher-application' : '#teacher-dashboard';
+        if (adminParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+          setTimeout(() => {
+            Tutors.openMessageModal({ userId: adminParam, isAdminContact: true });
+          }, 150);
+        }
+        return;
+      }
       if (adminParam || tutorParam) {
         window.location.hash = '#student-portal';
         if (adminParam && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {

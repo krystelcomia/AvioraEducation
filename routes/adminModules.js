@@ -666,8 +666,8 @@ module.exports = function createAdminModulesRouter(deps) {
 
       sendNotification(
         adminUser.id,
-        `New Message from ${req.user.name}`,
-        (cleanText || attachment_name || 'Sent an attachment').slice(0, 120),
+        `Message from ${req.user.name}`,
+        `Message from ${req.user.name}`,
         'message',
         '#admin-portal?section=messages'
       );
@@ -945,14 +945,14 @@ module.exports = function createAdminModulesRouter(deps) {
         ON CONFLICT(peer_user_id) DO UPDATE SET is_archived = 0, updated_at = CURRENT_TIMESTAMP
       `).run(peerId);
 
-      const notifLink = recipient.role === 'student'
+      const notifLink = ['student', 'tutor', 'teacher', 'tutor_applicant'].includes(recipient.role)
         ? `#messages?admin=${req.user.id}`
-        : ((recipient.role === 'tutor' || recipient.role === 'teacher' || recipient.role === 'tutor_applicant') ? '#teacher-dashboard' : '#admin-portal?section=messages');
+        : '#admin-portal?section=messages';
 
       sendNotification(
         peerId,
-        `New Message from ${req.user.name}`,
-        (cleanText || `Sent attachment: ${attachment_name}`).slice(0, 140),
+        'Message from Aviora Administration',
+        'Message from Aviora Administration',
         'message',
         notifLink,
         { baseUrl: typeof getPublicAppBaseUrl === 'function' ? getPublicAppBaseUrl(req) : undefined, forceEmail: true, forceInApp: true }

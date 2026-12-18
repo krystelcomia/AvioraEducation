@@ -9305,8 +9305,8 @@ app.post('/api/tutors/:id/messages', (req, res) => {
     }
     sendNotification(
       tutor.user_id,
-      `New Message from ${senderName}`,
-      (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
+      `Message from ${senderName}`,
+      `Message from ${senderName}`,
       'message',
       msgTargetLink
     );
@@ -11681,8 +11681,8 @@ app.post('/api/teacher/messages/reply', authenticateToken, requireRole('tutor'),
 
     sendNotification(
       targetStudentId,
-      `New Message from ${teacherUser.name}`,
-      (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
+      `Message from ${teacherUser.name}`,
+      `Message from ${teacherUser.name}`,
       'message',
       replyNotifLink
     );
@@ -11842,8 +11842,8 @@ app.post('/api/student/messages', authenticateToken, (req, res) => {
     }
     sendNotification(
       targetTutorUserId,
-      `New Message from ${studentUser.name}`,
-      (contentText || attachment_name || 'Sent an attachment').substring(0, 120),
+      `Message from ${studentUser.name}`,
+      `Message from ${studentUser.name}`,
       'message',
       sNotifLink
     );

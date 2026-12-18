@@ -514,26 +514,33 @@ const NotificationsUI = {
       link.includes('messages');
 
     if (isMessageNotif) {
+      const adminMatch = (link || '').match(/[?&]admin=(\d+)/);
+      if (adminMatch && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+        Tutors.openMessageModal({ userId: adminMatch[1], isAdminContact: true });
+        return;
+      }
       if (typeof Auth !== 'undefined' && Auth.currentUser && Auth.currentUser.role === 'student') {
         let tutorParam = null;
-        const match = link.match(/tutor=(\d+)/);
+        const match = (link || '').match(/tutor=(\d+)/);
         if (match) {
           tutorParam = match[1];
         } else {
-          // Extract educator name if present in notification title
           const nameMatch = (notif?.title || '').match(/(?:message|reply)\s+from\s+(.+)$/i);
           if (nameMatch) {
             tutorParam = nameMatch[1].trim();
           }
         }
 
-        // Directly lead to the messages modal with this educator
         if (typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
           Tutors.openMessageModal(tutorParam || 'latest');
         }
         return;
-      } else if (typeof Auth !== 'undefined' && Auth.currentUser && (Auth.currentUser.role === 'teacher' || Auth.currentUser.role === 'tutor')) {
-        window.location.hash = '#teacher-students';
+      } else if (typeof Auth !== 'undefined' && Auth.currentUser && ['teacher', 'tutor', 'tutor_applicant'].includes(Auth.currentUser.role)) {
+        if ((title.includes('aviora administration') || title.includes('admin')) && typeof Tutors !== 'undefined' && Tutors.openMessageModal) {
+          Tutors.openMessageModal({ userId: 1, isAdminContact: true });
+          return;
+        }
+        window.location.hash = Auth.currentUser.role === 'tutor_applicant' ? '#teacher-application' : '#teacher-dashboard';
         return;
       }
     }

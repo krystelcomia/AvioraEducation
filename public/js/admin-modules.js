@@ -225,7 +225,20 @@ const AdminModules = {
     if (!msgs || msgs.length === 0) {
       return `<div style="text-align: center; color: var(--text-secondary); margin: auto; font-size: 0.7766rem;">No messages yet with ${this.esc(peer?.name || 'this user')}. Send a message below to begin.</div>`;
     }
-    return msgs.map(m => {
+    const deduped = [];
+    const seenIds = new Set();
+    const seenKeys = new Set();
+    for (const item of msgs) {
+      const idStr = item?.id !== undefined && item?.id !== null ? String(item.id) : '';
+      if (idStr && seenIds.has(idStr)) continue;
+      const tKey = item?.created_at ? String(item.created_at).slice(0, 19) : '';
+      const cKey = `${item?.is_from_admin ? '1' : '0'}|${String(item?.content || '').trim()}|${String(item?.attachment_url || '')}|${tKey}`;
+      if (tKey && seenKeys.has(cKey)) continue;
+      if (idStr) seenIds.add(idStr);
+      if (tKey) seenKeys.add(cKey);
+      deduped.push(item);
+    }
+    return deduped.map(m => {
       const attHtml = m.attachment_url ? (
         /\.(png|jpg|jpeg|gif|webp)$/i.test(m.attachment_url)
           ? `<div style="margin-top:0.45rem;"><img src="${this.esc(m.attachment_url)}" alt="${this.esc(m.attachment_name || 'Attachment')}" style="max-width:220px; border-radius:8px; display:block;" /></div>`

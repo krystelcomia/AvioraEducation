@@ -5409,6 +5409,25 @@ function backfillMessageConversationIds() {
   }
 }
 
+function dedupReconciledMessages() {
+  try {
+    const migKey = 'dedup_reconciled_messages_v1';
+    const done = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (done) return;
+    _db.prepare(`
+      DELETE FROM messages
+      WHERE id NOT IN (
+        SELECT MIN(id)
+        FROM messages
+        GROUP BY COALESCE(sender_id, 0), receiver_id, content, COALESCE(attachment_url, ''), created_at
+      )
+    `).run();
+    _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+  } catch (err) {
+    console.warn('[Aviora DB] dedupReconciledMessages notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
@@ -5421,6 +5440,7 @@ function runAdditiveSchemaAndPreserveSeeds() {
   fixUnapprovedTutorApplicantRoles();
   fixBongManaloAndUnapprovedApplicants();
   backfillMessageConversationIds();
+  dedupReconciledMessages();
   pruneAccountsExceptKrystelAndStephanie();
   cleanupKrystelAndBuddyDemoAccounts();
   ensureJoshuaStephanieTrialLesson();
@@ -5618,7 +5638,16 @@ async function reconcilePgMessagesIntoSqlite(provider) {
     `);
 
     for (const row of remoteRows) {
-      const local = findLocalStmt.get(row.sender_id || 0, Number(row.receiver_id), row.content, row.created_at);
+      const senderNum = row.sender_id ? Number(row.sender_id) : 0;
+      const receiverNum = Number(row.receiver_id);
+      let local = null;
+      if (row.sqlite_id) {
+        local = _db.prepare('SELECT id, is_read, status FROM messages WHERE id = ? AND receiver_id = ? AND content = ? LIMIT 1')
+          .get(Number(row.sqlite_id), receiverNum, row.content);
+      }
+      if (!local) {
+        local = findLocalStmt.get(senderNum, receiverNum, row.content, row.created_at);
+      }
       if (!local) {
         const recvExists = _db.prepare('SELECT id FROM users WHERE id = ?').get(Number(row.receiver_id));
         if (!recvExists) continue;

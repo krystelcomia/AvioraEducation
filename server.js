@@ -23,6 +23,7 @@ const {
   checkpointDb,
   resolveConversationId,
   syncRemoteMessageRecord,
+  syncRemoteUserRecord,
   normalizeCanonicalEmail: dbNormalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,
@@ -4947,6 +4948,11 @@ app.post('/api/auth/register', async (req, res) => {
       );
 
       const newUserId = Number(result.lastInsertRowid);
+
+      const createdUserRow = db.prepare('SELECT * FROM users WHERE id = ?').get(newUserId);
+      if (typeof syncRemoteUserRecord === 'function') {
+        syncRemoteUserRecord(createdUserRow).catch(() => {});
+      }
 
       if (oauthSignupMeta) {
         const linkedName = cleanName;

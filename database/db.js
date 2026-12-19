@@ -4005,6 +4005,7 @@ let _remoteFlushQueued = false;
 let _localSyncedRevision = null;
 let _localSnapshotDigest = null;
 let _lastHydrateCheckAt = 0;
+let _remoteHydrateSucceeded = false;
 let _blobDisabledBySuspension = false;
 let _blobSuspensionWarned = false;
 let _pgPool = null;
@@ -4131,6 +4132,20 @@ async function ensurePgRemoteSchema(connStr) {
           created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_pg_messages_conv ON aviora_messages(conversation_id, created_at);
+        CREATE TABLE IF NOT EXISTS aviora_users (
+          email_key TEXT PRIMARY KEY,
+          sqlite_id BIGINT,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          password_hash TEXT,
+          role TEXT NOT NULL,
+          phone TEXT,
+          avatar_url TEXT,
+          country TEXT,
+          timezone TEXT,
+          status TEXT DEFAULT 'active',
+          created_at TEXT
+        );
       `);
       return pool;
     })().catch((err) => {
@@ -5428,9 +5443,157 @@ function dedupReconciledMessages() {
   }
 }
 
+function restoreMissingCoreAccounts() {
+  try {
+    const defaultPassHash = bcrypt.hashSync('Aviora2026!', 10);
+    const coreUsers = [
+      {
+        id: 51,
+        name: 'Stephanie Manalo',
+        email: 'snmanalo26@gmail.com',
+        role: 'tutor',
+        phone: null,
+        avatar_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80',
+        country: 'Philippines',
+        timezone: 'Asia/Manila',
+        created_at: '2026-12-11 08:00:00'
+      },
+      {
+        id: 53,
+        name: 'Joshua Jay Veril Dimabayao',
+        email: 'joshuajayverildimabayao@gmail.com',
+        role: 'student',
+        phone: null,
+        avatar_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+        country: 'United States',
+        timezone: 'America/New_York',
+        created_at: '2026-12-12 08:00:00'
+      },
+      {
+        id: 54,
+        name: 'Vitor',
+        email: 'vitorhugoc.correia@live.com',
+        role: 'student',
+        phone: null,
+        avatar_url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
+        country: 'Brazil',
+        timezone: 'America/Sao_Paulo',
+        created_at: '2026-12-13 08:00:00'
+      },
+      {
+        id: 59,
+        name: 'Julia Barretto',
+        email: 'juliabarretto@gmail.com',
+        role: 'student',
+        phone: '09929881133',
+        avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+        country: 'Philippines',
+        timezone: 'Asia/Manila',
+        created_at: '2026-12-17 08:00:00'
+      },
+      {
+        id: 60,
+        name: 'Bong Manalo',
+        email: 'iambongmanalo@gmail.com',
+        role: 'tutor_applicant',
+        phone: null,
+        avatar_url: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=300&q=80',
+        country: 'United States',
+        timezone: 'America/New_York',
+        created_at: '2026-12-17 09:00:00'
+      }
+    ];
+
+    for (const u of coreUsers) {
+      let existing = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(u.email);
+      if (!existing) {
+        const idOccupied = _db.prepare('SELECT id FROM users WHERE id = ?').get(u.id);
+        if (!idOccupied) {
+          _db.prepare(`
+            INSERT INTO users (id, name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+          `).run(u.id, u.name, u.email, defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
+        } else {
+          _db.prepare(`
+            INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+          `).run(u.name, u.email, defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
+        }
+        existing = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(u.email);
+      }
+      if (!existing) continue;
+
+      if (u.role === 'student') {
+        const sp = _db.prepare('SELECT id FROM student_profiles WHERE user_id = ?').get(existing.id);
+        if (!sp) {
+          const grade = u.email === 'juliabarretto@gmail.com' ? 'College / Undergraduate' : 'Grade 11 - High School';
+          const school = u.email === 'juliabarretto@gmail.com' ? 'Batangas Eastern Colleges' : 'High School';
+          _db.prepare(`
+            INSERT INTO student_profiles (user_id, grade_level, school, learning_goals)
+            VALUES (?, ?, ?, 'Achieve academic excellence and master core coursework.')
+          `).run(existing.id, grade, school);
+        }
+      } else if (u.email === 'snmanalo26@gmail.com') {
+        const subjects = ['English Language', 'Conversational English', 'English Grammar', 'Vocabulary Development', 'Reading Comprehension', 'Speaking & Listening Skills', 'Business English'];
+        const subjectRates = {
+          'English Language': 4,
+          'Conversational English': 4,
+          'English Grammar': 4,
+          'Vocabulary Development': 6,
+          'Reading Comprehension': 4,
+          'Speaking & Listening Skills': 4,
+          'Business English': 4
+        };
+        const sched = JSON.stringify({
+          monday: { available: true, start: '19:00', end: '22:00' },
+          tuesday: { available: true, start: '18:00', end: '22:00' },
+          wednesday: { available: true, start: '17:00', end: '23:00' },
+          thursday: { available: true, start: '18:00', end: '22:00' },
+          friday: { available: true, start: '18:00', end: '22:00' },
+          saturday: { available: true, start: '17:00', end: '22:00' },
+          sunday: { available: false }
+        });
+        const ta = _db.prepare('SELECT id FROM teacher_applications WHERE user_id = ?').get(existing.id);
+        if (!ta) {
+          _db.prepare(`
+            INSERT INTO teacher_applications (
+              user_id, headline, highest_degree, institution, years_experience,
+              subjects, subject_rates, grade_levels, hourly_rate, rate_currency,
+              country, timezone, bio, availability_schedule, status
+            ) VALUES (?, 'Bachelors Degree', 'Bachelors Degree', 'National Teachers College', 4, ?, ?, ?, 4, 'USD', 'Philippines', 'Asia/Manila', 'Verified English educator specializing in academic and conversational English.', ?, 'approved')
+          `).run(existing.id, JSON.stringify(subjects), JSON.stringify(subjectRates), JSON.stringify(['Elementary', 'Middle School', 'High School', 'College']), sched);
+        }
+        const tp = _db.prepare('SELECT id FROM tutor_profiles WHERE user_id = ?').get(existing.id);
+        if (!tp) {
+          const taRow = _db.prepare('SELECT id FROM teacher_applications WHERE user_id = ?').get(existing.id);
+          _db.prepare(`
+            INSERT INTO tutor_profiles (
+              user_id, application_id, headline, bio, highest_degree, institution, years_experience,
+              subjects, subject_rates, grade_levels, hourly_rate, rate_currency,
+              country, timezone, rating, reviews_count, total_sessions, availability_schedule, is_featured, is_active
+            ) VALUES (?, ?, 'Bachelors Degree', 'Verified English educator specializing in academic and conversational English.', 'Bachelors Degree', 'National Teachers College', 4, ?, ?, ?, 4, 'USD', 'Philippines', 'Asia/Manila', 5.0, 0, 0, ?, 1, 1)
+          `).run(existing.id, taRow?.id || null, JSON.stringify(subjects), JSON.stringify(subjectRates), JSON.stringify(['Elementary', 'Middle School', 'High School', 'College']), sched);
+        }
+      } else if (u.email === 'iambongmanalo@gmail.com') {
+        const ta = _db.prepare('SELECT id FROM teacher_applications WHERE user_id = ?').get(existing.id);
+        if (!ta) {
+          _db.prepare(`
+            INSERT INTO teacher_applications (
+              user_id, headline, bio, country, timezone, status
+            ) VALUES (?, 'Educator Specialist', 'Prospective educator awaiting administrator review and verification.', 'United States', 'America/New_York', 'pending')
+          `).run(existing.id);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] restoreMissingCoreAccounts notice:', err.message);
+  }
+}
+
 function runAdditiveSchemaAndPreserveSeeds() {
   initSchema();
   ensureAdminAccount();
+  restoreMissingCoreAccounts();
   ensureInquirySeedData();
   ensureTutorLocations();
   ensurePaymentSettings();
@@ -5473,8 +5636,10 @@ async function ensureRemoteDbHydrated(options = {}) {
         const remoteRev = await fetchRemoteSnapshotRevision(provider).catch(() => null);
         if (remoteRev && remoteRev === _localSyncedRevision) {
           if (provider.type === 'postgres' && forceCheck) {
+            await reconcilePgUsersIntoSqlite(provider).catch(() => { });
             await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
           }
+          _remoteHydrateSucceeded = true;
           _lastHydrateCheckAt = Date.now();
           return false;
         }
@@ -5482,6 +5647,7 @@ async function ensureRemoteDbHydrated(options = {}) {
 
       const fetched = await fetchRemoteSnapshotBuffer(provider);
       _lastHydrateCheckAt = Date.now();
+      _remoteHydrateSucceeded = true;
       const buf = fetched && fetched.buffer ? fetched.buffer : null;
       if (buf && buf.length >= 4096 && buf.subarray(0, 15).toString('utf8') === 'SQLite format 3') {
         const incomingDigest = computeBufferSha256(buf);
@@ -5506,6 +5672,7 @@ async function ensureRemoteDbHydrated(options = {}) {
         _db = openSqliteHandle(dbPath);
         // Upgrade schema additively ONLY without overwriting existing user state
         runAdditiveSchemaAndPreserveSeeds();
+        await reconcilePgUsersIntoSqlite(provider).catch(() => { });
         await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
         await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
         _localSnapshotDigest = incomingDigest;
@@ -5513,6 +5680,7 @@ async function ensureRemoteDbHydrated(options = {}) {
         return true;
       }
       if (provider && provider.type === 'postgres' && (!_remoteHydrateCompleted || forceCheck)) {
+        await reconcilePgUsersIntoSqlite(provider).catch(() => { });
         await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
         await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
       }
@@ -5707,8 +5875,84 @@ async function reconcilePgMessagesIntoSqlite(provider) {
   }
 }
 
+async function syncRemoteUserRecord(userRow) {
+  try {
+    if (!userRow || !userRow.email) return;
+    const provider = getRemoteSyncProvider();
+    if (!provider || provider.type !== 'postgres') return;
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    if (!pool) return;
+    const emailKey = String(userRow.email).trim().toLowerCase();
+    await pool.query(`
+      INSERT INTO aviora_users (
+        email_key, sqlite_id, name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      ON CONFLICT (email_key) DO UPDATE SET
+        name = EXCLUDED.name,
+        role = EXCLUDED.role,
+        phone = COALESCE(EXCLUDED.phone, aviora_users.phone),
+        avatar_url = COALESCE(EXCLUDED.avatar_url, aviora_users.avatar_url),
+        country = COALESCE(EXCLUDED.country, aviora_users.country),
+        timezone = COALESCE(EXCLUDED.timezone, aviora_users.timezone),
+        status = COALESCE(EXCLUDED.status, aviora_users.status)
+    `, [
+      emailKey,
+      userRow.id ? Number(userRow.id) : null,
+      userRow.name || 'User',
+      userRow.email,
+      userRow.password_hash || null,
+      userRow.role || 'student',
+      userRow.phone || null,
+      userRow.avatar_url || null,
+      userRow.country || null,
+      userRow.timezone || null,
+      userRow.status || 'active',
+      userRow.created_at ? String(userRow.created_at) : null
+    ]);
+  } catch (err) {
+    console.warn('[Aviora DB] syncRemoteUserRecord notice:', err.message);
+  }
+}
+
+async function reconcilePgUsersIntoSqlite(provider) {
+  if (!provider || provider.type !== 'postgres') return;
+  try {
+    const pool = await ensurePgRemoteSchema(provider.connectionString);
+    if (!pool) return;
+    const r = await pool.query('SELECT * FROM aviora_users ORDER BY COALESCE(sqlite_id, 999999) ASC');
+    const rows = Array.isArray(r.rows) ? r.rows : [];
+    for (const row of rows) {
+      const existing = _db.prepare('SELECT id FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(row.email);
+      if (!existing) {
+        const desiredId = row.sqlite_id ? Number(row.sqlite_id) : null;
+        const idOccupied = desiredId ? _db.prepare('SELECT id FROM users WHERE id = ?').get(desiredId) : true;
+        if (desiredId && !idOccupied) {
+          _db.prepare(`
+            INSERT INTO users (id, name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+          `).run(desiredId, row.name, row.email, row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+        } else {
+          _db.prepare(`
+            INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+          `).run(row.name, row.email, row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[Aviora DB] reconcilePgUsersIntoSqlite notice:', err.message);
+  }
+}
+
 async function flushRemoteDbSnapshot() {
   if (!isRemoteDbSyncConfigured()) return false;
+  if (!_remoteHydrateSucceeded) {
+    try { await ensureRemoteDbHydrated({ forceCheck: true }); } catch (e) { }
+    if (!_remoteHydrateSucceeded) {
+      console.warn('[Aviora DB] Skipping flushRemoteDbSnapshot because initial remote hydration has not succeeded (prevents overwriting live remote DB).');
+      return false;
+    }
+  }
   if (_remoteFlushInFlight) {
     _remoteFlushQueued = true;
     await _remoteFlushInFlight.catch(() => { });
@@ -5853,6 +6097,7 @@ module.exports = {
   checkpointDb,
   resolveConversationId,
   syncRemoteMessageRecord,
+  syncRemoteUserRecord,
   normalizeCanonicalEmail,
   ensureAdminAccount,
   ensureKrystelAccount,

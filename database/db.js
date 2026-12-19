@@ -5188,6 +5188,10 @@ function ensureJoshuaStephanieTrialLesson() {
 
 function cleanupKrystelAndBuddyDemoAccounts() {
   try {
+    const migKey = 'cleanup_krystel_and_buddy_demo_v1';
+    const done = _db.prepare('SELECT key FROM system_migrations WHERE key = ?').get(migKey);
+    if (done) return;
+
     const targets = _db.prepare(`
       SELECT id, name, email FROM users
       WHERE LOWER(COALESCE(email, '')) IN (
@@ -5195,10 +5199,12 @@ function cleanupKrystelAndBuddyDemoAccounts() {
         'buddy.demo2@aviora.edu',
         'comiakrystel65@gmail.com'
       )
-      OR (LOWER(TRIM(COALESCE(name, ''))) = 'krystel comia' AND role = 'student')
     `).all();
 
-    if (targets.length === 0) return;
+    if (targets.length === 0) {
+      _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
+      return;
+    }
 
     const ids = targets.map(u => Number(u.id)).filter(Boolean);
     const ph = ids.map(() => '?').join(', ');
@@ -5237,6 +5243,7 @@ function cleanupKrystelAndBuddyDemoAccounts() {
       })();
     } finally {
       _db.pragma('foreign_keys = ON');
+      _db.prepare('INSERT OR IGNORE INTO system_migrations (key) VALUES (?)').run(migKey);
     }
   } catch (err) {
     console.warn('[Aviora DB] cleanupKrystelAndBuddyDemoAccounts notice:', err.message);
@@ -5951,14 +5958,21 @@ async function reconcilePgUsersIntoSqlite(provider) {
         const idOccupied = desiredId ? _db.prepare('SELECT id FROM users WHERE id = ?').get(desiredId) : true;
         if (desiredId && !idOccupied) {
           _db.prepare(`
-            INSERT INTO users (id, name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
-          `).run(desiredId, row.name, row.email, row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+            INSERT INTO users (id, name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+          `).run(desiredId, row.name, row.email, normalizeCanonicalEmail(row.email), row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
         } else {
           _db.prepare(`
-            INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
-          `).run(row.name, row.email, row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+            INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+          `).run(row.name, row.email, normalizeCanonicalEmail(row.email), row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+        }
+        const insertedUser = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(row.email);
+        if (insertedUser && insertedUser.role === 'student') {
+          const sp = _db.prepare('SELECT id FROM student_profiles WHERE user_id = ?').get(insertedUser.id);
+          if (!sp) {
+            _db.prepare("INSERT INTO student_profiles (user_id, grade_level, school) VALUES (?, 'Grade 11 - High School', '')").run(insertedUser.id);
+          }
         }
       }
     }

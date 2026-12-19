@@ -4949,11 +4949,6 @@ app.post('/api/auth/register', async (req, res) => {
 
       const newUserId = Number(result.lastInsertRowid);
 
-      const createdUserRow = db.prepare('SELECT * FROM users WHERE id = ?').get(newUserId);
-      if (typeof syncRemoteUserRecord === 'function') {
-        syncRemoteUserRecord(createdUserRow).catch(() => {});
-      }
-
       if (oauthSignupMeta) {
         const linkedName = cleanName;
         const providerUserId = String(oauthSignupMeta.oauthId || (oauthSignupMeta.provider === 'facebook' ? `fb_${newUserId}` : cleanEmail));
@@ -5054,6 +5049,13 @@ app.post('/api/auth/register', async (req, res) => {
       const providerUserId = String(oauthSignupMeta.oauthId || `fb_${userId}`);
       setFacebookAppSession(res, { fbId: providerUserId, name: linkedName, avatar: resolvedAvatar });
     }
+
+    try {
+      const createdUserRow = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+      if (typeof syncRemoteUserRecord === 'function') {
+        await syncRemoteUserRecord(createdUserRow).catch(() => {});
+      }
+    } catch (e) { }
 
     if (designatedRole === 'student') {
       const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();

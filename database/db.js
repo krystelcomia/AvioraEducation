@@ -5949,7 +5949,11 @@ async function reconcilePgUsersIntoSqlite(provider) {
     const r = await pool.query('SELECT * FROM aviora_users ORDER BY COALESCE(sqlite_id, 999999) ASC');
     const rows = Array.isArray(r.rows) ? r.rows : [];
     for (const row of rows) {
-      const existing = _db.prepare('SELECT id FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(row.email);
+      const existing = _db.prepare('SELECT id, auth_provider FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(row.email);
+      if (existing && existing.auth_provider === 'restored_pending_reset' && row.password_hash) {
+        _db.prepare("UPDATE users SET password_hash = ?, auth_provider = 'local', canonical_email = COALESCE(canonical_email, ?) WHERE id = ?")
+          .run(row.password_hash, normalizeCanonicalEmail(row.email), existing.id);
+      }
       if (!existing) {
         const desiredId = row.sqlite_id ? Number(row.sqlite_id) : null;
         const idOccupied = desiredId ? _db.prepare('SELECT id FROM users WHERE id = ?').get(desiredId) : true;

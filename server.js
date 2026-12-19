@@ -5210,7 +5210,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     // Strict lookup in database (exact case-insensitive email first, then canonical Gmail dot-insensitive fallback)
-    let user = db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
+    let user = db.prepare('SELECT * FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(cleanEmail);
     if (!user) {
       const canonEmail = (dbNormalizeCanonicalEmail || normalizeCanonicalEmail)(cleanEmail);
       user = db.prepare('SELECT * FROM users WHERE canonical_email = ?').get(canonEmail);
@@ -5252,6 +5252,13 @@ app.post('/api/auth/login', async (req, res) => {
         }
       }
     } catch (auditErr) { }
+
+    try {
+      const freshLoginUser = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+      if (typeof syncRemoteUserRecord === 'function') {
+        await syncRemoteUserRecord(freshLoginUser).catch(() => {});
+      }
+    } catch (e) { }
 
     const userPrefs = getUserPreferences(user.id);
     const loginTrialUsed = hasStudentUtilizedTrial(user.id);

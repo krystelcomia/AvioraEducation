@@ -5042,6 +5042,12 @@ app.post('/api/auth/register', async (req, res) => {
 
     const { userId, studentProfile, tutorDraftProfile, savedPrefs } = regTx();
     checkpointDb();
+    try {
+      const updatedUserRow = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+      if (typeof syncRemoteUserRecord === 'function') {
+        await syncRemoteUserRecord(updatedUserRow).catch(() => {});
+      }
+    } catch (e) { }
 
     if (oauthSignupMeta && oauthSignupMeta.provider === 'facebook') {
       const linkedName = oauthSignupMeta.name ? String(oauthSignupMeta.name).trim() : cleanName;
@@ -5219,6 +5225,12 @@ app.post('/api/auth/login', async (req, res) => {
     // Strict bcrypt password verification against database record
     const validPassword = bcrypt.compareSync(password, user.password_hash);
     if (!validPassword) {
+      if (user.auth_provider === 'restored_pending_reset') {
+        return res.status(401).json({
+          error: 'Your account was restored, so please click "Forgot password?" below to verify your email and set a new password.',
+          code: 'PASSWORD_RESET_REQUIRED'
+        });
+      }
       return res.status(401).json({ error: 'Invalid email or password. Please verify your credentials and try again.' });
     }
 
@@ -5984,7 +5996,7 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
     }
 
     db.transaction(() => {
-      db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(passwordHash, user.id);
+      db.prepare("UPDATE users SET password_hash = ?, auth_provider = CASE WHEN auth_provider = 'restored_pending_reset' THEN 'local' ELSE auth_provider END, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(passwordHash, user.id);
       if (dbRow) {
         db.prepare('UPDATE password_reset_codes SET consumed = 1, used_at = CURRENT_TIMESTAMP WHERE id = ?').run(dbRow.id);
       }
@@ -5994,6 +6006,12 @@ app.post('/api/auth/forgot-password/reset', async (req, res) => {
       }
     })();
     checkpointDb();
+    try {
+      const updatedUserRow = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+      if (typeof syncRemoteUserRecord === 'function') {
+        await syncRemoteUserRecord(updatedUserRow).catch(() => {});
+      }
+    } catch (e) { }
 
     if (tokenNonce) consumedResetNonces.add(tokenNonce);
     passwordResetStore.delete(cleanEmail);
@@ -7577,6 +7595,12 @@ app.put('/api/auth/change-password', authenticateToken, async (req, res) => {
     const newHash = bcrypt.hashSync(newPassword, salt);
     db.prepare('UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(newHash, userId);
     checkpointDb();
+    try {
+      const updatedUserRow = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+      if (typeof syncRemoteUserRecord === 'function') {
+        await syncRemoteUserRecord(updatedUserRow).catch(() => {});
+      }
+    } catch (e) { }
 
     const updatedUser = db.prepare('SELECT id, name, email, role, phone, avatar_url, country, trial_used, token_version FROM users WHERE id = ?').get(userId);
     const updatedPrefs = getUserPreferences(userId);

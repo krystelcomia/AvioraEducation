@@ -5512,17 +5512,31 @@ function restoreMissingCoreAccounts() {
         const idOccupied = _db.prepare('SELECT id FROM users WHERE id = ?').get(u.id);
         if (!idOccupied) {
           _db.prepare(`
-            INSERT INTO users (id, name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-          `).run(u.id, u.name, u.email, defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
+            INSERT INTO users (id, name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, auth_provider, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'restored_pending_reset', 'active', ?)
+          `).run(u.id, u.name, u.email, normalizeCanonicalEmail(u.email), defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
         } else {
           _db.prepare(`
-            INSERT INTO users (name, email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
-          `).run(u.name, u.email, defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
+            INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, auth_provider, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'restored_pending_reset', 'active', ?)
+          `).run(u.name, u.email, normalizeCanonicalEmail(u.email), defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
         }
         existing = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(u.email);
-        if (existing) restoredCount++;
+        if (existing) {
+          restoredCount++;
+          try {
+            saveUserPreferences(existing.id, {
+              theme: 'light',
+              country: u.country,
+              timezone: u.timezone,
+              language: 'en-US',
+              linked_gmail: u.email,
+              notif_website: 1,
+              notif_gmail: 1,
+              notif_security_emails: 1
+            });
+          } catch (e) { }
+        }
       }
       if (!existing) continue;
 
@@ -5897,6 +5911,7 @@ async function syncRemoteUserRecord(userRow) {
       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
       ON CONFLICT (email_key) DO UPDATE SET
         name = EXCLUDED.name,
+        password_hash = COALESCE(EXCLUDED.password_hash, aviora_users.password_hash),
         role = EXCLUDED.role,
         phone = COALESCE(EXCLUDED.phone, aviora_users.phone),
         avatar_url = COALESCE(EXCLUDED.avatar_url, aviora_users.avatar_url),

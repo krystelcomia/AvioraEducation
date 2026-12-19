@@ -5518,15 +5518,11 @@ function restoreMissingCoreAccounts() {
       if (!existing) {
         const idOccupied = _db.prepare('SELECT id FROM users WHERE id = ?').get(u.id);
         if (!idOccupied) {
-          _db.prepare(`
-            INSERT INTO users (id, name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, auth_provider, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'restored_pending_reset', 'active', ?)
-          `).run(u.id, u.name, u.email, normalizeCanonicalEmail(u.email), defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
+          _db.prepare('INSERT INTO users (id, name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, auth_provider, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(u.id, u.name, u.email, normalizeCanonicalEmail(u.email), defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, 'restored_pending_reset', 'active', u.created_at);
         } else {
-          _db.prepare(`
-            INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, auth_provider, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'restored_pending_reset', 'active', ?)
-          `).run(u.name, u.email, normalizeCanonicalEmail(u.email), defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
+          _db.prepare('INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, auth_provider, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(u.name, u.email, normalizeCanonicalEmail(u.email), defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, 'restored_pending_reset', 'active', u.created_at);
         }
         existing = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(u.email);
         if (existing) {
@@ -5919,6 +5915,7 @@ async function syncRemoteUserRecord(userRow) {
       ON CONFLICT (email_key) DO UPDATE SET
         name = EXCLUDED.name,
         password_hash = COALESCE(EXCLUDED.password_hash, aviora_users.password_hash),
+
         role = EXCLUDED.role,
         phone = COALESCE(EXCLUDED.phone, aviora_users.phone),
         avatar_url = COALESCE(EXCLUDED.avatar_url, aviora_users.avatar_url),
@@ -5957,15 +5954,11 @@ async function reconcilePgUsersIntoSqlite(provider) {
         const desiredId = row.sqlite_id ? Number(row.sqlite_id) : null;
         const idOccupied = desiredId ? _db.prepare('SELECT id FROM users WHERE id = ?').get(desiredId) : true;
         if (desiredId && !idOccupied) {
-          _db.prepare(`
-            INSERT INTO users (id, name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
-          `).run(desiredId, row.name, row.email, normalizeCanonicalEmail(row.email), row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+          _db.prepare('INSERT INTO users (id, name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))')
+            .run(desiredId, row.name, row.email, normalizeCanonicalEmail(row.email), row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
         } else {
-          _db.prepare(`
-            INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
-          `).run(row.name, row.email, normalizeCanonicalEmail(row.email), row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
+          _db.prepare('INSERT INTO users (name, email, canonical_email, password_hash, role, phone, avatar_url, country, timezone, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))')
+            .run(row.name, row.email, normalizeCanonicalEmail(row.email), row.password_hash, row.role, row.phone, row.avatar_url, row.country, row.timezone, row.status || 'active', row.created_at);
         }
         const insertedUser = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(row.email);
         if (insertedUser && insertedUser.role === 'student') {

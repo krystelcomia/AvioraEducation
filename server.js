@@ -239,7 +239,12 @@ app.use(async (req, res, next) => {
       const isAuthPath = req.path.startsWith('/api/auth/');
       const isAdminPath = req.path.startsWith('/api/admin/');
       const isRoomMetaPath = req.path.includes('/room') && !isHighFreqRoomRt;
-      const isMessagingOrRealtimePath = req.path.includes('message') || req.path.startsWith('/api/realtime/') || req.path.startsWith('/api/notifications');
+      const isMessagingOrRealtimePath = req.path.includes('message')
+        || req.path.startsWith('/api/realtime/')
+        || req.path.startsWith('/api/notifications')
+        || req.path.includes('payment')
+        || req.path.includes('subscription')
+        || req.path.includes('invoice');
       await ensureRemoteDbHydrated({ forceCheck: isAuthPath || isRoomMetaPath || isAdminPath || isMessagingOrRealtimePath });
     } catch (e) { }
   }
@@ -10417,6 +10422,24 @@ app.post('/api/student/subscription/purchase', authenticateToken, requireRole('s
           '#admin-portal?section=paypal-payments'
         ));
       } catch (e) { }
+
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([studentId], {
+          type: 'payment_updated',
+          payment_id: Number(pendingCreated.paymentId),
+          invoice_id: Number(pendingCreated.invoiceId),
+          user_id: Number(studentId),
+          status: 'pending',
+          sender_id: Number(studentId)
+        }, { includeAdminStaff: true });
+        emitRealtimeMessage([studentId], {
+          type: 'subscription_updated',
+          subscription_id: Number(pendingCreated.subscriptionId),
+          user_id: Number(studentId),
+          status: 'pending_approval',
+          sender_id: Number(studentId)
+        }, { includeAdminStaff: true });
+      }
 
       const updatedPopularity = getPackageBookingCounts();
 
@@ -22246,6 +22269,26 @@ app.post('/api/student/invoices/:invoiceId/submit-proof', authenticateToken, req
                proof_filename, proof_mime_type, proof_file_size, status, submitted_at
         FROM paypal_payments WHERE id = ?
       `).get(paymentId);
+
+      if (typeof emitRealtimeMessage === 'function') {
+        emitRealtimeMessage([req.user.id], {
+          type: 'payment_updated',
+          payment_id: Number(paymentId),
+          invoice_id: Number(invoice.id),
+          user_id: Number(req.user.id),
+          status: 'pending',
+          sender_id: Number(req.user.id)
+        }, { includeAdminStaff: true });
+        if (isSubOrTrial) {
+          emitRealtimeMessage([req.user.id], {
+            type: 'subscription_updated',
+            invoice_id: Number(invoice.id),
+            user_id: Number(req.user.id),
+            status: 'pending_approval',
+            sender_id: Number(req.user.id)
+          }, { includeAdminStaff: true });
+        }
+      }
 
       const latestOverview = getStudentSubscriptionOverview(req.user.id);
       return res.status(201).json({

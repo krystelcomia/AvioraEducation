@@ -470,10 +470,19 @@ const Auth = {
       if (typeof AdminModules !== 'undefined' && document.getElementById('admin-panel-subscriptions')?.style.display !== 'none' && typeof AdminModules.loadSubscriptionsModule === 'function') {
         AdminModules.loadSubscriptionsModule().catch(() => {});
       }
-      if (typeof AvioraPayments !== 'undefined' && document.getElementById('admin-panel-payments')?.style.display !== 'none' && typeof AvioraPayments.loadAdminPayments === 'function') {
+      if (typeof AvioraPayments !== 'undefined' && document.getElementById('admin-panel-paypal-payments')?.style.display !== 'none' && typeof AvioraPayments.loadAdminPayments === 'function') {
         AvioraPayments.loadAdminPayments(AvioraPayments.adminFilter || 'all');
       }
       if (typeof Admin.loadDashboardMetrics === 'function') Admin.loadDashboardMetrics().catch(() => {});
+    }
+
+    if ((ev.type === 'payment_updated' || ev.type === 'subscription_updated') && this.currentUser?.role === 'student') {
+      if (typeof AvioraPayments !== 'undefined' && typeof AvioraPayments.loadStudentPayments === 'function') {
+        AvioraPayments.loadStudentPayments().catch(() => {});
+      }
+      if (typeof StudentSub !== 'undefined' && typeof StudentSub.loadSubscriptionHub === 'function') {
+        StudentSub.loadSubscriptionHub().catch(() => {});
+      }
     }
 
     if ((ev.type === 'booking_updated' || ev.type === 'class_updated' || ev.type === 'payment_updated' || ev.type === 'subscription_updated')) {

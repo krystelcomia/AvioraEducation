@@ -2789,6 +2789,7 @@ function seedData() {
 
 initSchema();
 seedData();
+restoreMissingCoreAccounts();
 
 // Ensure demo student has an active subscription if none exists
 try {
@@ -5444,6 +5445,7 @@ function dedupReconciledMessages() {
 }
 
 function restoreMissingCoreAccounts() {
+  let restoredCount = 0;
   try {
     const defaultPassHash = bcrypt.hashSync('Aviora2026!', 10);
     const coreUsers = [
@@ -5520,6 +5522,7 @@ function restoreMissingCoreAccounts() {
           `).run(u.name, u.email, defaultPassHash, u.role, u.phone, u.avatar_url, u.country, u.timezone, u.created_at);
         }
         existing = _db.prepare('SELECT id, role FROM users WHERE LOWER(TRIM(email)) = LOWER(?)').get(u.email);
+        if (existing) restoredCount++;
       }
       if (!existing) continue;
 
@@ -5585,8 +5588,10 @@ function restoreMissingCoreAccounts() {
         }
       }
     }
+    return restoredCount;
   } catch (err) {
     console.warn('[Aviora DB] restoreMissingCoreAccounts notice:', err.message);
+    return restoredCount;
   }
 }
 
@@ -5671,8 +5676,8 @@ async function ensureRemoteDbHydrated(options = {}) {
         }
         _db = openSqliteHandle(dbPath);
         // Upgrade schema additively ONLY without overwriting existing user state
-        runAdditiveSchemaAndPreserveSeeds();
         await reconcilePgUsersIntoSqlite(provider).catch(() => { });
+        runAdditiveSchemaAndPreserveSeeds();
         await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
         await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
         _localSnapshotDigest = incomingDigest;
@@ -5681,8 +5686,11 @@ async function ensureRemoteDbHydrated(options = {}) {
       }
       if (provider && provider.type === 'postgres' && (!_remoteHydrateCompleted || forceCheck)) {
         await reconcilePgUsersIntoSqlite(provider).catch(() => { });
+        restoreMissingCoreAccounts();
         await reconcilePgAvatarsIntoSqlite(provider).catch(() => { });
         await reconcilePgMessagesIntoSqlite(provider).catch(() => { });
+      } else if (!_remoteHydrateCompleted) {
+        restoreMissingCoreAccounts();
       }
       return false;
     } catch (err) {
